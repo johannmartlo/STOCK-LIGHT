@@ -127,6 +127,8 @@ no las expone.
 | `apiSalir` | `src/Código.js` | ENTRADA | Borra la sesión indicada. |
 | `adminConfigurarUrlApp` | `src/Código.js` | ADMIN | Configura la propiedad `URL_APP` (`https://script.google.com/macros/s/.../exec`) para generar enlaces sin `/dev` (T-042). |
 | `adminMedirVelocidad` | `src/Código.js` | ADMIN | Cronometra `obtenerInicio`, `obtenerCuadre`, `obtenerCierre`, `listarMovimientos` y `listarPendientes` con sus lecturas de hojas y lo saca en el registro (T-045). |
+| `adminConfigurarLecturaEnBloque` | `src/Código.js` | ADMIN | Activa o desactiva el interruptor `LECTURA_EN_BLOQUE` (`SI`/`NO`, apagado por defecto) que habilita `batchGet` en `preloadTables` (T-045). |
+| `adminCompararLecturas` | `src/Código.js` | ADMIN | Compara campo a campo la lectura normal (`getValues`) frente a `batchGet` en todas las hojas de `preloadTables` y registra diferencias o `IGUALES`, sin escribir nada (T-045). |
 | `crearUsuario` | `src/Código.js` | ADMIN | Crea un usuario desde el editor y devuelve su enlace personal una sola vez. |
 | `regenerarEnlace` | `src/Código.js` | ADMIN | Regenera el enlace de un usuario e invalida sus sesiones. |
 | `desactivarUsuario` | `src/Código.js` | ADMIN | Desactiva a un usuario e invalida su enlace y sus sesiones. |

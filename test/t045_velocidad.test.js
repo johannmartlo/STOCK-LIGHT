@@ -441,7 +441,14 @@ function cargarIndexEnDom({ tokenInicial = 'tok-ficticio', tienePin = true, loca
     const repoSinBatch = new SheetsRepository({ spreadsheet: ss, propertiesService: props });
     const inicioSinBatch = new InicioService({ repository: repoSinBatch, reloj }).obtenerInicio({ hoy: FECHA, sinCache: true });
 
-    // Con batchGet simulado
+    // Por defecto (LECTURA_EN_BLOQUE apagado), aunque exista Sheets API no llama a batchGet
+    const sheetsApiApagado = crearSheetsApiSimulada(ss);
+    const repoApagado = new SheetsRepository({ spreadsheet: ss, propertiesService: props, sheetsApi: sheetsApiApagado });
+    new InicioService({ repository: repoApagado, reloj }).obtenerInicio({ hoy: FECHA, sinCache: true });
+    assert.strictEqual(sheetsApiApagado.getLlamadas(), 0, 'Con LECTURA_EN_BLOQUE apagado (defecto) no debe usar batchGet');
+
+    // Con LECTURA_EN_BLOQUE = 'SI' y batchGet simulado
+    props.setProperty('LECTURA_EN_BLOQUE', 'SI');
     const sheetsApi = crearSheetsApiSimulada(ss);
     const repoConBatch = new SheetsRepository({ spreadsheet: ss, propertiesService: props, sheetsApi });
     const inicioConBatch = new InicioService({ repository: repoConBatch, reloj }).obtenerInicio({ hoy: FECHA, sinCache: true });
@@ -668,6 +675,218 @@ function cargarIndexEnDom({ tokenInicial = 'tok-ficticio', tienePin = true, loca
     for (const k of ['obtenerInicio', 'obtenerCuadre', 'obtenerCierre', 'listarMovimientos', 'listarPendientes']) {
       assert.ok(res.resultados[k] && typeof res.resultados[k].ms === 'number' && typeof res.resultados[k].lecturas === 'number', `Falta métrica de ${k}`);
     }
+  });
+
+  // 8. Interruptor LECTURA_EN_BLOQUE, adminCompararLecturas y fechas dd/mm/aaaa + dd/mm/aaaa HH:mm:ss vs Date
+  runTest('8. LECTURA_EN_BLOQUE, adminCompararLecturas y batchGet con 27/11/2026 + 27/11/2026 21:18:55 == lectura normal con Date', () => {
+    const props = new PropertiesMock();
+    const sessionAdmin = {
+      getActiveUser: () => ({ getEmail: () => 'admin@ficticio.test' }),
+      getEffectiveUser: () => ({ getEmail: () => 'admin@ficticio.test' })
+    };
+    const sessionOtro = {
+      getActiveUser: () => ({ getEmail: () => 'otro@ficticio.test' }),
+      getEffectiveUser: () => ({ getEmail: () => 'admin@ficticio.test' })
+    };
+
+    // Guardas ADMIN
+    assert.throws(() => codigo.adminConfigurarLecturaEnBloque(true, { propertiesService: props, session: sessionOtro }), /administrador/i);
+    assert.throws(() => codigo.adminCompararLecturas({ session: sessionOtro }), /administrador/i);
+
+    const cfgOn = codigo.adminConfigurarLecturaEnBloque(true, { propertiesService: props, session: sessionAdmin });
+    assert.strictEqual(cfgOn.anterior, 'NO');
+    assert.strictEqual(cfgOn.lectura_en_bloque, 'SI');
+    assert.strictEqual(props.getProperty('LECTURA_EN_BLOQUE'), 'SI');
+
+    const cfgOff = codigo.adminConfigurarLecturaEnBloque(false, { propertiesService: props, session: sessionAdmin });
+    assert.strictEqual(cfgOff.anterior, 'SI');
+    assert.strictEqual(cfgOff.lectura_en_bloque, 'NO');
+    assert.strictEqual(props.getProperty('LECTURA_EN_BLOQUE'), 'NO');
+
+    // Construir base donde la hoja almacena objetos Date (simula getValues() de Sheets)
+    const ss = new MockSpreadsheet('SS-FECHAS-BLOQUE');
+    const repoBase = new SheetsRepository({ spreadsheet: ss, propertiesService: props });
+    const env = crearEntorno({ spreadsheet: ss, repository: repoBase });
+    poblarCatalogoBasico(repoBase);
+
+    const fechaDate = new Date('2026-11-27T00:00:00.000Z');
+    const fechaHoraDate = new Date('2026-11-27T20:18:55.000Z'); // 21:18:55 en Europe/Madrid (UTC+1)
+
+    // Escribir directamente filas con objetos Date en las celdas como hace Google Sheets
+    const pushRaw = (sheetName, obj) => {
+      const sheet = ss.getSheetByName(sheetName);
+      const headers = sheet.rows[0];
+      sheet.rows.push(headers.map(h => (obj[h] !== undefined ? obj[h] : '')));
+    };
+
+    pushRaw('DOCUMENTOS', {
+      id_documento: 'DOC-DATE-1',
+      tipo_documento: 'COMPRA',
+      serie: 'ACT27',
+      numero: '501',
+      fecha_documento: fechaDate,
+      entidad_nombre: 'PROVEEDOR FICTICIO',
+      total_lineas: 1,
+      total_cajas: 20,
+      estado_proceso: 'CONFIRMADO',
+      fecha_subida: fechaHoraDate,
+      usuario_subida: 'Juan Alberto',
+      firma_lineas: 'SIG-1'
+    });
+    pushRaw('MOVIMIENTOS', {
+      id_movimiento: 'MOV-DATE-1',
+      fecha_hora: fechaHoraDate,
+      tipo_movimiento: 'ENTRADA',
+      id_documento_ref: 'DOC-DATE-1',
+      codigo_articulo: 'TOMATE FICTICIO SOLAR I G',
+      codigo_envase: ENVASE,
+      cajas: 20,
+      signo: 1,
+      usuario: 'Juan Alberto',
+      estado: 'CONFIRMADO',
+      fecha_negocio: fechaDate,
+      entidad_nombre: 'PROVEEDOR FICTICIO',
+      secuencia: 1,
+      origen_dato: 'CSV',
+      id_capa_creada: 'CAPA-DATE-1'
+    });
+    pushRaw('CAPAS_FIFO', {
+      id_capa: 'CAPA-DATE-1',
+      id_movimiento_entrada: 'MOV-DATE-1',
+      fecha_capa: fechaDate,
+      codigo_articulo: 'TOMATE FICTICIO SOLAR I G',
+      codigo_envase: ENVASE,
+      cajas_iniciales: 20,
+      cajas_consumidas: 0,
+      cajas_restantes: 20,
+      estado_capa: 'ACTIVA',
+      partida: 'P-501',
+      documento_ref: 'DOC-DATE-1',
+      proveedor: 'PROVEEDOR FICTICIO',
+      origen_dato: 'CSV'
+    });
+    pushRaw('STOCK_ACTUAL', {
+      stock_key: `TOMATE FICTICIO SOLAR I G|${ENVASE}`,
+      codigo_articulo: 'TOMATE FICTICIO SOLAR I G',
+      nombre_articulo: 'TOMATE FICTICIO SOLAR I G',
+      codigo_envase: ENVASE,
+      descripcion_envase: ENVASE,
+      cajas_actuales: 20,
+      fecha_ultima_actualizacion: fechaHoraDate,
+      ultimo_movimiento_id: 'MOV-DATE-1'
+    });
+    pushRaw('IMPORTACIONES', {
+      id_importacion: 'IMP-DATE-1',
+      fecha_hora: fechaHoraDate,
+      usuario: 'Juan Alberto',
+      tipo_csv: 'RECEPCIONES',
+      estado: 'CONFIRMADA',
+      documentos_nuevos: 1
+    });
+    pushRaw('IMPORTACIONES', {
+      id_importacion: 'IMP-DATE-2',
+      fecha_hora: fechaHoraDate,
+      usuario: 'Juan Alberto',
+      tipo_csv: 'VENTAS',
+      estado: 'CONFIRMADA',
+      documentos_nuevos: 1
+    });
+
+    // batchGet simulado que devuelve fechas en "27/11/2026" y fecha_hora en "27/11/2026 21:18:55" (FORMATTED_STRING de Sheets)
+    const sheetsApiFormateado = {
+      Spreadsheets: {
+        Values: {
+          batchGet(spreadsheetId, params) {
+            const ranges = (params && params.ranges) || [];
+            const valueRanges = ranges.map(r => {
+              const nombre = String(r).split('!')[0];
+              const sheet = ss.getSheetByName(nombre);
+              if (!sheet) return { range: r, values: [] };
+              const headers = sheet.rows[0] || [];
+              const values = sheet.rows.map((row, rowIdx) => {
+                if (rowIdx === 0) return row.slice();
+                return row.map((cell, colIdx) => {
+                  const col = headers[colIdx];
+                  if (cell instanceof Date) {
+                    if (col === 'fecha_negocio' || col === 'fecha_capa' || col === 'fecha_documento') {
+                      return '27/11/2026';
+                    }
+                    if (col === 'fecha_hora') {
+                      return '27/11/2026 21:18:55';
+                    }
+                  }
+                  return cell;
+                });
+              });
+              return { range: r, values };
+            });
+            return { spreadsheetId, valueRanges };
+          }
+        }
+      }
+    };
+
+    const reloj = () => new Date(FIJO);
+
+    // Lectura normal (LECTURA_EN_BLOQUE = NO)
+    const repoNormal = new SheetsRepository({ spreadsheet: ss, propertiesService: props, sheetsApi: sheetsApiFormateado });
+    const inicioNormal = new InicioService({ repository: repoNormal, reloj }).obtenerInicio({ hoy: FECHA, sinCache: true });
+    const cierreNormal = new CierreService({ repository: repoNormal, reloj }).obtenerCierre(FECHA);
+
+    // Lectura en bloque (LECTURA_EN_BLOQUE = SI)
+    codigo.adminConfigurarLecturaEnBloque(true, { propertiesService: props, session: sessionAdmin });
+    const repoBloque = new SheetsRepository({ spreadsheet: ss, propertiesService: props, sheetsApi: sheetsApiFormateado });
+    const inicioBloque = new InicioService({ repository: repoBloque, reloj }).obtenerInicio({ hoy: FECHA, sinCache: true });
+    const cierreBloque = new CierreService({ repository: repoBloque, reloj }).obtenerCierre(FECHA);
+
+    assert.strictEqual(JSON.stringify(inicioBloque), JSON.stringify(inicioNormal), 'obtenerInicio con batchGet (27/11/2026 y 27/11/2026 21:18:55) debe ser idéntico al normal con Date');
+    assert.strictEqual(JSON.stringify(cierreBloque), JSON.stringify(cierreNormal), 'obtenerCierre con batchGet (27/11/2026 y 27/11/2026 21:18:55) debe ser idéntico al normal con Date');
+    assert.strictEqual(cierreBloque.pasos[0].estado, 'HECHO');
+    assert.strictEqual(cierreBloque.pasos[1].estado, 'HECHO');
+    assert.strictEqual(cierreBloque.pasos[0].hora, '21:18');
+
+    // adminCompararLecturas sobre esas mismas hojas → IGUALES (0 diferencias)
+    const cmpOk = codigo.adminCompararLecturas({
+      spreadsheet: ss,
+      propertiesService: props,
+      sheetsApi: sheetsApiFormateado,
+      session: sessionAdmin,
+      hojas: ['MOVIMIENTOS', 'CAPAS_FIFO', 'IMPORTACIONES']
+    });
+    assert.strictEqual(cmpOk.ok, true);
+    assert.strictEqual(cmpOk.iguales, true, 'MOVIMIENTOS, CAPAS_FIFO e IMPORTACIONES deben resultar IGUALES');
+    assert.strictEqual(cmpOk.total_diferencias, 0);
+
+    // adminCompararLecturas detecta diferencias campo a campo cuando divergen
+    const sheetsApiConDiff = {
+      Spreadsheets: {
+        Values: {
+          batchGet(spreadsheetId, params) {
+            const res = sheetsApiFormateado.Spreadsheets.Values.batchGet(spreadsheetId, params);
+            const vrMov = res.valueRanges.find(v => v.range === 'MOVIMIENTOS');
+            if (vrMov && vrMov.values[1]) {
+              const idxCajas = vrMov.values[0].indexOf('cajas');
+              vrMov.values[1][idxCajas] = '20'; // string en vez de number
+            }
+            return res;
+          }
+        }
+      }
+    };
+    const cmpDiff = codigo.adminCompararLecturas({
+      spreadsheet: ss,
+      propertiesService: props,
+      sheetsApi: sheetsApiConDiff,
+      session: sessionAdmin,
+      hojas: ['MOVIMIENTOS']
+    });
+    assert.strictEqual(cmpDiff.ok, true);
+    assert.strictEqual(cmpDiff.iguales, false);
+    assert.strictEqual(cmpDiff.total_diferencias, 1);
+    assert.strictEqual(cmpDiff.diferencias[0].hoja, 'MOVIMIENTOS');
+    assert.strictEqual(cmpDiff.diferencias[0].columna, 'cajas');
+    assert.strictEqual(cmpDiff.diferencias[0].tipo_normal, 'number');
+    assert.strictEqual(cmpDiff.diferencias[0].tipo_bloque, 'string');
   });
 
   console.log('\n================================================================');

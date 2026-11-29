@@ -58,9 +58,10 @@ Hazlo primero en DEV y repite después en PROD.
    Activa el servicio avanzado de Google Sheets v4 para lectura en bloque (`batchGet`):
    en el editor de Apps Script, *Servicios (+)* → **Google Sheets API** (identificador `Sheets`,
    versión `v4`). El archivo `src/appsscript.json` ya lo declara en `enabledAdvancedServices`;
-   al subir con `clasp push` queda activado automáticamente (si no estuviera activo, la app sigue
-   funcionando con lecturas sueltas). Puedes medir la velocidad real en DEV o PROD ejecutando
-   `adminMedirVelocidad()` desde el editor.
+   al subir con `clasp push` queda activado automáticamente. Por seguridad la lectura en bloque
+   empieza apagada (`LECTURA_EN_BLOQUE = NO`): verifica primero que no hay diferencias con
+   `adminCompararLecturas()`, actívala con `adminConfigurarLecturaEnBloque(true)` y mide la
+   velocidad real con `adminMedirVelocidad()` desde el editor.
 2. **Configurar la hoja de datos.** En el editor de Apps Script, ejecuta:
 
    ```text

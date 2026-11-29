@@ -465,6 +465,67 @@ class SheetsRepository {
   }
 
   /**
+   * Convierte una fecha/hora local de Europe/Madrid (dd/mm/yyyy HH:mm[:ss]) a ISO UTC.
+   * @param {string} texto
+   * @returns {string|null}
+   * @private
+   */
+  _parseFechaHoraMadridAIso_(texto) {
+    const m = String(texto || '').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+    if (!m) return null;
+    const d = Number(m[1]);
+    const mo = Number(m[2]);
+    const y = Number(m[3]);
+    const hh = Number(m[4]);
+    const mm = Number(m[5]);
+    const ss = Number(m[6] || 0);
+    if (mo < 1 || mo > 12 || d < 1 || d > 31 || hh > 23 || mm > 59 || ss > 59) return null;
+
+    const utcGuess = Date.UTC(y, mo - 1, d, hh, mm, ss);
+    const offsetMadridMs = (ms) => {
+      const partes = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Europe/Madrid',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hourCycle: 'h23'
+      }).formatToParts(new Date(ms));
+      const get = (tipo) => Number((partes.find(p => p.type === tipo) || {}).value || 0);
+      const localAsUtc = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'));
+      return localAsUtc - ms;
+    };
+    try {
+      const off1 = offsetMadridMs(utcGuess);
+      let realMs = utcGuess - off1;
+      const off2 = offsetMadridMs(realMs);
+      if (off2 !== off1) realMs = utcGuess - off2;
+      return new Date(realMs).toISOString();
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /**
+   * Comprueba si el interruptor `LECTURA_EN_BLOQUE` está activo ('SI'). Por defecto apagado.
+   * @param {Object} [options={}]
+   * @returns {boolean}
+   */
+  esLecturaEnBloqueActiva_(options = {}) {
+    if (options && options.forzarBatchGet === true) return true;
+    const props = (options && options.propertiesService) || this._getPropertiesService_();
+    if (!props || typeof props.getProperty !== 'function') return false;
+    try {
+      const val = props.getProperty('LECTURA_EN_BLOQUE');
+      return String(val === undefined || val === null ? '' : val).trim().toUpperCase() === 'SI';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /**
    * Convierte una matriz [cabecera, ...filas] en un array de objetos normalizados.
    * @param {Array<Array<*>>} matrix
    * @returns {Array<Object>}
@@ -478,6 +539,7 @@ class SheetsRepository {
 
     const records = [];
     const DATE_COLUMNS = new Set(['fecha_negocio', 'fecha_capa', 'fecha_documento']);
+    const DATETIME_COLUMNS = new Set(['fecha_hora']);
     const normFn = typeof normalizarFechaNegocio === 'function'
       ? normalizarFechaNegocio
       : (typeof global !== 'undefined' && global.normalizarFechaNegocio ? global.normalizarFechaNegocio : (d => d));
@@ -499,10 +561,27 @@ class SheetsRepository {
       for (let j = 0; j < headers.length; j++) {
         const colName = headers[j];
         let val = j < row.length ? row[j] : '';
-        if (val instanceof Date && DATE_COLUMNS.has(colName)) {
-          try {
-            val = normFn(val);
-          } catch (e) {}
+        if (DATE_COLUMNS.has(colName)) {
+          if (val instanceof Date) {
+            try {
+              val = normFn(val);
+            } catch (e) {}
+          } else if (typeof val === 'string') {
+            const trimmed = val.trim();
+            const mSlash = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?$/);
+            if (mSlash) {
+              try {
+                val = normFn(`${mSlash[1]}/${mSlash[2]}/${mSlash[3]}`);
+              } catch (e) {}
+            }
+          }
+        } else if (DATETIME_COLUMNS.has(colName)) {
+          if (val instanceof Date && !isNaN(val.getTime())) {
+            val = val.toISOString();
+          } else if (typeof val === 'string') {
+            const iso = this._parseFechaHoraMadridAIso_(val);
+            if (iso) val = iso;
+          }
         }
         obj[colName] = (val !== undefined && val !== null) ? val : '';
       }
@@ -513,8 +592,9 @@ class SheetsRepository {
 
   /**
    * Pre-carga en bloque varias hojas con el servicio avanzado de Sheets (`batchGet`)
-   * y rellena la caché de esta petición. Si el servicio no está disponible (Node o sin
-   * activar), no lanza error y las llamadas posteriores usan `readTable` con el mismo resultado.
+   * y rellena la caché de esta petición. Solo actúa si `LECTURA_EN_BLOQUE === 'SI'`
+   * (o `options.forzarBatchGet === true`). Si está apagado o el servicio no está disponible,
+   * no lanza error y las llamadas posteriores usan `readTable` con el mismo resultado.
    *
    * @param {Array<string>} sheetNames
    * @param {Object} [options={}]
@@ -522,6 +602,10 @@ class SheetsRepository {
    */
   preloadTables(sheetNames, options = {}) {
     if (!Array.isArray(sheetNames) || sheetNames.length === 0) {
+      return { usedBatchGet: false, loaded: [] };
+    }
+
+    if (!this.esLecturaEnBloqueActiva_(options)) {
       return { usedBatchGet: false, loaded: [] };
     }
 

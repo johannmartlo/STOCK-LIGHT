@@ -2555,6 +2555,174 @@ function adminMedirVelocidad(options = {}) {
 }
 
 /**
+ * Activa o desactiva la lectura en bloque (`batchGet` de Sheets v4) mediante la propiedad
+ * del script `LECTURA_EN_BLOQUE` ('SI' | 'NO'). Por defecto está apagada (T-045, ADMIN).
+ *
+ * @param {boolean|string} activar - true / 'SI' para activar; false / 'NO' para apagar.
+ * @param {Object} [options={}]
+ * @returns {{ ok: boolean, anterior: string, lectura_en_bloque: string }}
+ */
+function adminConfigurarLecturaEnBloque(activar, options = {}) {
+  exigirPropietario_(options && options.session);
+  const propService = (options && options.propertiesService)
+    || (typeof PropertiesService !== 'undefined' && PropertiesService && typeof PropertiesService.getScriptProperties === 'function'
+      ? PropertiesService.getScriptProperties()
+      : null);
+  if (!propService || typeof propService.setProperty !== 'function') {
+    throw new Error('PropertiesService no está disponible para configurar LECTURA_EN_BLOQUE.');
+  }
+  const anteriorRaw = typeof propService.getProperty === 'function' ? propService.getProperty('LECTURA_EN_BLOQUE') : null;
+  const anterior = String(anteriorRaw || 'NO').trim().toUpperCase() === 'SI' ? 'SI' : 'NO';
+  const activo = activar === true
+    || String(activar === undefined || activar === null ? '' : activar).trim().toUpperCase() === 'SI'
+    || String(activar === undefined || activar === null ? '' : activar).trim().toUpperCase() === 'TRUE';
+  const nuevo = activo ? 'SI' : 'NO';
+  propService.setProperty('LECTURA_EN_BLOQUE', nuevo);
+  return { ok: true, anterior, lectura_en_bloque: nuevo };
+}
+
+/**
+ * Compara campo a campo la lectura normal (`readTable` / `getValues`) frente a la lectura
+ * en bloque (`batchGet`) para todas las hojas que usa `preloadTables`, sin escribir nada (T-045, ADMIN).
+ * Registra cada diferencia (hoja, fila, columna, valor y tipo) y al final «IGUALES» o el número de diferencias.
+ *
+ * @param {Object} [options={}]
+ * @returns {{ ok: boolean, iguales: boolean, total_diferencias: number, hojas_comparadas: Array<string>, diferencias: Array<Object> }}
+ */
+function adminCompararLecturas(options = {}) {
+  exigirPropietario_(options && options.session);
+  const opts = options && typeof options === 'object' ? options : {};
+  const RepoClass = (typeof SheetsRepository !== 'undefined')
+    ? SheetsRepository
+    : (typeof require !== 'undefined' ? require('./Repository').SheetsRepository : null);
+  if (!RepoClass) {
+    throw new Error('SheetsRepository no está disponible en este entorno de ejecución.');
+  }
+
+  const logFn = (msg) => {
+    if (typeof Logger !== 'undefined' && Logger && typeof Logger.log === 'function') {
+      Logger.log(msg);
+    }
+    if (typeof console !== 'undefined' && typeof console.log === 'function') {
+      console.log(msg);
+    }
+  };
+
+  const tipoValor = (v) => {
+    if (v === null) return 'null';
+    if (v instanceof Date) return 'Date';
+    return typeof v;
+  };
+
+  const valoresIguales = (a, b) => {
+    if (a instanceof Date && b instanceof Date) return a.getTime() === b.getTime();
+    if (a instanceof Date || b instanceof Date) return false;
+    return typeof a === typeof b && a === b;
+  };
+
+  const repoOptsBase = {};
+  if (opts.spreadsheet) repoOptsBase.spreadsheet = opts.spreadsheet;
+  if (opts.propertiesService) repoOptsBase.propertiesService = opts.propertiesService;
+  if (opts.sheetsApi) repoOptsBase.sheetsApi = opts.sheetsApi;
+
+  const repoNormal = new RepoClass(repoOptsBase);
+  const repoBloque = new RepoClass(repoOptsBase);
+  const ss = repoNormal.getSpreadsheet();
+
+  const hojasCandidatas = Array.isArray(opts.hojas) && opts.hojas.length > 0
+    ? opts.hojas
+    : [
+      'MOVIMIENTOS',
+      'CAPAS_FIFO',
+      'REPROCESOS',
+      'REPROCESO_LINEAS',
+      'DOCUMENTOS',
+      'PENDIENTES',
+      'ATRIBUTOS',
+      'REGLAS_CLASIFICACION',
+      'CATALOGO',
+      'AGRUPACIONES',
+      'IMPORTACIONES',
+      'CUADRES',
+      'STOCK_ACTUAL',
+      'CIERRE_DIA'
+    ];
+
+  const hojasExistentes = hojasCandidatas.filter(h => ss && typeof ss.getSheetByName === 'function' && ss.getSheetByName(h));
+  const precarga = repoBloque.preloadTables(hojasExistentes, { forzarBatchGet: true, sheetsApi: opts.sheetsApi });
+  if (!precarga.usedBatchGet) {
+    const aviso = '[comparar] Servicio avanzado Sheets (batchGet) no disponible; no se pudo comparar.';
+    logFn(aviso);
+    return {
+      ok: false,
+      iguales: false,
+      total_diferencias: 0,
+      hojas_comparadas: [],
+      diferencias: [],
+      error: aviso
+    };
+  }
+
+  const diferencias = [];
+  for (const hoja of hojasExistentes) {
+    const filasNormal = repoNormal.readTable(hoja);
+    const filasBloque = repoBloque.readTable(hoja);
+    if (filasNormal.length !== filasBloque.length) {
+      const diff = {
+        hoja,
+        fila: 0,
+        columna: '__filas__',
+        valor_normal: filasNormal.length,
+        tipo_normal: 'number',
+        valor_bloque: filasBloque.length,
+        tipo_bloque: 'number'
+      };
+      diferencias.push(diff);
+      logFn(`[comparar] hoja=${hoja} fila=TOTAL col=__filas__ normal=${filasNormal.length}(number) bloque=${filasBloque.length}(number)`);
+    }
+    const maxFilas = Math.max(filasNormal.length, filasBloque.length);
+    for (let i = 0; i < maxFilas; i++) {
+      const rn = filasNormal[i] || {};
+      const rb = filasBloque[i] || {};
+      const cols = new Set([...Object.keys(rn), ...Object.keys(rb)]);
+      for (const col of cols) {
+        const vn = rn[col];
+        const vb = rb[col];
+        if (!valoresIguales(vn, vb)) {
+          const tn = tipoValor(vn);
+          const tb = tipoValor(vb);
+          const diff = {
+            hoja,
+            fila: i + 2,
+            columna: col,
+            valor_normal: vn,
+            tipo_normal: tn,
+            valor_bloque: vb,
+            tipo_bloque: tb
+          };
+          diferencias.push(diff);
+          logFn(`[comparar] hoja=${hoja} fila=${i + 2} col=${col} normal=${JSON.stringify(vn)}(${tn}) bloque=${JSON.stringify(vb)}(${tb})`);
+        }
+      }
+    }
+  }
+
+  if (diferencias.length === 0) {
+    logFn('[comparar] IGUALES');
+  } else {
+    logFn(`[comparar] DIFERENCIAS: ${diferencias.length}`);
+  }
+
+  return {
+    ok: true,
+    iguales: diferencias.length === 0,
+    total_diferencias: diferencias.length,
+    hojas_comparadas: hojasExistentes,
+    diferencias
+  };
+}
+
+/**
  * Resuelve el servicio del cuadre de la noche (T-040).
  * Función interna: no se expone en docs/API_PUBLICA.md.
  * @param {Object} [options]
@@ -2798,6 +2966,8 @@ if (typeof module !== 'undefined' && module.exports) {
     apiSalir,
     adminConfigurarUrlApp,
     adminMedirVelocidad,
+    adminConfigurarLecturaEnBloque,
+    adminCompararLecturas,
     crearUsuario,
     regenerarEnlace,
     desactivarUsuario,
