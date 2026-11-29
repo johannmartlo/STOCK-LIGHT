@@ -99,6 +99,35 @@
       });
     }
 
+    function renderSelloUltimaImportacion(data) {
+      if (typeof document === 'undefined') return;
+      const info = data && data.ultima_importacion;
+      const destinos = [
+        { refId: 'deskTotalDelta', id: 'inicioSelloImportacionDesk' },
+        { refId: 'mobTotalDelta', id: 'inicioSelloImportacionMob' }
+      ];
+      destinos.forEach(function (dest) {
+        const ref = document.getElementById(dest.refId);
+        let sello = document.getElementById(dest.id);
+        if (!sello && ref && ref.parentNode && info && info.hora) {
+          sello = document.createElement('span');
+          sello.id = dest.id;
+          sello.className = 'sl-cierre-sello';
+          sello.setAttribute('role', 'status');
+          ref.parentNode.insertBefore(sello, ref.nextSibling);
+        }
+        if (!sello) return;
+        if (!info || !info.hora) {
+          sello.textContent = '';
+          sello.classList.add('sl-hidden');
+          return;
+        }
+        sello.textContent = 'Última importación a las ' + String(info.hora);
+        sello.classList.toggle('sl-cierre-sello-otro-dia', Boolean(info.otro_dia));
+        sello.classList.remove('sl-hidden');
+      });
+    }
+
     const SIGLAS_LEGIBLES = new Set([
       'G', 'GG', 'GGG', 'M', 'MM', 'MMM', 'I', 'II', 'EPS', 'POOL',
       'HD', 'TDA', 'SAT', 'SL', 'SA', 'SLL', 'IFCO', 'LL', 'S/C'
@@ -305,6 +334,8 @@
 
     const SLImp = {
       archivos: [], // { id, nombre, texto, codificacion, preview, tipoOrden, error }
+      hashLote: '',
+      resumenLote: null,
       confirmando: false,
       stockInicialTexto: '',
       stockInicialPreview: null,
@@ -880,7 +911,12 @@
 
       if (SLImp.archivos.length === 0) {
         setVisibilidad('impPreviewWrap', false);
+        setVisibilidad('impLoteSummary', false);
         list.innerHTML = '';
+        if (btnConf) {
+          btnConf.textContent = 'Importar todo';
+          btnConf.disabled = true;
+        }
         return;
       }
 
@@ -889,8 +925,32 @@
       SLImp.archivos = res.ordenados;
       list.innerHTML = res.html;
 
+      const resumen = SLImp.resumenLote || {};
+      const sumEl = document.getElementById('impLoteSummary');
+      if (sumEl) {
+        const nuevos = resumen.documentosNuevos || {};
+        const ya = resumen.yaImportados || {};
+        const cEntran = Number(resumen.cajasEntran || 0);
+        const cSalen = Number(resumen.cajasSalen || 0);
+        const detalle = [
+          '<b>Resumen conjunto</b>',
+          'Nuevos: ' + fmt(Number(nuevos.RECEPCIONES || 0)) + ' recepciones y ' + fmt(Number(nuevos.VENTAS || 0)) + ' ventas',
+          'Ya importados: ' + fmt(Number(ya.RECEPCIONES || 0)) + ' recepciones y ' + fmt(Number(ya.VENTAS || 0)) + ' ventas',
+          'Entran ' + fmt(cEntran) + ' cj · salen ' + fmt(cSalen) + ' cj',
+          'Pendientes: ' + fmt(Number(resumen.documentosPendientes || 0)) + ' albaranes y ' + fmt(Number(resumen.lineasPendientes || 0)) + ' líneas',
+          'Modificados en Hispatec: ' + fmt(Number(resumen.modificadosEnErp || 0))
+        ];
+        if (resumen.confeccionadoTexto) detalle.push(resumen.confeccionadoTexto);
+        if (resumen.fechaEntregaTexto) detalle.push(resumen.fechaEntregaTexto);
+        if (Array.isArray(resumen.avisos) && resumen.avisos.length) detalle.push('Avisos: ' + resumen.avisos.join(' · '));
+        sumEl.innerHTML = '<div class="sl-imp-details-body">' + detalle.map(esc).join('<br>') + '</div>';
+        setVisibilidad('impLoteSummary', true);
+      }
+
       if (btnConf) {
-        btnConf.disabled = !res.hayAlgoConfirmable || SLImp.confirmando;
+        const hayAlgo = Boolean(resumen.hayAlgoConfirmable);
+        btnConf.textContent = hayAlgo ? 'Importar todo' : 'Nada nuevo que importar';
+        btnConf.disabled = !hayAlgo || SLImp.confirmando;
       }
     }
 
@@ -911,28 +971,23 @@
         });
       }))
       .then(function (leidos) {
-        const ordenados = ordenarArchivosImportacion(leidos);
-        return Promise.all(ordenados.map(function (item) {
-          return window.SLBridge.call('apiPrevisualizarImportacionCsv', item.texto)
-            .then(function (preview) {
+        return window.SLBridge.call('apiPrevisualizarLote', leidos.map(function (item) { return item.texto; }))
+          .then(function (respuesta) {
+            SLImp.hashLote = respuesta && respuesta.hash_lote || '';
+            SLImp.resumenLote = respuesta && respuesta.resumen || null;
+            return (respuesta && Array.isArray(respuesta.archivos) ? respuesta.archivos : []).map(function (item) {
+              const fuente = leidos[Number(item.indice)] || {};
               return {
-                nombre: item.nombre,
-                texto: item.texto,
-                codificacion: item.codificacion,
-                preview: preview,
-                error: null
-              };
-            })
-            .catch(function (err) {
-              return {
-                nombre: item.nombre,
-                texto: item.texto,
-                codificacion: item.codificacion,
-                preview: null,
-                error: err && err.message ? err.message : String(err)
+                indice: Number(item.indice),
+                nombre: fuente.nombre || ('archivo-' + (Number(item.indice) + 1) + '.csv'),
+                texto: fuente.texto || '',
+                codificacion: fuente.codificacion || '',
+                tipoCsv: item.tipoCsv,
+                preview: item.preview || null,
+                error: item.error || null
               };
             });
-        }));
+          });
       })
       .then(function (resultados) {
         SLImp.archivos = ordenarArchivosImportacion(resultados);
@@ -947,32 +1002,9 @@
       });
     }
 
-    function confirmarUnArchivoPorTramos(archivo, onProgreso) {
-      const hash = archivo.preview && archivo.preview.hash ? archivo.preview.hash : '';
-      let intentos = 0;
-      function paso() {
-        intentos++;
-        return window.SLBridge.call('apiConfirmarImportacionCsv', archivo.texto, hash)
-          .then(function (res) {
-            if (typeof onProgreso === 'function') onProgreso(res, intentos);
-            if (res && res.status === 'EN_CURSO' && intentos < 25) {
-              return paso();
-            }
-            return res;
-          });
-      }
-      return paso();
-    }
-
     function confirmarImportacionTodos() {
       if (SLImp.confirmando || SL.rol === 'CONSULTA') return;
-      const pendientesConfirmar = ordenarArchivosImportacion(SLImp.archivos).filter(function (a) {
-        if (!a || a.error || !a.preview) return false;
-        const docs = Array.isArray(a.preview.documentos) ? a.preview.documentos : [];
-        const docsYa = docs.filter(function (d) { return d.estado === 'YA_IMPORTADO'; });
-        return !(docs.length > 0 && docsYa.length === docs.length);
-      });
-      if (pendientesConfirmar.length === 0) return;
+      if (!SLImp.hashLote || !SLImp.resumenLote || !SLImp.resumenLote.hayAlgoConfirmable) return;
 
       SLImp.confirmando = true;
       setVisibilidad('impErrorBox', false);
@@ -999,40 +1031,28 @@
         modificados: 0
       };
 
-      let cadena = Promise.resolve();
-      pendientesConfirmar.forEach(function (archivo, idx) {
-        cadena = cadena.then(function () {
-          const lbl = document.getElementById('impProgressLabel');
-          const pct = document.getElementById('impProgressPct');
-          const fill = document.getElementById('impProgressFill');
-          const progreso = Math.round((idx / pendientesConfirmar.length) * 100);
-          if (lbl) lbl.textContent = 'Importando ' + archivo.nombre + ' (' + (idx + 1) + '/' + pendientesConfirmar.length + ')…';
-          if (pct) pct.textContent = progreso + '%';
-          if (fill) fill.style.width = progreso + '%';
+      const textos = [];
+      SLImp.archivos.forEach(function (archivo) { textos[Number(archivo.indice)] = archivo.texto; });
+      const progresoLabel = document.getElementById('impProgressLabel');
+      if (progresoLabel) progresoLabel.textContent = 'Importando el lote…';
+      const fillInicio = document.getElementById('impProgressFill');
+      if (fillInicio) fillInicio.style.width = '15%';
 
-          return confirmarUnArchivoPorTramos(archivo, function (resTramo, nTramo) {
-            if (resTramo && resTramo.status === 'EN_CURSO' && lbl) {
-              lbl.textContent = 'Importando ' + archivo.nombre + ' · tramo ' + nTramo + '…';
-            }
-          }).then(function (res) {
-            totalesRes.archivos++;
-            if (res && res.yaImportado) {
-              totalesRes.yaImportados++;
-              return;
-            }
-            const docsRes = Array.isArray(res && res.documentos) ? res.documentos : [];
-            const cajasPorAlb = resumirCajasPorAlbaranCsv(archivo.texto);
+      window.SLBridge.call('apiConfirmarLote', textos, SLImp.hashLote)
+        .then(function (respuesta) {
+          if (respuesta && respuesta.status === 'HASH_LOTE_NO_COINCIDE') {
+            throw new Error(respuesta.error || 'Los archivos han cambiado. Repite la vista previa.');
+          }
+          const confirmados = Array.isArray(respuesta && respuesta.importados) ? respuesta.importados : [];
+          totalesRes.archivos = confirmados.length;
+          confirmados.forEach(function (item) {
+            const resultado = item.resultado || {};
+            if (resultado.yaImportado) totalesRes.yaImportados++;
+            const docsRes = Array.isArray(resultado.documentos) ? resultado.documentos : [];
             docsRes.forEach(function (d) {
               if (d.estado === 'NUEVO' && (d.estadoProceso === 'CONFIRMADO' || d.estadoProceso === 'CONFIRMADO_PARCIAL' || !d.estadoProceso)) {
                 totalesRes.documentosAplicados++;
-                const claveAlb = (String(d.serie || '') + '/' + String(d.numero || '')).toUpperCase();
-                const cj = Number(
-                  d.totalCajas ||
-                  d.cajasAplicadas ||
-                  (d.resumen && d.resumen.cajasOk) ||
-                  cajasPorAlb.get(claveAlb) ||
-                  0
-                );
+                const cj = Number(d.totalCajas || d.cajasAplicadas || (d.resumen && d.resumen.cajasOk) || 0);
                 if (d.tipoDoc === 'ENTRADA') totalesRes.cajasEntran += cj;
                 else totalesRes.cajasSalen += cj;
               } else if (d.estado === 'STOCK_INSUFICIENTE' || d.estadoProceso === 'PENDIENTE_REVISION') {
@@ -1041,17 +1061,12 @@
                 totalesRes.modificados++;
               }
             });
-            if (res && res.reintentoPendientes) {
-              const ap = Number((res.reintentoPendientes.aplicados && res.reintentoPendientes.aplicados.total) || 0);
-              const dc = Number(res.reintentoPendientes.documentosConfirmados || 0);
+            if (resultado.reintentoPendientes) {
+              const ap = Number((resultado.reintentoPendientes.aplicados && resultado.reintentoPendientes.aplicados.total) || 0);
+              const dc = Number(resultado.reintentoPendientes.documentosConfirmados || 0);
               totalesRes.pendientesResueltas += Math.max(dc, ap);
             }
           });
-        });
-      });
-
-      cadena
-        .then(function () {
           const fill = document.getElementById('impProgressFill');
           const pct = document.getElementById('impProgressPct');
           if (fill) fill.style.width = '100%';
@@ -1061,7 +1076,8 @@
           if (resWrap) {
             resWrap.innerHTML =
               '<div class="sl-card-flat" style="border-color:rgba(74,222,128,.35)">' +
-              '<div style="font-weight:700;font-size:16px;color:var(--sl-green)">Importación completada</div>' +
+              '<div style="font-weight:700;font-size:16px;color:' + (respuesta && respuesta.success === false ? 'var(--sl-amber)' : 'var(--sl-green)') + '">' + (respuesta && respuesta.success === false ? 'Lote importado parcialmente' : (respuesta && respuesta.status === 'SIN_CAMBIOS' ? 'Nada nuevo que importar' : 'Importación completada')) + '</div>' +
+              (respuesta && respuesta.success === false ? '<div class="sl-alert-box amber" style="margin-top:10px">Falló el archivo ' + esc(String(Number(respuesta.archivo) + 1)) + ': ' + esc(respuesta.error || 'error de importación') + '. Se confirmaron ' + fmt(confirmados.length) + ' archivo(s) antes del fallo.</div>' : '') +
               '<div class="sl-si-grid" style="margin-top:12px">' +
               '<div class="sl-pend-item"><span style="font-size:12px;color:var(--sl-text-secondary)">Documentos aplicados</span><span class="sl-mono" style="font-size:22px;font-weight:700">' + fmt(totalesRes.documentosAplicados) + '</span></div>' +
               '<div class="sl-pend-item"><span style="font-size:12px;color:var(--sl-text-secondary)">Cajas que entran</span><span class="sl-mono" style="font-size:22px;font-weight:700;color:var(--sl-green)">' + esc(fmtSigned(Math.abs(totalesRes.cajasEntran || 0))) + '</span></div>' +
@@ -1082,8 +1098,12 @@
             if (bPe) bPe.addEventListener('click', abrirPendientes);
           }
 
-          SLImp.archivos = [];
-          renderPrevisualizacionImportacion();
+          if (!respuesta || respuesta.success !== false) {
+            SLImp.archivos = [];
+            SLImp.hashLote = '';
+            SLImp.resumenLote = null;
+            renderPrevisualizacionImportacion();
+          }
           cargarInicio({ silencioso: true });
         })
         .catch(function (err) {
@@ -1097,7 +1117,7 @@
           SLImp.confirmando = false;
           window.removeEventListener('beforeunload', onBeforeUnload);
           setVisibilidad('impProgressWrap', false);
-          if (btnConf) btnConf.disabled = false;
+          renderPrevisualizacionImportacion();
         });
     }
 
@@ -2580,6 +2600,7 @@
         mobDelta.innerHTML = resumenHtml;
         mobDelta.style.color = 'var(--sl-text-secondary)';
       }
+      renderSelloUltimaImportacion(data);
 
       renderGraficoOrdenador();
       renderGraficoMovil();
@@ -2793,6 +2814,8 @@
       if (btnLimpImp) {
         btnLimpImp.addEventListener('click', function () {
           SLImp.archivos = [];
+          SLImp.hashLote = '';
+          SLImp.resumenLote = null;
           setVisibilidad('impErrorBox', false);
           setVisibilidad('impResultadoWrap', false);
           renderPrevisualizacionImportacion();

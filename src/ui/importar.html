@@ -6,7 +6,7 @@
       </button>
       <div style="min-width:0">
         <h1 class="sl-page-title">Importar de Hispatec</h1>
-        <p class="sl-page-sub">Suelta recepciones y ventas del día. Recepciones siempre entran primero.</p>
+        <p class="sl-page-sub">Suelta aquí las recepciones y las ventas (puedes soltar las dos a la vez).</p>
       </div>
     </div>
 
@@ -33,7 +33,7 @@
           <path d="M9 15l3-3 3 3"></path>
         </svg>
       </div>
-      <div style="font-weight:600;font-size:15px">Suelta aquí los CSV de recepciones y ventas</div>
+      <div style="font-weight:600;font-size:15px">Suelta aquí las recepciones y las ventas (puedes soltar las dos a la vez)</div>
       <div style="font-size:13px;color:var(--sl-text-secondary);margin-top:4px">O pulsa para elegir uno o varios archivos a la vez</div>
       <div style="margin-top:12px">
         <span class="sl-ghost" style="pointer-events:none">Elegir archivos CSV</span>
@@ -47,6 +47,7 @@
     <!-- Previsualización de archivos -->
     <div id="impPreviewWrap" class="sl-hidden">
       <div id="impPreviewList" class="sl-imp-files"></div>
+      <div id="impLoteSummary" class="sl-imp-summary sl-hidden"></div>
 
       <!-- Barra de progreso durante confirmación -->
       <div id="impProgressWrap" class="sl-progress-card sl-hidden" role="status" aria-live="polite">
@@ -62,7 +63,7 @@
 
       <!-- Barra de confirmación -->
       <div id="impConfirmBar" class="sl-imp-confirm-bar" data-solo-escritura="1">
-        <button type="button" id="btnConfirmarImportacion" class="sl-btn sl-btn-lg" data-solo-escritura="1">Confirmar importación</button>
+        <button type="button" id="btnConfirmarImportacion" class="sl-btn sl-btn-lg" data-solo-escritura="1">Importar todo</button>
         <button type="button" id="btnLimpiarImportacion" class="sl-ghost sl-btn-lg">Limpiar</button>
       </div>
       <div id="impConfirmHint" style="text-align:center;font-size:12px;color:var(--sl-text-secondary);margin-top:8px">

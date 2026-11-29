@@ -475,6 +475,7 @@ class InicioService {
         'REPROCESOS',
         'REPROCESO_LINEAS',
         'DOCUMENTOS',
+        'IMPORTACIONES',
         'PENDIENTES',
         'ATRIBUTOS',
         'REGLAS_CLASIFICACION',
@@ -487,6 +488,7 @@ class InicioService {
     const reprocesos = _leerTablaSeguraInicio_(() => (typeof this.repo.getReprocesos === 'function' ? this.repo.getReprocesos() : []));
     const reprocesoLineas = _leerTablaSeguraInicio_(() => (typeof this.repo.getReprocesoLineas === 'function' ? this.repo.getReprocesoLineas() : []));
     const documentos = _leerTablaSeguraInicio_(() => (typeof this.repo.getDocumentos === 'function' ? this.repo.getDocumentos() : []));
+    const importaciones = _leerTablaSeguraInicio_(() => (typeof this.repo.getImportaciones === 'function' ? this.repo.getImportaciones() : []));
 
     const pendSvc = this._resolverPendientesService_();
     const pendientesResumen = (pendSvc && typeof pendSvc.listarPendientes === 'function')
@@ -963,6 +965,30 @@ class InicioService {
       ventas: maxVentasCsv || null
     };
 
+    // T-048: sello de la última importación confirmada, en hora de Madrid.
+    const confirmadas = importaciones.filter(fila => String(fila && fila.estado || '').trim().toUpperCase() === 'CONFIRMADA');
+    let ultimaImportacion = null;
+    let ultimaImportacionMs = -Infinity;
+    for (const fila of confirmadas) {
+      const valor = fila && fila.fecha_hora;
+      const ms = valor instanceof Date ? valor.getTime() : Date.parse(String(valor || ''));
+      if (!Number.isFinite(ms) || ms < ultimaImportacionMs) continue;
+      ultimaImportacionMs = ms;
+      const fechaHora = new Date(ms);
+      const partes = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+      }).formatToParts(fechaHora);
+      const parte = tipo => (partes.find(p => p.type === tipo) || {}).value || '';
+      const fecha = `${parte('year')}-${parte('month')}-${parte('day')}`;
+      ultimaImportacion = {
+        fecha_hora: valor instanceof Date ? valor.toISOString() : String(valor),
+        fecha,
+        hora: `${parte('hour')}:${parte('minute')}`,
+        otro_dia: fecha !== fechaFin
+      };
+    }
+
     // 8. Últimos 12 movimientos (priorizando los últimos 14 días, T-045 regla 8)
     const opsSvc = this._resolverOperacionesService_();
     const fechaInicio14 = _sumarDiasIsoInicio_(fechaFin, -13);
@@ -1113,6 +1139,7 @@ class InicioService {
       pendientes,
       destrio7,
       importado_hasta: importadoHasta,
+      ultima_importacion: ultimaImportacion,
       ultimos,
       ultimo_movimiento_hora: ultimoMovimientoHora,
       cierre

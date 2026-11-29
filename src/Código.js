@@ -27,6 +27,8 @@ if (typeof require !== 'undefined') {
   try { catSvcMod = require('./CatalogoService'); } catch (e) {}
   let importacionMod = null;
   try { importacionMod = require('./importacion/ImportacionService'); } catch (e) {}
+  let importacionLoteMod = null;
+  try { importacionLoteMod = require('./importacion/ImportacionLoteService'); } catch (e) {}
   let pendientesMod = null;
   try { pendientesMod = require('./importacion/PendientesService'); } catch (e) {}
   let semillaMod = null;
@@ -68,6 +70,7 @@ if (typeof require !== 'undefined') {
   if (masterInitMod) global.MasterInitializationService = masterInitMod.MasterInitializationService;
   if (catSvcMod) global.CatalogoService = catSvcMod.CatalogoService;
   if (importacionMod) global.ImportacionService = importacionMod.ImportacionService;
+  if (importacionLoteMod) global.ImportacionLoteService = importacionLoteMod.ImportacionLoteService;
   if (pendientesMod) global.PendientesService = pendientesMod.PendientesService;
   if (semillaMod) global.sembrarCatalogoEnRepositorio_ = semillaMod.sembrarCatalogoEnRepositorio_;
   if (instalacionMod) global.adminInstalarStockLight = global.adminInstalarStockLight || instalacionMod.adminInstalarStockLight;
@@ -1317,6 +1320,70 @@ function apiConfirmarImportacionCsv(textoCsv, hash, options = {}) {
     pendientesService: options.pendientesService
   });
   return service.confirmar(textoCsv, hash, user);
+}
+
+/**
+ * Previsualiza varios CSV como una importación única, simulando las recepciones antes que las ventas (T-048).
+ * Categoría: LECTURA; requiere rol ENCARGADO.
+ * @param {Array<string>} textos
+ * @param {Object} [options]
+ * @returns {Object}
+ */
+function apiPrevisualizarLote(textos, options = {}) {
+  exigirSesionApi_();
+  const ServiceClass = typeof ImportacionLoteService !== 'undefined'
+    ? ImportacionLoteService
+    : (typeof require !== 'undefined' ? require('./importacion/ImportacionLoteService').ImportacionLoteService : null);
+  if (!ServiceClass) throw new Error('ImportacionLoteService no está disponible.');
+  const repo = options.repository || new SheetsRepository();
+  const service = new ServiceClass({
+    repository: repo,
+    movementService: options.movementService,
+    catalogoService: options.catalogoService,
+    configCatalogo: options.configCatalogo,
+    umbralTramos: options.umbralTramos,
+    lockService: options.lockService,
+    pendientesService: options.pendientesService,
+    clientesExcluidos: options.clientesExcluidos,
+    fuenteEntradas: options.fuenteEntradas,
+    fechaCorte: options.fechaCorte,
+    clientesFechaEntrega: options.clientesFechaEntrega,
+    propertiesService: options.propertiesService
+  });
+  return service.previsualizar(textos);
+}
+
+/**
+ * Confirma, en el orden de la vista previa conjunta, todos los archivos del lote (T-048).
+ * Categoría: ESCRITURA; el usuario de auditoría lo decide el servidor; requiere ENCARGADO.
+ * @param {Array<string>} textos
+ * @param {string} hashLote
+ * @param {Object} [options]
+ * @returns {Object}
+ */
+function apiConfirmarLote(textos, hashLote, options = {}) {
+  exigirSesionApi_();
+  const user = usuarioActual_(options && options.session);
+  const ServiceClass = typeof ImportacionLoteService !== 'undefined'
+    ? ImportacionLoteService
+    : (typeof require !== 'undefined' ? require('./importacion/ImportacionLoteService').ImportacionLoteService : null);
+  if (!ServiceClass) throw new Error('ImportacionLoteService no está disponible.');
+  const repo = options.repository || new SheetsRepository();
+  const service = new ServiceClass({
+    repository: repo,
+    movementService: options.movementService,
+    catalogoService: options.catalogoService,
+    configCatalogo: options.configCatalogo,
+    umbralTramos: options.umbralTramos,
+    lockService: options.lockService,
+    pendientesService: options.pendientesService,
+    clientesExcluidos: options.clientesExcluidos,
+    fuenteEntradas: options.fuenteEntradas,
+    fechaCorte: options.fechaCorte,
+    clientesFechaEntrega: options.clientesFechaEntrega,
+    propertiesService: options.propertiesService
+  });
+  return service.confirmar(textos, hashLote, user);
 }
 
 /**
@@ -3260,6 +3327,8 @@ if (typeof module !== 'undefined' && module.exports) {
     apiProcesarSalidaDocumento,
     apiPrevisualizarImportacionCsv,
     apiConfirmarImportacionCsv,
+    apiPrevisualizarLote,
+    apiConfirmarLote,
     apiPrevisualizarStockInicial,
     apiConfirmarStockInicial,
     adminPrevisualizarStockInicialDesdeHoja,

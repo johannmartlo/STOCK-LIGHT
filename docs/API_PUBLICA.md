@@ -76,6 +76,8 @@ no las expone.
 | `apiProcesarSalidaDocumento` | `src/Código.js` | ESCRITURA | Procesa una salida; usuario del servidor. |
 | `apiPrevisualizarImportacionCsv` | `src/Código.js` | LECTURA | Previsualiza un CSV de Hispatec sin escribir en ninguna hoja (T-007). |
 | `apiConfirmarImportacionCsv` | `src/Código.js` | ESCRITURA | Confirma un CSV de Hispatec en lote; usuario del servidor (T-007). |
+| `apiPrevisualizarLote` | `src/Código.js` | LECTURA | Previsualiza juntos varios CSV; simula primero las recepciones y encadena el estado para las ventas; rol ENCARGADO (T-048). |
+| `apiConfirmarLote` | `src/Código.js` | ESCRITURA | Confirma los CSV del lote en el orden de la vista previa; usuario del servidor; rol ENCARGADO (T-048). |
 | `apiPrevisualizarStockInicial` | `src/Código.js` | ESCRITURA | Previsualiza un CSV de stock inicial sin escribir; rol ADMIN (T-011). |
 | `apiConfirmarStockInicial` | `src/Código.js` | ESCRITURA | Confirma el stock inicial en un solo lock; rol ADMIN y usuario del servidor (T-011). |
 | `apiListarPendientes` | `src/Código.js` | LECTURA | Lista los pendientes agrupados por motivo y documento; rol CONSULTA (T-008). |

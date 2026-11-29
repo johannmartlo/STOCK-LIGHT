@@ -16,11 +16,11 @@ Esta guía explica lo que se hace cada día en Stock Light. Está pensada para e
 1. En Hispatec, exporta el informe de **RECEPCIONES** (no el de entradas o compras) **del día** y el de **ventas de hoy a mañana**: los albaranes de Eroski llevan fecha del día siguiente y la app salta lo que ya está importado. No los abras ni los cambies: se importan tal cual. El responsable deja el CSV de ventas **depurado de ventas de otros almacenes** antes de pasarlo.
 2. En Stock Light, entra en **Importar**. Arrastra los dos archivos a la vez o pulsa **Elegir archivos CSV**.
 3. La app pone sola las recepciones antes que las ventas. Espera a que termine de leerlos y revisa la vista previa.
-4. Si todo tiene sentido, pulsa **Confirmar importación**. Si te has equivocado de archivo, pulsa **Limpiar** y vuelve a empezar.
+4. Revisa el resumen conjunto y pulsa **Importar todo** una sola vez. Si te has equivocado de archivo, pulsa **Limpiar** y vuelve a empezar.
 
 ![Vista previa de recepciones y ventas](guia/02-importar-1440.png)
 
-La pantalla todavía dice «compras»: es el informe de recepciones de Hispatec.
+La vista previa conjunta muestra los documentos nuevos y ya importados, las cajas que entran y salen, los pendientes, los albaranes modificados y los avisos. Las ventas se simulan después de las recepciones del lote, aunque hayas soltado primero el CSV de ventas.
 
 Qué significa cada fila de la vista previa:
 
