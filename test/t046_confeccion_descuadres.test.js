@@ -1000,10 +1000,11 @@ test('9. Invariantes (30 semillas): consistencia, FIFO, bajo pedido >= 0, stock 
       movementService: env.movementService,
       catalogoService: env.catalogoService,
       lockService: env.lockService,
-      umbralTramo: 1
+      umbralTramos: 1
     });
     const rTramo = impPorTrozos.confirmar(csvCompleto, '', 'encargado@ficticio.test');
     assert.strictEqual(rTramo.conteos.nuevos, 2, `Semilla ${seed}: deben aplicarse los 2 albaranes`);
+    assert.strictEqual(rTramo.tramos, 2, `Semilla ${seed}: con umbralTramos=1 debe ejecutarse en 2 tramos`);
     const movsTrasTramo = env.repo.getMovimientos().length;
     const rIdemp = impPorTrozos.confirmar(csvCompleto, '', 'encargado@ficticio.test');
     assert.ok(rIdemp.status === 'YA_IMPORTADO' || (rIdemp.conteos && rIdemp.conteos.nuevos === 0), `Semilla ${seed}: reimportar por trozos debe ser idempotente`);
@@ -1110,6 +1111,77 @@ test('9. Invariantes (30 semillas): consistencia, FIFO, bajo pedido >= 0, stock 
     assert.strictEqual(stockDe(env.repo, 'TOMATE FICTICIO CIELO', 'CAJA CARTON'), hayCieloCarton, `Semilla ${seed}: Cielo Cartón === hay`);
     assert.strictEqual(stockDe(env.repo, 'TOMATE FICTICIO CIELO', 'CAJA MADERA'), hayCieloMadera, `Semilla ${seed}: Cielo Madera === hay`);
   }
+});
+
+// 10. Corrección 1: BAJO_PEDIDO_SOBRANTE con acción «Se quedan en cámara» (SE_QUEDAN) + Deshacer
+test('10. Bajo pedido con 15 en stock y contadas 15: SE_QUEDAN no crea movimientos, total_pendientes = 0 y deshacer la restaura', () => {
+  const env = crearEntorno('2026-11-29');
+
+  Codigo.adminConfigurarBajoPedido([
+    {
+      articulo: 'TOMATE FICTICIO BRISA 500',
+      origenes: [{ articulo: 'TOMATE FICTICIO BRISA GRANEL' }]
+    }
+  ], { repository: env.repo, session: env.sessionOwner, lockService: env.lockService });
+
+  registrarEntradaFicticia(env, {
+    codigo_articulo: 'TOMATE FICTICIO BRISA 500',
+    codigo_envase: 'EPS 106',
+    cajas: 15,
+    fecha_negocio: '2026-11-28',
+    usuario: 'admin@ficticio.test'
+  });
+
+  const cuadre = env.cuadreService.obtenerCuadre();
+  env.cuadreService.confirmarFamilia({
+    id_cuadre: cuadre.id_cuadre,
+    familia: 'BRISA',
+    lineas: [
+      { articulo: 'TOMATE FICTICIO BRISA 500', envase: 'EPS 106', deberia: 15, hay: 15 }
+    ]
+  }, 'encargado@ficticio.test');
+
+  const anAntes = env.descuadreService.analizar('2026-11-29');
+  assert.strictEqual(anAntes.total_pendientes, 1);
+  const prop = anAntes.sin_explicacion.find(p => p.tipo === 'BAJO_PEDIDO_SOBRANTE');
+  assert.ok(prop, 'Debe aparecer la propuesta BAJO_PEDIDO_SOBRANTE');
+  assert.ok(Array.isArray(prop.acciones) && prop.acciones.includes('DESTRIO') && prop.acciones.includes('SE_QUEDAN'));
+
+  const movsAntes = env.repo.getMovimientos().length;
+  const resSeQuedan = env.descuadreService.confirmarPropuesta(
+    Object.assign({}, prop, { accion: 'SE_QUEDAN' }),
+    'encargado@ficticio.test'
+  );
+  assert.strictEqual(resSeQuedan.success, true);
+  assert.strictEqual(resSeQuedan.tipo, 'SE_QUEDAN');
+  assert.strictEqual(resSeQuedan.ids_movimientos.length, 0);
+  assert.strictEqual(env.repo.getMovimientos().length, movsAntes, 'SE_QUEDAN no debe crear ningún movimiento');
+  assert.strictEqual(stockDe(env.repo, 'TOMATE FICTICIO BRISA 500', 'EPS 106'), 15, 'El stock debe seguir en 15');
+
+  const lineasCuadre = env.repo.getCuadreLineas();
+  const linea = lineasCuadre.find(l => l.id_linea_cuadre === prop.id_linea_cuadre);
+  assert.ok(linea);
+  assert.strictEqual(linea.estado_revision, 'REVISADA');
+  assert.strictEqual(linea.tipo_resolucion, 'SE_QUEDAN');
+
+  const anDespues = env.descuadreService.analizar('2026-11-29');
+  assert.strictEqual(anDespues.total_pendientes, 0, 'Tras SE_QUEDAN no debe contar en quedan N');
+  assert.strictEqual(anDespues.quedan, 0);
+
+  // Deshacer la devuelve a pendiente
+  const resDes = env.descuadreService.deshacerConfirmacion(resSeQuedan.id_confirmacion, 'encargado@ficticio.test');
+  assert.strictEqual(resDes.success, true);
+  assert.strictEqual(env.repo.getMovimientos().length, movsAntes, 'Deshacer SE_QUEDAN tampoco crea movimientos');
+  assert.strictEqual(stockDe(env.repo, 'TOMATE FICTICIO BRISA 500', 'EPS 106'), 15);
+
+  const anTrasDes = env.descuadreService.analizar('2026-11-29');
+  assert.strictEqual(anTrasDes.total_pendientes, 1, 'Tras deshacer vuelve a aparecer como pendiente');
+  assert.ok(anTrasDes.sin_explicacion.some(p => p.tipo === 'BAJO_PEDIDO_SOBRANTE'));
+
+  // Verificar botón en src/ui/descuadres.html
+  const uiHtml = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'descuadres.html'), 'utf8');
+  assert.ok(uiHtml.includes('Se quedan en cámara'));
+  assert.ok(uiHtml.includes('data-desc-accion="SE_QUEDAN"'));
 });
 
 console.log('\n================================================================');

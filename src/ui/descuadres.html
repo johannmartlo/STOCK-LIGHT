@@ -195,6 +195,9 @@
         botones.push(
           '<button type="button" class="sl-btn sl-descuadres-btn" data-desc-accion="DESTRIO" data-desc-id="' + esc(prop.id) + '">Apuntar destrío</button>'
         );
+        botones.push(
+          '<button type="button" class="sl-ghost sl-descuadres-btn" data-desc-accion="SE_QUEDAN" data-desc-id="' + esc(prop.id) + '">Se quedan en cámara</button>'
+        );
       } else {
         if (Number(prop.diferencia || 0) < 0) {
           botones.push(

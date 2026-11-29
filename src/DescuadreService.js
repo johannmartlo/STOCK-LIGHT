@@ -343,7 +343,7 @@ function analizarDescuadresPuro_(datos) {
     const cfg = obtenerConfigBajoPedido(linea.articulo, linea.envase) || { bajoPedido: false };
     linea.es_bajo_pedido = Boolean(cfg.bajoPedido);
 
-    if (linea.estado_revision === 'CONFIRMADA') {
+    if (linea.estado_revision === 'CONFIRMADA' || linea.estado_revision === 'REVISADA') {
       confirmadas.push(linea);
       continue;
     }
@@ -524,7 +524,7 @@ function analizarDescuadresPuro_(datos) {
         cifra: `−${linea.hay}`,
         explicacion: `${artLeg} tiene ${linea.hay} cj al cuadrar (bajo pedido) → ¿Destrío?`,
         accion_principal: 'DESTRIO',
-        acciones: ['DESTRIO'],
+        acciones: ['DESTRIO', 'SE_QUEDAN'],
         etiqueta_boton: 'Apuntar destrío'
       });
     }
@@ -1206,6 +1206,46 @@ class DescuadreService {
         tipo: accion,
         id_confirmacion: idConfirmacion,
         ids_movimientos: [movId],
+        id_reproceso: ''
+      };
+    }
+
+    // -----------------------------------------------------------------------
+    // 4. SE_QUEDAN (bajo pedido sobrante que se queda en cámara, sin movimientos)
+    // -----------------------------------------------------------------------
+    if (accion === 'SE_QUEDAN') {
+      const linea = buscarLinea(p.id_linea_cuadre);
+      if (linea) {
+        const estActual = String(linea.estado_revision || '').trim().toUpperCase();
+        if (estActual === 'REVISADA' || estActual === 'CONFIRMADA') {
+          return {
+            success: true,
+            idempotente: true,
+            status: 'CONFIRMADO',
+            tipo: String(linea.tipo_resolucion || 'SE_QUEDAN'),
+            id_confirmacion: _splitListaDescuadre_(linea.id_confirmacion)[0] || '',
+            ids_movimientos: [],
+            id_reproceso: ''
+          };
+        }
+      } else {
+        throw new Error('Descuadre SE_QUEDAN: no se encontró la línea de cuadre.');
+      }
+
+      if (typeof this.repo.saveCuadreLineas === 'function') {
+        linea.estado_revision = 'REVISADA';
+        linea.id_confirmacion = idConfirmacion;
+        linea.tipo_resolucion = 'SE_QUEDAN';
+        linea.ids_movimientos = '';
+        this.repo.saveCuadreLineas(todasLineas);
+      }
+
+      return {
+        success: true,
+        status: 'CONFIRMADO',
+        tipo: 'SE_QUEDAN',
+        id_confirmacion: idConfirmacion,
+        ids_movimientos: [],
         id_reproceso: ''
       };
     }
