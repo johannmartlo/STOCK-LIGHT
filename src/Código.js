@@ -1170,7 +1170,8 @@ function _resolveOperationalSafetyService(options = {}) {
   if (!ServiceClass) {
     throw new Error('OperationalSafetyService no está disponible en este entorno de ejecución.');
   }
-  return new ServiceClass(options);
+  const repo = _obtenerRepoPeticion_(options);
+  return new ServiceClass(Object.assign({}, options, repo ? { repository: repo } : {}));
 }
 
 /**
@@ -1364,7 +1365,7 @@ function _resolvePendientesService_(options = {}) {
     ? PendientesService
     : (typeof require !== 'undefined' ? require('./importacion/PendientesService').PendientesService : null);
   if (!SvcClass) throw new Error('PendientesService no está disponible en este entorno de ejecución.');
-  const repo = options.repository || new SheetsRepository();
+  const repo = _obtenerRepoPeticion_(options);
   return new SvcClass({
     repository: repo,
     movementService: options.movementService,
@@ -1558,7 +1559,7 @@ function _resolveMovementService_(options = {}) {
   if (!ServiceClass) {
     throw new Error('MovementService no está disponible en este entorno de ejecución.');
   }
-  const repo = (options && options.repository) || (typeof SheetsRepository !== 'undefined' ? new SheetsRepository() : (typeof require !== 'undefined' ? new (require('./Repository').SheetsRepository)() : null));
+  const repo = _obtenerRepoPeticion_(options);
   const lock = (options && options.lockService) || null;
   return new ServiceClass({ repository: repo, lockService: lock });
 }
@@ -1639,9 +1640,7 @@ function _resolveOperacionesService_(options = {}) {
     ? OperacionesService
     : (typeof require !== 'undefined' ? require('./OperacionesService').OperacionesService : null);
   if (!SvcClass) throw new Error('OperacionesService no está disponible en este entorno de ejecución.');
-  const repo = options.repository || (typeof SheetsRepository !== 'undefined'
-    ? new SheetsRepository()
-    : (typeof require !== 'undefined' ? new (require('./Repository').SheetsRepository)() : null));
+  const repo = _obtenerRepoPeticion_(options);
   return new SvcClass({
     repository: repo,
     movementService: options.movementService,
@@ -1738,9 +1737,7 @@ function _resolveCorreccionService_(options = {}) {
     ? CorreccionService
     : (typeof require !== 'undefined' ? require('./CorreccionService').CorreccionService : null);
   if (!SvcClass) throw new Error('CorreccionService no está disponible en este entorno de ejecución.');
-  const repo = options.repository || (typeof SheetsRepository !== 'undefined'
-    ? new SheetsRepository()
-    : (typeof require !== 'undefined' ? new (require('./Repository').SheetsRepository)() : null));
+  const repo = _obtenerRepoPeticion_(options);
   return new SvcClass({
     repository: repo,
     movementService: options.movementService,
@@ -1834,10 +1831,27 @@ function _resolverFuncionApi_(nombre) {
   return null;
 }
 
+let _repoPeticionActual_ = null;
+
+/**
+ * Devuelve el repositorio compartido de la petición en curso o el inyectado en options (T-045).
+ * Función interna (termina en `_`).
+ * @param {Object} [options={}]
+ * @returns {SheetsRepository|null}
+ */
+function _obtenerRepoPeticion_(options = {}) {
+  if (options && options.repository) return options.repository;
+  if (_repoPeticionActual_) return _repoPeticionActual_;
+  const RepoClass = (typeof SheetsRepository !== 'undefined')
+    ? SheetsRepository
+    : (typeof require !== 'undefined' ? require('./Repository').SheetsRepository : null);
+  return RepoClass ? new RepoClass() : null;
+}
+
 /**
  * Despachador único de la interfaz (T-020, D-032).
  * Valida la sesión, comprueba el rol mínimo de PERMISOS_API, fija el contexto
- * de usuario, llama a la función y limpia el contexto en un finally.
+ * de usuario, comparte un único repositorio por petición (T-045) y limpia el contexto en finally.
  *
  * @param {string} sesion - Identificador de sesión devuelto por apiEntrar.
  * @param {string} nombreApi - Nombre de la función a ejecutar.
@@ -1846,41 +1860,68 @@ function _resolverFuncionApi_(nombre) {
  */
 function apiLlamar(sesion, nombreApi, args) {
   const nombre = String(nombreApi || '').trim();
+  const repoPrevio = _repoPeticionActual_;
+  const RepoClass = (typeof SheetsRepository !== 'undefined')
+    ? SheetsRepository
+    : (typeof require !== 'undefined' ? require('./Repository').SheetsRepository : null);
+  const repoPeticion = typeof RepoClass === 'function' ? new RepoClass() : null;
+  _repoPeticionActual_ = repoPeticion;
 
-  let servicio;
+  const t0 = Date.now();
+  const lecturasAntes = (RepoClass && typeof RepoClass.getLecturasGlobales === 'function')
+    ? RepoClass.getLecturasGlobales()
+    : 0;
+  let ejecutoApi = false;
+
   try {
-    servicio = crearServicioAcceso_();
-  } catch (e) {
-    return { success: false, errorCode: 'SESION_INVALIDA' };
-  }
+    let servicio;
+    try {
+      servicio = crearServicioAcceso_(repoPeticion ? { repository: repoPeticion } : {});
+    } catch (e) {
+      return { success: false, errorCode: 'SESION_INVALIDA' };
+    }
 
-  let usuario = null;
-  try {
-    usuario = servicio.validarSesion(sesion);
-  } catch (e) {
-    usuario = null;
-  }
-  if (!usuario) {
-    return { success: false, errorCode: 'SESION_INVALIDA' };
-  }
+    let usuario = null;
+    try {
+      usuario = servicio.validarSesion(sesion);
+    } catch (e) {
+      usuario = null;
+    }
+    if (!usuario) {
+      return { success: false, errorCode: 'SESION_INVALIDA' };
+    }
 
-  if (!Object.prototype.hasOwnProperty.call(PERMISOS_API, nombre)) {
-    return { success: false, errorCode: 'API_NO_PERMITIDA' };
-  }
-  const rolMinimo = PERMISOS_API[nombre];
-  if (!rolAlcanza_(usuario.rol, rolMinimo)) {
-    return { success: false, errorCode: 'PERMISO_DENEGADO' };
-  }
+    if (!Object.prototype.hasOwnProperty.call(PERMISOS_API, nombre)) {
+      return { success: false, errorCode: 'API_NO_PERMITIDA' };
+    }
+    const rolMinimo = PERMISOS_API[nombre];
+    if (!rolAlcanza_(usuario.rol, rolMinimo)) {
+      return { success: false, errorCode: 'PERMISO_DENEGADO' };
+    }
 
-  const fn = _resolverFuncionApi_(nombre);
-  if (typeof fn !== 'function') {
-    return { success: false, errorCode: 'API_NO_ENCONTRADA' };
-  }
+    const fn = _resolverFuncionApi_(nombre);
+    if (typeof fn !== 'function') {
+      return { success: false, errorCode: 'API_NO_ENCONTRADA' };
+    }
 
-  const argumentos = Array.isArray(args) ? args : [];
-  return ejecutarConContexto_(usuario.nombre, usuario.rol, function () {
-    return fn.apply(null, argumentos);
-  });
+    const argumentos = Array.isArray(args) ? args : [];
+    ejecutoApi = true;
+    return ejecutarConContexto_(usuario.nombre, usuario.rol, function () {
+      return fn.apply(null, argumentos);
+    });
+  } finally {
+    _repoPeticionActual_ = repoPrevio;
+    if (ejecutoApi) {
+      const ms = Date.now() - t0;
+      const lecturasDespues = (RepoClass && typeof RepoClass.getLecturasGlobales === 'function')
+        ? RepoClass.getLecturasGlobales()
+        : lecturasAntes;
+      const lecturas = Math.max(0, lecturasDespues - lecturasAntes);
+      if (typeof console !== 'undefined' && typeof console.log === 'function') {
+        console.log(`[tiempo] ${nombre} ${ms} ms lecturas=${lecturas}`);
+      }
+    }
+  }
 }
 
 /**
@@ -2374,12 +2415,13 @@ function _resolveInicioService_(options = {}) {
     ? InicioService
     : (typeof require !== 'undefined' ? require('./InicioService').InicioService : null);
   if (!SvcClass) throw new Error('InicioService no está disponible en este entorno de ejecución.');
-  const repo = options.repository || new SheetsRepository();
+  const repo = _obtenerRepoPeticion_(options);
   return new SvcClass({
     repository: repo,
     catalogoService: options.catalogoService,
     pendientesService: options.pendientesService,
     configCatalogo: options.configCatalogo,
+    cacheService: options.cacheService,
     reloj: options.reloj
   });
 }
@@ -2396,8 +2438,9 @@ function _resolveParteService_(options = {}) {
     ? ParteService
     : (typeof require !== 'undefined' ? require('./ParteService').ParteService : null);
   if (!SvcClass) throw new Error('ParteService no está disponible en este entorno de ejecución.');
+  const repo = _obtenerRepoPeticion_(options);
   return new SvcClass({
-    repository: options.repository,
+    repository: repo,
     inicioService: options.inicioService,
     catalogoService: options.catalogoService,
     pendientesService: options.pendientesService,
@@ -2416,11 +2459,99 @@ function _resolveParteService_(options = {}) {
  */
 function apiObtenerInicio(options = {}) {
   exigirSesionApi_();
-  const service = _resolveInicioService_(options);
-  const puedeVerCierre = typeof rolAlcanza_ === 'function'
-    && typeof rolActual_ === 'function'
-    && rolAlcanza_(rolActual_(), 'ENCARGADO');
-  return service.obtenerInicio(Object.assign({}, options, { incluirCierre: puedeVerCierre }));
+  const t0 = Date.now();
+  const lecturasAntes = (typeof SheetsRepository !== 'undefined' && typeof SheetsRepository.getLecturasGlobales === 'function')
+    ? SheetsRepository.getLecturasGlobales()
+    : 0;
+  try {
+    const service = _resolveInicioService_(options);
+    const puedeVerCierre = typeof rolAlcanza_ === 'function'
+      && typeof rolActual_ === 'function'
+      && rolAlcanza_(rolActual_(), 'ENCARGADO');
+    return service.obtenerInicio(Object.assign({}, options, { incluirCierre: puedeVerCierre }));
+  } finally {
+    const ms = Date.now() - t0;
+    const lecturasDespues = (typeof SheetsRepository !== 'undefined' && typeof SheetsRepository.getLecturasGlobales === 'function')
+      ? SheetsRepository.getLecturasGlobales()
+      : lecturasAntes;
+    const lecturas = Math.max(0, lecturasDespues - lecturasAntes);
+    if (typeof console !== 'undefined' && typeof console.log === 'function') {
+      console.log(`[tiempo] apiObtenerInicio ${ms} ms lecturas=${lecturas}`);
+    }
+  }
+}
+
+/**
+ * Cronometra las 5 consultas principales y muestra tiempos y lecturas de hojas en el registro (T-045, ADMIN).
+ * Se ejecuta desde el editor de Apps Script o con opciones inyectadas en pruebas.
+ *
+ * @param {Object} [options={}]
+ * @returns {{ ok: boolean, resultados: Object, total_ms: number, total_lecturas: number }}
+ */
+function adminMedirVelocidad(options = {}) {
+  exigirPropietario_(options && options.session);
+  const opts = options && typeof options === 'object' ? options : {};
+  const RepoClass = (typeof SheetsRepository !== 'undefined')
+    ? SheetsRepository
+    : (typeof require !== 'undefined' ? require('./Repository').SheetsRepository : null);
+
+  const crearRepoOperacion = () => {
+    if (opts.spreadsheet && RepoClass) {
+      return new RepoClass({
+        spreadsheet: opts.spreadsheet,
+        propertiesService: opts.propertiesService,
+        sheetsApi: opts.sheetsApi
+      });
+    }
+    if (opts.repository) {
+      if (typeof opts.repository.clearCache === 'function') opts.repository.clearCache();
+      return opts.repository;
+    }
+    return RepoClass ? new RepoClass({ propertiesService: opts.propertiesService, sheetsApi: opts.sheetsApi }) : null;
+  };
+
+  const medir = (nombre, fn) => {
+    const repo = crearRepoOperacion();
+    const lecturasAntes = (RepoClass && typeof RepoClass.getLecturasGlobales === 'function')
+      ? RepoClass.getLecturasGlobales()
+      : 0;
+    const t0 = Date.now();
+    fn(repo);
+    const ms = Date.now() - t0;
+    const lecturasDespues = (RepoClass && typeof RepoClass.getLecturasGlobales === 'function')
+      ? RepoClass.getLecturasGlobales()
+      : lecturasAntes;
+    const lecturas = Math.max(0, lecturasDespues - lecturasAntes);
+    const linea = `[velocidad] ${nombre}: ${ms} ms lecturas=${lecturas}`;
+    if (typeof Logger !== 'undefined' && Logger && typeof Logger.log === 'function') {
+      Logger.log(linea);
+    }
+    if (typeof console !== 'undefined' && typeof console.log === 'function') {
+      console.log(linea);
+    }
+    return { ms, lecturas };
+  };
+
+  const baseOpts = (repo) => Object.assign({}, opts, { repository: repo });
+
+  const resultados = {
+    obtenerInicio: medir('obtenerInicio', (repo) => _resolveInicioService_(baseOpts(repo)).obtenerInicio(baseOpts(repo))),
+    obtenerCuadre: medir('obtenerCuadre', (repo) => _resolveCuadreService_(baseOpts(repo)).obtenerCuadre()),
+    obtenerCierre: medir('obtenerCierre', (repo) => _resolveCierreService_(baseOpts(repo)).obtenerCierre(opts.fecha)),
+    listarMovimientos: medir('listarMovimientos', (repo) => _resolveOperacionesService_(baseOpts(repo)).listarMovimientos(opts.filtrosMovimientos || { limite: 50 })),
+    listarPendientes: medir('listarPendientes', (repo) => _resolvePendientesService_(baseOpts(repo)).listarPendientes({ estado: 'PENDIENTE' }))
+  };
+
+  const total_ms = Object.values(resultados).reduce((acc, r) => acc + r.ms, 0);
+  const total_lecturas = Object.values(resultados).reduce((acc, r) => acc + r.lecturas, 0);
+  const resumenLinea = `[velocidad] TOTAL: ${total_ms} ms lecturas=${total_lecturas}`;
+  if (typeof Logger !== 'undefined' && Logger && typeof Logger.log === 'function') {
+    Logger.log(resumenLinea);
+  }
+  if (typeof console !== 'undefined' && typeof console.log === 'function') {
+    console.log(resumenLinea);
+  }
+  return { ok: true, resultados, total_ms, total_lecturas };
 }
 
 /**
@@ -2435,9 +2566,7 @@ function _resolveCuadreService_(options = {}) {
     ? CuadreService
     : (typeof require !== 'undefined' ? require('./CuadreService').CuadreService : null);
   if (!SvcClass) throw new Error('CuadreService no está disponible en este entorno de ejecución.');
-  const repo = options.repository || (typeof SheetsRepository !== 'undefined'
-    ? new SheetsRepository()
-    : (typeof require !== 'undefined' ? new (require('./Repository').SheetsRepository)() : null));
+  const repo = _obtenerRepoPeticion_(options);
   return new SvcClass({
     repository: repo,
     movementService: options.movementService,
@@ -2486,15 +2615,14 @@ function _resolveCierreService_(options = {}) {
     ? CierreService
     : (typeof require !== 'undefined' ? require('./CierreService').CierreService : null);
   if (!SvcClass) throw new Error('CierreService no está disponible en este entorno de ejecución.');
-  const repo = options.repository || (typeof SheetsRepository !== 'undefined'
-    ? new SheetsRepository()
-    : (typeof require !== 'undefined' ? new (require('./Repository').SheetsRepository)() : null));
+  const repo = _obtenerRepoPeticion_(options);
   return new SvcClass({
     repository: repo,
     movementService: options.movementService,
     catalogoService: options.catalogoService,
     cuadreService: options.cuadreService,
     configCatalogo: options.configCatalogo,
+    cacheService: options.cacheService,
     lockService: options.lockService,
     reloj: options.reloj !== undefined ? options.reloj : options.clock
   });
@@ -2669,6 +2797,7 @@ if (typeof module !== 'undefined' && module.exports) {
     apiComprobarSesion,
     apiSalir,
     adminConfigurarUrlApp,
+    adminMedirVelocidad,
     crearUsuario,
     regenerarEnlace,
     desactivarUsuario,

@@ -47,6 +47,7 @@
       </div>
       <button type="button" class="entrada-confirmar entrada-oculta" id="btnEntradaConfirmar" data-accion="confirmar" disabled>Entrar</button>
       <p id="entradaError" class="entrada-error"></p>
+      <p id="entradaAvisoAlmacen" class="entrada-pie entrada-oculta" role="status"></p>
       <button type="button" id="btnCambiarModo" class="entrada-enlace entrada-oculta">Ya tengo PIN</button>
       <div class="entrada-pie">Tu enlace personal te identifica. Si pierdes el móvil, pide uno nuevo.</div>
       <div id="entradaAvisoEnlace" class="entrada-pie">Para entrar en otro dispositivo usa tu enlace personal (el del mensaje); copiar la dirección del navegador no sirve.</div>
@@ -157,6 +158,8 @@
       const LS_TOKEN = 'sl_token';
       const LS_PIN_PREFIX = 'sl_pin_';
       const LS_SESION = 'sl_sesion';
+      const LS_TEST_KEY = 'sl_storage_test';
+      let almacenamientoDisponible = true;
 
       // --- PUENTE SEGURO DE API (CLIENTE-SERVIDOR) ---
       const api = {
@@ -214,17 +217,99 @@
       let pinBuffer = '';
       let pinConfirmadoOk = false;
 
+      function actualizarAvisoAlmacenamiento(mostrar) {
+        const avisoEl = document.getElementById('entradaAvisoAlmacen');
+        if (!avisoEl) return;
+        if (mostrar) {
+          avisoEl.textContent = 'Este navegador no deja guardar la sesión: te pediremos el PIN al abrir';
+          avisoEl.classList.remove('entrada-oculta');
+        } else {
+          avisoEl.textContent = '';
+          avisoEl.classList.add('entrada-oculta');
+        }
+      }
+
+      function comprobarAlmacenamiento() {
+        try {
+          window.localStorage.setItem(LS_TEST_KEY, '1');
+          const leido = window.localStorage.getItem(LS_TEST_KEY);
+          window.localStorage.removeItem(LS_TEST_KEY);
+          if (leido !== '1') {
+            throw new Error('localStorage no devolvió el valor de prueba.');
+          }
+          almacenamientoDisponible = true;
+          actualizarAvisoAlmacenamiento(false);
+          return true;
+        } catch (e) {
+          almacenamientoDisponible = false;
+          if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+            console.warn('[Stock Light] localStorage no disponible:', e && e.message ? e.message : String(e));
+          }
+          actualizarAvisoAlmacenamiento(true);
+          return false;
+        }
+      }
+
+      function solicitarPermisoAlmacenamiento() {
+        if (typeof document === 'undefined' || typeof document.requestStorageAccess !== 'function') {
+          return Promise.resolve(almacenamientoDisponible);
+        }
+        try {
+          const check = typeof document.hasStorageAccess === 'function'
+            ? document.hasStorageAccess()
+            : Promise.resolve(false);
+          return Promise.resolve(check).then(function (tiene) {
+            if (tiene) return comprobarAlmacenamiento();
+            return document.requestStorageAccess().then(function () {
+              return comprobarAlmacenamiento();
+            });
+          }).catch(function (err) {
+            if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+              console.warn('[Stock Light] requestStorageAccess rechazado:', err && err.message ? err.message : String(err));
+            }
+            return comprobarAlmacenamiento();
+          });
+        } catch (err) {
+          if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+            console.warn('[Stock Light] requestStorageAccess error:', err && err.message ? err.message : String(err));
+          }
+          return Promise.resolve(almacenamientoDisponible);
+        }
+      }
+
       function leerAlmacen(clave) {
         try { return window.localStorage.getItem(clave) || ''; } catch (e) { return ''; }
       }
 
       function guardarAlmacen(clave, valor) {
-        try { window.localStorage.setItem(clave, valor); } catch (e) {}
+        try {
+          window.localStorage.setItem(clave, valor);
+          return true;
+        } catch (e) {
+          if (almacenamientoDisponible) {
+            almacenamientoDisponible = false;
+            actualizarAvisoAlmacenamiento(true);
+            if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+              console.warn('[Stock Light] Error al guardar en localStorage:', e && e.message ? e.message : String(e));
+            }
+          }
+          return false;
+        }
       }
 
       function borrarAlmacen(clave) {
         try { window.localStorage.removeItem(clave); } catch (e) {}
       }
+
+      window.SLAlmacen = {
+        disponible: function () { return almacenamientoDisponible; },
+        comprobar: comprobarAlmacenamiento,
+        leer: leerAlmacen,
+        guardar: guardarAlmacen,
+        borrar: borrarAlmacen,
+        usuarioActual: function () { return state.usuario; },
+        sesionActual: function () { return state.sesion; }
+      };
 
       function leerSesionGuardada() {
         const crudo = leerAlmacen(LS_SESION);
@@ -416,6 +501,10 @@
           document.body.classList.toggle('sl-rol-consulta', String(datos.rol || '').trim().toUpperCase() === 'CONSULTA');
         }
 
+        if (window.SLApp && typeof window.SLApp.establecerUsuario === 'function') {
+          window.SLApp.establecerUsuario(datos);
+        }
+
         if (window.SLApp && typeof window.SLApp.cargarInicio === 'function') {
           window.SLApp.cargarInicio();
         }
@@ -506,12 +595,24 @@
 
         const fnEntrada = modoEntrada === 'crear' ? 'apiEstablecerPin' : 'apiEntrar';
 
+        // Pedir permiso de almacenamiento con el gesto del usuario (T-045 regla 11)
+        const permisoPromise = !almacenamientoDisponible
+          ? solicitarPermisoAlmacenamiento()
+          : Promise.resolve(true);
+
         api.entrada(fnEntrada, tokenAcceso, pin)
           .then(function (res) {
             const datos = obtenerSesionDeRespuesta(res);
             if (datos) {
               pinConfirmadoOk = true;
               actualizarPinDisplay();
+              permisoPromise.then(function (okAlmacen) {
+                if (okAlmacen) {
+                  if (tokenAcceso) guardarAlmacen(LS_TOKEN, tokenAcceso);
+                  marcarPinConfigurado(tokenAcceso);
+                  guardarSesionGuardada(datos);
+                }
+              });
               marcarPinConfigurado(tokenAcceso);
               entrarEnApp(datos);
               return;
@@ -552,6 +653,8 @@
       }
 
       function iniciarEntrada() {
+        comprobarAlmacenamiento();
+
         if (TOKEN_INICIAL) {
           guardarAlmacen(LS_TOKEN, TOKEN_INICIAL);
           if (PIN_YA_CONFIGURADO) {

@@ -347,6 +347,246 @@ class SheetsRepository {
       this._spreadsheet = this._options.spreadsheet || null;
     }
     this._catalogoVersion = 0;
+    this._lecturasReales = 0;
+    this._tableCache = new Map();
+    this._propertiesService = this._options.propertiesService || null;
+    this._sheetsApi = this._options.sheetsApi || null;
+    this._datosVersionLocal = 0;
+  }
+
+  static _lecturasGlobales = 0;
+  static _datosVersionMemoria = new Map();
+
+  static getLecturasGlobales() {
+    return SheetsRepository._lecturasGlobales || 0;
+  }
+
+  static resetLecturasGlobales() {
+    SheetsRepository._lecturasGlobales = 0;
+  }
+
+  _registrarLecturaReal_(cantidad = 1) {
+    const n = Number(cantidad || 1);
+    this._lecturasReales = (this._lecturasReales || 0) + n;
+    SheetsRepository._lecturasGlobales = (SheetsRepository._lecturasGlobales || 0) + n;
+  }
+
+  getLecturasReales() {
+    return this._lecturasReales || 0;
+  }
+
+  resetLecturasReales() {
+    this._lecturasReales = 0;
+  }
+
+  /**
+   * Limpia la caché de tablas de esta instancia (caché por petición).
+   */
+  clearCache() {
+    if (this._tableCache) this._tableCache.clear();
+  }
+
+  /**
+   * Invalida una hoja concreta en la caché de esta instancia.
+   * @param {string} sheetName
+   */
+  invalidateSheet(sheetName) {
+    if (this._tableCache && sheetName) {
+      this._tableCache.delete(sheetName);
+    }
+  }
+
+  _getPropertiesService_() {
+    if (this._propertiesService) return this._propertiesService;
+    if (typeof PropertiesService !== 'undefined' && PropertiesService && typeof PropertiesService.getScriptProperties === 'function') {
+      return PropertiesService.getScriptProperties();
+    }
+    return null;
+  }
+
+  _claveVersionMemoria_() {
+    try {
+      const ss = this._spreadsheet;
+      if (ss && typeof ss.getId === 'function' && ss.getId()) {
+        return String(ss.getId());
+      }
+    } catch (e) {}
+    return '__default__';
+  }
+
+  /**
+   * Devuelve la versión global de datos (`DATOS_VERSION`) que sube en cada escritura.
+   * @returns {string}
+   */
+  getDatosVersion() {
+    const props = this._getPropertiesService_();
+    if (props && typeof props.getProperty === 'function') {
+      try {
+        const val = props.getProperty('DATOS_VERSION');
+        if (val !== null && val !== undefined && String(val).trim() !== '') {
+          return String(val).trim();
+        }
+      } catch (e) {}
+    }
+    const clave = this._claveVersionMemoria_();
+    const enMem = SheetsRepository._datosVersionMemoria.get(clave);
+    if (enMem !== undefined) return String(enMem);
+    return String(this._datosVersionLocal || 0);
+  }
+
+  /**
+   * Único punto de notificación tras cualquier escritura en una hoja:
+   * invalida la hoja en caché por petición y sube `DATOS_VERSION`.
+   * @param {string} sheetName
+   * @private
+   */
+  _marcarEscritura_(sheetName) {
+    if (sheetName) {
+      this.invalidateSheet(sheetName);
+    }
+    const clave = this._claveVersionMemoria_();
+    const actualMem = Number(SheetsRepository._datosVersionMemoria.get(clave) || this._datosVersionLocal || 0);
+    let siguiente = actualMem + 1;
+
+    const props = this._getPropertiesService_();
+    if (props && typeof props.getProperty === 'function' && typeof props.setProperty === 'function') {
+      try {
+        const raw = props.getProperty('DATOS_VERSION');
+        const actualProp = Number(raw);
+        const base = Number.isFinite(actualProp) && actualProp >= 0 ? actualProp : actualMem;
+        siguiente = base + 1;
+        props.setProperty('DATOS_VERSION', String(siguiente));
+      } catch (e) {
+        // Si ScriptProperties falla, mantener versión en memoria
+      }
+    }
+    this._datosVersionLocal = siguiente;
+    SheetsRepository._datosVersionMemoria.set(clave, siguiente);
+  }
+
+  /**
+   * Convierte una matriz [cabecera, ...filas] en un array de objetos normalizados.
+   * @param {Array<Array<*>>} matrix
+   * @returns {Array<Object>}
+   * @private
+   */
+  _parseMatrixToRecords_(matrix) {
+    if (!Array.isArray(matrix) || matrix.length <= 1) return [];
+    const headerRow = Array.isArray(matrix[0]) ? matrix[0] : [];
+    const headers = headerRow.map(h => String(h === undefined || h === null ? '' : h).trim());
+    if (headers.length === 0) return [];
+
+    const records = [];
+    const DATE_COLUMNS = new Set(['fecha_negocio', 'fecha_capa', 'fecha_documento']);
+    const normFn = typeof normalizarFechaNegocio === 'function'
+      ? normalizarFechaNegocio
+      : (typeof global !== 'undefined' && global.normalizarFechaNegocio ? global.normalizarFechaNegocio : (d => d));
+
+    for (let i = 1; i < matrix.length; i++) {
+      const row = Array.isArray(matrix[i]) ? matrix[i] : [];
+      if (row.length === 0) continue;
+      let todaVacia = true;
+      for (let k = 0; k < headers.length; k++) {
+        const cell = row[k];
+        if (cell !== '' && cell !== null && cell !== undefined) {
+          todaVacia = false;
+          break;
+        }
+      }
+      if (todaVacia) continue;
+
+      const obj = {};
+      for (let j = 0; j < headers.length; j++) {
+        const colName = headers[j];
+        let val = j < row.length ? row[j] : '';
+        if (val instanceof Date && DATE_COLUMNS.has(colName)) {
+          try {
+            val = normFn(val);
+          } catch (e) {}
+        }
+        obj[colName] = (val !== undefined && val !== null) ? val : '';
+      }
+      records.push(obj);
+    }
+    return records;
+  }
+
+  /**
+   * Pre-carga en bloque varias hojas con el servicio avanzado de Sheets (`batchGet`)
+   * y rellena la caché de esta petición. Si el servicio no está disponible (Node o sin
+   * activar), no lanza error y las llamadas posteriores usan `readTable` con el mismo resultado.
+   *
+   * @param {Array<string>} sheetNames
+   * @param {Object} [options={}]
+   * @returns {{ usedBatchGet: boolean, loaded: Array<string> }}
+   */
+  preloadTables(sheetNames, options = {}) {
+    if (!Array.isArray(sheetNames) || sheetNames.length === 0) {
+      return { usedBatchGet: false, loaded: [] };
+    }
+
+    const sheetsApi = (options && options.sheetsApi)
+      || this._sheetsApi
+      || (typeof Sheets !== 'undefined' ? Sheets : null);
+    const hasBatchGet = Boolean(
+      sheetsApi
+      && sheetsApi.Spreadsheets
+      && sheetsApi.Spreadsheets.Values
+      && typeof sheetsApi.Spreadsheets.Values.batchGet === 'function'
+    );
+    if (!hasBatchGet) {
+      return { usedBatchGet: false, loaded: [] };
+    }
+
+    const ss = this.getSpreadsheet();
+    const spreadsheetId = ss && typeof ss.getId === 'function' ? String(ss.getId() || '').trim() : '';
+    if (!spreadsheetId) {
+      return { usedBatchGet: false, loaded: [] };
+    }
+
+    const pendientes = [];
+    const vistos = new Set();
+    for (const nombre of sheetNames) {
+      const limpio = String(nombre || '').trim();
+      if (!limpio || vistos.has(limpio)) continue;
+      vistos.add(limpio);
+      if (this._tableCache.has(limpio)) continue;
+      if (typeof ss.getSheetByName === 'function') {
+        const sheet = ss.getSheetByName(limpio);
+        if (!sheet) continue;
+      }
+      pendientes.push(limpio);
+    }
+
+    if (pendientes.length === 0) {
+      return { usedBatchGet: false, loaded: [] };
+    }
+
+    try {
+      this._registrarLecturaReal_(1);
+      const response = sheetsApi.Spreadsheets.Values.batchGet(spreadsheetId, {
+        ranges: pendientes,
+        valueRenderOption: 'UNFORMATTED_VALUE',
+        dateTimeRenderOption: 'FORMATTED_STRING'
+      });
+      const valueRanges = response && Array.isArray(response.valueRanges) ? response.valueRanges : [];
+      const loaded = [];
+      for (let i = 0; i < pendientes.length; i++) {
+        const sheetName = pendientes[i];
+        const vr = valueRanges[i];
+        const values = vr && Array.isArray(vr.values) ? vr.values : [];
+        const records = this._parseMatrixToRecords_(values);
+        const sheetObj = typeof ss.getSheetByName === 'function' ? ss.getSheetByName(sheetName) : null;
+        this._guardarEnCache_(sheetName, records, sheetObj);
+        loaded.push(sheetName);
+      }
+      return { usedBatchGet: true, loaded };
+    } catch (err) {
+      if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+        console.warn('[SheetsRepository.preloadTables] fallback a lecturas sueltas:', err && err.message ? err.message : String(err));
+      }
+      return { usedBatchGet: false, loaded: [] };
+    }
   }
 
   /**
@@ -432,7 +672,35 @@ class SheetsRepository {
    * @param {string} sheetName 
    * @returns {Array<Object>}
    */
+  _guardarEnCache_(sheetName, records, sheet) {
+    if (!this._tableCache) return;
+    const isMock = Boolean(sheet && Array.isArray(sheet.rows));
+    this._tableCache.set(sheetName, {
+      records: records.map(r => Object.assign({}, r)),
+      sheet: isMock ? sheet : null,
+      mockRowsRef: isMock ? sheet.rows : null,
+      mockRowCount: isMock ? sheet.rows.length : -1
+    });
+  }
+
+  _leerDeCache_(sheetName) {
+    if (!this._tableCache || !this._tableCache.has(sheetName)) return null;
+    const entry = this._tableCache.get(sheetName);
+    if (!entry) return null;
+    // En entorno de pruebas (MockSheet), invalidar si alguien modificó sheet.rows directamente (p.ej. sheet.clear())
+    if (entry.sheet && (entry.sheet.rows !== entry.mockRowsRef || entry.sheet.rows.length !== entry.mockRowCount)) {
+      this._tableCache.delete(sheetName);
+      return null;
+    }
+    return entry.records.map(r => Object.assign({}, r));
+  }
+
   readTable(sheetName) {
+    const cached = this._leerDeCache_(sheetName);
+    if (cached !== null) {
+      return cached;
+    }
+
     const ss = this.getSpreadsheet();
     const sheet = ss.getSheetByName(sheetName);
     if (!sheet) {
@@ -442,38 +710,15 @@ class SheetsRepository {
     const lastRow = sheet.getLastRow();
     const lastCol = sheet.getLastColumn();
     if (lastRow <= 1 || lastCol === 0) {
+      this._guardarEnCache_(sheetName, [], sheet);
       return []; // Solo cabecera o vacía
     }
 
     // 1 única llamada de lectura en bloque
+    this._registrarLecturaReal_(1);
     const matrix = sheet.getRange(1, 1, lastRow, lastCol).getValues();
-    const headers = matrix[0].map(h => String(h).trim());
-    const records = [];
-
-    const DATE_COLUMNS = new Set(['fecha_negocio', 'fecha_capa', 'fecha_documento']);
-    const normFn = typeof normalizarFechaNegocio === 'function' ? normalizarFechaNegocio : (global.normalizarFechaNegocio || (d => d));
-
-    for (let i = 1; i < matrix.length; i++) {
-      const row = matrix[i];
-      // Ignorar filas totalmente vacías
-      if (row.every(cell => cell === '' || cell === null)) continue;
-
-      const obj = {};
-      for (let j = 0; j < headers.length; j++) {
-        const colName = headers[j];
-        let val = row[j];
-        if (val instanceof Date && DATE_COLUMNS.has(colName)) {
-          try {
-            val = normFn(val);
-          } catch (e) {
-            // si falla normalizar, mantener valor
-          }
-        }
-        obj[colName] = val !== undefined ? val : '';
-      }
-      records.push(obj);
-    }
-
+    const records = this._parseMatrixToRecords_(matrix);
+    this._guardarEnCache_(sheetName, records, sheet);
     return records;
   }
 
@@ -524,6 +769,7 @@ class SheetsRepository {
         }
       }
     }
+    this._marcarEscritura_(sheetName);
     return matrix.length;
   }
 
@@ -552,6 +798,7 @@ class SheetsRepository {
     }
 
     if (!records || records.length === 0) {
+      this._marcarEscritura_(sheetName);
       return 0;
     }
 
@@ -582,6 +829,7 @@ class SheetsRepository {
         }
       }
     }
+    this._marcarEscritura_(sheetName);
     return matrix.length;
   }
 

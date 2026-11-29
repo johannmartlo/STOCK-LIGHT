@@ -197,6 +197,9 @@
         var estadoClase = String(paso.estado || 'PENDIENTE').toLowerCase();
         var seleccionado = Number(paso.n) === Number(estado.seleccionado);
         var marca = paso.estado === 'HECHO' ? '✓' : (paso.estado === 'SALTADO' ? '↷' : '·');
+        var motivoHtml = (paso.estado === 'PENDIENTE' && paso.motivo)
+          ? '<span class="sl-cierre-paso-motivo">' + esc(paso.motivo) + '</span>'
+          : '';
         return (
           '<li>' +
           '<button type="button" class="sl-cierre-paso sl-cierre-paso-' + esc(estadoClase) + (seleccionado ? ' is-seleccionado' : '') + '" data-cierre-paso="' + esc(paso.n) + '" aria-pressed="' + (seleccionado ? 'true' : 'false') + '">' +
@@ -204,6 +207,7 @@
           '<span class="sl-cierre-paso-texto">' +
           '<span class="sl-cierre-paso-titulo">' + esc(paso.titulo) + '</span>' +
           '<span class="sl-cierre-paso-detalle">' + esc(paso.detalle || '') + '</span>' +
+          motivoHtml +
           '</span>' +
           '<span class="sl-cierre-paso-estado" aria-label="' + esc(ESTADOS[paso.estado] || paso.estado) + '">' + marca + ' ' + esc(ESTADOS[paso.estado] || paso.estado) + '</span>' +
           '</button>' +
@@ -288,6 +292,7 @@
         '<p class="sl-cierre-panel-kicker">Paso ' + esc(paso.n) + ' de 6</p>' +
         '<h2 class="sl-cierre-panel-titulo">' + esc(paso.titulo) + '</h2>' +
         '<span class="sl-cierre-panel-estado is-' + esc(String(paso.estado || 'PENDIENTE').toLowerCase()) + '">' + esc(ESTADOS[paso.estado] || paso.estado) + '</span>' +
+        (paso.estado === 'PENDIENTE' && paso.motivo ? '<p class="sl-cierre-aviso" role="status">' + esc(paso.motivo) + '</p>' : '') +
         '<div class="sl-cierre-bloque"><span class="sl-cierre-bloque-titulo">Qué hacer</span><p class="sl-cierre-bloque-texto">' + esc(textos.que) + '</p></div>' +
         '<div class="sl-cierre-bloque"><span class="sl-cierre-bloque-titulo">Por qué</span><p class="sl-cierre-bloque-texto">' + esc(textos.porque) + '</p></div>' +
         (aviso ? '<p class="sl-cierre-aviso" role="status">' + esc(aviso) + '</p>' : '') +
@@ -310,7 +315,14 @@
         mostrarError('No se pudo cargar el cierre.');
         return;
       }
-      ocultarError();
+      var avisosLectura = (Array.isArray(estado.datos.avisos) ? estado.datos.avisos : []).filter(function (a) {
+        return /^No se pudo leer\b/i.test(String(a || ''));
+      });
+      if (avisosLectura.length > 0) {
+        mostrarError(avisosLectura.join(' · '));
+      } else {
+        ocultarError();
+      }
       if (contenido) contenido.classList.remove('sl-hidden');
       var siguiente = Number(estado.datos.siguiente || 0);
       var pendiente = (estado.datos.pasos || []).find(function (paso) { return Number(paso.n) === siguiente; });
@@ -426,7 +438,8 @@
       if (sub) {
         var siguiente = Number(cierre.siguiente || 0);
         var paso = (cierre.pasos || []).find(function (item) { return Number(item.n) === siguiente; });
-        sub.textContent = paso ? 'Siguiente: ' + paso.titulo : 'Cierre completado';
+        var tituloSig = paso ? paso.titulo : (cierre.siguiente_titulo || '');
+        sub.textContent = tituloSig ? 'Siguiente: ' + tituloSig : 'Cierre completado';
       }
     }
 
@@ -547,10 +560,31 @@
       });
     }
 
+    function cargarTarjetaSegundoPlano() {
+      if (typeof window === 'undefined' || !window.SLBridge || typeof window.SLBridge.call !== 'function') {
+        return Promise.resolve(null);
+      }
+      var appEstado = window.SLApp && typeof window.SLApp.obtenerEstadoActual === 'function'
+        ? window.SLApp.obtenerEstadoActual() : null;
+      if (appEstado && String(appEstado.rol || '').toUpperCase() === 'CONSULTA') {
+        return Promise.resolve(null);
+      }
+      return window.SLBridge.call('apiObtenerCierre').then(function (datos) {
+        if (!datos) return null;
+        estado.datos = datos;
+        actualizarTarjetas(datos);
+        actualizarBadgeNav(datos);
+        return datos;
+      }).catch(function () {
+        return null;
+      });
+    }
+
     if (typeof window !== 'undefined') {
       window.SLCierre = {
         setVisible: setVisible,
         cargar: cargar,
+        cargarTarjetaSegundoPlano: cargarTarjetaSegundoPlano,
         render: render,
         renderInicio: renderInicio,
         renderSello: renderSello,

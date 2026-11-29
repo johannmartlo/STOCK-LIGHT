@@ -7,12 +7,97 @@
       filtroModo: 'todas',
       busqueda: '',
       rol: '',
+      usuarioNombre: '',
       hoverIdx: null,
       variedadAbierta: null,
       partidaActual: null,
       estadoForzado: null,
       toastTimer: null
     };
+
+    function establecerUsuario(datos) {
+      if (!datos) {
+        SL.usuarioNombre = '';
+        return;
+      }
+      SL.usuarioNombre = String(datos.nombre || '').trim();
+      if (datos.rol) SL.rol = String(datos.rol).trim().toUpperCase();
+    }
+
+    function claveCacheInicioLocal() {
+      let nombre = SL.usuarioNombre;
+      let rol = SL.rol;
+      if (!nombre && typeof window !== 'undefined' && window.SLAlmacen && typeof window.SLAlmacen.usuarioActual === 'function') {
+        const u = window.SLAlmacen.usuarioActual();
+        if (u) {
+          nombre = String(u.nombre || '').trim();
+          if (!rol) rol = String(u.rol || '').trim().toUpperCase();
+        }
+      }
+      if (!nombre) return '';
+      return 'sl_inicio_v1_' + normalizarBusqueda(nombre) + '_' + String(rol || 'GENERAL').toUpperCase();
+    }
+
+    function leerCacheInicioLocal() {
+      const clave = claveCacheInicioLocal();
+      if (!clave) return null;
+      try {
+        const crudo = window.localStorage.getItem(clave);
+        if (!crudo) return null;
+        const parsed = JSON.parse(crudo);
+        if (!parsed || parsed.clave !== clave || !parsed.data || typeof parsed.data !== 'object') return null;
+        return parsed;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function guardarCacheInicioLocal(data) {
+      const clave = claveCacheInicioLocal();
+      if (!clave || !data) return;
+      try {
+        window.localStorage.setItem(clave, JSON.stringify({
+          clave: clave,
+          guardadoEn: new Date().toISOString(),
+          data: data
+        }));
+      } catch (e) {}
+    }
+
+    function formatearHoraCache(iso) {
+      const d = iso ? new Date(iso) : new Date();
+      if (isNaN(d.getTime())) return '';
+      return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    }
+
+    function renderSelloActualizando(activo, isoGuardado) {
+      if (typeof document === 'undefined') return;
+      const hora = activo ? formatearHoraCache(isoGuardado) : '';
+      const texto = activo && hora ? ('Datos de las ' + hora + ' · actualizando…') : (activo ? 'Actualizando…' : '');
+      const destinos = [
+        { refId: 'deskTotalDelta', id: 'inicioSelloCacheDesk' },
+        { refId: 'mobTotalDelta', id: 'inicioSelloCacheMob' }
+      ];
+      destinos.forEach(function (dest) {
+        const ref = document.getElementById(dest.refId);
+        let sello = document.getElementById(dest.id);
+        if (!sello && ref && ref.parentNode && activo) {
+          sello = document.createElement('span');
+          sello.id = dest.id;
+          sello.className = 'sl-cierre-sello';
+          sello.setAttribute('role', 'status');
+          ref.parentNode.insertBefore(sello, ref.nextSibling);
+        }
+        if (!sello) return;
+        if (activo && texto) {
+          sello.textContent = texto;
+          sello.classList.remove('sl-hidden');
+        } else {
+          sello.textContent = '';
+          sello.classList.add('sl-hidden');
+        }
+      });
+    }
 
     const SIGLAS_LEGIBLES = new Set([
       'G', 'GG', 'GGG', 'M', 'MM', 'MMM', 'I', 'II', 'EPS', 'POOL',
@@ -2405,22 +2490,40 @@
         return Promise.resolve();
       }
 
-      if (!silencioso) mostrarEstadoExistencias('cargando');
+      let pintoCache = false;
+      if (!silencioso) {
+        const cacheLocal = leerCacheInicioLocal();
+        if (cacheLocal && cacheLocal.data) {
+          renderInicio(cacheLocal.data, { silencioso: false });
+          renderSelloActualizando(true, cacheLocal.guardadoEn);
+          pintoCache = true;
+        } else {
+          mostrarEstadoExistencias('cargando');
+        }
+      }
       if (!window.SLBridge || typeof window.SLBridge.call !== 'function') {
-        if (!silencioso) mostrarEstadoExistencias('error', 'No se encontró conexión con el servidor.');
+        renderSelloActualizando(false);
+        if (!silencioso && !pintoCache) mostrarEstadoExistencias('error', 'No se encontró conexión con el servidor.');
         return Promise.resolve();
       }
 
       return window.SLBridge.call('apiObtenerInicio')
         .then(function (data) {
+          renderSelloActualizando(false);
+          guardarCacheInicioLocal(data);
           renderInicio(data, { silencioso: silencioso });
+          // Regla 7 (T-045): pedir el cierre después de pintar Inicio y actualizar la tarjeta
+          if (window.SLCierre && typeof window.SLCierre.cargarTarjetaSegundoPlano === 'function' && SL.rol !== 'CONSULTA') {
+            window.SLCierre.cargarTarjetaSegundoPlano();
+          }
         })
         .catch(function (err) {
+          renderSelloActualizando(false);
           const msg = err && err.message ? err.message : String(err);
           if (msg === 'SESION_INVALIDA' || silencioso) return;
           if (/network|fetch|conexi[oó]n|offline|failed/i.test(msg)) {
             mostrarEstadoExistencias(SL.inicio ? 'sin_conexion_con_datos' : 'sin_conexion');
-          } else {
+          } else if (!pintoCache) {
             mostrarEstadoExistencias('error', msg);
           }
         });
@@ -2767,6 +2870,7 @@
       volverAExistencias,
       aplicarEstadoPreview,
       aplicarRol,
+      establecerUsuario,
       mostrarAviso,
       proximaVersion,
       nombreLegible,

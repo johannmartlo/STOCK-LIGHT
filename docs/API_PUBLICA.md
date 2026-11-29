@@ -107,7 +107,7 @@ no las expone.
 | `apiAnularAjuste` | `src/Código.js` | ESCRITURA | Anula un ajuste o destrío; usuario del servidor (T-027). |
 | `planificarReproceso` | `src/Reproceso.js` | INTERNA | Valida y planifica movimientos de un reproceso (función pura, T-009). |
 | `doGet` | `src/Código.js` | LECTURA | Punto de entrada HTTP que sirve la interfaz. Sin sesión por diseño. |
-| `apiObtenerInicio` | `src/Código.js` | LECTURA | Devuelve existencias, serie de 30 días, variedades, pendientes, destrío, importado hasta, últimos movimientos, hora del último movimiento y, para ENCARGADO, el resumen del cierre; rol CONSULTA (T-024, T-043). |
+| `apiObtenerInicio` | `src/Código.js` | LECTURA | Devuelve existencias, serie de 30 días, variedades, pendientes, destrío, importado hasta, últimos movimientos, hora del último movimiento y, si está en caché, el resumen mínimo del cierre (la pantalla pide `apiObtenerCierre` después); rol CONSULTA (T-024, T-043, T-045). |
 | `apiObtenerParte` | `src/Código.js` | LECTURA | Devuelve `{ fecha, hora, texto, html, datos }` del parte de stock de la noche; rol CONSULTA (T-029). |
 | `apiObtenerCuadre` | `src/Código.js` | LECTURA | Devuelve `{ generado_en, id_cuadre, familias }` del cuadre de la noche, con las cajas que debería haber y el último cuadre de cada familia; rol ENCARGADO (T-040). |
 | `apiConfirmarCuadreFamilia` | `src/Código.js` | ESCRITURA | Confirma el recuento de una familia, crea ajustes `RECUENTO` por diferencia y guarda la fila de CUADRES; usuario del servidor; rol ENCARGADO (T-040). |
@@ -126,6 +126,7 @@ no las expone.
 | `apiComprobarSesion` | `src/Código.js` | ENTRADA | Comprobación ligera de sesión (LECTURA sin rol mínimo): valida y renueva la sesión guardada; devuelve `{ ok, nombre, rol }` o `{ ok: false }` (T-042). |
 | `apiSalir` | `src/Código.js` | ENTRADA | Borra la sesión indicada. |
 | `adminConfigurarUrlApp` | `src/Código.js` | ADMIN | Configura la propiedad `URL_APP` (`https://script.google.com/macros/s/.../exec`) para generar enlaces sin `/dev` (T-042). |
+| `adminMedirVelocidad` | `src/Código.js` | ADMIN | Cronometra `obtenerInicio`, `obtenerCuadre`, `obtenerCierre`, `listarMovimientos` y `listarPendientes` con sus lecturas de hojas y lo saca en el registro (T-045). |
 | `crearUsuario` | `src/Código.js` | ADMIN | Crea un usuario desde el editor y devuelve su enlace personal una sola vez. |
 | `regenerarEnlace` | `src/Código.js` | ADMIN | Regenera el enlace de un usuario e invalida sus sesiones. |
 | `desactivarUsuario` | `src/Código.js` | ADMIN | Desactiva a un usuario e invalida su enlace y sus sesiones. |

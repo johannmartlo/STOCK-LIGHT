@@ -44,6 +44,112 @@ const MOTIVOS_DESTRIO_INICIO_ = new Set([
   'DETERIORO'
 ]);
 
+const CACHE_INICIO_TTL_SEG_ = 21600; // 6 horas (máximo CacheService)
+const CACHE_INICIO_CHUNK_BYTES_ = 90000; // 90 KB por trozo (< límite 100 KB)
+
+function _resolverCacheInicio_(cacheInyectada) {
+  if (cacheInyectada) return cacheInyectada;
+  if (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function') {
+    try {
+      return CacheService.getScriptCache();
+    } catch (e) {
+      return null;
+    }
+  }
+  return null;
+}
+
+function _trocearPorBytesUtf8_(texto, maxBytes) {
+  const s = String(texto || '');
+  const trozos = [];
+  let inicio = 0;
+  let bytesActuales = 0;
+  for (let i = 0; i < s.length; i++) {
+    const code = s.charCodeAt(i);
+    let b = 1;
+    if (code >= 0xD800 && code <= 0xDBFF && i + 1 < s.length) {
+      b = 4;
+      if (bytesActuales + b > maxBytes && i > inicio) {
+        trozos.push(s.slice(inicio, i));
+        inicio = i;
+        bytesActuales = 0;
+      }
+      bytesActuales += b;
+      i++;
+      continue;
+    } else if (code >= 0x800) {
+      b = 3;
+    } else if (code >= 0x80) {
+      b = 2;
+    }
+    if (bytesActuales + b > maxBytes && i > inicio) {
+      trozos.push(s.slice(inicio, i));
+      inicio = i;
+      bytesActuales = 0;
+    }
+    bytesActuales += b;
+  }
+  if (inicio < s.length || trozos.length === 0) {
+    trozos.push(s.slice(inicio));
+  }
+  return trozos;
+}
+
+function _leerCacheTroceadaInicio_(cache, clave) {
+  if (!cache || typeof cache.get !== 'function' || !clave) return null;
+  try {
+    const crudo = cache.get(clave);
+    if (!crudo) return null;
+    const parsed = JSON.parse(crudo);
+    if (parsed && typeof parsed === 'object' && Number.isInteger(parsed.__chunks) && parsed.__chunks > 0) {
+      const n = parsed.__chunks;
+      const claves = [];
+      for (let i = 0; i < n; i++) claves.push(`${clave}:${i}`);
+      let mapa = null;
+      if (typeof cache.getAll === 'function') {
+        mapa = cache.getAll(claves) || {};
+      }
+      let completo = '';
+      for (let i = 0; i < n; i++) {
+        const parte = mapa ? mapa[claves[i]] : cache.get(claves[i]);
+        if (parte === null || parte === undefined) return null;
+        completo += parte;
+      }
+      return JSON.parse(completo);
+    }
+    return parsed;
+  } catch (e) {
+    return null;
+  }
+}
+
+function _guardarCacheTroceadaInicio_(cache, clave, valor, ttlSeg = CACHE_INICIO_TTL_SEG_) {
+  if (!cache || typeof cache.put !== 'function' || !clave) return false;
+  try {
+    const json = JSON.stringify(valor);
+    const trozos = _trocearPorBytesUtf8_(json, CACHE_INICIO_CHUNK_BYTES_);
+    if (trozos.length === 1) {
+      cache.put(clave, trozos[0], ttlSeg);
+      return true;
+    }
+    const lote = {};
+    for (let i = 0; i < trozos.length; i++) {
+      lote[`${clave}:${i}`] = trozos[i];
+    }
+    lote[clave] = JSON.stringify({ __chunks: trozos.length });
+    if (typeof cache.putAll === 'function') {
+      cache.putAll(lote, ttlSeg);
+    } else {
+      for (const k of Object.keys(lote)) {
+        cache.put(k, lote[k], ttlSeg);
+      }
+    }
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
 function _normTextoInicio_(texto) {
   const fn = typeof normalizarNombre === 'function'
     ? normalizarNombre
@@ -147,20 +253,9 @@ class InicioService {
 
     this.pendientesService = options.pendientesService || null;
     this.operacionesService = options.operacionesService || null;
+    this.cacheService = options.cacheService || null;
     this.reloj = options.reloj !== undefined ? options.reloj : null;
-
-    const CierreClass = (typeof CierreService !== 'undefined')
-      ? CierreService
-      : (typeof require !== 'undefined' ? require('./CierreService').CierreService : null);
-    this.cierreService = options.cierreService !== undefined
-      ? options.cierreService
-      : (CierreClass
-        ? new CierreClass({
-          repository: this.repo,
-          catalogoService: this.catalogoService,
-          reloj: this.reloj
-        })
-        : null);
+    this.cierreService = options.cierreService !== undefined ? options.cierreService : null;
   }
 
   _resolverOperacionesService_() {
@@ -353,8 +448,39 @@ class InicioService {
    */
   obtenerInicio(options = {}) {
     const opts = options && typeof options === 'object' ? options : {};
+    const cache = _resolverCacheInicio_(opts.cacheService || this.cacheService);
+    const fechaClave = opts.hoy ? _normFechaInicio_(opts.hoy) : _hoyInicio_(this.reloj);
+    const rolActual = opts.rol
+      || (typeof rolActual_ === 'function' ? rolActual_() : '')
+      || (opts.incluirCierre === false ? 'CONSULTA' : 'GENERAL');
+    const rolClave = String(rolActual || 'GENERAL').trim().toUpperCase() || 'GENERAL';
+    const datosVersion = (this.repo && typeof this.repo.getDatosVersion === 'function')
+      ? this.repo.getDatosVersion()
+      : '0';
+    const claveCacheInicio = `inicio:${datosVersion}:${fechaClave}:${rolClave}`;
 
-    // 1. Lectura única por hoja
+    if (!opts.sinCache && cache) {
+      const enCache = _leerCacheTroceadaInicio_(cache, claveCacheInicio);
+      if (enCache) {
+        return enCache;
+      }
+    }
+
+    // 1. Pre-carga en bloque (batchGet si Sheets v4 está disponible) y lectura única por hoja
+    if (this.repo && typeof this.repo.preloadTables === 'function') {
+      this.repo.preloadTables([
+        'MOVIMIENTOS',
+        'CAPAS_FIFO',
+        'REPROCESOS',
+        'REPROCESO_LINEAS',
+        'DOCUMENTOS',
+        'PENDIENTES',
+        'ATRIBUTOS',
+        'REGLAS_CLASIFICACION',
+        'CATALOGO',
+        'AGRUPACIONES'
+      ]);
+    }
     const movimientos = _leerTablaSeguraInicio_(() => (typeof this.repo.getMovimientos === 'function' ? this.repo.getMovimientos() : []));
     const capas = _leerTablaSeguraInicio_(() => (typeof this.repo.getCapasFifo === 'function' ? this.repo.getCapasFifo() : []));
     const reprocesos = _leerTablaSeguraInicio_(() => (typeof this.repo.getReprocesos === 'function' ? this.repo.getReprocesos() : []));
@@ -728,11 +854,17 @@ class InicioService {
       ventas: maxVentasCsv || null
     };
 
-    // 8. Últimos 12 movimientos vía OperacionesService.listarMovimientos({ limite: 12 }) (T-025)
+    // 8. Últimos 12 movimientos (priorizando los últimos 14 días, T-045 regla 8)
     const opsSvc = this._resolverOperacionesService_();
-    const resMovs = (opsSvc && typeof opsSvc.listarMovimientos === 'function')
-      ? opsSvc.listarMovimientos({ limite: 12 })
-      : { grupos: [] };
+    const fechaInicio14 = _sumarDiasIsoInicio_(fechaFin, -13);
+    let resMovs = { grupos: [] };
+    if (opsSvc && typeof opsSvc.listarMovimientos === 'function') {
+      resMovs = opsSvc.listarMovimientos({ limite: 12, desde: fechaInicio14 });
+      const tieneRecientes = Boolean(resMovs && Array.isArray(resMovs.grupos) && resMovs.grupos.some(g => g && Array.isArray(g.elementos) && g.elementos.length > 0));
+      if (!tieneRecientes && movsConfirmados.length > 0) {
+        resMovs = opsSvc.listarMovimientos({ limite: 12 });
+      }
+    }
 
     const reprocesosTodos = new Map();
     for (const r of reprocesos) {
@@ -805,24 +937,23 @@ class InicioService {
       }
     }
 
+    // El cierre no se calcula dentro de Inicio (T-045 regla 7):
+    // solo se devuelve lo mínimo para la tarjeta (hechos, siguiente) si ya está en caché.
     let cierre = null;
-    if (opts.incluirCierre !== false && this.cierreService && typeof this.cierreService.obtenerCierre === 'function') {
-      try {
-        const fechaCierre = opts.hoy ? _normFechaInicio_(opts.hoy) : _hoyInicio_(this.reloj);
-        const stockRowsCierre = _leerTablaSeguraInicio_(() => (
-          typeof this.repo.getStockActual === 'function' ? this.repo.getStockActual() : []
-        ));
-        cierre = this.cierreService.obtenerCierre(fechaCierre, {
-          movimientos,
-          reprocesos,
-          stockRows: stockRowsCierre
-        });
-      } catch (e) {
-        cierre = null;
+    if (opts.incluirCierre !== false && cache) {
+      const claveCierre = `cierre_resumen:${datosVersion}:${fechaClave}`;
+      const resumenCierre = _leerCacheTroceadaInicio_(cache, claveCierre);
+      if (resumenCierre && typeof resumenCierre === 'object' && resumenCierre.hechos !== undefined) {
+        cierre = {
+          fecha: resumenCierre.fecha || fechaClave,
+          hechos: Number(resumenCierre.hechos || 0),
+          siguiente: resumenCierre.siguiente !== undefined ? resumenCierre.siguiente : null,
+          siguiente_titulo: String(resumenCierre.siguiente_titulo || '')
+        };
       }
     }
 
-    return {
+    const resultado = {
       fecha_referencia: fechaFin,
       fecha_inicio_datos: fechaInicioDatos,
       total,
@@ -835,6 +966,12 @@ class InicioService {
       ultimo_movimiento_hora: ultimoMovimientoHora,
       cierre
     };
+
+    if (!opts.sinCache && cache) {
+      _guardarCacheTroceadaInicio_(cache, claveCacheInicio, resultado, CACHE_INICIO_TTL_SEG_);
+    }
+
+    return resultado;
   }
 
   /**
