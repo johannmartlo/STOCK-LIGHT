@@ -107,9 +107,62 @@ function normalizarFechaNegocio(valor) {
   throw new Error(`Formato de fecha de negocio no válido: ${valor}`);
 }
 
+/**
+ * Devuelve el día de operación (YYYY-MM-DD) de un movimiento (T-049):
+ * - Reproceso (id_documento_ref = 'REPROCESO:<id>'): fecha del reproceso en REPROCESOS.
+ * - Todo lo demás: el menor entre fecha_negocio y el día de fecha_hora (Europe/Madrid).
+ *   Si fecha_negocio > día de fecha_hora, devuelve además fechaEntrega = fecha_negocio.
+ *
+ * @param {Object} movimiento
+ * @param {Map<string, string>|Object} [fechaPorReproceso]
+ * @returns {{ fecha: string, fechaEntrega: string }}
+ */
+function diaOperacionMovimiento_(movimiento, fechaPorReproceso) {
+  if (!movimiento || typeof movimiento !== 'object') {
+    return { fecha: '', fechaEntrega: '' };
+  }
+  const normSegura = (valor) => {
+    if (valor === undefined || valor === null || valor === '') return '';
+    try {
+      return normalizarFechaNegocio(valor);
+    } catch (e) {
+      const s = String(valor).trim();
+      const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      return m ? `${m[1]}-${m[2]}-${m[3]}` : '';
+    }
+  };
+
+  const fechaNeg = normSegura(movimiento.fecha_negocio);
+  const fechaHoraDia = normSegura(movimiento.fecha_hora);
+
+  const docRef = String(movimiento.id_documento_ref || '').trim();
+  if (docRef.startsWith('REPROCESO:')) {
+    const idRep = docRef.slice('REPROCESO:'.length).trim();
+    let fRep = '';
+    if (fechaPorReproceso instanceof Map) {
+      fRep = fechaPorReproceso.get(idRep) || '';
+    } else if (fechaPorReproceso && typeof fechaPorReproceso === 'object') {
+      fRep = fechaPorReproceso[idRep] || '';
+    }
+    const fRepNorm = normSegura(fRep);
+    if (fRepNorm) {
+      return { fecha: fRepNorm, fechaEntrega: '' };
+    }
+  }
+
+  if (fechaNeg && fechaHoraDia) {
+    if (fechaNeg > fechaHoraDia) {
+      return { fecha: fechaHoraDia, fechaEntrega: fechaNeg };
+    }
+    return { fecha: fechaNeg, fechaEntrega: '' };
+  }
+  return { fecha: fechaNeg || fechaHoraDia || '', fechaEntrega: '' };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     hoyMadrid,
-    normalizarFechaNegocio
+    normalizarFechaNegocio,
+    diaOperacionMovimiento_
   };
 }

@@ -940,13 +940,13 @@
         if (n === 0) return '—';
         return sig ? fmtSigned(n) : fmt(n);
       };
-      var esDestrio = Number(r.destrio || 0) > 0 && Number(r.cambios || 0) < 0;
+      var esDestrio = Number(r.destrio || 0) > 0;
       box.innerHTML =
         '<div class="sl-hist-resumen-dia-head"><b>' + esc(formatearDia(r.fecha, hoyIso())) + '</b></div>' +
         '<div class="sl-hist-resumen-dia-nums">' +
         '<span>Entran <b class="sl-mono sl-dias-entran">' + esc(fmtCel(r.entran, false)) + '</b></span>' +
         '<span>Salen <b class="sl-mono sl-dias-salen">' + esc(fmtCel(r.salen, false)) + '</b></span>' +
-        '<span>Cambios y cuadre <b class="sl-mono ' + (esDestrio ? 'sl-dias-destrio' : '') + '">' + esc(fmtCel(r.cambios, true)) + '</b></span>' +
+        '<span>Cambios y cuadre <b class="sl-mono ' + (esDestrio ? 'sl-dias-destrio' : 'sl-dias-cambios') + '">' + esc(fmtCel(r.cambios, true)) + '</b></span>' +
         '</div>';
       box.classList.remove('sl-hidden');
     }

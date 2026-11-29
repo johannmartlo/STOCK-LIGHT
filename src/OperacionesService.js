@@ -664,7 +664,26 @@ class OperacionesService {
     return raw.split('@')[0];
   }
 
+  _diaOperacion_(movimiento, fechaPorReproceso) {
+    if (OPERACIONES_FECHAS_NODE && typeof OPERACIONES_FECHAS_NODE.diaOperacionMovimiento_ === 'function') {
+      return OPERACIONES_FECHAS_NODE.diaOperacionMovimiento_(movimiento, fechaPorReproceso);
+    }
+    if (typeof diaOperacionMovimiento_ === 'function') {
+      return diaOperacionMovimiento_(movimiento, fechaPorReproceso);
+    }
+    return {
+      fecha: this._fechaNegocio_(movimiento && (movimiento.fecha_negocio || movimiento.fecha_hora || '')),
+      fechaEntrega: ''
+    };
+  }
+
   _construirTransacciones_(datos) {
+    const fechaPorReproceso = new Map();
+    for (const r of (datos.reprocesos || [])) {
+      if (!r || !r.id_reproceso) continue;
+      const fRep = this._fechaNegocio_(r.fecha || r.fecha_hora || '');
+      if (fRep) fechaPorReproceso.set(String(r.id_reproceso).trim(), fRep);
+    }
     const nombreAdminUnico = this._resolverAdminUnico_(datos.usuarios);
     const documentosPorId = new Map();
     for (const doc of datos.documentos) {
@@ -850,7 +869,7 @@ class OperacionesService {
         documento: this._etiquetaDocumento_(documento) || String(primero.id_documento_ref || ''),
         usuario: usuarioVisibleSal,
         fecha_hora: primero.fecha_hora || '',
-        fecha_negocio: this._fechaNegocio_(primero.fecha_negocio || ''),
+        fecha_negocio: this._diaOperacion_(primero, fechaPorReproceso).fecha,
         anulable: !anulado,
         anulado,
         anulado_por: anulaciones.length > 0 ? String(anulaciones[0].id_movimiento || '') : '',
@@ -923,7 +942,7 @@ class OperacionesService {
         documento: etiquetaDocumento,
         usuario: usuarioVisibleMov,
         fecha_hora: mov.fecha_hora || '',
-        fecha_negocio: this._fechaNegocio_(mov.fecha_negocio || ''),
+        fecha_negocio: this._diaOperacion_(mov, fechaPorReproceso).fecha,
         anulable,
         anulado,
         anulado_por: anulaciones.length > 0 ? String(anulaciones[0].id_movimiento || '') : '',
@@ -965,7 +984,7 @@ class OperacionesService {
         documento: objetivo ? objetivo.documento : this._etiquetaDocumento_(documento),
         usuario: usuarioVisibleAnul,
         fecha_hora: primero.fecha_hora || '',
-        fecha_negocio: (objetivo && objetivo.fecha_negocio) || this._fechaNegocio_(primero.fecha_negocio || ''),
+        fecha_negocio: this._diaOperacion_(primero, fechaPorReproceso).fecha,
         anulable: false,
         anulado: false,
         anulado_por: '',
@@ -991,7 +1010,7 @@ class OperacionesService {
         documento: objetivo ? objetivo.documento : `REPROCESO:${idRep}`,
         usuario: usuarioVisibleAnulRep,
         fecha_hora: primero.fecha_hora || '',
-        fecha_negocio: (objetivo && objetivo.fecha_negocio) || this._fechaNegocio_(primero.fecha_negocio || ''),
+        fecha_negocio: this._diaOperacion_(primero, fechaPorReproceso).fecha,
         anulable: false,
         anulado: false,
         anulado_por: '',
@@ -1015,7 +1034,7 @@ class OperacionesService {
         documento: String(mov.id_documento_ref || ''),
         usuario: usuarioVisibleSinRef,
         fecha_hora: mov.fecha_hora || '',
-        fecha_negocio: this._fechaNegocio_(mov.fecha_negocio || ''),
+        fecha_negocio: this._diaOperacion_(mov, fechaPorReproceso).fecha,
         anulable: false,
         anulado: false,
         anulado_por: '',
@@ -1171,12 +1190,7 @@ class OperacionesService {
     for (const m of (datos.movimientos || [])) {
       if (!m) continue;
       if (String(m.estado || '').trim().toUpperCase() !== 'CONFIRMADO') continue;
-      const docRef = String(m.id_documento_ref || '').trim();
-      let fechaOp = this._fechaNegocio_(m.fecha_negocio || m.fecha_hora || '');
-      if (docRef.startsWith('REPROCESO:')) {
-        const idRep = docRef.slice('REPROCESO:'.length).trim();
-        fechaOp = fechaPorRep.get(idRep) || fechaOp;
-      }
+      const fechaOp = this._diaOperacion_(m, fechaPorRep).fecha;
       if (fechaOp !== fechaObjetivo) continue;
 
       const cajas = Math.abs(Number(m.cajas || 0));

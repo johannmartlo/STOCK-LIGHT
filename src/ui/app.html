@@ -1864,7 +1864,7 @@
       if (deskBody) {
         deskBody.innerHTML = filas.map(function (f) {
           const esHoy = f.fecha === fechaHoy;
-          const esDestrio = Number(f.destrio || 0) > 0 && Number(f.cambios || 0) < 0;
+          const esDestrio = Number(f.destrio || 0) > 0;
           const claseCambios = Number(f.cambios || 0) === 0
             ? 'sl-dias-cero'
             : (esDestrio ? 'sl-dias-destrio' : 'sl-dias-cambios');
@@ -1890,9 +1890,9 @@
         mobBody.innerHTML = filas.map(function (f) {
           const esHoy = f.fecha === fechaHoy;
           const cam = Math.round(Number(f.cambios || 0));
-          const esDestrio = Number(f.destrio || 0) > 0 && cam < 0;
+          const esDestrio = Number(f.destrio || 0) > 0;
           const subCambios = cam !== 0
-            ? '<div class="sl-dias-sub-mob ' + (esDestrio ? 'sl-dias-destrio' : '') + '">Cambios y cuadre ' + esc(fmtSigned(cam)) + '</div>'
+            ? '<div class="sl-dias-sub-mob ' + (esDestrio ? 'sl-dias-destrio' : 'sl-dias-cambios') + '">Cambios y cuadre ' + esc(fmtSigned(cam)) + '</div>'
             : '';
           return (
             '<button type="button" class="sl-dias-btn-mob" data-dia-fecha="' + esc(f.fecha) + '">' +
@@ -2553,17 +2553,31 @@
       if (deskFecha) deskFecha.textContent = tituloHoy;
       if (mobFecha) mobFecha.textContent = tituloHoy;
 
-      const resumenTexto = (data.resumen_hoy && data.resumen_hoy.texto)
-        ? String(data.resumen_hoy.texto)
-        : calcularDeltaSemanal(data.serie, data.fecha_inicio_datos).texto;
+      const construirResumenHoyHtml = function (resumen) {
+        if (!resumen || typeof resumen !== 'object') {
+          return esc(calcularDeltaSemanal(data.serie, data.fecha_inicio_datos).texto);
+        }
+        const partes = [];
+        const ent = Number(resumen.entran || 0);
+        const sal = Number(resumen.salen || 0);
+        const cam = Number(resumen.cambios || 0);
+        const tieneDestrio = Number(resumen.destrio || 0) > 0;
+        if (ent !== 0) partes.push('entran ' + esc(fmt(ent)));
+        if (sal !== 0) partes.push('salen ' + esc(fmt(sal)));
+        if (cam !== 0) {
+          partes.push('<span class="' + (tieneDestrio ? 'sl-dias-destrio' : 'sl-dias-cambios') + '">cambios y cuadre ' + esc(fmtSigned(cam)) + '</span>');
+        }
+        return partes.length > 0 ? ('Hoy: ' + partes.join(' · ')) : 'Hoy sin movimientos';
+      };
+      const resumenHtml = construirResumenHoyHtml(data.resumen_hoy);
       const deskDelta = document.getElementById('deskTotalDelta');
       const mobDelta = document.getElementById('mobTotalDelta');
       if (deskDelta) {
-        deskDelta.textContent = resumenTexto;
+        deskDelta.innerHTML = resumenHtml;
         deskDelta.style.color = 'var(--sl-text-secondary)';
       }
       if (mobDelta) {
-        mobDelta.textContent = resumenTexto;
+        mobDelta.innerHTML = resumenHtml;
         mobDelta.style.color = 'var(--sl-text-secondary)';
       }
 

@@ -236,6 +236,28 @@ test('2. Venta futura (30/11) el día 29/11: serie termina el 29/11, cuenta hoy 
   assert.strictEqual(filaHoy.salen, 35);
   assert.strictEqual(filaHoy.quedan, 65);
   assert.deepStrictEqual(filaHoy.fecha_entrega, ['2026-11-30']);
+
+  // Corrección 1 (a): listarMovimientos({ fecha: '2026-11-29' }) incluye esa venta y coincide resumen_dia.salen === fila.salen
+  const movs29 = env.operacionesService.listarMovimientos({ fecha: '2026-11-29' });
+  assert.strictEqual(movs29.total, 1, 'listarMovimientos del 29/11 debe incluir la venta futura importada el 29/11');
+  assert.strictEqual(movs29.grupos[0].fecha, '2026-11-29');
+  assert.strictEqual(movs29.resumen_dia.salen, filaHoy.salen);
+
+  // Corrección 1 (b): con el reloj en el 30/11, la fila del 29/11 NO cambia (no se mueve al 30/11)
+  const inicioDiaSiguiente = new InicioService({
+    repository: env.repo,
+    catalogoService: env.catalogoService,
+    operacionesService: env.operacionesService,
+    reloj: () => new Date('2026-11-30T10:00:00+01:00')
+  }).obtenerInicio({ sinCache: true });
+  const fila29AlDiaSig = inicioDiaSiguiente.ultimos_dias.find(f => f.fecha === '2026-11-29');
+  const fila30AlDiaSig = inicioDiaSiguiente.ultimos_dias.find(f => f.fecha === '2026-11-30');
+  assert.ok(fila29AlDiaSig, 'La fila del 29/11 debe seguir presente el 30/11');
+  assert.strictEqual(fila29AlDiaSig.salen, 35, 'La venta futura no debe moverse de fila al pasar al 30/11');
+  assert.strictEqual(fila29AlDiaSig.quedan, 65);
+  assert.deepStrictEqual(fila29AlDiaSig.fecha_entrega, ['2026-11-30']);
+  assert.strictEqual(fila30AlDiaSig.salen, 0, 'El 30/11 no debe duplicar ni heredar la venta ya contada el 29/11');
+  assert.strictEqual(fila30AlDiaSig.quedan, 65);
 });
 
 // 3. Aceptación 3: CLIENTES_FECHA_ENTREGA (martes->lunes, lunes->sábado, otro cliente sin cambios, preview=confirm, idempotente)
@@ -425,6 +447,19 @@ test('5. Invariante (30 semillas): quedan(d)=quedan(d-1)+entran-salen+cambios, q
       sumaAcumulada += (f.entradas - f.salidas + f.cambios);
     }
     assert.strictEqual(sumaAcumulada, totalCapas, `Semilla ${seed}: suma desde inicio (${sumaAcumulada}) === total (${totalCapas})`);
+
+    // Corrección 1 (c): para cada fila de ultimos_dias, listarMovimientos({fecha}).resumen_dia coincide en entran, salen, cambios
+    // y todos sus grupos son de esa fecha
+    for (const fila of inicio.ultimos_dias) {
+      const lm = env.operacionesService.listarMovimientos({ fecha: fila.fecha, limite: 200 });
+      assert.ok(lm.resumen_dia, `Semilla ${seed} fecha ${fila.fecha}: resumen_dia requerido`);
+      assert.strictEqual(lm.resumen_dia.entran, fila.entran, `Semilla ${seed} ${fila.fecha}: resumen_dia.entran === fila.entran`);
+      assert.strictEqual(lm.resumen_dia.salen, fila.salen, `Semilla ${seed} ${fila.fecha}: resumen_dia.salen === fila.salen`);
+      assert.strictEqual(lm.resumen_dia.cambios, fila.cambios, `Semilla ${seed} ${fila.fecha}: resumen_dia.cambios === fila.cambios`);
+      for (const g of lm.grupos) {
+        assert.strictEqual(g.fecha, fila.fecha, `Semilla ${seed} ${fila.fecha}: todos los grupos deben ser de esa fecha`);
+      }
+    }
   }
 });
 

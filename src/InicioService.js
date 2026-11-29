@@ -16,6 +16,7 @@ if (typeof require !== 'undefined') {
     const fechasMod = require('./Fechas');
     global.hoyMadrid = global.hoyMadrid || fechasMod.hoyMadrid;
     global.normalizarFechaNegocio = global.normalizarFechaNegocio || fechasMod.normalizarFechaNegocio;
+    global.diaOperacionMovimiento_ = global.diaOperacionMovimiento_ || fechasMod.diaOperacionMovimiento_;
   } catch (e) {}
   try {
     const normMod = require('./Normalizacion');
@@ -539,6 +540,12 @@ class InicioService {
       if (fRep) fechaPorReproceso.set(idRep, fRep);
     }
 
+    const diaOpFn = typeof diaOperacionMovimiento_ === 'function'
+      ? diaOperacionMovimiento_
+      : (typeof global !== 'undefined' && typeof global.diaOperacionMovimiento_ === 'function'
+        ? global.diaOperacionMovimiento_
+        : (m => ({ fecha: _normFechaInicio_(m.fecha_negocio) || _normFechaInicio_(m.fecha_hora), fechaEntrega: '' })));
+
     // Indexar movimientos confirmados en una sola pasada y determinar fechaFin y fechaInicioDatos
     const movsConfirmados = [];
     const movById = new Map();
@@ -553,11 +560,9 @@ class InicioService {
 
       const fechaNeg = _normFechaInicio_(m.fecha_negocio) || _normFechaInicio_(m.fecha_hora);
       const docRef = String(m.id_documento_ref || '').trim();
-      let fechaOp = fechaNeg;
-      if (docRef.startsWith('REPROCESO:')) {
-        const idRep = docRef.slice('REPROCESO:'.length).trim();
-        fechaOp = fechaPorReproceso.get(idRep) || fechaNeg;
-      }
+      const opInfo = diaOpFn(m, fechaPorReproceso);
+      const fechaOp = opInfo.fecha || fechaNeg;
+      const fechaEntregaMov = opInfo.fechaEntrega || '';
       if (fechaOp && (!minFechaOp || fechaOp < minFechaOp)) {
         minFechaOp = fechaOp;
       }
@@ -573,7 +578,7 @@ class InicioService {
         docIdsCsv.add(docRef);
       }
 
-      const item = { raw: m, fechaNeg, fechaOp, idx: i };
+      const item = { raw: m, fechaNeg, fechaOp, fechaEntregaMov, idx: i };
       movsConfirmados.push(item);
       if (m.id_movimiento) {
         movById.set(String(m.id_movimiento).trim(), m);
@@ -618,7 +623,15 @@ class InicioService {
     const salidas30 = new Array(30).fill(0);
     const cambios30 = new Array(30).fill(0);
     const destrio30 = new Array(30).fill(0);
-    const fechasEntregaFutura = new Set();
+    const fechasEntregaPorDia = new Map();
+    const registrarFechaEntrega = (dia, fechaEnt) => {
+      if (!dia || !fechaEnt) return;
+      if (!fechasEntregaPorDia.has(dia)) fechasEntregaPorDia.set(dia, new Set());
+      fechasEntregaPorDia.get(dia).add(fechaEnt);
+    };
+    const listaEntregaDe = (dia) => (
+      fechasEntregaPorDia.has(dia) ? Array.from(fechasEntregaPorDia.get(dia)).sort() : []
+    );
     const porDiaTodos = new Map();
     const asegurarDiaTodos = (f) => {
       if (!porDiaTodos.has(f)) {
@@ -646,8 +659,10 @@ class InicioService {
       const fechaRaw = item.fechaOp || item.fechaNeg;
       const esFutura = Boolean(fechaRaw && fechaRaw > fechaFin);
       const fecha = esFutura ? fechaFin : fechaRaw;
-      if (esFutura && fechaRaw) {
-        fechasEntregaFutura.add(fechaRaw);
+      if (item.fechaEntregaMov) {
+        registrarFechaEntrega(fecha, item.fechaEntregaMov);
+      } else if (esFutura && fechaRaw) {
+        registrarFechaEntrega(fechaFin, fechaRaw);
       }
 
       const cajas = Math.abs(Number(m.cajas || 0));
@@ -748,7 +763,6 @@ class InicioService {
     }
     const destrio7 = destrioReprocesos7 + destrioAjustes7;
 
-    const listaEntregaFutura = Array.from(fechasEntregaFutura).sort();
     let stockAcumulado = stockPrevio30;
     const serie = [];
     for (let d = 0; d < 30; d++) {
@@ -762,7 +776,7 @@ class InicioService {
         salidas: salidas30[d],
         cambios: cambios30[d],
         destrio: destrio30[d],
-        fecha_entrega: fechaDia === fechaFin ? listaEntregaFutura : []
+        fecha_entrega: listaEntregaDe(fechaDia)
       });
     }
 
@@ -787,7 +801,7 @@ class InicioService {
         salidas: b.salen,
         cambios: b.cambios,
         destrio: b.destrio,
-        fecha_entrega: f === fechaFin ? listaEntregaFutura : []
+        fecha_entrega: listaEntregaDe(f)
       });
     }
 
@@ -1052,7 +1066,7 @@ class InicioService {
     const fmtMilesInicio = (n) => String(Math.round(Math.abs(Number(n) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
     const puntoHoy = serie.length > 0
       ? serie[serie.length - 1]
-      : { fecha: fechaFin, stock: total, entradas: 0, salidas: 0, cambios: 0, destrio: 0, fecha_entrega: listaEntregaFutura };
+      : { fecha: fechaFin, stock: total, entradas: 0, salidas: 0, cambios: 0, destrio: 0, fecha_entrega: listaEntregaDe(fechaFin) };
     const partesHoy = [];
     if (Number(puntoHoy.entradas || 0) !== 0) partesHoy.push(`entran ${fmtMilesInicio(puntoHoy.entradas)}`);
     if (Number(puntoHoy.salidas || 0) !== 0) partesHoy.push(`salen ${fmtMilesInicio(puntoHoy.salidas)}`);
@@ -1067,7 +1081,7 @@ class InicioService {
       cambios: Number(puntoHoy.cambios || 0),
       destrio: Number(puntoHoy.destrio || 0),
       quedan: total,
-      fecha_entrega: listaEntregaFutura,
+      fecha_entrega: Array.isArray(puntoHoy.fecha_entrega) ? puntoHoy.fecha_entrega : listaEntregaDe(fechaFin),
       texto: partesHoy.length > 0 ? `Hoy: ${partesHoy.join(' · ')}` : 'Hoy sin movimientos'
     };
 
