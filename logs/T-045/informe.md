@@ -2,8 +2,8 @@
 
 ## Resumen
 - **Rama:** `ticket/T-045-velocidad-y-arreglos` (desde `main` = `933c370`)
-- **Commits:** `88c2f20` (ticket), `33ad937` (reloj de prueba T-040 autorizado), `af6281d` (implementación, docs, pruebas y logs), más este informe.
-- **Pruebas:** `node test/run_all.js` → **52/52 suites superadas, 506 pruebas, 0 fallos** (`logs/T-045/tests.txt`). T-042 (7/7) y T-043 (11/11) sin tocar.
+- **Commits:** `88c2f20` (ticket), `33ad937` (reloj de prueba T-040 autorizado), `af6281d` (implementación T-045), `533de18` (informe inicial), `c569a81` (interruptor `LECTURA_EN_BLOQUE`, `adminCompararLecturas` y normalización `dd/mm/aaaa`), más la actualización de este informe.
+- **Pruebas:** `node test/run_all.js` → **52/52 suites superadas, 507 pruebas, 0 fallos** (`logs/T-045/tests.txt`). T-042 (7/7) y T-043 (11/11) sin tocar.
 - **Aceptación:** 8/8 puntos cumplidos y verificados en `logs/T-045/aceptacion.md` (no se modificó la duración de la sesión ni el bloqueo del PIN, ni el motor ni `importacion/`).
 - **Dudas:** ver sección «Dudas» al final (incluye el arreglo autorizado de `t040_cuadre.test.js`, las opciones de la parte E para Chrome si sigue bloqueando `localStorage`, y detalles menores).
 
@@ -41,16 +41,19 @@ nothing added to commit but untracked files present (use "git add" to track)
 
 ## `git log --oneline -5`
 ```text
+c569a81 feat(T-045): interruptor LECTURA_EN_BLOQUE, adminCompararLecturas y fechas dd/mm/aaaa
+533de18 docs(T-045): anadir informe de entrega
 af6281d feat(T-045): velocidad (cache, batchGet), sesion Chrome y cierre con motivos
 33ad937 test(T-040): reloj real en la sesión de prueba (caducaba el 28/11)
 88c2f20 docs(T-045): registrar ticket T-045 velocidad y arreglos
-933c370 docs(T-043): anadir informe de entrega
-31ad9e8 fix(T-043): revertir CuadreService, LockService, sello CONSULTA y logs
 ```
 
 ## Dudas
 1. **Cambio en `test/t040_cuadre.test.js` (fuera de «Archivos previstos», autorizado):** commit `33ad937` cambió `clock: () => new Date(FIJO)` por `clock: () => new Date()` en `crearSesionConsulta` porque la sesión de prueba caducó el 28/11 a las 03:00 UTC frente al reloj del sistema.
-2. **Parte E (regla 12 — opciones si Chrome sigue bloqueando `localStorage` en el iframe de Apps Script tras `requestStorageAccess`):**
+2. **Interruptor de seguridad `LECTURA_EN_BLOQUE` y `adminCompararLecturas()` (pedido tras verificación):**
+   - `preloadTables` solo invoca `batchGet` si la propiedad del script `LECTURA_EN_BLOQUE === 'SI'` (por defecto apagado). Se añaden `adminConfigurarLecturaEnBloque(activar)` y `adminCompararLecturas()` (ambas ADMIN, clasificadas en `docs/API_PUBLICA.md`).
+   - En `_parseMatrixToRecords_`, además de convertir `dd/mm/aaaa` → `aaaa-mm-dd` en `fecha_negocio`, `fecha_capa` y `fecha_documento`, se normaliza `fecha_hora` tanto cuando llega como `Date` (`toISOString()`) como cuando llega como `dd/mm/aaaa HH:mm[:ss]` en `Europe/Madrid` (formato `FORMATTED_STRING` de `batchGet`), para que `obtenerInicio`, `obtenerCierre` y `adminCompararLecturas()` sean idénticos campo a campo entre lectura normal y lectura en bloque.
+3. **Parte E (regla 12 — opciones si Chrome sigue bloqueando `localStorage` en el iframe de Apps Script tras `requestStorageAccess`):**
    - Ya se muestra el aviso discreto cuando `localStorage` falla y se invoca `document.requestStorageAccess()` con el gesto del usuario al pulsar «Entrar». No se ha alterado la seguridad, ni la duración de la sesión (6 h), ni el bloqueo de PIN (5 intentos / 15 min).
    - Si en Chrome real (iframe `googleusercontent.com` embebido en `script.google.com`) el navegador sigue denegando `localStorage` o no ofrece `requestStorageAccess`, las opciones para que decida el responsable son:
      - **Opción A (sesión ligada al enlace personal en el servidor durante 6 h):** al entrar con PIN, guardar en `CacheService` un puntero `ultima_sesion:<token_hash> → id_sesion` (TTL 6 h, invalidado al pulsar «Salir» o al regenerar/desactivar el enlace). Si el navegador abre el enlace `?k=...` y no pudo guardar `localStorage`, `doGet` o `apiComprobarEnlace` podría comprobar si hay sesión activa de ese enlace en las últimas 6 h (con riesgo de que quien tenga el enlace durante esas 6 h no tenga que teclear el PIN).
