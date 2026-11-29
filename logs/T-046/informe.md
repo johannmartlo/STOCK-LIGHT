@@ -58,3 +58,40 @@ c569a81 feat(T-045): interruptor LECTURA_EN_BLOQUE, adminCompararLecturas y fech
 6. **Compatibilidad dual en `CuadreService.confirmarFamilia`:** si un cliente llama a `confirmarFamilia` sin `diferir_ajustes` y no existen reglas `CONFECCION = BAJO_PEDIDO`, mantiene el comportamiento original de T-040 (crea `RECUENTO` en el acto) para no romper `test/t040_cuadre.test.js`, registrando igualmente `CUADRE_LINEAS` con `id_ajuste_cuadre` para que `DescuadreService` lo sustituya/reutilice sin doble apunte si posteriormente se entra en revisión.
 7. **Importación de ventas bajo pedido sin modificar `MovementService.js`:** para respetar la prohibición de tocar el motor, `ImportacionService._aplicarLoteConConfeccion_` reutiliza los métodos internos existentes de `MovementService` (`_acquireLock`, `_cargarEstado`, `_aplicar`, `_persistir`, `_releaseLock`) en lugar de modificar `aplicarDocumentosEnLote` dentro de `MovementService.js`. Si el director técnico prefiere mover ese soporte dentro de `MovementService.js` en una iteración posterior, queda aislado en un único método de `ImportacionService.js`.
 8. **Capturas UI añadidas en `logs/T-046/`:** se añadieron `descuadres-360.png` y `descuadres-1280.png` siguiendo la regla de `AGENTS.md` para tickets que tocan pantallas.
+
+## Corrección 1
+
+### Cambios realizados
+1. **Acción `SE_QUEDAN` («Se quedan en cámara») en `BAJO_PEDIDO_SOBRANTE`:**
+   - `src/DescuadreService.js`: `analizarDescuadresPuro_` incluye `SE_QUEDAN` en `acciones` de `BAJO_PEDIDO_SOBRANTE` y excluye las líneas con `estado_revision === 'REVISADA'` de `quedan` / `total_pendientes`; `confirmarPropuesta` soporta `accion === 'SE_QUEDAN'` sin crear ningún movimiento (`ids_movimientos: []`), marcando la línea en `CUADRE_LINEAS` con `estado_revision = 'REVISADA'`, `tipo_resolucion = 'SE_QUEDAN'` e `id_confirmacion`; `deshacerConfirmacion` revierte el estado a `PENDIENTE` sin crear movimientos.
+   - `src/ui/descuadres.html`: añadido el botón secundario «Se quedan en cámara» (`data-desc-accion="SE_QUEDAN"`) junto a «Apuntar destrío» en las tarjetas `BAJO_PEDIDO_SOBRANTE`.
+   - `test/t046_confeccion_descuadres.test.js`: añadida la prueba 10 (bajo pedido ficticio con 15 en stock y 15 contadas → `SE_QUEDAN` → stock 15, 0 movimientos nuevos, `total_pendientes === 0`, `REVISADA`/`SE_QUEDAN`; deshacer → vuelve a aparecer).
+2. **Opción `umbralTramos` en prueba 9 (`test/t046_confeccion_descuadres.test.js`):**
+   - Corregido `umbralTramo: 1` → `umbralTramos: 1` y verificado que en las 30 semillas el confirmar por trozos ejecuta efectivamente 2 tramos (`rTramo.tramos === 2`) con los mismos 2 albaranes nuevos (`rTramo.conteos.nuevos === 2`) y 0 duplicados al reimportar.
+3. **Pruebas:** `node test/run_all.js` → **54 suites superadas, 521 pruebas superadas, 0 fallos** (salida actualizada en `logs/T-046/tests.txt`).
+
+### `git status` (antes de commitear este informe)
+
+```text
+On branch ticket/T-046-confeccion-descuadres
+Your branch is ahead of 'origin/ticket/T-046-confeccion-descuadres' by 1 commit.
+  (use "git push" to publish your local commits)
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	docs/tickets/T-047-parte-vista-movil.md
+	docs/tickets/T-048-importar-desde-carpeta.md
+	logs/T-008/fusion.md
+	logs/T-009/fusion.md
+	logs/T-024/fusion.md
+
+nothing added to commit but untracked files present (use "git add" to track)
+```
+
+### `git log --oneline -3` (antes del commit de este informe)
+
+```text
+9f23cc3 fix(T-046): accion SE_QUEDAN en bajo pedido sobrante y umbralTramos en pruebas
+2f26b77 docs(T-046): añadir informe de entrega
+4251e33 T-046: confeccion bajo pedido y revision de descuadres de la noche
+```
