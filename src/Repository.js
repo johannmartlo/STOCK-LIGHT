@@ -354,9 +354,6 @@ class SheetsRepository {
     this._datosVersionLocal = 0;
   }
 
-  static _lecturasGlobales = 0;
-  static _datosVersionMemoria = new Map();
-
   static getLecturasGlobales() {
     return SheetsRepository._lecturasGlobales || 0;
   }
@@ -1708,6 +1705,9 @@ class SheetsRepository {
     return this.replaceTable('USUARIOS', usuarios);
   }
 }
+
+SheetsRepository._lecturasGlobales = 0;
+SheetsRepository._datosVersionMemoria = new Map();
 
 // Exportación compatible
 if (typeof module !== 'undefined' && module.exports) {
