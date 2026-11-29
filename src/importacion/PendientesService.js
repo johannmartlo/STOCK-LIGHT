@@ -90,6 +90,29 @@ class PendientesService {
     return JSON.stringify([grupo, String(serie || '').trim(), String(numero || '').trim()]);
   }
 
+  _normalizar_(texto) {
+    if (typeof normalizarNombre === 'function') return normalizarNombre(texto);
+    if (typeof global !== 'undefined' && typeof global.normalizarNombre === 'function') return global.normalizarNombre(texto);
+    return String(texto === null || texto === undefined ? '' : texto).trim().replace(/\s+/g, ' ').toUpperCase();
+  }
+
+  _esBajoPedido_(articulo, envase) {
+    if (!this.catalogoService) return false;
+    if (typeof this.catalogoService.esBajoPedido === 'function') {
+      return Boolean(this.catalogoService.esBajoPedido(articulo, envase));
+    }
+    if (typeof this.catalogoService.clasificar === 'function') {
+      const res = this.catalogoService.clasificar(articulo, envase);
+      return Boolean(res && res.atributos && res.atributos.CONFECCION === 'BAJO_PEDIDO');
+    }
+    return false;
+  }
+
+  _partidaConfeccion_(fecha) {
+    const m = String(fecha || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+    return m ? `CONFECCIÓN ${m[3]}/${m[2]}` : 'CONFECCIÓN';
+  }
+
   _compararTextoNumerico_(a, b) {
     const sa = String(a === null || a === undefined ? '' : a).trim();
     const sb = String(b === null || b === undefined ? '' : b).trim();
@@ -303,8 +326,56 @@ class PendientesService {
             const movsDocumento = [];
             let faltaStock = false;
 
-            for (const { fila } of grupo.items) {
+            for (let idxItem = 0; idxItem < grupo.items.length; idxItem++) {
+              const { fila } = grupo.items[idxItem];
               const esEntrada = grupo.tipo_doc === 'ENTRADA';
+              const cajasLinea = Number(fila.cajas);
+              const fechaLinea = fila.fecha_negocio || grupo.fecha_negocio || '';
+              const numLinea = (fila.linea !== undefined && fila.linea !== null && String(fila.linea).trim() !== '')
+                ? String(fila.linea).trim()
+                : String(idxItem + 1);
+
+              // T-046: al reintentar pendientes de artículos bajo pedido, confeccionar lo que falte
+              if (!esEntrada && this._esBajoPedido_(fila.articulo, fila.envase)) {
+                const claveStock = `${this._normalizar_(fila.articulo)}|${this._normalizar_(fila.envase)}`;
+                const disponible = Math.max(0, Number(estado.stock[claveStock] || 0));
+                const faltan = Math.max(0, cajasLinea - disponible);
+                if (faltan > 0) {
+                  const movConf = {
+                    id_movimiento: this._nuevoId_('MOV'),
+                    fecha_hora: ahoraIso,
+                    tipo_movimiento: 'AJUSTE',
+                    id_documento_ref: docId,
+                    documento_ref: `${grupo.serie}/${grupo.numero}`,
+                    codigo_articulo: fila.articulo,
+                    codigo_envase: fila.envase,
+                    cajas: faltan,
+                    signo: 1,
+                    partida_origen: this._partidaConfeccion_(fechaLinea),
+                    motivo_ajuste: 'CONFECCION',
+                    usuario: usuario || 'SISTEMA',
+                    observaciones: `CONFECCION ${grupo.serie}/${grupo.numero} L${numLinea}`,
+                    estado: 'CONFIRMADO',
+                    fecha_negocio: fechaLinea,
+                    entidad_nombre: '',
+                    secuencia: '',
+                    origen_dato: 'CSV',
+                    kg_informativo: '',
+                    id_movimiento_ref: '',
+                    id_capa_objetivo: '',
+                    id_capa_creada: this._nuevoId_('CAPA')
+                  };
+                  const resConf = this.movementService._aplicar(estado, movConf);
+                  if (!resConf.ok) {
+                    throw new Error(
+                      `Error inesperado al confeccionar la línea ${numLinea} de ${grupo.serie}/${grupo.numero}: ${resConf.error}`
+                    );
+                  }
+                  estado = resConf.estado;
+                  movsDocumento.push(movConf);
+                }
+              }
+
               const kgLinea = (fila.kg !== undefined && fila.kg !== null && fila.kg !== '')
                 ? Number(fila.kg)
                 : '';
@@ -316,14 +387,14 @@ class PendientesService {
                 documento_ref: `${grupo.serie}/${grupo.numero}`,
                 codigo_articulo: fila.articulo,
                 codigo_envase: fila.envase,
-                cajas: Number(fila.cajas),
+                cajas: cajasLinea,
                 signo: esEntrada ? 1 : -1,
                 partida_origen: '',
                 motivo_ajuste: '',
                 usuario: usuario || 'SISTEMA',
                 observaciones: '',
                 estado: 'CONFIRMADO',
-                fecha_negocio: fila.fecha_negocio || grupo.fecha_negocio || '',
+                fecha_negocio: fechaLinea,
                 entidad_nombre: String(fila.entidad || grupo.entidad || '').trim(),
                 secuencia: '',
                 origen_dato: 'CSV',

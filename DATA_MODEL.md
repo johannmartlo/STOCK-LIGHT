@@ -285,7 +285,7 @@ Libro diario inmutable de eventos de inventario. Cada fila representa un cambio 
 | `cajas` | `INTEGER` | NO | Cantidad absoluta de cajas (> 0). |
 | `signo` | `INTEGER` | NO | `+1` (incrementa stock) o `-1` (decrementa stock). |
 | `partida_origen` | `VARCHAR(50)` | SÍ | Partida informada por Hispatec si aplica. |
-| `motivo_ajuste` | `VARCHAR(50)` | SÍ | Obligatorio si `tipo_movimiento = AJUSTE` (`MERMA`, `ROTURA`, etc.). |
+| `motivo_ajuste` | `VARCHAR(50)` | SÍ | Obligatorio si `tipo_movimiento = AJUSTE` (`STOCK_INICIAL`, `RECUENTO`, `DESTRIO`, `ERROR_CARGA`, `REPROCESO`, `CONFECCION`, `A_CONFECCION`, `ANULACION_AJUSTE`, `OTRO`). `CONFECCION` (+) solo lo crea la importación de ventas de artículos bajo pedido («Confeccionado para pedido»); `A_CONFECCION` (−) solo lo crea la revisión de descuadres («Granel a confección», T-046). |
 | `usuario` | `VARCHAR(100)`| NO | Email del usuario que confirma o ejecuta el movimiento. |
 | `observaciones` | `TEXT` | SÍ | Notas complementarias o justificación del ajuste. |
 | `estado` | `ENUM` | NO | `CONFIRMADO`, `PENDIENTE_REVISION`. |
@@ -503,6 +503,30 @@ Cabecera de cada familia confirmada en el cuadre de la noche. Es una hoja de **s
 | `ids_ajustes` | `TEXT` | SÍ | Ids de `MOVIMIENTOS` generados, separados por coma; vacío si la familia cuadró entera. |
 
 La clave de idempotencia es `(id_cuadre, familia)`: repetir la confirmación devuelve el resultado guardado y no crea ajustes nuevos.
+
+### 3.13b. Tabla: `CUADRE_LINEAS` (T-046)
+Detalle por artículo y envase de cada confirmación del cuadre de la noche, usado por **Revisar descuadres** (`DescuadreService`) para analizar diferencias y evitar ajustes dobles con el cuadre.
+
+| Campo | Tipo | Nulo | Descripción / Regla |
+| :--- | :--- | :---: | :--- |
+| `id_linea_cuadre` | `VARCHAR(50)` | NO | Clave primaria generada con `nuevoId('CLN')`. |
+| `id_cuadre` | `VARCHAR(50)` | NO | Vínculo a `CUADRES.id_cuadre`. |
+| `fecha` | `DATE` | NO | Fecha del cuadre (`YYYY-MM-DD`, Europe/Madrid). |
+| `fecha_hora` | `DATETIME` | NO | Marca temporal de la confirmación de la familia. |
+| `familia` | `VARCHAR(100)` | NO | Familia cuadradas. |
+| `articulo` | `VARCHAR(150)` | NO | Artículo normalizado. |
+| `envase` | `VARCHAR(150)` | NO | Envase normalizado. |
+| `deberia` | `INTEGER` | NO | Stock teórico al confirmar la familia. |
+| `hay` | `INTEGER` | NO | Stock contado físicamente en cámara. |
+| `diferencia` | `INTEGER` | NO | `hay − deberia`. |
+| `es_bajo_pedido` | `BOOLEAN` | NO | `TRUE` si el artículo estaba configurado como `CONFECCION = BAJO_PEDIDO`. |
+| `id_ajuste_cuadre` | `VARCHAR(50)` | SÍ | ID del ajuste `RECUENTO` provisional si se creó en el cuadre; vacío cuando los ajustes se difieren a la revisión de descuadres. |
+| `estado_revision` | `ENUM` | NO | `PENDIENTE`, `PARCIAL`, `CONFIRMADA` o `SIN_DIFERENCIA`. |
+| `accion_revision` | `VARCHAR(50)` | SÍ | Acción aplicada (`A_CONFECCION`, `DESTRIO`, `RECUENTO`, `CAJA_MAL_PUESTA`). |
+| `cajas_resueltas` | `INTEGER` | NO | Cajas de la diferencia ya explicadas y confirmadas (soporta reparto entre varios destinos). |
+| `ids_revision` | `TEXT` | SÍ | JSON con las confirmaciones de revisión (`id_confirmacion`, movimientos/reprocesos creados y cajas), usado por «Deshacer». |
+| `usuario_revision` | `VARCHAR(100)` | SÍ | Usuario que confirmó la revisión. |
+| `fecha_revision` | `DATETIME` | SÍ | Marca temporal de la última confirmación de revisión. |
 
 ### 3.14. Tabla: `CIERRE_DIA` (T-043)
 Marcas manuales del cierre del día. Es una hoja de **solo añadir**; la última fila de cada `(fecha, paso)` manda.

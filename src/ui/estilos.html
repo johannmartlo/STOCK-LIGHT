@@ -2091,4 +2091,277 @@
       gap: 6px 10px;
     }
   }
+
+  /* --- Revisión de descuadres de la noche (T-046) --- */
+  .sl-descuadres-page {
+    width: 100%;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding-bottom: 48px;
+  }
+  .sl-descuadres-page *,
+  .sl-descuadres-page *::before,
+  .sl-descuadres-page *::after {
+    box-sizing: border-box;
+  }
+  .sl-descuadres-cabecera {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .sl-descuadres-cabecera-texto {
+    flex: 1 1 200px;
+    min-width: 0;
+  }
+  .sl-descuadres-badge {
+    font-family: var(--sl-mono);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: rgba(251, 191, 36, .14);
+    border: 1px solid rgba(251, 191, 36, .35);
+    color: var(--sl-amber);
+    white-space: nowrap;
+  }
+  .sl-descuadres-badge.is-ok {
+    background: rgba(74, 222, 128, .12);
+    border-color: rgba(74, 222, 128, .3);
+    color: var(--sl-green);
+  }
+  .sl-descuadres-error {
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: rgba(248, 113, 113, .12);
+    border: 1px solid rgba(248, 113, 113, .35);
+    color: #FCA5A5;
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  .sl-descuadres-cargando {
+    padding: 28px 16px;
+    text-align: center;
+    font-size: 14px;
+    color: var(--sl-text-secondary);
+  }
+  .sl-descuadres-deshacer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: var(--sl-elevated);
+    border: 1px solid var(--sl-line-strong);
+    font-size: 13px;
+  }
+  .sl-descuadres-deshacer-texto {
+    flex: 1;
+    min-width: 0;
+  }
+  .sl-descuadres-btn-deshacer {
+    min-height: 44px;
+    padding: 0 16px;
+    font-size: 13px;
+  }
+  .sl-descuadres-contenido {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .sl-descuadres-bloque {
+    background: var(--sl-panel);
+    border: 1px solid var(--sl-line);
+    border-radius: 16px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .sl-descuadres-ambar {
+    border-color: rgba(251, 191, 36, .35);
+    background: rgba(251, 191, 36, .04);
+  }
+  .sl-descuadres-bloque-cab {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .sl-descuadres-titulo {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .sl-descuadres-ambar .sl-descuadres-titulo {
+    color: var(--sl-amber);
+  }
+  .sl-descuadres-btn-todas {
+    min-height: 44px;
+    padding: 0 16px;
+    font-size: 13px;
+  }
+  .sl-descuadres-lista {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .sl-descuadres-card {
+    background: var(--sl-elevated);
+    border: 1px solid var(--sl-line);
+    border-radius: 12px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .sl-descuadres-card-ambar {
+    border-color: rgba(251, 191, 36, .3);
+  }
+  .sl-descuadres-fila {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .sl-descuadres-cifra {
+    font-family: var(--sl-mono);
+    font-size: 14px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, .06);
+    white-space: nowrap;
+  }
+  .sl-descuadres-card-ambar .sl-descuadres-cifra {
+    background: rgba(251, 191, 36, .14);
+    color: var(--sl-amber);
+  }
+  .sl-descuadres-exp {
+    margin: 0;
+    flex: 1 1 220px;
+    min-width: 0;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+  .sl-descuadres-acciones {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .sl-descuadres-btn {
+    min-height: 44px;
+    padding: 0 14px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .sl-descuadres-controles {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding-top: 8px;
+    border-top: 1px solid var(--sl-line);
+  }
+  .sl-descuadres-campo {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--sl-text-secondary);
+    min-width: 150px;
+    flex: 1 1 160px;
+  }
+  .sl-descuadres-input,
+  .sl-descuadres-select {
+    min-height: 44px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: var(--sl-panel);
+    border: 1px solid var(--sl-line-strong);
+    color: var(--sl-text);
+    font-size: 14px;
+  }
+  .sl-descuadres-vacio {
+    background: var(--sl-panel);
+    border: 1px solid var(--sl-line);
+    border-radius: 16px;
+    padding: 28px 18px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+  .sl-descuadres-vacio-icono {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: rgba(74, 222, 128, .12);
+    color: var(--sl-green);
+    font-size: 24px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .sl-descuadres-vacio-titulo {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+  }
+  .sl-descuadres-vacio-texto {
+    margin: 0;
+    font-size: 13px;
+    color: var(--sl-text-secondary);
+  }
+  .sl-descuadres-vacio-acciones {
+    margin-top: 6px;
+  }
+  @media (max-width: 600px) {
+    .sl-descuadres-page {
+      padding-left: 0;
+      padding-right: 0;
+    }
+    .sl-descuadres-bloque {
+      padding: 12px;
+    }
+    .sl-descuadres-card {
+      padding: 12px;
+    }
+    .sl-descuadres-fila {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 8px;
+    }
+    .sl-descuadres-cifra {
+      align-self: flex-start;
+    }
+    .sl-descuadres-exp {
+      flex: 1 1 auto;
+      overflow-wrap: anywhere;
+    }
+    .sl-descuadres-campo {
+      min-width: 0;
+      width: 100%;
+    }
+    .sl-descuadres-input,
+    .sl-descuadres-select {
+      width: 100%;
+      max-width: 100%;
+    }
+    .sl-descuadres-btn,
+    .sl-descuadres-btn-todas {
+      width: 100%;
+      white-space: normal;
+      text-align: center;
+    }
+    .sl-descuadres-acciones {
+      width: 100%;
+      flex-direction: column;
+    }
+  }
 </style>

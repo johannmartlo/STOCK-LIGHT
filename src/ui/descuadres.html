@@ -1,0 +1,440 @@
+<section id="viewDescuadres" class="sl-page-wrap sl-descuadres-page sl-hidden" aria-label="Revisar descuadres">
+  <header class="sl-descuadres-cabecera">
+    <button type="button" id="btnDescuadresCerrar" class="sl-icon-btn" aria-label="Volver al cierre">
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"></path></svg>
+    </button>
+    <div class="sl-descuadres-cabecera-texto">
+      <h1 class="sl-page-title">Revisar descuadres</h1>
+      <p class="sl-page-sub">Confección del día y diferencias del cuadre.</p>
+    </div>
+    <span id="descuadresBadge" class="sl-descuadres-badge">quedan 0</span>
+  </header>
+
+  <div id="descuadresError" class="sl-descuadres-error sl-hidden" role="alert"></div>
+  <div id="descuadresCargando" class="sl-descuadres-cargando" aria-busy="true">Analizando descuadres…</div>
+
+  <div id="descuadresDeshacerBar" class="sl-descuadres-deshacer sl-hidden" role="status" aria-live="polite">
+    <span id="descuadresDeshacerTexto" class="sl-descuadres-deshacer-texto">Confirmado.</span>
+    <button type="button" id="btnDescuadresDeshacer" class="sl-ghost sl-descuadres-btn-deshacer">Deshacer</button>
+  </div>
+
+  <div id="descuadresContenido" class="sl-descuadres-contenido sl-hidden">
+    <div id="descuadresVacio" class="sl-descuadres-vacio sl-hidden">
+      <div class="sl-descuadres-vacio-icono" aria-hidden="true">✓</div>
+      <h2 class="sl-descuadres-vacio-titulo">Sin descuadres pendientes</h2>
+      <p class="sl-descuadres-vacio-texto">Todo lo contado hoy está explicado y confirmado.</p>
+      <div class="sl-descuadres-vacio-acciones">
+        <button type="button" id="btnDescuadresIrCierre" class="sl-btn">Volver al cierre</button>
+      </div>
+    </div>
+
+    <section id="descuadresSecConfeccion" class="sl-descuadres-bloque sl-hidden" aria-labelledby="descuadresTituloConfeccion">
+      <div class="sl-descuadres-bloque-cab">
+        <h2 id="descuadresTituloConfeccion" class="sl-descuadres-titulo">Confección del día</h2>
+        <button type="button" id="btnConfirmarTodasConfecciones" class="sl-btn sl-descuadres-btn-todas">Confirmar todas las de confección</button>
+      </div>
+      <div id="descuadresListaConfeccion" class="sl-descuadres-lista"></div>
+    </section>
+
+    <section id="descuadresSecAvisos" class="sl-descuadres-bloque sl-descuadres-ambar sl-hidden" aria-labelledby="descuadresTituloAvisos">
+      <div class="sl-descuadres-bloque-cab">
+        <h2 id="descuadresTituloAvisos" class="sl-descuadres-titulo">Avisos</h2>
+      </div>
+      <div id="descuadresListaAvisos" class="sl-descuadres-lista"></div>
+    </section>
+
+    <section id="descuadresSecSinExplicar" class="sl-descuadres-bloque sl-descuadres-ambar sl-hidden" aria-labelledby="descuadresTituloSinExplicar">
+      <div class="sl-descuadres-bloque-cab">
+        <h2 id="descuadresTituloSinExplicar" class="sl-descuadres-titulo">Sin explicar</h2>
+      </div>
+      <div id="descuadresListaSinExplicar" class="sl-descuadres-lista"></div>
+    </section>
+  </div>
+</section>
+
+<script>
+  (function () {
+    'use strict';
+
+    var estado = {
+      fecha: '',
+      datos: null,
+      cargando: false,
+      ocupado: false,
+      ultimaConfirmacion: null,
+      timerDeshacer: null
+    };
+
+    function el(id) {
+      return typeof document === 'undefined' ? null : document.getElementById(id);
+    }
+
+    function esc(valor) {
+      if (valor === null || valor === undefined) return '';
+      return String(valor)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function nombreLegible(texto) {
+      if (texto === null || texto === undefined) return '';
+      if (typeof window !== 'undefined' && window.SLApp && typeof window.SLApp.nombreLegible === 'function') {
+        return window.SLApp.nombreLegible(texto);
+      }
+      return String(texto).replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+
+    function mostrarError(mensaje) {
+      var caja = el('descuadresError');
+      if (!caja) return;
+      caja.textContent = mensaje || 'No se pudo completar la operación.';
+      caja.classList.remove('sl-hidden');
+    }
+
+    function ocultarError() {
+      var caja = el('descuadresError');
+      if (caja) caja.classList.add('sl-hidden');
+    }
+
+    function ocultarBarraDeshacer() {
+      if (estado.timerDeshacer) {
+        clearTimeout(estado.timerDeshacer);
+        estado.timerDeshacer = null;
+      }
+      estado.ultimaConfirmacion = null;
+      var bar = el('descuadresDeshacerBar');
+      if (bar) bar.classList.add('sl-hidden');
+    }
+
+    function mostrarBarraDeshacer(idConfirmacion, texto) {
+      if (estado.timerDeshacer) {
+        clearTimeout(estado.timerDeshacer);
+        estado.timerDeshacer = null;
+      }
+      estado.ultimaConfirmacion = idConfirmacion || null;
+      var bar = el('descuadresDeshacerBar');
+      var lbl = el('descuadresDeshacerTexto');
+      if (lbl) lbl.textContent = texto || 'Confirmado.';
+      if (bar && idConfirmacion) {
+        bar.classList.remove('sl-hidden');
+        estado.timerDeshacer = setTimeout(function () {
+          ocultarBarraDeshacer();
+        }, 10000);
+      }
+    }
+
+    function buscarPropuesta(id) {
+      if (!estado.datos) return null;
+      var listas = [
+        Array.isArray(estado.datos.confeccion) ? estado.datos.confeccion : [],
+        Array.isArray(estado.datos.sin_explicacion) ? estado.datos.sin_explicacion : []
+      ];
+      for (var i = 0; i < listas.length; i++) {
+        for (var j = 0; j < listas[i].length; j++) {
+          if (listas[i][j] && listas[i][j].id === id) return listas[i][j];
+        }
+      }
+      return null;
+    }
+
+    function renderConfeccionCard(prop) {
+      var origenes = Array.isArray(prop.origenes) ? prop.origenes : [];
+      var controlesOrigenes = origenes.map(function (orig, idx) {
+        var partes = [];
+        if (prop.reparto_compartido) {
+          partes.push(
+            '<label class="sl-descuadres-campo">' +
+            '<span>' + esc(nombreLegible(orig.articulo)) + ' (cj)</span>' +
+            '<input type="text" inputmode="numeric" pattern="[0-9]*" class="sl-descuadres-input" ' +
+            'data-desc-cajas="' + esc(prop.id) + '" data-desc-orig="' + idx + '" value="' + esc(orig.cajas) + '">' +
+            '</label>'
+          );
+        }
+        if (Array.isArray(orig.partidas) && orig.partidas.length > 1) {
+          var opciones = '<option value="">FIFO (más vieja primero)</option>' + orig.partidas.map(function (p) {
+            var etiqueta = (p.proveedor ? nombreLegible(p.proveedor) + ' · ' : '') +
+              (p.fecha_capa || '') + ' (' + p.cajas_restantes + ' cj)';
+            return '<option value="' + esc(p.id_capa) + '">' + esc(etiqueta) + '</option>';
+          }).join('');
+          partes.push(
+            '<label class="sl-descuadres-campo">' +
+            '<span>Partida (' + esc(nombreLegible(orig.articulo)) + ')</span>' +
+            '<select class="sl-descuadres-select" data-desc-partida="' + esc(prop.id) + '" data-desc-orig="' + idx + '">' +
+            opciones + '</select></label>'
+          );
+        }
+        return partes.join('');
+      }).filter(Boolean).join('');
+
+      return (
+        '<article class="sl-descuadres-card" data-prop-id="' + esc(prop.id) + '">' +
+        '<div class="sl-descuadres-fila">' +
+        '<span class="sl-descuadres-cifra">' + esc(prop.cifra || '') + '</span>' +
+        '<p class="sl-descuadres-exp">' + esc(prop.explicacion || '') + '</p>' +
+        '<button type="button" class="sl-btn sl-descuadres-btn" data-desc-accion="A_CONFECCION" data-desc-id="' + esc(prop.id) + '">' +
+        esc(prop.etiqueta_boton || 'Confirmar confección') + '</button>' +
+        '</div>' +
+        (controlesOrigenes ? '<div class="sl-descuadres-controles">' + controlesOrigenes + '</div>' : '') +
+        '</article>'
+      );
+    }
+
+    function renderSinExplicarCard(prop) {
+      var botones = [];
+      if (prop.tipo === 'CAJA_MAL_PUESTA') {
+        botones.push(
+          '<button type="button" class="sl-btn sl-descuadres-btn" data-desc-accion="CAJA_MAL_PUESTA" data-desc-id="' + esc(prop.id) + '">Cambiar caja</button>'
+        );
+        botones.push(
+          '<button type="button" class="sl-ghost sl-descuadres-btn" data-desc-accion="RECUENTO" data-desc-id="' + esc(prop.id) + '">Error de conteo</button>'
+        );
+      } else if (prop.tipo === 'BAJO_PEDIDO_SOBRANTE') {
+        botones.push(
+          '<button type="button" class="sl-btn sl-descuadres-btn" data-desc-accion="DESTRIO" data-desc-id="' + esc(prop.id) + '">Apuntar destrío</button>'
+        );
+      } else {
+        if (Number(prop.diferencia || 0) < 0) {
+          botones.push(
+            '<button type="button" class="sl-btn sl-descuadres-btn" data-desc-accion="DESTRIO" data-desc-id="' + esc(prop.id) + '">Apuntar destrío</button>'
+          );
+        }
+        botones.push(
+          '<button type="button" class="sl-ghost sl-descuadres-btn" data-desc-accion="RECUENTO" data-desc-id="' + esc(prop.id) + '">Error de conteo</button>'
+        );
+      }
+
+      return (
+        '<article class="sl-descuadres-card sl-descuadres-card-ambar" data-prop-id="' + esc(prop.id) + '">' +
+        '<div class="sl-descuadres-fila">' +
+        '<span class="sl-descuadres-cifra">' + esc(prop.cifra || '') + '</span>' +
+        '<p class="sl-descuadres-exp">' + esc(prop.explicacion || '') + '</p>' +
+        '<div class="sl-descuadres-acciones">' + botones.join('') + '</div>' +
+        '</div>' +
+        '</article>'
+      );
+    }
+
+    function leerPayloadConfirmacion(prop, accion) {
+      var copia = JSON.parse(JSON.stringify(prop));
+      copia.accion = accion;
+      if (prop.tipo === 'CONFECCION' && Array.isArray(copia.origenes)) {
+        for (var i = 0; i < copia.origenes.length; i++) {
+          var inputCajas = typeof document !== 'undefined'
+            ? document.querySelector('[data-desc-cajas="' + prop.id + '"][data-desc-orig="' + i + '"]')
+            : null;
+          if (inputCajas) {
+            var val = Number(String(inputCajas.value || '').replace(/\D+/g, ''));
+            if (isFinite(val) && val > 0) copia.origenes[i].cajas = Math.floor(val);
+          }
+          var selPartida = typeof document !== 'undefined'
+            ? document.querySelector('[data-desc-partida="' + prop.id + '"][data-desc-orig="' + i + '"]')
+            : null;
+          if (selPartida && selPartida.value) {
+            copia.origenes[i].id_capa = selPartida.value;
+          }
+        }
+      }
+      return copia;
+    }
+
+    function render() {
+      var cargando = el('descuadresCargando');
+      var contenido = el('descuadresContenido');
+      if (cargando) cargando.classList.add('sl-hidden');
+      if (!estado.datos) {
+        if (contenido) contenido.classList.add('sl-hidden');
+        return;
+      }
+      if (contenido) contenido.classList.remove('sl-hidden');
+
+      var confeccion = Array.isArray(estado.datos.confeccion) ? estado.datos.confeccion : [];
+      var avisos = Array.isArray(estado.datos.avisos) ? estado.datos.avisos : [];
+      var sinExplicar = Array.isArray(estado.datos.sin_explicacion) ? estado.datos.sin_explicacion : [];
+      var quedan = Number(estado.datos.total_pendientes || (confeccion.length + sinExplicar.length));
+
+      var badge = el('descuadresBadge');
+      if (badge) {
+        badge.textContent = quedan > 0 ? 'quedan ' + quedan : 'al día';
+        badge.classList.toggle('is-ok', quedan === 0);
+      }
+
+      var vacio = el('descuadresVacio');
+      if (vacio) vacio.classList.toggle('sl-hidden', confeccion.length > 0 || avisos.length > 0 || sinExplicar.length > 0);
+
+      var secConf = el('descuadresSecConfeccion');
+      var listaConf = el('descuadresListaConfeccion');
+      if (secConf) secConf.classList.toggle('sl-hidden', confeccion.length === 0);
+      if (listaConf) listaConf.innerHTML = confeccion.map(renderConfeccionCard).join('');
+
+      var btnTodas = el('btnConfirmarTodasConfecciones');
+      if (btnTodas) {
+        btnTodas.classList.toggle('sl-hidden', confeccion.length === 0);
+        btnTodas.disabled = estado.ocupado;
+      }
+
+      var secAvisos = el('descuadresSecAvisos');
+      var listaAvisos = el('descuadresListaAvisos');
+      if (secAvisos) secAvisos.classList.toggle('sl-hidden', avisos.length === 0);
+      if (listaAvisos) {
+        listaAvisos.innerHTML = avisos.map(function (av) {
+          return '<article class="sl-descuadres-card sl-descuadres-card-ambar">' +
+            '<div class="sl-descuadres-fila">' +
+            '<span class="sl-descuadres-cifra">!</span>' +
+            '<p class="sl-descuadres-exp">' + esc(av.explicacion || av.mensaje || '') + '</p>' +
+            '</div></article>';
+        }).join('');
+      }
+
+      var secSin = el('descuadresSecSinExplicar');
+      var listaSin = el('descuadresListaSinExplicar');
+      if (secSin) secSin.classList.toggle('sl-hidden', sinExplicar.length === 0);
+      if (listaSin) listaSin.innerHTML = sinExplicar.map(renderSinExplicarCard).join('');
+
+      if (contenido) {
+        contenido.querySelectorAll('[data-desc-accion]').forEach(function (boton) {
+          boton.addEventListener('click', function () {
+            var id = boton.getAttribute('data-desc-id');
+            var accion = boton.getAttribute('data-desc-accion');
+            confirmar(id, accion);
+          });
+        });
+      }
+    }
+
+    function cargar(fecha) {
+      if (estado.cargando) return Promise.resolve();
+      if (typeof window === 'undefined' || !window.SLBridge || typeof window.SLBridge.call !== 'function') {
+        mostrarError('No hay conexión con el servidor.');
+        return Promise.resolve();
+      }
+      if (fecha) estado.fecha = String(fecha);
+      estado.cargando = true;
+      var cargando = el('descuadresCargando');
+      var contenido = el('descuadresContenido');
+      if (cargando) cargando.classList.remove('sl-hidden');
+      if (contenido) contenido.classList.add('sl-hidden');
+      ocultarError();
+
+      return window.SLBridge.call('apiAnalizarDescuadres', estado.fecha ? { fecha: estado.fecha } : {}).then(function (datos) {
+        estado.cargando = false;
+        estado.datos = datos || null;
+        if (datos && datos.fecha) estado.fecha = datos.fecha;
+        render();
+        return datos;
+      }).catch(function (err) {
+        estado.cargando = false;
+        if (cargando) cargando.classList.add('sl-hidden');
+        mostrarError(err && err.message ? err.message : String(err));
+      });
+    }
+
+    function confirmar(idPropuesta, accion) {
+      if (estado.ocupado) return Promise.resolve();
+      var prop = buscarPropuesta(idPropuesta);
+      if (!prop) return Promise.resolve();
+      if (typeof window === 'undefined' || !window.SLBridge || typeof window.SLBridge.call !== 'function') {
+        mostrarError('No hay conexión con el servidor.');
+        return Promise.resolve();
+      }
+      estado.ocupado = true;
+      ocultarError();
+      var payload = leerPayloadConfirmacion(prop, accion || prop.accion_principal);
+      return window.SLBridge.call('apiConfirmarDescuadre', payload).then(function (res) {
+        estado.ocupado = false;
+        if (res && res.id_confirmacion) {
+          mostrarBarraDeshacer(res.id_confirmacion, 'Confirmado · ' + (prop.cifra || 'descuadre'));
+        }
+        return cargar(estado.fecha);
+      }).catch(function (err) {
+        estado.ocupado = false;
+        mostrarError(err && err.message ? err.message : String(err));
+      });
+    }
+
+    function confirmarTodasConfecciones() {
+      if (estado.ocupado) return Promise.resolve();
+      if (typeof window === 'undefined' || !window.SLBridge || typeof window.SLBridge.call !== 'function') {
+        mostrarError('No hay conexión con el servidor.');
+        return Promise.resolve();
+      }
+      estado.ocupado = true;
+      ocultarError();
+      return window.SLBridge.call('apiConfirmarTodasConfecciones', estado.fecha ? { fecha: estado.fecha } : {}).then(function (res) {
+        estado.ocupado = false;
+        var ult = res && Array.isArray(res.ids_confirmaciones) && res.ids_confirmaciones.length > 0
+          ? res.ids_confirmaciones[res.ids_confirmaciones.length - 1]
+          : null;
+        if (ult) {
+          mostrarBarraDeshacer(ult, 'Confirmadas ' + Number(res.confirmadas || 0) + ' confecciones.');
+        }
+        return cargar(estado.fecha);
+      }).catch(function (err) {
+        estado.ocupado = false;
+        mostrarError(err && err.message ? err.message : String(err));
+      });
+    }
+
+    function deshacer() {
+      if (estado.ocupado || !estado.ultimaConfirmacion) return Promise.resolve();
+      if (typeof window === 'undefined' || !window.SLBridge || typeof window.SLBridge.call !== 'function') {
+        mostrarError('No hay conexión con el servidor.');
+        return Promise.resolve();
+      }
+      var idConf = estado.ultimaConfirmacion;
+      estado.ocupado = true;
+      ocultarError();
+      return window.SLBridge.call('apiDeshacerDescuadre', idConf).then(function () {
+        estado.ocupado = false;
+        ocultarBarraDeshacer();
+        return cargar(estado.fecha);
+      }).catch(function (err) {
+        estado.ocupado = false;
+        mostrarError(err && err.message ? err.message : String(err));
+      });
+    }
+
+    function setVisible(visible) {
+      if (typeof document === 'undefined') return;
+      var seccion = el('viewDescuadres');
+      if (seccion) seccion.classList.toggle('sl-hidden', !visible);
+      if (!visible) ocultarBarraDeshacer();
+    }
+
+    function inicializar() {
+      if (typeof document === 'undefined') return;
+      var cerrar = el('btnDescuadresCerrar');
+      if (cerrar) cerrar.addEventListener('click', function () {
+        if (window.SLApp && typeof window.SLApp.abrirCierre === 'function') window.SLApp.abrirCierre();
+        else if (window.SLApp && typeof window.SLApp.volverAExistencias === 'function') window.SLApp.volverAExistencias();
+      });
+      var irCierre = el('btnDescuadresIrCierre');
+      if (irCierre) irCierre.addEventListener('click', function () {
+        if (window.SLApp && typeof window.SLApp.abrirCierre === 'function') window.SLApp.abrirCierre();
+      });
+      var btnTodas = el('btnConfirmarTodasConfecciones');
+      if (btnTodas) btnTodas.addEventListener('click', function () { confirmarTodasConfecciones(); });
+      var btnDeshacer = el('btnDescuadresDeshacer');
+      if (btnDeshacer) btnDeshacer.addEventListener('click', function () { deshacer(); });
+    }
+
+    if (typeof window !== 'undefined') {
+      window.SLDescuadres = {
+        setVisible: setVisible,
+        cargar: cargar,
+        render: render,
+        confirmar: confirmar,
+        confirmarTodasConfecciones: confirmarTodasConfecciones,
+        deshacer: deshacer,
+        _estado: estado
+      };
+    }
+
+    if (typeof document !== 'undefined' && document.addEventListener) {
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', inicializar);
+      else inicializar();
+    }
+  })();
+</script>

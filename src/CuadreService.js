@@ -498,13 +498,78 @@ class CuadreService {
   }
 
   /**
+   * Fecha canónica YYYY-MM-DD en Europe/Madrid de una marca temporal.
+   * @param {Date} fecha
+   * @returns {string}
+   * @private
+   */
+  _fechaMadrid_(fecha) {
+    try {
+      return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Europe/Madrid',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }).format(fecha);
+    } catch (e) {
+      return fecha.toISOString().slice(0, 10);
+    }
+  }
+
+  /**
+   * Indica si una combinación está marcada como CONFECCION = BAJO_PEDIDO (T-046).
+   * @param {string} articulo
+   * @param {string} envase
+   * @returns {boolean}
+   * @private
+   */
+  _esBajoPedido_(articulo, envase) {
+    if (!this.catalogoService) return false;
+    if (typeof this.catalogoService.esBajoPedido === 'function') {
+      return Boolean(this.catalogoService.esBajoPedido(articulo, envase));
+    }
+    if (typeof this.catalogoService.clasificar === 'function') {
+      const res = this.catalogoService.clasificar(articulo, envase);
+      return Boolean(res && res.atributos && res.atributos.CONFECCION === 'BAJO_PEDIDO');
+    }
+    return false;
+  }
+
+  /**
+   * Decide si las diferencias del cuadre se difieren a Revisión de descuadres (T-046 punto 5)
+   * para evitar ajustes dobles con el cuadre de T-040.
+   * - `diferir_ajustes === true` o `modo === 'REVISION'`: difiere siempre.
+   * - `diferir_ajustes === false`: aplica RECUENTO inmediato (compatibilidad T-040).
+   * - Sin parámetro: difiere automáticamente si hay artículos CONFECCION = BAJO_PEDIDO configurados.
+   *
+   * @param {Object} opciones
+   * @returns {boolean}
+   * @private
+   */
+  _debeDiferirAjustes_(opciones) {
+    if (opciones && opciones.diferir_ajustes === true) return true;
+    if (opciones && String(opciones.modo || '').trim().toUpperCase() === 'REVISION') return true;
+    if (opciones && opciones.diferir_ajustes === false) return false;
+    if (this.catalogoService && typeof this.catalogoService.listarBajoPedido === 'function') {
+      try {
+        return this.catalogoService.listarBajoPedido().length > 0;
+      } catch (e) {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  /**
    * Confirma el recuento de una familia: valida, comprueba concurrencia, aplica los
-   * ajustes RECUENTO que hagan falta y guarda la fila de CUADRES.
+   * ajustes RECUENTO (o los difiere a Revisión de descuadres, T-046 punto 5) y guarda
+   * la fila de CUADRES junto con sus líneas en CUADRE_LINEAS.
    *
    * @param {Object} params
    * @param {string} params.id_cuadre
    * @param {string} params.familia
    * @param {Array<{articulo: string, envase: string, deberia: number, hay: number|null|string}>} params.lineas
+   * @param {boolean} [params.diferir_ajustes]
    * @param {string} [usuario='SISTEMA']
    * @returns {Object}
    */
@@ -588,49 +653,55 @@ class CuadreService {
     }
 
     const conDiferencia = lineas.filter(linea => linea.diferencia !== 0);
+    const diferirAjustes = this._debeDiferirAjustes_(opciones);
     const aplicados = [];
     const noAplicados = [];
     const idsAjustes = [];
+    const idAjustePorClave = new Map();
 
-    for (let i = 0; i < conDiferencia.length; i++) {
-      const linea = conDiferencia[i];
-      let resultado = null;
-      try {
-        resultado = this.movementService.registrarAjuste({
-          codigo_articulo: linea.articulo,
-          codigo_envase: linea.envase,
-          cajas: Math.abs(linea.diferencia),
-          signo: linea.diferencia > 0 ? 1 : -1,
-          motivo: CUADRE_MOTIVO_,
-          observaciones: `CUADRE:${idCuadre}`
-        }, usuarioLimpio);
-      } catch (err) {
-        resultado = { success: false, message: err && err.message ? err.message : String(err) };
-      }
+    if (!diferirAjustes) {
+      for (let i = 0; i < conDiferencia.length; i++) {
+        const linea = conDiferencia[i];
+        let resultado = null;
+        try {
+          resultado = this.movementService.registrarAjuste({
+            codigo_articulo: linea.articulo,
+            codigo_envase: linea.envase,
+            cajas: Math.abs(linea.diferencia),
+            signo: linea.diferencia > 0 ? 1 : -1,
+            motivo: CUADRE_MOTIVO_,
+            observaciones: `CUADRE:${idCuadre}`
+          }, usuarioLimpio);
+        } catch (err) {
+          resultado = { success: false, message: err && err.message ? err.message : String(err) };
+        }
 
-      if (resultado && resultado.success === true && resultado.movimientoId) {
-        idsAjustes.push(String(resultado.movimientoId));
-        aplicados.push({
-          articulo: linea.articulo,
-          envase: linea.envase,
-          diferencia: linea.diferencia,
-          movimientoId: String(resultado.movimientoId)
-        });
-        continue;
-      }
+        if (resultado && resultado.success === true && resultado.movimientoId) {
+          const movId = String(resultado.movimientoId);
+          idsAjustes.push(movId);
+          idAjustePorClave.set(linea.clave, movId);
+          aplicados.push({
+            articulo: linea.articulo,
+            envase: linea.envase,
+            diferencia: linea.diferencia,
+            movimientoId: movId
+          });
+          continue;
+        }
 
-      const motivoFallo = resultado && (resultado.message || resultado.status)
-        ? String(resultado.message || resultado.status)
-        : 'No se pudo aplicar el ajuste.';
-      for (let j = i; j < conDiferencia.length; j++) {
-        noAplicados.push({
-          articulo: conDiferencia[j].articulo,
-          envase: conDiferencia[j].envase,
-          diferencia: conDiferencia[j].diferencia,
-          motivo: j === i ? motivoFallo : 'NO_INTENTADO'
-        });
+        const motivoFallo = resultado && (resultado.message || resultado.status)
+          ? String(resultado.message || resultado.status)
+          : 'No se pudo aplicar el ajuste.';
+        for (let j = i; j < conDiferencia.length; j++) {
+          noAplicados.push({
+            articulo: conDiferencia[j].articulo,
+            envase: conDiferencia[j].envase,
+            diferencia: conDiferencia[j].diferencia,
+            motivo: j === i ? motivoFallo : 'NO_INTENTADO'
+          });
+        }
+        break;
       }
-      break;
     }
 
     if (noAplicados.length > 0) {
@@ -645,10 +716,16 @@ class CuadreService {
       };
     }
 
+    const ahoraCuadre = this._ahora_();
+    const ahoraIso = ahoraCuadre.toISOString();
+    const fechaCuadre = opciones.fecha
+      ? String(opciones.fecha).trim().slice(0, 10)
+      : this._fechaMadrid_(ahoraCuadre);
+
     const filaCuadre = {
       id_cuadre: idCuadre,
       familia,
-      fecha_hora: this._ahora_().toISOString(),
+      fecha_hora: ahoraIso,
       usuario: usuarioLimpio,
       lineas_contadas: lineas.length,
       lineas_con_diferencia: conDiferencia.length,
@@ -661,6 +738,35 @@ class CuadreService {
         throw new Error('El repositorio no permite guardar en CUADRES.');
       }
       this.repo.appendCuadre(filaCuadre);
+
+      // T-046 punto 5: guardar cada línea contada (debería, hay, diferencia) para la revisión de descuadres
+      if (typeof this.repo.appendCuadreLineas === 'function') {
+        const registrosLineas = lineas.map(linea => {
+          const hayReal = linea.hay === null ? linea.deberia : linea.hay;
+          const esBajoPedidoConStock = this._esBajoPedido_(linea.articulo, linea.envase) && hayReal > 0;
+          const necesitaRevision = linea.diferencia !== 0 || esBajoPedidoConStock;
+          return {
+            id_linea_cuadre: this._nuevoId_('CLN'),
+            id_cuadre: idCuadre,
+            fecha: fechaCuadre,
+            familia,
+            articulo: _normalizarCuadre_(linea.articulo),
+            envase: _normalizarCuadre_(linea.envase),
+            deberia: linea.deberia,
+            hay: hayReal,
+            diferencia: linea.diferencia,
+            id_ajuste_cuadre: idAjustePorClave.get(linea.clave) || '',
+            estado_revision: necesitaRevision ? 'PENDIENTE' : 'SIN_DIFERENCIA',
+            id_confirmacion: '',
+            tipo_resolucion: '',
+            ids_movimientos: '',
+            id_reproceso: '',
+            fecha_hora: ahoraIso,
+            usuario: usuarioLimpio
+          };
+        });
+        this.repo.appendCuadreLineas(registrosLineas);
+      }
     } catch (err) {
       return {
         success: false,
@@ -686,6 +792,7 @@ class CuadreService {
       cajas_diferencia: filaCuadre.cajas_diferencia,
       ids_ajustes: idsAjustes,
       ajustes: idsAjustes.length,
+      ajustes_diferidos: diferirAjustes,
       aplicados
     };
   }

@@ -309,6 +309,26 @@ const SCHEMA_DEFINITIONS = {
     'cajas_diferencia',
     'ids_ajustes'
   ],
+  // Líneas contadas del cuadre para revisión de descuadres (T-046).
+  CUADRE_LINEAS: [
+    'id_linea_cuadre',
+    'id_cuadre',
+    'fecha',
+    'familia',
+    'articulo',
+    'envase',
+    'deberia',
+    'hay',
+    'diferencia',
+    'id_ajuste_cuadre',
+    'estado_revision',
+    'id_confirmacion',
+    'tipo_resolucion',
+    'ids_movimientos',
+    'id_reproceso',
+    'fecha_hora',
+    'usuario'
+  ],
   // Marcas manuales del cierre del día (T-043). Solo añadir.
   CIERRE_DIA: [
     'fecha',
@@ -1656,6 +1676,48 @@ class SheetsRepository {
     const lista = Array.isArray(registro) ? registro : [registro];
     if (lista.length === 0) return 0;
     return this.appendRecords('CUADRES', lista);
+  }
+
+  /**
+   * Lee las líneas del cuadre de la noche (T-046).
+   * Si la hoja aún no existe (bases anteriores a T-046), devuelve [].
+   *
+   * @returns {Array<Object>}
+   */
+  getCuadreLineas() {
+    const ss = this.getSpreadsheet();
+    if (!ss.getSheetByName('CUADRE_LINEAS')) return [];
+    return this.readTable('CUADRE_LINEAS');
+  }
+
+  /**
+   * Añade filas a CUADRE_LINEAS (T-046). Crea la hoja si no existe.
+   *
+   * @param {Array<Object>|Object} registros
+   * @returns {number}
+   */
+  appendCuadreLineas(registros) {
+    const lista = Array.isArray(registros) ? registros : [registros];
+    if (lista.length === 0) return 0;
+    const ss = this.getSpreadsheet();
+    if (!ss.getSheetByName('CUADRE_LINEAS')) {
+      this.provisionDatabase();
+    }
+    return this.appendRecords('CUADRE_LINEAS', lista);
+  }
+
+  /**
+   * Reemplaza la tabla CUADRE_LINEAS (actualización de estado de revisión, T-046).
+   *
+   * @param {Array<Object>} registros
+   * @returns {number}
+   */
+  saveCuadreLineas(registros = []) {
+    const ss = this.getSpreadsheet();
+    if (!ss.getSheetByName('CUADRE_LINEAS')) {
+      this.provisionDatabase();
+    }
+    return this.replaceTable('CUADRE_LINEAS', registros);
   }
 
   /**

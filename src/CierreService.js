@@ -295,6 +295,22 @@ class CierreService {
       : (typeof LockService !== 'undefined' ? LockService : null);
     this.cacheService = options.cacheService || null;
     this.reloj = options.reloj !== undefined ? options.reloj : options.clock;
+
+    const DescuadreClass = (typeof DescuadreService !== 'undefined')
+      ? DescuadreService
+      : (typeof require !== 'undefined' ? require('./DescuadreService').DescuadreService : null);
+    this._descuadreClass_ = DescuadreClass;
+    this.descuadreService = options.descuadreService !== undefined
+      ? options.descuadreService
+      : (DescuadreClass
+        ? new DescuadreClass({
+          repository: this.repo,
+          movementService: this.movementService,
+          catalogoService: this.catalogoService,
+          lockService: this.lockService,
+          reloj: this.reloj
+        })
+        : null);
   }
 
   /**
@@ -580,6 +596,7 @@ class CierreService {
         'IMPORTACIONES',
         'PENDIENTES',
         'CUADRES',
+        'CUADRE_LINEAS',
         'MOVIMIENTOS',
         'REPROCESOS',
         'STOCK_ACTUAL',
@@ -779,10 +796,46 @@ class CierreService {
       };
     }
 
-    let paso6;
+    // Revisión de descuadres de la noche (T-046): paso tras el cuadre cuando hay descuadres o confección hoy.
+    let analisisDescuadres = null;
+    const hayConfeccionHoy = movimientos.some(m => (
+      m
+      && String(m.estado || 'ACTIVO').trim().toUpperCase() === 'ACTIVO'
+      && String(m.motivo_ajuste || '').trim().toUpperCase() === 'CONFECCION'
+      && _fechaCierre_(m.fecha_negocio || m.fecha_hora) === fechaCanonica
+    ));
+    if (this.descuadreService && typeof this.descuadreService.analizar === 'function') {
+      const lineasCuadreHoy = (this.repo && typeof this.repo.getCuadreLineas === 'function')
+        ? (this.repo.getCuadreLineas() || []).filter(l => l && _fechaCierre_(l.fecha || l.fecha_hora) === fechaCanonica)
+        : [];
+      if (cuadresHoy.length > 0 || lineasCuadreHoy.length > 0 || hayConfeccionHoy) {
+        try {
+          analisisDescuadres = this.descuadreService.analizar(fechaCanonica);
+        } catch (errDesc) {}
+      }
+    }
+
+    const quedanDescuadres = analisisDescuadres ? Number(analisisDescuadres.total_pendientes || 0) : 0;
+    const confirmadasDescuadres = analisisDescuadres ? Number(analisisDescuadres.confirmadas || 0) : 0;
+    const avisosDescuadres = analisisDescuadres && Array.isArray(analisisDescuadres.avisos)
+      ? analisisDescuadres.avisos.length
+      : 0;
+    const mostrarPasoDescuadres = Boolean(
+      analisisDescuadres && (quedanDescuadres > 0 || confirmadasDescuadres > 0 || avisosDescuadres > 0)
+    );
+    const resumenDescuadres = {
+      quedan: quedanDescuadres,
+      confirmadas: confirmadasDescuadres,
+      avisos: avisosDescuadres,
+      total: quedanDescuadres + confirmadasDescuadres,
+      estado: quedanDescuadres > 0 ? 'PENDIENTE' : 'HECHO'
+    };
+
+    const numPasoParte = mostrarPasoDescuadres ? 7 : 6;
+    let pasoParte;
     if (marcas.parte && String(marcas.parte.estado || '').trim().toUpperCase() === 'HECHO') {
-      paso6 = {
-        n: 6,
+      pasoParte = {
+        n: numPasoParte,
         clave: 'parte',
         titulo: CIERRE_PASOS_[5].titulo,
         estado: 'HECHO',
@@ -791,8 +844,8 @@ class CierreService {
         usuario: String(marcas.parte.usuario || '')
       };
     } else {
-      paso6 = {
-        n: 6,
+      pasoParte = {
+        n: numPasoParte,
         clave: 'parte',
         titulo: CIERRE_PASOS_[5].titulo,
         estado: 'PENDIENTE',
@@ -803,7 +856,32 @@ class CierreService {
       };
     }
 
-    const pasos = [paso1, paso2, paso3, paso4, paso5, paso6];
+    const pasos = [paso1, paso2, paso3, paso4, paso5];
+    if (mostrarPasoDescuadres) {
+      const estadoDesc = quedanDescuadres > 0 ? 'PENDIENTE' : 'HECHO';
+      const pasoDescuadres = {
+        n: 6,
+        clave: 'descuadres',
+        titulo: 'Revisar descuadres',
+        estado: estadoDesc,
+        detalle: quedanDescuadres > 0
+          ? `Revisar descuadres · quedan ${quedanDescuadres}`
+          : (avisosDescuadres > 0 && confirmadasDescuadres === 0
+            ? `${avisosDescuadres} ${avisosDescuadres === 1 ? 'aviso' : 'avisos'} por revisar`
+            : 'Descuadres revisados'),
+        quedan: quedanDescuadres,
+        confirmadas: confirmadasDescuadres,
+        avisos: avisosDescuadres,
+        hora: '',
+        usuario: ''
+      };
+      if (estadoDesc === 'PENDIENTE') {
+        pasoDescuadres.motivo = `Quedan ${quedanDescuadres} descuadres por revisar el ${_ddMmCierre_(fechaCanonica)}.`;
+      }
+      pasos.push(pasoDescuadres);
+    }
+    pasos.push(pasoParte);
+
     const avisos = erroresLectura.slice();
     if (paso5.estado !== 'HECHO' && (paso3.estado === 'PENDIENTE' || paso4.estado === 'PENDIENTE')) {
       const numeros = [];
@@ -823,6 +901,7 @@ class CierreService {
       hechos,
       siguiente: siguiente ? siguiente.n : null,
       tareas_dia: tareasDia,
+      descuadres: resumenDescuadres,
       avisos
     };
 
@@ -840,6 +919,7 @@ class CierreService {
         cache.put(claveResumen, JSON.stringify({
           fecha: fechaCanonica,
           hechos,
+          total_pasos: pasos.length,
           siguiente: resultado.siguiente,
           siguiente_titulo: siguiente ? siguiente.titulo : ''
         }), 21600);

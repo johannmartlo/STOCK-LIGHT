@@ -250,7 +250,7 @@ function _textoCierreIncompletoParte_(cierre) {
   if (!cierre || !Array.isArray(cierre.pasos)) return '';
   const pendientes = cierre.pasos.filter(paso => (
     paso
-    && Number(paso.n) !== 6
+    && (paso.clave ? String(paso.clave).trim().toLowerCase() !== 'parte' : Number(paso.n) !== 6)
     && String(paso.estado || '').trim().toUpperCase() === 'PENDIENTE'
   ));
   if (pendientes.length === 0) return '';
@@ -344,6 +344,20 @@ class ParteService {
     const pendientesTexto = _textoPendientesParte_(inicio && inicio.pendientes);
     const importadoTexto = _textoImportadoParte_(inicio && inicio.importado_hasta);
     const cierreTexto = _textoCierreIncompletoParte_(inicio && inicio.cierre);
+    let confeccionResumen = null;
+    try {
+      const DescuadreClass = (typeof DescuadreService !== 'undefined')
+        ? DescuadreService
+        : (typeof require !== 'undefined' ? require('./DescuadreService').DescuadreService : null);
+      if (DescuadreClass && this.repo) {
+        const descSvc = new DescuadreClass({
+          repository: this.repo,
+          reloj: reloj !== undefined ? reloj : this.clock
+        });
+        confeccionResumen = descSvc.resumenConfeccionDia(fechaIso);
+      }
+    } catch (errConf) {}
+    const confeccionTexto = confeccionResumen && confeccionResumen.texto ? String(confeccionResumen.texto) : '';
 
     const lineas = [
       `STOCK · ${fecha} · ${hora}`,
@@ -357,23 +371,33 @@ class ParteService {
       if (variedad.textoVentaPrimero) lineas.push(variedad.textoVentaPrimero);
     }
 
+    if (confeccionTexto) {
+      lineas.push('');
+      lineas.push(confeccionTexto);
+    }
+
     lineas.push('');
     lineas.push(pendientesTexto ? `${pendientesTexto} · ${importadoTexto}` : importadoTexto);
     if (cierreTexto) lineas.push(cierreTexto);
 
     const texto = lineas.join('\n');
-    const html = this._htmlParte_(fecha, hora, total, variedades, pendientesTexto, importadoTexto, cierreTexto);
+    const html = this._htmlParte_(fecha, hora, total, variedades, pendientesTexto, importadoTexto, cierreTexto, confeccionTexto);
+    if (inicio && typeof inicio === 'object' && confeccionTexto) {
+      inicio.confeccion_texto = confeccionTexto;
+      inicio.confeccion = confeccionResumen;
+    }
 
     return {
       fecha,
       hora,
       texto,
       html,
+      confeccion: confeccionResumen,
       datos: inicio
     };
   }
 
-  _htmlParte_(fecha, hora, total, variedades, pendientesTexto, importadoTexto, cierreTexto = '') {
+  _htmlParte_(fecha, hora, total, variedades, pendientesTexto, importadoTexto, cierreTexto = '', confeccionTexto = '') {
     const filas = variedades.map((variedad) => {
       const detalle = variedad.textoDesglose
         ? `<div style="margin-top:4px;font-size:13px;color:#444444;line-height:1.35;">${_escHtmlParte_(variedad.textoDesglose)}</div>`
@@ -397,6 +421,9 @@ class ParteService {
         <td colspan="2" style="padding:12px 8px;border-top:1px solid #dddddd;color:#666666;">Sin stock.</td>
       </tr>`;
 
+    const confeccion = confeccionTexto
+      ? `<p style="margin:14px 0 0;font-size:13px;line-height:1.45;color:#1f1f1f;white-space:pre-line;">${_escHtmlParte_(confeccionTexto)}</p>`
+      : '';
     const pendientes = pendientesTexto
       ? `<p style="margin:14px 0 0;font-size:13px;line-height:1.4;color:#3f3f3f;">${_escHtmlParte_(pendientesTexto)}</p>`
       : '';
@@ -420,6 +447,7 @@ class ParteService {
             <tbody>${cuerpoTabla}
             </tbody>
           </table>
+          ${confeccion}
           ${pendientes}
           ${importado}
           ${cierre}

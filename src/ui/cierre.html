@@ -16,6 +16,7 @@
         <span class="sl-cierre-progreso-seg" data-cierre-seg="4"></span>
         <span class="sl-cierre-progreso-seg" data-cierre-seg="5"></span>
         <span class="sl-cierre-progreso-seg" data-cierre-seg="6"></span>
+        <span class="sl-cierre-progreso-seg sl-hidden" data-cierre-seg="7"></span>
       </div>
     </div>
   </header>
@@ -80,6 +81,10 @@
       cuadre: {
         que: 'Cuenta artículo por artículo dentro de cada familia y confirma todas las familias.',
         porque: 'El cuadre deja el stock listo para mañana y deja registrado qué se contó, cuándo y quién.'
+      },
+      descuadres: {
+        que: 'Revisa las propuestas de confección del día y las diferencias del cuadre que queden sin explicar.',
+        porque: 'Así se descuenta el granel que fue a confección y no quedan diferencias abiertas antes del parte.'
       },
       parte: {
         que: 'Copia el texto del parte o espera al correo de las 21:00.',
@@ -150,15 +155,22 @@
     }
 
     function renderProgreso() {
+      var total = estado.datos && Array.isArray(estado.datos.pasos) && estado.datos.pasos.length > 0
+        ? estado.datos.pasos.length
+        : 6;
       var hechos = Number(estado.datos && estado.datos.hechos || 0);
       var texto = el('cierreProgresoTexto');
-      if (texto) texto.textContent = hechos + ' de 6';
+      if (texto) texto.textContent = hechos + ' de ' + total;
       var barra = el('cierreProgreso');
-      if (barra) barra.setAttribute('aria-valuenow', String(hechos));
+      if (barra) {
+        barra.setAttribute('aria-valuemax', String(total));
+        barra.setAttribute('aria-valuenow', String(hechos));
+      }
       if (!estado.datos || !Array.isArray(estado.datos.pasos)) return;
-      for (var indice = 1; indice <= 6; indice++) {
+      for (var indice = 1; indice <= 7; indice++) {
         var seg = document.querySelector('[data-cierre-seg="' + indice + '"]');
         if (!seg) continue;
+        seg.classList.toggle('sl-hidden', indice > total);
         seg.classList.remove('is-hecho', 'is-saltado');
         var paso = estado.datos.pasos[indice - 1];
         if (indice <= hechos && paso) {
@@ -284,12 +296,18 @@
         botones.push('<button type="button" class="sl-btn" data-cierre-accion="pendientes">Abrir Pendientes</button>');
       } else if (paso.clave === 'cuadre') {
         botones.push('<button type="button" class="sl-btn" data-cierre-accion="cuadre">Abrir Cuadre</button>');
+      } else if (paso.clave === 'descuadres') {
+        botones.push('<button type="button" class="sl-btn" data-cierre-accion="descuadres">Abrir Revisar descuadres</button>');
       } else if (paso.clave === 'parte') {
         botones.push('<button type="button" class="sl-btn" data-cierre-accion="parte">Abrir Parte</button>');
       }
 
+      var totalPasos = estado.datos && Array.isArray(estado.datos.pasos) && estado.datos.pasos.length > 0
+        ? estado.datos.pasos.length
+        : 6;
+
       panel.innerHTML =
-        '<p class="sl-cierre-panel-kicker">Paso ' + esc(paso.n) + ' de 6</p>' +
+        '<p class="sl-cierre-panel-kicker">Paso ' + esc(paso.n) + ' de ' + esc(totalPasos) + '</p>' +
         '<h2 class="sl-cierre-panel-titulo">' + esc(paso.titulo) + '</h2>' +
         '<span class="sl-cierre-panel-estado is-' + esc(String(paso.estado || 'PENDIENTE').toLowerCase()) + '">' + esc(ESTADOS[paso.estado] || paso.estado) + '</span>' +
         (paso.estado === 'PENDIENTE' && paso.motivo ? '<p class="sl-cierre-aviso" role="status">' + esc(paso.motivo) + '</p>' : '') +
@@ -368,6 +386,8 @@
         if (window.SLApp && typeof window.SLApp.abrirPendientes === 'function') window.SLApp.abrirPendientes();
       } else if (accion === 'cuadre') {
         if (window.SLApp && typeof window.SLApp.abrirCuadre === 'function') window.SLApp.abrirCuadre();
+      } else if (accion === 'descuadres') {
+        if (window.SLApp && typeof window.SLApp.abrirDescuadres === 'function') window.SLApp.abrirDescuadres();
       } else if (accion === 'parte') {
         if (window.SLApp && typeof window.SLApp.abrirParte === 'function') window.SLApp.abrirParte();
       } else if (accion === 'cambiar') {
@@ -400,7 +420,10 @@
         badge.classList.add('sl-hidden');
         return;
       }
-      badge.textContent = Number(cierre.hechos || 0) + '/6';
+      var totalNav = cierre && Array.isArray(cierre.pasos) && cierre.pasos.length > 0
+        ? cierre.pasos.length
+        : Number(cierre && cierre.total_pasos || 6);
+      badge.textContent = Number(cierre.hechos || 0) + '/' + totalNav;
       badge.classList.remove('sl-hidden');
     }
 
@@ -434,7 +457,10 @@
       if (consulta) return;
       var titulo = boton.querySelector('.sl-cierre-card-titulo');
       var sub = boton.querySelector('.sl-cierre-card-sub');
-      if (titulo) titulo.textContent = 'Cierre del día · ' + Number(cierre.hechos || 0) + ' de 6';
+      var totalTarjeta = cierre && Array.isArray(cierre.pasos) && cierre.pasos.length > 0
+        ? cierre.pasos.length
+        : Number(cierre && cierre.total_pasos || 6);
+      if (titulo) titulo.textContent = 'Cierre del día · ' + Number(cierre.hechos || 0) + ' de ' + totalTarjeta;
       if (sub) {
         var siguiente = Number(cierre.siguiente || 0);
         var paso = (cierre.pasos || []).find(function (item) { return Number(item.n) === siguiente; });

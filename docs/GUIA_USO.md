@@ -110,7 +110,12 @@ La tarjeta **Cierre del día · N de 6 · Siguiente: …** de Existencias y la e
 3. **Cambios de confección y destrío del día.** Apunta los destríos y cambios en **Cambiar** o **Destrío**. Cuando estén todos, pulsa **Está todo apuntado**.
 4. **Revisar pendientes.** No debe quedar ningún pendiente abierto. Si hay un albarán en espera, el panel dice qué artículo falta y cuántas cajas; suele resolverse apuntando el cambio de confección. El albarán entero espera, también sus líneas con stock.
 5. **Cuadre de la noche.** Cuenta artículo por artículo en cada familia y confirma todas. Si llegas aquí con cambios o pendientes sin hacer, la app avisa: el cuadre saldría falso.
-6. **Enviar el parte.** Copia el texto del parte o espera al correo de las 21:00.
+6. **Revisar descuadres (si hubo diferencias o confección bajo pedido).** La app cruza lo confeccionado para pedidos del día con lo que falta en cámara y propone confirmar las salidas de granel («Granel a confección»), avisos si falta conteo, posibles cajas mal puestas o diferencias sin explicar (destrío o error de conteo). Al confirmar no hay ventana extra: aparece una barra de **Deshacer** durante 10 segundos.
+7. **Enviar el parte.** Copia el texto del parte o espera al correo de las 21:00. Si hubo confección confirmada ese día, el parte incluye la línea de resumen de granel confeccionado.
+
+### Confección bajo pedido
+
+Los artículos configurados como **bajo pedido** (por ejemplo, formatos de 500 g que salen del granel) no dejan la venta en Pendientes si su stock está a 0: al importar el CSV de ventas, la app consume primero las cajas que hubiera y crea el ajuste **Confeccionado para pedido** por lo que falte, mostrándolo en la vista previa. Por la noche, tras el cuadre, **Revisar descuadres** propone el descuento del granel correspondiente (**Granel a confección**) sin duplicar ajustes con el cuadre.
 
 El contador del menú se actualiza solo. Si un dato cambia (por ejemplo, entra un pendiente nuevo), el paso vuelve a **Pendiente**. Los pasos automáticos no se marcan a mano; solo se marcan **Hoy no hubo entradas**, **Está todo apuntado** y el envío del parte.
 

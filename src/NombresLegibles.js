@@ -21,8 +21,37 @@ const TILDES_LEGIBLES = {
   JAPONES: 'Japonés',
   CORAZON: 'Corazón',
   PLASTICO: 'Plástico',
-  CAMARA: 'Cámara'
+  CAMARA: 'Cámara',
+  CONFECCION: 'Confección'
 };
+
+const MOTIVOS_LEGIBLES = {
+  STOCK_INICIAL: 'Stock inicial',
+  RECUENTO: 'Recuento',
+  ERROR_CARGA: 'Error de carga',
+  DESTRIO: 'Destrío',
+  OTRO: 'Otro',
+  ANULACION_AJUSTE: 'Anulación de ajuste',
+  REPROCESO: 'Cambio de confección',
+  CONFECCION: 'Confeccionado para pedido',
+  A_CONFECCION: 'Granel a confección'
+};
+
+/**
+ * Traduce un código de motivo de ajuste a su nombre legible (T-046).
+ * @param {*} motivo
+ * @returns {string}
+ */
+function motivoLegible_(motivo) {
+  const raw = String(motivo === null || motivo === undefined ? '' : motivo).trim();
+  if (!raw) return '';
+  const clave = raw.toUpperCase();
+  if (Object.prototype.hasOwnProperty.call(MOTIVOS_LEGIBLES, clave)) {
+    return MOTIVOS_LEGIBLES[clave];
+  }
+  const limpio = raw.replace(/_/g, ' ').toLowerCase();
+  return limpio.charAt(0).toUpperCase() + limpio.slice(1);
+}
 
 /**
  * Normaliza para comparar sin acentos ni mayúsculas (misma regla que el cliente).
@@ -102,8 +131,11 @@ function etiquetaArticuloEnVariedad_(articulo, grupo) {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     SIGLAS_LEGIBLES,
+    MOTIVOS_LEGIBLES,
     nombreLegible: nombreLegible_,
     nombreLegible_,
+    motivoLegible: motivoLegible_,
+    motivoLegible_,
     etiquetaArticuloEnVariedad: etiquetaArticuloEnVariedad_,
     etiquetaArticuloEnVariedad_
   };

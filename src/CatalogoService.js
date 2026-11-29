@@ -26,7 +26,9 @@ function obtenerFuncionesCatalogoPuro_() {
   return {
     clasificarCombinacion: typeof clasificarCombinacion === 'function' ? clasificarCombinacion : null,
     explicarCombinacion: typeof explicarCombinacion === 'function' ? explicarCombinacion : null,
-    cumpleFiltro: typeof cumpleFiltro === 'function' ? cumpleFiltro : null
+    cumpleFiltro: typeof cumpleFiltro === 'function' ? cumpleFiltro : null,
+    obtenerConfigBajoPedido_: typeof obtenerConfigBajoPedido_ === 'function' ? obtenerConfigBajoPedido_ : null,
+    listarReglasBajoPedido_: typeof listarReglasBajoPedido_ === 'function' ? listarReglasBajoPedido_ : null
   };
 }
 
@@ -161,6 +163,51 @@ class CatalogoService {
   esCombinacionSeguida(articulo, envase) {
     const res = this.clasificar(articulo, envase);
     return (res && res.seguimiento) ? res.seguimiento : 'PENDIENTE';
+  }
+
+  /**
+   * Indica si una combinación tiene CONFECCION = BAJO_PEDIDO (T-046).
+   * @param {string} articulo
+   * @param {string} envase
+   * @returns {boolean}
+   */
+  esBajoPedido(articulo, envase) {
+    return this.obtenerConfigBajoPedido(articulo, envase).bajoPedido;
+  }
+
+  /**
+   * Devuelve la configuración bajo pedido y sus orígenes para (articulo, envase) (T-046).
+   * @param {string} articulo
+   * @param {string} envase
+   * @returns {{ bajoPedido: boolean, articulo: string, envase: string, origenes: Array<{articulo: string, envase: string}>, reglaId: string }}
+   */
+  obtenerConfigBajoPedido(articulo, envase) {
+    const fns = obtenerFuncionesCatalogoPuro_();
+    const config = this.obtenerConfiguracion();
+    if (typeof fns.obtenerConfigBajoPedido_ === 'function') {
+      return fns.obtenerConfigBajoPedido_(articulo, envase, config);
+    }
+    const res = this.clasificar(articulo, envase);
+    return {
+      bajoPedido: Boolean(res && res.atributos && res.atributos.CONFECCION === 'BAJO_PEDIDO'),
+      articulo: String(articulo || ''),
+      envase: String(envase || ''),
+      origenes: [],
+      reglaId: ''
+    };
+  }
+
+  /**
+   * Lista todas las reglas activas CONFECCION = BAJO_PEDIDO (T-046).
+   * @returns {Array<{ id: string, articulo: string, envase: string, origenes: Array<{articulo: string, envase: string}> }>}
+   */
+  listarBajoPedido() {
+    const fns = obtenerFuncionesCatalogoPuro_();
+    const config = this.obtenerConfiguracion();
+    if (typeof fns.listarReglasBajoPedido_ === 'function') {
+      return fns.listarReglasBajoPedido_(config);
+    }
+    return [];
   }
 }
 

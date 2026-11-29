@@ -478,6 +478,66 @@ class CorreccionService {
     };
   }
 
+  _esBajoPedido_(articulo, envase) {
+    if (!this.catalogoService) return false;
+    if (typeof this.catalogoService.esBajoPedido === 'function') {
+      return Boolean(this.catalogoService.esBajoPedido(articulo, envase));
+    }
+    if (typeof this.catalogoService.clasificar === 'function') {
+      const res = this.catalogoService.clasificar(articulo, envase);
+      return Boolean(res && res.atributos && res.atributos.CONFECCION === 'BAJO_PEDIDO');
+    }
+    return false;
+  }
+
+  _partidaConfeccion_(fecha) {
+    const m = String(fecha || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+    return m ? `CONFECCIÓN ${m[3]}/${m[2]}` : 'CONFECCIÓN';
+  }
+
+  _confeccionesActivasDoc_(movimientos, anulados, docId) {
+    const id = String(docId || '').trim();
+    if (!id) return [];
+    return (Array.isArray(movimientos) ? movimientos : []).filter(mov => (
+      String(mov.tipo_movimiento || '').toUpperCase() === 'AJUSTE'
+      && Number(mov.signo || 0) === 1
+      && String(mov.motivo_ajuste || '').trim().toUpperCase() === 'CONFECCION'
+      && String(mov.id_documento_ref || '').trim() === id
+      && String(mov.estado || '').toUpperCase() === 'CONFIRMADO'
+      && !anulados.has(String(mov.id_movimiento || ''))
+    ));
+  }
+
+  _crearConfeccionVersion_(linea, doc, cajas, usuario, numLinea) {
+    const serie = String((doc && doc.serie) || '').trim();
+    const numero = String((doc && doc.numero) || '').trim();
+    const fecha = linea.fecha || linea.fecha_negocio || (doc && doc.fecha_documento) || '';
+    return {
+      id_movimiento: this._nuevoId_('MOV'),
+      fecha_hora: new Date().toISOString(),
+      tipo_movimiento: 'AJUSTE',
+      id_documento_ref: (doc && doc.id_documento) || linea.id_documento_ref || '',
+      documento_ref: serie || numero ? `${serie}/${numero}` : '',
+      codigo_articulo: linea.articulo || linea.codigo_articulo,
+      codigo_envase: linea.envase || linea.codigo_envase,
+      cajas: Number(cajas),
+      signo: 1,
+      partida_origen: this._partidaConfeccion_(fecha),
+      motivo_ajuste: 'CONFECCION',
+      usuario: usuario || 'SISTEMA',
+      observaciones: `CONFECCION ${serie}/${numero} L${numLinea}`,
+      estado: 'CONFIRMADO',
+      fecha_negocio: fecha,
+      entidad_nombre: '',
+      secuencia: '',
+      origen_dato: linea.origenDato || linea.origen_dato || 'CSV',
+      kg_informativo: '',
+      id_movimiento_ref: '',
+      id_capa_objetivo: '',
+      id_capa_creada: this._nuevoId_('CAPA')
+    };
+  }
+
   _crearSalidaVersion_(origen, usuario, idPendiente) {
     return {
       id_movimiento: this._nuevoId_('MOV'),
@@ -629,15 +689,44 @@ class CorreccionService {
         if (!res.ok) return fallo(res.error || 'No se pudo anular la salida anterior');
       }
 
+      // T-046: anular también los ajustes CONFECCION asociados a la versión anterior del albarán
+      const confeccionesViejas = this._confeccionesActivasDoc_(datos.movimientos, anulados, doc.id_documento);
+      for (const movConf of confeccionesViejas) {
+        const capaConf = estado.capas.find(c => String(c.id_capa || '') === String(movConf.id_capa_creada || ''))
+          || estado.capas.find(c => String(c.id_movimiento_entrada || '') === String(movConf.id_movimiento || ''));
+        if (!capaConf || String(capaConf.estado_capa || '').toUpperCase() === 'ANULADA') continue;
+        const cajasConf = Number(capaConf.cajas_restantes || movConf.cajas || 0);
+        const resConf = aplicarAnulacion(movConf, cajasConf, -1, capaConf.id_capa);
+        if (!resConf.ok) return fallo(resConf.error || 'No se pudo anular la confección anterior');
+      }
+
       const estadoAntesNueva = this._clonarEstado_(estado);
       const indiceMov = movimientosNuevos.length;
       let faltaStock = false;
-      for (const linea of ctx.lineasNuevasOk) {
+      for (let i = 0; i < ctx.lineasNuevasOk.length; i++) {
+        const linea = ctx.lineasNuevasOk[i];
+        const cajasLinea = Number(linea.cajas);
+        const numLinea = (linea.linea !== undefined && linea.linea !== null && String(linea.linea).trim() !== '')
+          ? String(linea.linea).trim()
+          : String(i + 1);
+
+        // T-046: rehacer ajuste CONFECCION por el déficit en artículos bajo pedido
+        if (this._esBajoPedido_(linea.articulo, linea.envase)) {
+          const claveStock = `${this._normalizar_(linea.articulo)}|${this._normalizar_(linea.envase)}`;
+          const disponible = Math.max(0, Number(estado.stock[claveStock] || 0));
+          const faltan = Math.max(0, cajasLinea - disponible);
+          if (faltan > 0) {
+            const movConf = this._crearConfeccionVersion_(linea, doc, faltan, usuario, numLinea);
+            const resConf = aplicar(movConf);
+            if (!resConf.ok) return fallo(resConf.error || 'No se pudo rehacer la confección de la versión nueva');
+          }
+        }
+
         const mov = this._crearSalidaVersion_({
           id_documento_ref: doc.id_documento || '',
           codigo_articulo: linea.articulo,
           codigo_envase: linea.envase,
-          cajas: linea.cajas,
+          cajas: cajasLinea,
           fecha_negocio: linea.fecha || doc.fecha_documento,
           entidad_nombre: linea.entidad || doc.entidad_nombre,
           kg_informativo: linea.kg,
@@ -810,6 +899,14 @@ class CorreccionService {
             const res = aplicarAnulacion(mov, cajas, 1, '');
             if (!res.ok) return fallo(res.error || `No se pudo deshacer la salida ${dep.id}`);
           }
+          const confsDep = this._confeccionesActivasDoc_(datos.movimientos, anulados, dep.id);
+          for (const movConf of confsDep) {
+            const capaConf = estado.capas.find(c => String(c.id_capa || '') === String(movConf.id_capa_creada || ''))
+              || estado.capas.find(c => String(c.id_movimiento_entrada || '') === String(movConf.id_movimiento || ''));
+            if (!capaConf || String(capaConf.estado_capa || '').toUpperCase() === 'ANULADA') continue;
+            const resConf = aplicarAnulacion(movConf, Number(capaConf.cajas_restantes || movConf.cajas || 0), -1, capaConf.id_capa);
+            if (!resConf.ok) return fallo(resConf.error || `No se pudo deshacer la confección de ${dep.id}`);
+          }
         } else if (dep.tipo === 'AJUSTE') {
           const cajas = this._cajasEfectivas_(estado, dep.mov);
           const res = aplicarAnulacion(dep.mov, cajas, 1, '');
@@ -913,7 +1010,18 @@ class CorreccionService {
           const indiceMovimientos = movimientosNuevos.length;
           let faltaStock = false;
 
-          for (const mov of dep.movs) {
+          for (let idxMov = 0; idxMov < dep.movs.length; idxMov++) {
+            const mov = dep.movs[idxMov];
+            if (this._esBajoPedido_(mov.codigo_articulo, mov.codigo_envase)) {
+              const claveStock = `${this._normalizar_(mov.codigo_articulo)}|${this._normalizar_(mov.codigo_envase)}`;
+              const disponible = Math.max(0, Number(estado.stock[claveStock] || 0));
+              const faltan = Math.max(0, Number(mov.cajas) - disponible);
+              if (faltan > 0) {
+                const movConf = this._crearConfeccionVersion_(mov, docDep || { id_documento: mov.id_documento_ref }, faltan, usuario, idxMov + 1);
+                const resConf = aplicar(movConf);
+                if (!resConf.ok) return fallo(resConf.error || `No se pudo rehacer la confección de ${dep.id}`);
+              }
+            }
             const nuevo = this._crearSalidaVersion_(mov, usuario, idPendiente);
             const res = aplicar(nuevo);
             if (!res.ok) {

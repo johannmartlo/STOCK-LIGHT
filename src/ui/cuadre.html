@@ -58,7 +58,8 @@
     <div id="cuadreFinalDatos" class="sl-cuadre-final-datos"></div>
     <div class="sl-cuadre-acciones">
       <button type="button" id="btnCuadreVerMovimientos" class="sl-ghost">Ver movimientos</button>
-      <button type="button" id="btnCuadreVolver" class="sl-btn">Volver a existencias</button>
+      <button type="button" id="btnCuadreDescuadres" class="sl-btn">Revisar descuadres</button>
+      <button type="button" id="btnCuadreVolver" class="sl-ghost">Volver a existencias</button>
     </div>
   </div>
 </section>
@@ -466,7 +467,8 @@
       var params = {
         id_cuadre: estado.datos.id_cuadre,
         familia: familia.familia,
-        lineas: lineas
+        lineas: lineas,
+        diferir_ajustes: true
       };
 
       return window.SLBridge.call('apiConfirmarCuadreFamilia', params).then(function (resultado) {
@@ -528,6 +530,12 @@
       if (recargar) recargar.addEventListener('click', function () { cargar(); });
       var movimientos = el('btnCuadreVerMovimientos');
       if (movimientos) movimientos.addEventListener('click', verMovimientos);
+      var descuadresBtn = el('btnCuadreDescuadres');
+      if (descuadresBtn) descuadresBtn.addEventListener('click', function () {
+        if (typeof window !== 'undefined' && window.SLApp && typeof window.SLApp.abrirDescuadres === 'function') {
+          window.SLApp.abrirDescuadres();
+        }
+      });
       var volverBtn = el('btnCuadreVolver');
       if (volverBtn) volverBtn.addEventListener('click', volver);
     }

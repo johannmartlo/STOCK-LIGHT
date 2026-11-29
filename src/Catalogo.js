@@ -533,10 +533,153 @@ function clasificarCombinacion(articulo, envase, config) {
   };
 }
 
+/**
+ * Extrae la lista normalizada de orígenes de una regla CONFECCION = BAJO_PEDIDO (T-046).
+ * @param {*} observaciones
+ * @returns {Array<{articulo: string, envase: string}>}
+ * @private
+ */
+function parsearOrigenesBajoPedido_(observaciones) {
+  const texto = String(observaciones === null || observaciones === undefined ? '' : observaciones).trim();
+  if (!texto) return [];
+  try {
+    const parsed = JSON.parse(texto);
+    const lista = Array.isArray(parsed)
+      ? parsed
+      : (parsed && Array.isArray(parsed.origenes) ? parsed.origenes : []);
+    const vistos = new Set();
+    const resultado = [];
+    for (let i = 0; i < lista.length; i++) {
+      const item = lista[i];
+      if (!item) continue;
+      const artRaw = typeof item === 'string' ? item : (item.articulo !== undefined ? item.articulo : item.codigo_articulo);
+      const envRaw = typeof item === 'string' ? '' : (item.envase !== undefined ? item.envase : item.codigo_envase);
+      const art = normalizarTextoCatalogo_(artRaw);
+      const env = normalizarTextoCatalogo_(envRaw);
+      if (!art) continue;
+      const clave = `${art}|${env}`;
+      if (vistos.has(clave)) continue;
+      vistos.add(clave);
+      resultado.push({ articulo: art, envase: env });
+    }
+    return resultado;
+  } catch (e) {
+    return [];
+  }
+}
+
+/**
+ * Resuelve si una combinación (articulo, envase) es CONFECCION = BAJO_PEDIDO y devuelve
+ * sus orígenes configurados (T-046). Función pura.
+ *
+ * @param {string} articulo
+ * @param {string} envase
+ * @param {Object} config
+ * @returns {{ bajoPedido: boolean, articulo: string, envase: string, origenes: Array<{articulo: string, envase: string}>, reglaId: string }}
+ * @private
+ */
+function obtenerConfigBajoPedido_(articulo, envase, config) {
+  const artNorm = normalizarTextoCatalogo_(articulo);
+  const envNorm = normalizarTextoCatalogo_(envase);
+  const explicacion = explicarCombinacion(artNorm, envNorm, config);
+  const valor = explicacion && explicacion.atributos ? explicacion.atributos.CONFECCION : '';
+  if (valor !== 'BAJO_PEDIDO') {
+    return {
+      bajoPedido: false,
+      articulo: artNorm,
+      envase: envNorm,
+      origenes: [],
+      reglaId: ''
+    };
+  }
+  const decision = explicacion.decisionesAtributos ? explicacion.decisionesAtributos.CONFECCION : null;
+  let obs = '';
+  let reglaId = '';
+  if (decision) {
+    if (decision.regla && decision.regla.observaciones !== undefined) {
+      obs = decision.regla.observaciones;
+      reglaId = String(decision.reglaId || decision.origen || '');
+    } else if (decision.observaciones !== undefined) {
+      obs = decision.observaciones;
+      reglaId = String(decision.origen || 'CATALOGO');
+    } else if (decision.fila && decision.fila.observaciones !== undefined) {
+      obs = decision.fila.observaciones;
+      reglaId = 'CATALOGO';
+    }
+  }
+  return {
+    bajoPedido: true,
+    articulo: artNorm,
+    envase: envNorm,
+    origenes: parsearOrigenesBajoPedido_(obs),
+    reglaId
+  };
+}
+
+/**
+ * Lista todas las reglas activas de CONFECCION = BAJO_PEDIDO configuradas en el catálogo (T-046).
+ *
+ * @param {Object} config
+ * @returns {Array<{ id: string, articulo: string, envase: string, origenes: Array<{articulo: string, envase: string}> }>}
+ * @private
+ */
+function listarReglasBajoPedido_(config) {
+  const cfg = config || {};
+  const atributos = Array.isArray(cfg.atributos) ? cfg.atributos : [];
+  if (atributos.length > 0) {
+    const defAttr = atributos.find(a => a && normalizarTextoCatalogo_(a.nombre) === 'CONFECCION');
+    if (defAttr && !esFilaActivaCatalogo_(defAttr.activo !== undefined ? defAttr.activo : defAttr.activa)) {
+      return [];
+    }
+  }
+
+  const resultado = [];
+  const listaReglas = Array.isArray(cfg.reglas) ? cfg.reglas : [];
+  for (let i = 0; i < listaReglas.length; i++) {
+    const r = listaReglas[i];
+    if (!r) continue;
+    if (!esFilaActivaCatalogo_(r.activo !== undefined ? r.activo : r.activa)) continue;
+    if (normalizarTextoCatalogo_(r.atributo) !== 'CONFECCION') continue;
+    if (normalizarTextoCatalogo_(r.valor) !== 'BAJO_PEDIDO') continue;
+    const art = normalizarTextoCatalogo_(r.articulo_contiene !== undefined ? r.articulo_contiene : r.patron_articulo);
+    const env = normalizarTextoCatalogo_(r.envase_contiene !== undefined ? r.envase_contiene : r.patron_envase);
+    if (!art) continue;
+    resultado.push({
+      id: String(r.id || `REGLA_${i + 1}`),
+      articulo: art,
+      envase: env,
+      origenes: parsearOrigenesBajoPedido_(r.observaciones)
+    });
+  }
+
+  const listaCatalogo = Array.isArray(cfg.catalogo) ? cfg.catalogo : [];
+  for (let i = 0; i < listaCatalogo.length; i++) {
+    const c = listaCatalogo[i];
+    if (!c) continue;
+    if (!esFilaActivaCatalogo_(c.activo !== undefined ? c.activo : c.activa)) continue;
+    if (normalizarTextoCatalogo_(c.atributo) !== 'CONFECCION') continue;
+    if (normalizarTextoCatalogo_(c.valor) !== 'BAJO_PEDIDO') continue;
+    const art = normalizarTextoCatalogo_(c.articulo !== undefined ? c.articulo : c.codigo_articulo);
+    const env = normalizarTextoCatalogo_(c.envase !== undefined ? c.envase : c.codigo_envase);
+    if (!art) continue;
+    resultado.push({
+      id: `CATALOGO:${art}|${env}`,
+      articulo: art,
+      envase: env,
+      origenes: parsearOrigenesBajoPedido_(c.observaciones)
+    });
+  }
+
+  return resultado;
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     clasificarCombinacion,
     explicarCombinacion,
-    cumpleFiltro
+    cumpleFiltro,
+    parsearOrigenesBajoPedido_,
+    obtenerConfigBajoPedido_,
+    listarReglasBajoPedido_
   };
 }

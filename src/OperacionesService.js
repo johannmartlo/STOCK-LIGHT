@@ -27,7 +27,9 @@ const MOTIVOS_LEGIBLES_OPERACIONES = {
   DESTRIO: 'Destrío',
   OTRO: 'Otro',
   ANULACION_AJUSTE: 'Anulación de ajuste',
-  REPROCESO: 'Cambio de confección'
+  REPROCESO: 'Cambio de confección',
+  CONFECCION: 'Confeccionado para pedido',
+  A_CONFECCION: 'Granel a confección'
 };
 
 class OperacionesService {

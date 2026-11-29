@@ -55,6 +55,8 @@ if (typeof require !== 'undefined') {
   try { fechaCorteMod = require('./FechaCorte'); } catch (e) {}
   let seguimientoMod = null;
   try { seguimientoMod = require('./SeguimientoService'); } catch (e) {}
+  let descuadreMod = null;
+  try { descuadreMod = require('./DescuadreService'); } catch (e) {}
 
   global.SheetsRepository = repoMod.SheetsRepository;
   global.MovementService = movMod.MovementService;
@@ -100,6 +102,7 @@ if (typeof require !== 'undefined') {
     global.adminConfigurarFechaCorte = global.adminConfigurarFechaCorte || fechaCorteMod.adminConfigurarFechaCorte;
   }
   if (seguimientoMod) global.SeguimientoService = global.SeguimientoService || seguimientoMod.SeguimientoService;
+  if (descuadreMod) global.DescuadreService = global.DescuadreService || descuadreMod.DescuadreService;
   global.processMovement = engMod.processMovement;
   global.buildStockKey = engMod.buildStockKey;
   global.checkDocumentDuplicate = dedupMod.checkDocumentDuplicate;
@@ -2883,6 +2886,243 @@ function apiListarEquivalencias(options = {}) {
   return listar(repo);
 }
 
+/**
+ * Configura artículos que se confeccionan bajo pedido y sus orígenes de granel (T-046).
+ * Categoría: ADMIN (editor de Apps Script).
+ *
+ * Guarda el atributo `CONFECCION` (valor `BAJO_PEDIDO`) en `ATRIBUTOS` y una regla
+ * activa por cada artículo en `REGLAS_CLASIFICACION` (con los orígenes en `observaciones` JSON).
+ * Al terminar, reintenta los pendientes en espera para que las ventas retenidas entren.
+ *
+ * @param {Array<{ articulo: string, envase?: string, origenes: Array<{ articulo: string, envase?: string }> }>} lista
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function adminConfigurarBajoPedido(lista, options = {}) {
+  exigirPropietario_(options && options.session);
+  if (!Array.isArray(lista)) {
+    throw new Error('adminConfigurarBajoPedido: Se requiere una lista de artículos bajo pedido.');
+  }
+
+  const repo = options.repository || new SheetsRepository();
+  const norm = (texto) => {
+    if (typeof normalizarNombre === 'function') return normalizarNombre(texto);
+    return String(texto === null || texto === undefined ? '' : texto).trim().replace(/\s+/g, ' ').toUpperCase();
+  };
+
+  // Asegurar atributo CONFECCION activo en ATRIBUTOS
+  const atributos = typeof repo.getAtributos === 'function' ? repo.getAtributos() : [];
+  const existeAttr = atributos.some(a => norm(a && a.nombre) === 'CONFECCION' && a.activo !== false);
+  if (!existeAttr && typeof repo.upsertAtributo === 'function') {
+    repo.upsertAtributo({
+      nombre: 'CONFECCION',
+      descripcion: 'Modo de confección del artículo (BAJO_PEDIDO para confeccionados bajo pedido desde granel)',
+      activo: true
+    });
+  }
+
+  const reglasExistentes = typeof repo.getReglasClasificacion === 'function' ? repo.getReglasClasificacion() : [];
+  const configurados = [];
+  let anadidos = 0;
+  let actualizados = 0;
+
+  for (let i = 0; i < lista.length; i++) {
+    const item = lista[i];
+    if (!item || typeof item !== 'object') {
+      throw new Error(`adminConfigurarBajoPedido: Elemento ${i + 1} inválido.`);
+    }
+    const art = String(item.articulo || '').trim();
+    const env = String(item.envase || '').trim();
+    if (!art) {
+      throw new Error(`adminConfigurarBajoPedido: Falta 'articulo' en elemento ${i + 1}.`);
+    }
+    const rawOrigenes = Array.isArray(item.origenes) ? item.origenes : [];
+    const origenes = [];
+    const vistosOrigen = new Set();
+    for (const orig of rawOrigenes) {
+      const oArt = typeof orig === 'string' ? orig.trim() : String((orig && orig.articulo) || '').trim();
+      const oEnv = typeof orig === 'string' ? '' : String((orig && orig.envase) || '').trim();
+      if (!oArt) continue;
+      const claveO = `${norm(oArt)}|${norm(oEnv)}`;
+      if (vistosOrigen.has(claveO)) continue;
+      vistosOrigen.add(claveO);
+      origenes.push(oEnv ? { articulo: oArt, envase: oEnv } : { articulo: oArt });
+    }
+    if (origenes.length === 0) {
+      throw new Error(`adminConfigurarBajoPedido: '${art}' requiere al menos un origen en 'origenes'.`);
+    }
+
+    const artNorm = norm(art);
+    const envNorm = norm(env);
+    const existente = reglasExistentes.find(r => (
+      r
+      && norm(r.atributo) === 'CONFECCION'
+      && norm(r.valor) === 'BAJO_PEDIDO'
+      && norm(r.articulo_contiene) === artNorm
+      && norm(r.envase_contiene) === envNorm
+    ));
+
+    const payloadObs = JSON.stringify({
+      tipo: 'BAJO_PEDIDO',
+      articulo: art,
+      envase: env,
+      origenes
+    });
+
+    const guardada = repo.upsertReglaClasificacion({
+      id: existente ? existente.id : undefined,
+      atributo: 'CONFECCION',
+      valor: 'BAJO_PEDIDO',
+      prioridad: env ? 10 : 20,
+      articulo_contiene: art,
+      articulo_excluye: '',
+      envase_contiene: env,
+      envase_excluye: '',
+      activo: true,
+      observaciones: payloadObs
+    });
+
+    if (existente) {
+      actualizados += 1;
+    } else {
+      anadidos += 1;
+      reglasExistentes.push(guardada);
+    }
+    configurados.push({
+      id: guardada.id,
+      articulo: art,
+      envase: env,
+      origenes
+    });
+  }
+
+  let reintentoPendientes = null;
+  if (options.reintentarPendientes !== false) {
+    try {
+      const PendientesClass = (typeof PendientesService !== 'undefined')
+        ? PendientesService
+        : (typeof require !== 'undefined' ? require('./importacion/PendientesService').PendientesService : null);
+      if (PendientesClass) {
+        const pendSvc = new PendientesClass({
+          repository: repo,
+          movementService: options.movementService,
+          catalogoService: options.catalogoService,
+          lockService: options.lockService
+        });
+        const user = (typeof usuarioActual_ === 'function')
+          ? usuarioActual_(options && options.session)
+          : 'ADMIN';
+        reintentoPendientes = pendSvc.reintentarPendientes(user || 'ADMIN');
+      }
+    } catch (errPend) {
+      reintentoPendientes = { error: errPend && errPend.message ? errPend.message : String(errPend) };
+    }
+  }
+
+  return {
+    ok: true,
+    total: configurados.length,
+    anadidos,
+    actualizados,
+    configurados,
+    reintentoPendientes
+  };
+}
+
+/**
+ * Resuelve el servicio de revisión de descuadres de la noche (T-046).
+ * Función interna: no se expone en docs/API_PUBLICA.md.
+ * @param {Object} [options]
+ * @returns {DescuadreService}
+ */
+function _resolveDescuadreService_(options = {}) {
+  if (options && options.descuadreService) return options.descuadreService;
+  const SvcClass = (typeof DescuadreService !== 'undefined')
+    ? DescuadreService
+    : (typeof require !== 'undefined' ? require('./DescuadreService').DescuadreService : null);
+  if (!SvcClass) throw new Error('DescuadreService no está disponible en este entorno de ejecución.');
+  const repo = _obtenerRepoPeticion_(options);
+  return new SvcClass({
+    repository: repo,
+    movementService: options.movementService,
+    catalogoService: options.catalogoService,
+    correccionService: options.correccionService,
+    reprocesoService: options.reprocesoService,
+    configCatalogo: options.configCatalogo,
+    lockService: options.lockService,
+    reloj: options.reloj !== undefined ? options.reloj : options.clock
+  });
+}
+
+/**
+ * Analiza los descuadres de la noche para una fecha y devuelve propuestas agrupadas (T-046).
+ * Categoría: LECTURA (rol mínimo ENCARGADO).
+ *
+ * @param {string|Object} [fechaOpciones]
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function apiAnalizarDescuadres(fechaOpciones, options = {}) {
+  exigirSesionApi_();
+  let fecha = fechaOpciones;
+  let opts = options || {};
+  if (fechaOpciones && typeof fechaOpciones === 'object' && !(fechaOpciones instanceof Date)) {
+    fecha = fechaOpciones.fecha;
+    opts = Object.assign({}, fechaOpciones, opts);
+  }
+  return _resolveDescuadreService_(opts).analizar(fecha);
+}
+
+/**
+ * Confirma una propuesta de revisión de descuadres (confección, destrío, recuento o caja mal puesta) (T-046).
+ * Categoría: ESCRITURA (rol mínimo ENCARGADO). El usuario lo decide el servidor.
+ *
+ * @param {Object} propuesta
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function apiConfirmarDescuadre(propuesta, options = {}) {
+  exigirSesionApi_();
+  const user = usuarioActual_(options && options.session);
+  return _resolveDescuadreService_(options).confirmarPropuesta(propuesta || {}, user);
+}
+
+/**
+ * Confirma de una vez todas las propuestas de confección pendientes de una fecha (T-046).
+ * Categoría: ESCRITURA (rol mínimo ENCARGADO). El usuario lo decide el servidor.
+ *
+ * @param {string|Object} [fechaOpciones]
+ * @param {Object} [opciones]
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function apiConfirmarTodasConfecciones(fechaOpciones, opciones, options = {}) {
+  exigirSesionApi_();
+  const user = usuarioActual_(options && options.session);
+  let fecha = fechaOpciones;
+  let optsConfirm = opciones || {};
+  let svcOpts = options || {};
+  if (fechaOpciones && typeof fechaOpciones === 'object' && !(fechaOpciones instanceof Date)) {
+    fecha = fechaOpciones.fecha;
+    optsConfirm = fechaOpciones;
+  }
+  return _resolveDescuadreService_(svcOpts).confirmarTodasConfecciones(fecha, optsConfirm, user);
+}
+
+/**
+ * Deshace una confirmación de revisión de descuadres (barra «Deshacer» 10 s) (T-046).
+ * Categoría: ESCRITURA (rol mínimo ENCARGADO). El usuario lo decide el servidor.
+ *
+ * @param {string} idConfirmacion
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function apiDeshacerDescuadre(idConfirmacion, options = {}) {
+  exigirSesionApi_();
+  const user = usuarioActual_(options && options.session);
+  return _resolveDescuadreService_(options).deshacerConfirmacion(idConfirmacion, user);
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     initDatabase,
@@ -3008,6 +3248,11 @@ if (typeof module !== 'undefined' && module.exports) {
     apiObtenerParte,
     apiObtenerCuadre,
     apiConfirmarCuadreFamilia,
+    adminConfigurarBajoPedido,
+    apiAnalizarDescuadres,
+    apiConfirmarDescuadre,
+    apiConfirmarTodasConfecciones,
+    apiDeshacerDescuadre,
     apiObtenerCierre,
     apiMarcarPasoCierre,
     apiObtenerPartida,

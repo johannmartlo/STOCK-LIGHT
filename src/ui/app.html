@@ -486,11 +486,12 @@
         pendientes: SL.rol === 'CONSULTA' ? 'navPendientes' : 'navImportar',
         movimientos: 'navMovimientos',
         cuadre: 'navCuadre',
+        descuadres: 'navDescuadres',
         cierre: 'navCierre',
         parte: 'navParte'
       };
       const activoId = mapa[vista] || 'navExistencias';
-      ['navExistencias', 'navCambios', 'navImportar', 'navPendientes', 'navMovimientos', 'navCuadre', 'navCierre', 'navParte'].forEach(function (id) {
+      ['navExistencias', 'navCambios', 'navImportar', 'navPendientes', 'navMovimientos', 'navCuadre', 'navDescuadres', 'navCierre', 'navParte'].forEach(function (id) {
         const el = document.getElementById(id);
         if (!el) return;
         if (id === activoId) el.setAttribute('aria-current', 'page');
@@ -507,6 +508,7 @@
       setVisibilidad('viewPendientes', vista === 'pendientes');
       if (window.SLMov) window.SLMov.setVisible(vista === 'movimientos');
       if (window.SLCuadre) window.SLCuadre.setVisible(vista === 'cuadre');
+      if (window.SLDescuadres) window.SLDescuadres.setVisible(vista === 'descuadres');
       if (window.SLCierre) window.SLCierre.setVisible(vista === 'cierre');
       if (window.SLParte) window.SLParte.setVisible(vista === 'parte');
       actualizarNavActivo(vista);
@@ -557,6 +559,12 @@
       if (SL.rol === 'CONSULTA') return;
       mostrarVista('cuadre');
       if (window.SLCuadre) window.SLCuadre.cargar();
+    }
+
+    function abrirDescuadres(fecha) {
+      if (SL.rol === 'CONSULTA') return;
+      mostrarVista('descuadres');
+      if (window.SLDescuadres) window.SLDescuadres.cargar(fecha);
     }
 
     function abrirCierre() {
@@ -735,6 +743,13 @@
             '<span style="flex:1"><b>' + esc(pluraliza(docsNuevos.length, 'albarán nuevo', 'albaranes nuevos')) + '</b> · ' + esc(pluraliza(nOk, 'línea lista', 'líneas listas')) + '</span>' +
             '<span class="sl-mono" style="color:var(--sl-text-secondary)">' + fmt(cajasNuevas) + ' cj</span>' +
             '</summary><div class="sl-imp-details-body">' + renderDocItems(docsNuevos) + '</div></details>';
+        }
+        if (prev.confeccionadoTexto) {
+          filasDetalle +=
+            '<details class="sl-imp-details" open><summary>' +
+            '<span class="sl-dot-ind" style="background:var(--sl-brand)"></span>' +
+            '<span style="flex:1"><b>' + esc(prev.confeccionadoTexto) + '</b></span>' +
+            '</summary><div class="sl-imp-details-body">Artículos bajo pedido: se confeccionan al importar la venta y el granel se descuenta al revisar los descuadres de la noche.</div></details>';
         }
         if (docsYa.length > 0) {
           filasDetalle +=
@@ -2318,11 +2333,16 @@
           : unidadRest;
 
       const esReproceso = p.origen && p.origen.tipo === 'REPROCESO';
+      const esConfeccion = p.origen && p.origen.tipo === 'AJUSTE' && String(p.origen.motivo || '').toUpperCase() === 'CONFECCION';
       const badge = document.getElementById('partidaBadgeOrigen');
       if (esReproceso) {
         badge.style.background = 'rgba(230,75,155,.14)';
         badge.style.color = '#F28CC4';
         badge.textContent = '⇄ De un cambio';
+      } else if (esConfeccion) {
+        badge.style.background = 'rgba(242,85,61,.14)';
+        badge.style.color = '#FCA5A5';
+        badge.textContent = 'Confeccionado para pedido';
       } else {
         badge.style.background = 'rgba(255,255,255,.06)';
         badge.style.color = 'var(--sl-text-secondary)';
@@ -2384,9 +2404,14 @@
         });
       } else {
         const orig = p.origen || {};
+        const etiquetaOrig = orig.tipo === 'STOCK_INICIAL'
+          ? 'Stock inicial'
+          : (orig.tipo === 'AJUSTE'
+            ? (String(orig.motivo || '').toUpperCase() === 'CONFECCION' ? 'Confeccionado para pedido' : 'Ajuste positivo')
+            : 'Compra');
         timeline.innerHTML =
           '<div style="font-size:14px;line-height:1.5">' +
-          '<b>' + esc(orig.tipo === 'STOCK_INICIAL' ? 'Stock inicial' : (orig.tipo === 'AJUSTE' ? 'Ajuste positivo' : 'Compra')) + '</b>' +
+          '<b>' + esc(etiquetaOrig) + '</b>' +
           ' del ' + esc(fmtFechaDdMm(orig.fecha || p.fecha_capa)) +
           (orig.documento_ref ? ' · Albarán ' + esc(orig.documento_ref) : '') +
           (orig.usuario ? ' · ' + esc(orig.usuario) : '') +
@@ -2401,11 +2426,18 @@
       if (consumos.length === 0 && destinos.length === 0) {
         despues.innerHTML = '<div style="font-size:14px;color:var(--sl-text-secondary)">Todavía no ha salido nada de esta partida.</div>';
       } else {
+        const etiquetasConsumo = {
+          REPROCESO: 'Cambio (reproceso)',
+          VENTA: 'Venta',
+          A_CONFECCION: 'Granel a confección',
+          CONFECCION: 'Confeccionado para pedido',
+          DESTRIO: 'Destrío',
+          RECUENTO: 'Recuento'
+        };
         let html = '<div style="display:flex;flex-direction:column;gap:8px">';
         consumos.forEach(c => {
-          const titulo = c.tipo === 'REPROCESO'
-            ? 'Cambio (reproceso)'
-            : (c.tipo === 'VENTA' ? 'Venta' : ('Ajuste · ' + c.tipo));
+          const claveTipo = String(c.tipo || '').toUpperCase();
+          const titulo = etiquetasConsumo[claveTipo] || ('Ajuste · ' + c.tipo);
           html +=
             '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-radius:10px;background:var(--sl-elevated);font-size:13px">' +
             '<span><b>' + esc(titulo) + '</b> · ' + esc(fmtFechaDdMm(c.fecha)) + (c.entidad ? ' · ' + esc(nombreLegible(c.entidad)) : (c.documento_ref ? ' · ' + esc(c.documento_ref) : '')) + '</span>' +
@@ -2614,6 +2646,8 @@
       if (navParte) navParte.addEventListener('click', abrirParte);
       const navCuadre = document.getElementById('navCuadre');
       if (navCuadre) navCuadre.addEventListener('click', abrirCuadre);
+      const navDescuadres = document.getElementById('navDescuadres');
+      if (navDescuadres) navDescuadres.addEventListener('click', function () { abrirDescuadres(); });
       const navCierre = document.getElementById('navCierre');
       if (navCierre) navCierre.addEventListener('click', abrirCierre);
       inyectarAccionCuadreMovil();
@@ -2893,6 +2927,7 @@
       abrirMovimientos,
       abrirParte,
       abrirCuadre,
+      abrirDescuadres,
       abrirCierre,
       abrirBuscar,
       mostrarVista,
