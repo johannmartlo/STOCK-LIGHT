@@ -1,174 +1,7 @@
 <style>
-  /* T-034 · Parte de la noche (todo el CSS vive aquí) */
+  /* T-047 · solo el contenedor de la pantalla; las clases .sl-parte-* viven en estilos.html */
   #viewParte {
-    max-width: 860px;
-  }
-  .sl-parte-header {
-    align-items: flex-start;
-  }
-  .sl-parte-titulo-wrap {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-    min-width: 0;
-  }
-  .sl-parte-hoja {
-    background: var(--sl-panel);
-    border: 1px solid var(--sl-line);
-    border-radius: 18px;
-    overflow: hidden;
-  }
-  .sl-parte-cabecera {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 12px;
-    padding: 16px 18px;
-    border-bottom: 1px solid var(--sl-line);
-  }
-  .sl-parte-kicker {
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: .11em;
-    color: var(--sl-text-label);
-    text-transform: uppercase;
-  }
-  .sl-parte-fecha {
-    margin: 4px 0 0;
-    font-size: 22px;
-    font-weight: 700;
-    letter-spacing: -.02em;
-  }
-  .sl-parte-hora {
-    font-size: 12.5px;
-    color: var(--sl-text-secondary);
-    margin-top: 2px;
-  }
-  .sl-parte-total {
-    text-align: right;
-    flex: none;
-  }
-  .sl-parte-total-num {
-    display: block;
-    font-family: var(--sl-mono);
-    font-size: 30px;
-    font-weight: 700;
-    line-height: 1;
-    letter-spacing: -.03em;
-  }
-  .sl-parte-total-lbl {
-    display: block;
-    margin-top: 3px;
-    font-size: 12px;
-    color: var(--sl-text-secondary);
-    letter-spacing: .06em;
-    text-transform: uppercase;
-  }
-  .sl-parte-variedades {
-    display: flex;
-    flex-direction: column;
-  }
-  .sl-parte-variedad {
-    padding: 12px 18px;
-    border-bottom: 1px solid rgba(255, 255, 255, .05);
-  }
-  .sl-parte-variedad:last-child {
-    border-bottom: 0;
-  }
-  .sl-parte-var-head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 10px;
-  }
-  .sl-parte-var-nombre {
-    font-size: 14.5px;
-    font-weight: 700;
-    letter-spacing: -.01em;
-  }
-  .sl-parte-var-cajas {
-    font-family: var(--sl-mono);
-    font-size: 14px;
-    font-weight: 700;
-    white-space: nowrap;
-  }
-  .sl-parte-desglose {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 7px;
-    margin-top: 5px;
-    font-size: 13px;
-    color: var(--sl-text-secondary);
-    line-height: 1.35;
-  }
-  .sl-parte-desglose span {
-    white-space: nowrap;
-  }
-  .sl-parte-desglose b {
-    color: var(--sl-text);
-    font-family: var(--sl-mono);
-    font-weight: 600;
-  }
-  .sl-parte-sale {
-    margin-top: 4px;
-    font-size: 12px;
-    color: var(--sl-amber);
-  }
-  .sl-parte-pie {
-    padding: 12px 18px;
-    border-top: 1px solid var(--sl-line);
-    font-size: 12px;
-    line-height: 1.5;
-    color: var(--sl-text-secondary);
-  }
-  .sl-parte-pie b {
-    color: var(--sl-text);
-  }
-  .sl-parte-vacio {
-    padding: 28px 18px;
-    text-align: center;
-    color: var(--sl-text-secondary);
-    font-size: 13px;
-  }
-  .sl-parte-error {
-    background: rgba(248, 113, 113, .08);
-    border: 1px solid rgba(248, 113, 113, .35);
-    color: var(--sl-red);
-    border-radius: 12px;
-    padding: 12px 14px;
-    font-size: 13px;
-  }
-  @media (min-width: 760px) {
-    .sl-parte-variedades {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .sl-parte-variedad {
-      border-bottom: 1px solid rgba(255, 255, 255, .05);
-    }
-    .sl-parte-variedad:nth-child(odd) {
-      border-right: 1px solid rgba(255, 255, 255, .05);
-    }
-  }
-  @media (max-width: 480px) {
-    .sl-parte-cabecera {
-      padding: 13px 14px;
-    }
-    .sl-parte-fecha {
-      font-size: 19px;
-    }
-    .sl-parte-total-num {
-      font-size: 26px;
-    }
-    .sl-parte-variedad {
-      padding: 10px 14px;
-    }
-    .sl-parte-var-nombre {
-      font-size: 13.5px;
-    }
-    .sl-parte-pie {
-      padding: 10px 14px;
-    }
+    max-width: 720px;
   }
 </style>
 
@@ -178,30 +11,42 @@
       <button type="button" id="btnVolverParte" class="sl-icon-btn" aria-label="Volver a existencias">
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"></path></svg>
       </button>
-      <div style="min-width:0">
+      <div class="sl-parte-titulo-body">
         <h1 class="sl-page-title">Parte de la noche</h1>
-        <p class="sl-page-sub">El resumen que se envía al canal. Se copia tal cual, sin cambiar nada.</p>
+        <p class="sl-page-sub">Vista móvil lista para compartir por WhatsApp como imagen o texto.</p>
       </div>
     </div>
-    <button type="button" id="btnCopiarParte" class="sl-btn" style="height:38px;padding:0 14px;border-radius:10px;font-size:13px;font-weight:700">Copiar texto</button>
   </header>
 
   <div id="parteError" class="sl-parte-error sl-hidden" role="alert"></div>
   <div id="parteCargando" class="sl-parte-vacio" aria-busy="true">Cargando el parte…</div>
-  <div id="parteHoja" class="sl-parte-hoja sl-hidden">
-    <div class="sl-parte-cabecera">
-      <div style="min-width:0">
-        <div class="sl-parte-kicker">Parte de stock</div>
-        <h2 id="parteFecha" class="sl-parte-fecha">—</h2>
-        <div id="parteHora" class="sl-parte-hora"></div>
-      </div>
-      <div class="sl-parte-total">
-        <span id="parteTotal" class="sl-parte-total-num">0</span>
-        <span class="sl-parte-total-lbl">cajas</span>
-      </div>
+
+  <div id="parteContenido" class="sl-hidden">
+    <div class="sl-parte-acciones">
+      <button type="button" id="btnCompartirParte" class="sl-btn sl-parte-btn-principal">Compartir</button>
+      <button type="button" id="btnCopiarParte" class="sl-ghost sl-parte-btn-sec">Copiar texto</button>
+      <button type="button" id="btnDescargarParte" class="sl-ghost sl-parte-btn-sec">Descargar imagen</button>
     </div>
-    <div id="parteVariedades" class="sl-parte-variedades"></div>
-    <div id="partePie" class="sl-parte-pie"></div>
+
+    <div id="parteAvisoCompartir" class="sl-parte-info-box sl-hidden" role="status"></div>
+    <div id="parteAvisos" class="sl-parte-aviso-box sl-hidden" role="status"></div>
+
+    <div id="parteHoja" class="sl-parte-tarjeta">
+      <div class="sl-parte-cabecera">
+        <div class="sl-parte-cab-izq">
+          <div id="parteCabeceraMeta" class="sl-parte-kicker">STOCK · — · —</div>
+          <h2 class="sl-parte-titulo-card">Gran total almacén</h2>
+        </div>
+        <div class="sl-parte-total">
+          <span id="parteTotal" class="sl-parte-total-num">0</span>
+          <span class="sl-parte-total-lbl">cajas</span>
+        </div>
+      </div>
+      <div id="parteFamilias" class="sl-parte-familias"></div>
+      <div id="parteSacarPrimero" class="sl-parte-sacar sl-hidden"></div>
+      <div id="parteConfeccion" class="sl-parte-confeccion sl-hidden"></div>
+      <div id="partePie" class="sl-parte-pie"></div>
+    </div>
   </div>
 </section>
 
@@ -209,9 +54,14 @@
   (function () {
     'use strict';
 
+    var ANCHO_LOGICO = 390;
+    var ESCALA_CANVAS = 2;
+    var MAX_ALTO_PX = 2400;
+
     var estado = {
       parte: null,
       copiando: false,
+      compartiendo: false,
       textoCopiadoTimer: null
     };
 
@@ -245,7 +95,8 @@
       JAPONES: 'Japonés',
       CORAZON: 'Corazón',
       PLASTICO: 'Plástico',
-      CAMARA: 'Cámara'
+      CAMARA: 'Cámara',
+      CONFECCION: 'Confección'
     };
 
     function nombreLegible(texto) {
@@ -287,29 +138,30 @@
       return n + ' días';
     }
 
-    function construirDesglose(variedad) {
-      var partidas = (variedad && Array.isArray(variedad.partidas)) ? variedad.partidas : [];
-      var mapa = {};
-      var orden = [];
-      partidas.forEach(function (p) {
-        if (!p) return;
-        var articulo = String(p.articulo || '').trim();
-        var envase = String(p.envase || '').trim();
-        var clave = articulo + '|' + envase;
-        if (!mapa[clave]) {
-          mapa[clave] = { articulo: articulo, envase: envase, cajas: 0 };
-          orden.push(clave);
+    function textoSacarPrimero(lista) {
+      if (!Array.isArray(lista) || lista.length === 0) return '';
+      var grupos = [];
+      var porClave = {};
+      lista.forEach(function (item) {
+        if (!item || !item.familia) return;
+        var clave = String(item.fecha || '') + '|' + String(Number(item.dias || 0));
+        if (!porClave[clave]) {
+          porClave[clave] = { familias: [], fecha: item.fecha || '', dias: Number(item.dias || 0) };
+          grupos.push(porClave[clave]);
         }
-        mapa[clave].cajas += Number(p.cajas || 0);
+        porClave[clave].familias.push(String(item.familia).trim());
       });
-      return orden.map(function (clave) { return mapa[clave]; })
-        .sort(function (a, b) { return b.cajas - a.cajas; })
-        .map(function (item) {
-          return {
-            etiqueta: [nombreLegible(item.articulo), nombreLegible(item.envase)].filter(Boolean).join(' · '),
-            cajas: item.cajas
-          };
-        });
+      if (grupos.length === 0) return '';
+      var partes = grupos.map(function (g) {
+        var nombres = g.familias.length === 1
+          ? g.familias[0]
+          : (g.familias.length === 2
+            ? g.familias[0] + ' y ' + g.familias[1]
+            : g.familias.slice(0, -1).join(', ') + ' y ' + g.familias[g.familias.length - 1]);
+        var detalle = g.fecha ? (g.fecha + ', ' + diasLegibles(g.dias)) : diasLegibles(g.dias);
+        return nombres + ' (' + detalle + ')';
+      });
+      return '⚠ Sacar primero: ' + partes.join(' · ');
     }
 
     function textoPendientes(pendientes) {
@@ -335,16 +187,58 @@
       return 'Importado hasta: C ' + compras + ' · V ' + ventas;
     }
 
+    function textoCorto(parte) {
+      var objetivo = parte || estado.parte;
+      if (!objetivo) return '';
+      if (typeof objetivo.texto_corto === 'string' && objetivo.texto_corto) {
+        return objetivo.texto_corto;
+      }
+      var fecha = objetivo.fecha || '';
+      var hora = objetivo.hora || '';
+      var total = Number(objetivo.total !== undefined ? objetivo.total : (objetivo.datos && objetivo.datos.total) || 0);
+      var lineas = ['Stock ' + fecha + ' · ' + hora + ' · ' + fmt(total) + ' cajas'];
+      var aviso = textoSacarPrimero(objetivo.sacar_primero);
+      if (aviso) lineas.push(aviso);
+      return lineas.join('\n');
+    }
+
+    function textoParaCopiar(parte) {
+      var objetivo = parte || estado.parte;
+      if (!objetivo) return '';
+      if (typeof objetivo.texto_largo === 'string' && objetivo.texto_largo) {
+        return objetivo.texto_largo;
+      }
+      return typeof objetivo.texto === 'string' ? objetivo.texto : '';
+    }
+
+    function normalizarFamiliasVista(parte) {
+      if (parte && Array.isArray(parte.familias)) {
+        return parte.familias;
+      }
+      var datos = (parte && parte.datos) || {};
+      var vars = Array.isArray(datos.variedades) ? datos.variedades : [];
+      return vars.filter(function (v) { return v && Number(v.cajas || 0) > 0; }).map(function (v) {
+        return {
+          nombre: nombreLegible(v.grupo),
+          total: Number(v.cajas || 0),
+          lineas: []
+        };
+      });
+    }
+
     function render(parte) {
       estado.parte = parte || null;
       if (typeof document === 'undefined') return;
-      var hoja = document.getElementById('parteHoja');
+      var contenido = document.getElementById('parteContenido');
       var cargando = document.getElementById('parteCargando');
       var error = document.getElementById('parteError');
+      var avisoCompartir = document.getElementById('parteAvisoCompartir');
       if (cargando) cargando.classList.add('sl-hidden');
       if (error) error.classList.add('sl-hidden');
-      if (!parte || !parte.datos) {
-        if (hoja) hoja.classList.add('sl-hidden');
+      if (avisoCompartir) avisoCompartir.classList.add('sl-hidden');
+
+      if (!parte || (parte.familias === undefined && !parte.datos)) {
+        if (contenido) contenido.classList.add('sl-hidden');
         if (error) {
           error.textContent = 'No se pudo cargar el parte.';
           error.classList.remove('sl-hidden');
@@ -353,83 +247,581 @@
       }
 
       var datos = parte.datos || {};
-      var variedades = (datos.variedades || []).filter(function (v) { return Number(v && v.cajas || 0) > 0; });
-      var total = Number(datos.total || 0);
+      var fecha = parte.fecha || fmtFechaDdMm(datos.fecha_referencia) || '—';
+      var hora = parte.hora || '';
+      var total = Number(parte.total !== undefined ? parte.total : datos.total || 0);
+      var familias = normalizarFamiliasVista(parte);
+      var sacar = Array.isArray(parte.sacar_primero) ? parte.sacar_primero : [];
+      var avisos = Array.isArray(parte.avisos) ? parte.avisos : [];
 
-      var fecha = document.getElementById('parteFecha');
-      var hora = document.getElementById('parteHora');
+      var cabMeta = document.getElementById('parteCabeceraMeta');
       var totalEl = document.getElementById('parteTotal');
-      var lista = document.getElementById('parteVariedades');
-      var pie = document.getElementById('partePie');
-      if (fecha) fecha.textContent = parte.fecha || fmtFechaDdMm(datos.fecha_referencia) || '—';
-      if (hora) hora.textContent = parte.hora || '';
+      var listaEl = document.getElementById('parteFamilias');
+      var sacarEl = document.getElementById('parteSacarPrimero');
+      var confEl = document.getElementById('parteConfeccion');
+      var pieEl = document.getElementById('partePie');
+      var avisosEl = document.getElementById('parteAvisos');
+
+      if (cabMeta) cabMeta.textContent = 'STOCK · ' + fecha + (hora ? ' · ' + hora : '');
       if (totalEl) totalEl.textContent = fmt(total);
 
-      if (lista) {
-        if (variedades.length === 0) {
-          lista.innerHTML = '<div class="sl-parte-vacio">No hay stock en cámara.</div>';
+      if (avisosEl) {
+        if (avisos.length > 0) {
+          avisosEl.innerHTML = '<strong>Artículos sin línea configurada (en «Otros»):</strong><ul>' +
+            avisos.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') +
+            '</ul>';
+          avisosEl.classList.remove('sl-hidden');
         } else {
-          lista.innerHTML = variedades.map(function (v) {
-            var desglose = construirDesglose(v);
-            var desgloseHtml = desglose.map(function (item) {
-              return '<span>' + esc(item.etiqueta) + ' <b>' + esc(fmt(item.cajas)) + '</b></span>';
+          avisosEl.innerHTML = '';
+          avisosEl.classList.add('sl-hidden');
+        }
+      }
+
+      if (listaEl) {
+        if (familias.length === 0) {
+          listaEl.innerHTML = '<div class="sl-parte-vacio">No hay stock en cámara.</div>';
+        } else {
+          listaEl.innerHTML = familias.map(function (fam) {
+            var famCero = Number(fam.total || 0) <= 0;
+            var lineas = Array.isArray(fam.lineas) ? fam.lineas : [];
+            var lineasHtml = lineas.map(function (lin) {
+              var esCero = Number(lin.cajas || 0) <= 0;
+              return (
+                '<div class="sl-parte-linea' + (esCero ? ' sl-parte-linea-cero' : '') + '">' +
+                '<span class="sl-parte-lin-etiq">' + esc(lin.etiqueta) + '</span>' +
+                '<span class="sl-parte-lin-fmt">' + esc(lin.formato || '') + '</span>' +
+                '<span class="sl-parte-lin-cajas">' + esc(fmt(lin.cajas)) + '</span>' +
+                '</div>'
+              );
             }).join('');
-            var sale = '';
-            if (v.sale_primero) {
-              sale = '<div class="sl-parte-sale">Sale primero: ' + esc(fmtFechaDdMm(v.sale_primero)) + ' (' + esc(diasLegibles(v.dias)) + ')</div>';
-            }
             return (
-              '<article class="sl-parte-variedad">' +
-              '<div class="sl-parte-var-head">' +
-              '<span class="sl-parte-var-nombre">' + esc(nombreLegible(v.grupo)) + '</span>' +
-              '<span class="sl-parte-var-cajas">' + esc(fmt(v.cajas)) + '</span>' +
+              '<article class="sl-parte-familia' + (famCero ? ' sl-parte-familia-cero' : '') + '">' +
+              '<div class="sl-parte-fam-head">' +
+              '<span class="sl-parte-fam-nombre">' + esc(fam.nombre) + '</span>' +
+              '<span class="sl-parte-fam-total">' + esc(fmt(fam.total)) + '</span>' +
               '</div>' +
-              (desgloseHtml ? '<div class="sl-parte-desglose">' + desgloseHtml + '</div>' : '') +
-              sale +
+              (lineasHtml ? '<div class="sl-parte-lineas">' + lineasHtml + '</div>' : '') +
               '</article>'
             );
           }).join('');
         }
       }
-      if (pie) {
-        var pendientes = textoPendientes(datos.pendientes);
-        var importado = textoImportado(datos.importado_hasta);
-        pie.innerHTML = (pendientes ? '<div><b>' + esc(pendientes) + '</b></div>' : '') + '<div>' + esc(importado) + '</div>';
+
+      if (sacarEl) {
+        var txtSacar = textoSacarPrimero(sacar);
+        if (txtSacar) {
+          sacarEl.textContent = txtSacar;
+          sacarEl.classList.remove('sl-hidden');
+        } else {
+          sacarEl.textContent = '';
+          sacarEl.classList.add('sl-hidden');
+        }
       }
-      if (hoja) hoja.classList.remove('sl-hidden');
+
+      if (confEl) {
+        var txtConf = parte.confeccion_texto || (datos && datos.confeccion_texto) || '';
+        if (txtConf) {
+          confEl.textContent = txtConf;
+          confEl.classList.remove('sl-hidden');
+        } else {
+          confEl.textContent = '';
+          confEl.classList.add('sl-hidden');
+        }
+      }
+
+      if (pieEl) {
+        var pendientes = parte.pendientes_texto !== undefined ? parte.pendientes_texto : textoPendientes(datos.pendientes);
+        var importado = parte.importado_texto !== undefined ? parte.importado_texto : textoImportado(datos.importado_hasta);
+        pieEl.innerHTML = (pendientes ? '<div><b>' + esc(pendientes) + '</b></div>' : '') +
+          (importado ? '<div>' + esc(importado) + '</div>' : '');
+      }
+
+      if (contenido) contenido.classList.remove('sl-hidden');
     }
 
-    function cargar() {
-      if (typeof document === 'undefined') return Promise.resolve();
-      var cargando = document.getElementById('parteCargando');
-      var hoja = document.getElementById('parteHoja');
-      var error = document.getElementById('parteError');
-      if (hoja) hoja.classList.add('sl-hidden');
-      if (error) error.classList.add('sl-hidden');
-      if (cargando) cargando.classList.remove('sl-hidden');
-      if (!window.SLBridge || typeof window.SLBridge.call !== 'function') {
-        if (cargando) cargando.classList.add('sl-hidden');
-        if (error) {
-          error.textContent = 'No hay conexión con el servidor.';
-          error.classList.remove('sl-hidden');
-        }
-        return Promise.resolve();
+    function leerTokensColor() {
+      var defaults = {
+        bg: '#0A0A0B',
+        panel: '#121214',
+        elevated: '#18181B',
+        line: '#1F1F23',
+        lineStrong: '#27272A',
+        text: '#EDEDEF',
+        secondary: '#8A8F98',
+        label: '#80858E',
+        amber: '#FBBF24',
+        amberBg: 'rgba(251, 191, 36, 0.10)',
+        font: 'system-ui, -apple-system, BlinkMacSystemFont, sans-serif',
+        mono: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
+      };
+      if (typeof window === 'undefined' || typeof document === 'undefined' || typeof window.getComputedStyle !== 'function') {
+        return defaults;
       }
-      return window.SLBridge.call('apiObtenerParte').then(function (parte) {
-        render(parte);
-        return parte;
-      }).catch(function (err) {
-        if (cargando) cargando.classList.add('sl-hidden');
-        if (error) {
-          error.textContent = err && err.message ? err.message : String(err);
-          error.classList.remove('sl-hidden');
+      try {
+        var cs = window.getComputedStyle(document.documentElement);
+        var get = function (prop, fb) {
+          var v = cs.getPropertyValue(prop);
+          return v && v.trim() ? v.trim() : fb;
+        };
+        return {
+          bg: get('--sl-bg', defaults.bg),
+          panel: get('--sl-panel', defaults.panel),
+          elevated: get('--sl-elevated', defaults.elevated),
+          line: get('--sl-line', defaults.line),
+          lineStrong: get('--sl-line-strong', defaults.lineStrong),
+          text: get('--sl-text', defaults.text),
+          secondary: get('--sl-text-secondary', defaults.secondary),
+          label: get('--sl-text-label', defaults.label),
+          amber: get('--sl-amber', defaults.amber),
+          amberBg: defaults.amberBg,
+          font: get('--sl-font', defaults.font),
+          mono: get('--sl-mono', defaults.mono)
+        };
+      } catch (e) {
+        return defaults;
+      }
+    }
+
+    function truncarCanvas(ctx, texto, maxW) {
+      var str = String(texto || '');
+      if (ctx.measureText(str).width <= maxW) return str;
+      var fin = str;
+      while (fin.length > 1 && ctx.measureText(fin + '…').width > maxW) {
+        fin = fin.slice(0, -1);
+      }
+      return fin + '…';
+    }
+
+    function dividirLineasCanvas(ctx, texto, maxW) {
+      var palabras = String(texto || '').split(/\s+/);
+      var lineas = [];
+      var actual = '';
+      palabras.forEach(function (pal) {
+        var prueba = actual ? (actual + ' ' + pal) : pal;
+        if (ctx.measureText(prueba).width > maxW && actual) {
+          lineas.push(actual);
+          actual = pal;
+        } else {
+          actual = prueba;
+        }
+      });
+      if (actual) lineas.push(actual);
+      return lineas.length > 0 ? lineas : [''];
+    }
+
+    function calcularAltoFamilia(fam) {
+      var lineas = Array.isArray(fam.lineas) ? fam.lineas : [];
+      return 32 + (lineas.length * 26);
+    }
+
+    function particionarFamiliasParaCanvas(familias, altoCabecera, altoPie) {
+      var maxLogico = Math.floor(MAX_ALTO_PX / ESCALA_CANVAS);
+      var paginas = [];
+      var actual = [];
+      var altoActual = altoCabecera;
+
+      familias.forEach(function (fam) {
+        var hFam = calcularAltoFamilia(fam);
+        if (actual.length > 0 && (altoActual + hFam + altoPie) > maxLogico) {
+          paginas.push(actual);
+          actual = [fam];
+          altoActual = altoCabecera + hFam;
+        } else {
+          actual.push(fam);
+          altoActual += hFam;
+        }
+      });
+      if (actual.length > 0 || paginas.length === 0) {
+        paginas.push(actual);
+      }
+      return paginas;
+    }
+
+    function dibujarPaginaCanvas(parte, familiasPagina, numPagina, totalPaginas, tokens) {
+      var esUltima = numPagina === totalPaginas;
+      var pad = 16;
+      var altoCabecera = 72;
+      var txtSacar = esUltima ? textoSacarPrimero(parte.sacar_primero) : '';
+      var txtConf = esUltima ? (parte.confeccion_texto || '') : '';
+      var txtPend = esUltima ? (parte.pendientes_texto || '') : '';
+      var txtImp = esUltima ? (parte.importado_texto || '') : '';
+
+      var canvas = document.createElement('canvas');
+      var ctx = canvas.getContext('2d');
+      ctx.font = '600 12px ' + tokens.font;
+      var lineasSacar = txtSacar ? dividirLineasCanvas(ctx, txtSacar, ANCHO_LOGICO - pad * 2) : [];
+      ctx.font = '400 12px ' + tokens.font;
+      var lineasConf = txtConf ? txtConf.split('\n').reduce(function (acc, l) {
+        return acc.concat(dividirLineasCanvas(ctx, l, ANCHO_LOGICO - pad * 2));
+      }, []) : [];
+
+      var altoFamilias = familiasPagina.reduce(function (acc, f) { return acc + calcularAltoFamilia(f); }, 0);
+      if (familiasPagina.length === 0) altoFamilias = 56;
+      var altoSacar = lineasSacar.length > 0 ? (18 + lineasSacar.length * 16) : 0;
+      var altoConf = lineasConf.length > 0 ? (14 + lineasConf.length * 15) : 0;
+      var altoPie = esUltima && (txtPend || txtImp) ? (18 + (txtPend ? 15 : 0) + (txtImp ? 15 : 0)) : 12;
+      var altoLogico = altoCabecera + altoFamilias + altoSacar + altoConf + altoPie;
+
+      canvas.width = ANCHO_LOGICO * ESCALA_CANVAS;
+      canvas.height = altoLogico * ESCALA_CANVAS;
+      ctx.scale(ESCALA_CANVAS, ESCALA_CANVAS);
+
+      // Fondo general
+      ctx.fillStyle = tokens.panel;
+      ctx.fillRect(0, 0, ANCHO_LOGICO, altoLogico);
+
+      // Cabecera
+      ctx.fillStyle = tokens.elevated;
+      ctx.fillRect(0, 0, ANCHO_LOGICO, altoCabecera);
+
+      var fecha = parte.fecha || '—';
+      var hora = parte.hora || '';
+      var sufijoPag = totalPaginas > 1 ? (' · ' + numPagina + '/' + totalPaginas) : '';
+      ctx.fillStyle = tokens.label;
+      ctx.font = '700 12px ' + tokens.mono;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText('STOCK · ' + fecha + (hora ? ' · ' + hora : '') + sufijoPag, pad, 16);
+
+      ctx.fillStyle = tokens.secondary;
+      ctx.font = '700 12px ' + tokens.font;
+      ctx.fillText('GRAN TOTAL ALMACÉN', pad, 36);
+
+      ctx.fillStyle = tokens.text;
+      ctx.font = '700 26px ' + tokens.mono;
+      ctx.textAlign = 'right';
+      ctx.fillText(fmt(parte.total), ANCHO_LOGICO - pad, 14);
+
+      ctx.fillStyle = tokens.secondary;
+      ctx.font = '600 12px ' + tokens.font;
+      ctx.fillText('CAJAS', ANCHO_LOGICO - pad, 45);
+
+      ctx.strokeStyle = tokens.lineStrong;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, altoCabecera - 0.5);
+      ctx.lineTo(ANCHO_LOGICO, altoCabecera - 0.5);
+      ctx.stroke();
+
+      var y = altoCabecera;
+
+      if (familiasPagina.length === 0) {
+        ctx.fillStyle = tokens.secondary;
+        ctx.font = '400 13px ' + tokens.font;
+        ctx.textAlign = 'center';
+        ctx.fillText('No hay stock en cámara.', ANCHO_LOGICO / 2, y + 20);
+        y += 56;
+      } else {
+        familiasPagina.forEach(function (fam) {
+          var famCero = Number(fam.total || 0) <= 0;
+          // Banda familia
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
+          ctx.fillRect(0, y, ANCHO_LOGICO, 32);
+
+          ctx.fillStyle = famCero ? tokens.label : tokens.text;
+          ctx.font = '700 12px ' + tokens.font;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(truncarCanvas(ctx, String(fam.nombre || '').toUpperCase(), 260), pad, y + 16);
+
+          ctx.font = '700 13px ' + tokens.mono;
+          ctx.textAlign = 'right';
+          ctx.fillText(fmt(fam.total), ANCHO_LOGICO - pad, y + 16);
+
+          ctx.strokeStyle = tokens.line;
+          ctx.beginPath();
+          ctx.moveTo(0, y + 31.5);
+          ctx.lineTo(ANCHO_LOGICO, y + 31.5);
+          ctx.stroke();
+          y += 32;
+
+          var lineas = Array.isArray(fam.lineas) ? fam.lineas : [];
+          lineas.forEach(function (lin, idx) {
+            var esCero = Number(lin.cajas || 0) <= 0;
+            var xCajas = ANCHO_LOGICO - pad;
+            var xFmt = xCajas - 56;
+
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = esCero ? tokens.label : tokens.text;
+            ctx.font = (esCero ? '400 ' : '500 ') + '12.5px ' + tokens.font;
+            ctx.textAlign = 'left';
+            var maxEtiqW = lin.formato ? 185 : 280;
+            ctx.fillText(truncarCanvas(ctx, lin.etiqueta, maxEtiqW), pad, y + 13);
+
+            if (lin.formato) {
+              ctx.fillStyle = esCero ? tokens.label : tokens.secondary;
+              ctx.font = '400 12px ' + tokens.font;
+              ctx.textAlign = 'right';
+              ctx.fillText(truncarCanvas(ctx, lin.formato, 118), xFmt, y + 13);
+            }
+
+            ctx.fillStyle = esCero ? tokens.label : tokens.text;
+            ctx.font = (esCero ? '400 ' : '700 ') + '12.5px ' + tokens.mono;
+            ctx.textAlign = 'right';
+            ctx.fillText(fmt(lin.cajas), xCajas, y + 13);
+
+            if (idx < lineas.length - 1) {
+              ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
+              ctx.beginPath();
+              ctx.moveTo(pad, y + 25.5);
+              ctx.lineTo(ANCHO_LOGICO - pad, y + 25.5);
+              ctx.stroke();
+            }
+            y += 26;
+          });
+
+          ctx.strokeStyle = tokens.lineStrong;
+          ctx.beginPath();
+          ctx.moveTo(0, y - 0.5);
+          ctx.lineTo(ANCHO_LOGICO, y - 0.5);
+          ctx.stroke();
+        });
+      }
+
+      if (lineasSacar.length > 0) {
+        ctx.fillStyle = tokens.amberBg;
+        ctx.fillRect(0, y, ANCHO_LOGICO, altoSacar);
+        ctx.fillStyle = tokens.amber;
+        ctx.font = '600 12px ' + tokens.font;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        lineasSacar.forEach(function (l, i) {
+          ctx.fillText(l, pad, y + 9 + (i * 16));
+        });
+        y += altoSacar;
+      }
+
+      if (lineasConf.length > 0) {
+        ctx.fillStyle = tokens.secondary;
+        ctx.font = '400 12px ' + tokens.font;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        lineasConf.forEach(function (l, i) {
+          ctx.fillText(l, pad, y + 7 + (i * 15));
+        });
+        y += altoConf;
+      }
+
+      if (esUltima && (txtPend || txtImp)) {
+        ctx.strokeStyle = tokens.line;
+        ctx.beginPath();
+        ctx.moveTo(0, y + 0.5);
+        ctx.lineTo(ANCHO_LOGICO, y + 0.5);
+        ctx.stroke();
+        ctx.font = '400 12px ' + tokens.font;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        var py = y + 8;
+        if (txtPend) {
+          ctx.fillStyle = tokens.secondary;
+          ctx.fillText(truncarCanvas(ctx, txtPend, ANCHO_LOGICO - pad * 2), pad, py);
+          py += 15;
+        }
+        if (txtImp) {
+          ctx.fillStyle = tokens.label;
+          ctx.fillText(truncarCanvas(ctx, txtImp, ANCHO_LOGICO - pad * 2), pad, py);
+        }
+      }
+
+      return canvas;
+    }
+
+    function canvasABlob(canvas) {
+      return new Promise(function (resolve, reject) {
+        if (typeof canvas.toBlob === 'function') {
+          canvas.toBlob(function (blob) {
+            if (blob) resolve(blob);
+            else reject(new Error('No se pudo generar la imagen PNG.'));
+          }, 'image/png');
+          return;
+        }
+        try {
+          var dataUrl = canvas.toDataURL('image/png');
+          var bin = atob(dataUrl.split(',')[1] || '');
+          var arr = new Uint8Array(bin.length);
+          for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+          resolve(new Blob([arr], { type: 'image/png' }));
+        } catch (e) {
+          reject(e);
         }
       });
     }
 
-    function textoParaCopiar(parte) {
+    function dibujarImagenesParte(parte) {
       var objetivo = parte || estado.parte;
-      return objetivo && typeof objetivo.texto === 'string' ? objetivo.texto : '';
+      if (!objetivo) return Promise.reject(new Error('No hay parte cargado.'));
+      var tokens = leerTokensColor();
+      var familias = normalizarFamiliasVista(objetivo);
+      var paginas = particionarFamiliasParaCanvas(familias, 72, 90);
+      var fechaSlug = String(objetivo.fecha || 'parte').replace(/[^\d]+/g, '-').replace(/^-|-$/g, '') || 'parte';
+
+      var promesas = paginas.map(function (famPag, idx) {
+        var canvas = dibujarPaginaCanvas(objetivo, famPag, idx + 1, paginas.length, tokens);
+        var sufijo = paginas.length > 1 ? ('-' + (idx + 1)) : '';
+        var nombre = 'stock-' + fechaSlug + sufijo + '.png';
+        return canvasABlob(canvas).then(function (blob) {
+          return { canvas: canvas, blob: blob, nombre: nombre };
+        });
+      });
+      return Promise.all(promesas);
+    }
+
+    function marcarCierreParte() {
+      if (typeof window === 'undefined' || !window.SLBridge || typeof window.SLBridge.call !== 'function') return;
+      try {
+        window.SLBridge.call('apiMarcarPasoCierre', 'parte', 'HECHO').catch(function () {});
+      } catch (e) {}
+    }
+
+    function mostrarAvisoEstado(mensaje) {
+      if (typeof document === 'undefined') return;
+      var box = document.getElementById('parteAvisoCompartir');
+      if (!box) return;
+      if (mensaje) {
+        box.textContent = mensaje;
+        box.classList.remove('sl-hidden');
+      } else {
+        box.textContent = '';
+        box.classList.add('sl-hidden');
+      }
+    }
+
+    function descargarBlobs(imagenes) {
+      if (typeof document === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+        return Promise.reject(new Error('No se puede descargar en este navegador.'));
+      }
+      imagenes.forEach(function (img) {
+        var url = URL.createObjectURL(img.blob);
+        var enlace = document.createElement('a');
+        enlace.href = url;
+        enlace.download = img.nombre;
+        (document.body || document.documentElement).appendChild(enlace);
+        enlace.click();
+        if (enlace.parentNode) enlace.parentNode.removeChild(enlace);
+        setTimeout(function () {
+          try { URL.revokeObjectURL(url); } catch (e) {}
+        }, 1500);
+      });
+      return Promise.resolve({ metodo: 'descarga', archivos: imagenes.length });
+    }
+
+    function descargarImagen(parte) {
+      return dibujarImagenesParte(parte).then(function (imagenes) {
+        return descargarBlobs(imagenes);
+      }).then(function (res) {
+        marcarCierreParte();
+        if (window.SLApp && typeof window.SLApp.mostrarAviso === 'function') {
+          window.SLApp.mostrarAviso('Imagen descargada');
+        }
+        return res;
+      });
+    }
+
+    function esDispositivoMovil() {
+      if (typeof navigator === 'undefined') return false;
+      if (navigator.userAgentData && typeof navigator.userAgentData.mobile === 'boolean') {
+        return navigator.userAgentData.mobile;
+      }
+      return /Android|iPhone|iPad|iPod|Mobile/i.test(String(navigator.userAgent || ''));
+    }
+
+    function compartirParte(parte) {
+      if (estado.compartiendo) return Promise.resolve({ metodo: 'ocupado' });
+      var objetivo = parte || estado.parte;
+      if (!objetivo) return Promise.reject(new Error('No hay parte para compartir.'));
+      estado.compartiendo = true;
+      mostrarAvisoEstado('');
+
+      return dibujarImagenesParte(objetivo).then(function (imagenes) {
+        var txtCorto = textoCorto(objetivo);
+
+        // Rama 1: navigator.share con archivos (móvil; en ordenador se prefiere copiar la imagen)
+        if (
+          esDispositivoMovil()
+          && typeof navigator.share === 'function'
+          && typeof navigator.canShare === 'function'
+          && typeof File === 'function'
+        ) {
+          var files = imagenes.map(function (img) {
+            return new File([img.blob], img.nombre, { type: 'image/png' });
+          });
+          var puedeCompartir = false;
+          try {
+            puedeCompartir = Boolean(navigator.canShare({ files: files }));
+          } catch (e) {
+            puedeCompartir = false;
+          }
+          if (puedeCompartir) {
+            return navigator.share({
+              files: files,
+              title: 'Stock ' + (objetivo.fecha || ''),
+              text: txtCorto
+            }).then(function () {
+              marcarCierreParte();
+              if (window.SLApp && typeof window.SLApp.mostrarAviso === 'function') {
+                window.SLApp.mostrarAviso('Parte compartido');
+              }
+              return { metodo: 'share', archivos: files.length };
+            }).catch(function (err) {
+              if (err && err.name === 'AbortError') {
+                return { metodo: 'cancelado' };
+              }
+              return intentarPortapapelesODescarga(imagenes);
+            });
+          }
+        }
+
+        return intentarPortapapelesODescarga(imagenes);
+      }).then(function (res) {
+        estado.compartiendo = false;
+        return res;
+      }, function (err) {
+        estado.compartiendo = false;
+        if (window.SLApp && typeof window.SLApp.mostrarAviso === 'function') {
+          window.SLApp.mostrarAviso('No se pudo generar la imagen del parte', 'error');
+        }
+        throw err;
+      });
+    }
+
+    function intentarPortapapelesODescarga(imagenes) {
+      // Rama 2: portapapeles de imagen (ordenador -> pegar en WhatsApp Web)
+      if (
+        typeof navigator !== 'undefined'
+        && navigator.clipboard
+        && typeof navigator.clipboard.write === 'function'
+        && typeof ClipboardItem === 'function'
+        && imagenes.length === 1
+      ) {
+        try {
+          var item = new ClipboardItem({ 'image/png': imagenes[0].blob });
+          return Promise.resolve(navigator.clipboard.write([item])).then(function () {
+            marcarCierreParte();
+            mostrarAvisoEstado('Imagen copiada al portapapeles. Pégala directamente en WhatsApp Web.');
+            if (window.SLApp && typeof window.SLApp.mostrarAviso === 'function') {
+              window.SLApp.mostrarAviso('Imagen copiada');
+            }
+            return { metodo: 'portapapeles', archivos: 1 };
+          }, function () {
+            return fallbackDescarga(imagenes);
+          });
+        } catch (e) {
+          return fallbackDescarga(imagenes);
+        }
+      }
+      return fallbackDescarga(imagenes);
+    }
+
+    function fallbackDescarga(imagenes) {
+      // Rama 3: descarga de imagen + aviso claro
+      return descargarBlobs(imagenes).then(function (res) {
+        marcarCierreParte();
+        mostrarAvisoEstado('El navegador no permite compartir ni copiar la imagen desde aquí. Se ha descargado para enviarla manualmente.');
+        if (window.SLApp && typeof window.SLApp.mostrarAviso === 'function') {
+          window.SLApp.mostrarAviso('Imagen descargada');
+        }
+        return res;
+      });
     }
 
     function copiarFallback(texto) {
@@ -441,18 +833,16 @@
         var area = document.createElement('textarea');
         area.value = texto;
         area.setAttribute('readonly', 'readonly');
-        area.style.position = 'fixed';
-        area.style.left = '-9999px';
-        area.style.top = '0';
+        area.className = 'sl-parte-sr-copy';
         (document.body || document.documentElement).appendChild(area);
         try {
           area.select();
           var ok = document.execCommand && document.execCommand('copy');
-          if (document.body && area.parentNode) document.body.removeChild(area);
+          if (area.parentNode) area.parentNode.removeChild(area);
           if (ok) resolve();
           else reject(new Error('No se pudo copiar.'));
         } catch (e) {
-          if (document.body && area.parentNode) document.body.removeChild(area);
+          if (area.parentNode) area.parentNode.removeChild(area);
           reject(e);
         }
       });
@@ -470,13 +860,6 @@
         btn.textContent = original;
         estado.textoCopiadoTimer = null;
       }, 1800);
-    }
-
-    function marcarCierreParte() {
-      if (typeof window === 'undefined' || !window.SLBridge || typeof window.SLBridge.call !== 'function') return;
-      try {
-        window.SLBridge.call('apiMarcarPasoCierre', 'parte', 'HECHO').catch(function () {});
-      } catch (e) {}
     }
 
     function copiarTexto(parte) {
@@ -517,6 +900,34 @@
       });
     }
 
+    function cargar() {
+      if (typeof document === 'undefined') return Promise.resolve();
+      var cargando = document.getElementById('parteCargando');
+      var contenido = document.getElementById('parteContenido');
+      var error = document.getElementById('parteError');
+      if (contenido) contenido.classList.add('sl-hidden');
+      if (error) error.classList.add('sl-hidden');
+      if (cargando) cargando.classList.remove('sl-hidden');
+      if (!window.SLBridge || typeof window.SLBridge.call !== 'function') {
+        if (cargando) cargando.classList.add('sl-hidden');
+        if (error) {
+          error.textContent = 'No hay conexión con el servidor.';
+          error.classList.remove('sl-hidden');
+        }
+        return Promise.resolve();
+      }
+      return window.SLBridge.call('apiObtenerParte').then(function (parte) {
+        render(parte);
+        return parte;
+      }).catch(function (err) {
+        if (cargando) cargando.classList.add('sl-hidden');
+        if (error) {
+          error.textContent = err && err.message ? err.message : String(err);
+          error.classList.remove('sl-hidden');
+        }
+      });
+    }
+
     function setVisible(visible) {
       if (typeof document === 'undefined') return;
       var seccion = document.getElementById('viewParte');
@@ -531,9 +942,8 @@
       var boton = document.createElement('button');
       boton.type = 'button';
       boton.id = 'btnAbrirParteDesk';
-      boton.className = 'sl-ghost';
+      boton.className = 'sl-ghost sl-parte-acceso-btn';
       boton.textContent = 'Parte de la noche';
-      boton.style.cssText = 'height:36px;padding:0 12px;border-radius:10px;font-size:13px;font-weight:600';
       boton.addEventListener('click', function () {
         if (window.SLApp && typeof window.SLApp.abrirParte === 'function') window.SLApp.abrirParte();
       });
@@ -548,10 +958,22 @@
           if (window.SLApp && typeof window.SLApp.volverAExistencias === 'function') window.SLApp.volverAExistencias();
         });
       }
+      var compartir = document.getElementById('btnCompartirParte');
+      if (compartir) {
+        compartir.addEventListener('click', function () {
+          compartirParte(estado.parte).catch(function () {});
+        });
+      }
       var copiar = document.getElementById('btnCopiarParte');
       if (copiar) {
         copiar.addEventListener('click', function () {
           copiarTexto(estado.parte).catch(function () {});
+        });
+      }
+      var descargar = document.getElementById('btnDescargarParte');
+      if (descargar) {
+        descargar.addEventListener('click', function () {
+          descargarImagen(estado.parte).catch(function () {});
         });
       }
       var parteMob = document.getElementById('btnParteMob');
@@ -568,11 +990,15 @@
         setVisible: setVisible,
         cargar: cargar,
         render: render,
+        compartir: compartirParte,
+        descargarImagen: descargarImagen,
+        dibujarImagenesParte: dibujarImagenesParte,
         copiarTexto: copiarTexto,
         textoParaCopiar: textoParaCopiar,
+        textoCorto: textoCorto,
+        textoSacarPrimero: textoSacarPrimero,
         textoPendientes: textoPendientes,
         textoImportado: textoImportado,
-        construirDesglose: construirDesglose,
         nombreLegible: nombreLegible,
         _estado: estado
       };

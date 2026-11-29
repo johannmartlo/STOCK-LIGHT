@@ -338,6 +338,17 @@ const SCHEMA_DEFINITIONS = {
     'hora',
     'nota'
   ],
+  // Líneas configurables del parte móvil (T-047).
+  PARTE_LINEAS: [
+    'familia',
+    'orden',
+    'etiqueta',
+    'formato',
+    'articulo_contiene',
+    'envase_contiene',
+    'categoria',
+    'activo'
+  ],
   USUARIOS: [
     'id_usuario',
     'nombre',
@@ -1742,6 +1753,32 @@ class SheetsRepository {
     const lista = Array.isArray(registro) ? registro : [registro];
     if (lista.length === 0) return 0;
     return this.appendRecords('CIERRE_DIA', lista);
+  }
+
+  /**
+   * Lee las líneas configurables del parte móvil (T-047).
+   * Si la hoja aún no existe (bases anteriores a T-047), devuelve [].
+   *
+   * @returns {Array<Object>}
+   */
+  getParteLineas() {
+    const ss = this.getSpreadsheet();
+    if (!ss.getSheetByName('PARTE_LINEAS')) return [];
+    return this.readTable('PARTE_LINEAS');
+  }
+
+  /**
+   * Reemplaza la tabla PARTE_LINEAS (T-047). Crea la hoja si no existe.
+   *
+   * @param {Array<Object>} registros
+   * @returns {number}
+   */
+  saveParteLineas(registros = []) {
+    const ss = this.getSpreadsheet();
+    if (!ss.getSheetByName('PARTE_LINEAS')) {
+      this.provisionDatabase();
+    }
+    return this.replaceTable('PARTE_LINEAS', registros);
   }
 
   /**

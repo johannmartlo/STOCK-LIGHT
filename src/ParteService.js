@@ -24,12 +24,23 @@ if (typeof require !== 'undefined') {
     const segMod = require('./Seguridad');
     global.usuarioActual_ = global.usuarioActual_ || segMod.usuarioActual_;
   } catch (e) {}
+  try {
+    const calMod = require('./CalibreCategoria');
+    global.extraerCalibreYCategoria = global.extraerCalibreYCategoria || calMod.extraerCalibreYCategoria;
+  } catch (e) {}
+  try {
+    const fechasMod = require('./Fechas');
+    global.diaOperacionMovimiento_ = global.diaOperacionMovimiento_ || fechasMod.diaOperacionMovimiento_;
+  } catch (e) {}
 }
 
 const PARTE_DESTINATARIOS_KEY = 'PARTE_DESTINATARIOS';
 const PARTE_HORA_KEY = 'PARTE_HORA';
 const PARTE_HORA_DEFECTO = 21;
 const PARTE_HANDLER = 'enviarParteDiario_';
+const PARTE_OCULTAR_FAMILIAS_VACIAS_KEY = 'PARTE_OCULTAR_FAMILIAS_VACIAS';
+const PARTE_DIAS_AVISO_KEY = 'PARTE_DIAS_AVISO';
+const PARTE_DIAS_AVISO_DEFECTO = 4;
 
 /**
  * Formatea un número con miles separados por punto.
@@ -262,6 +273,256 @@ function _textoCierreIncompletoParte_(cierre) {
 }
 
 /**
+ * Normaliza texto para comparación sin mayúsculas ni tildes (T-047).
+ * @param {*} valor
+ * @returns {string}
+ */
+function _normTextoParte_(valor) {
+  return String(valor === null || valor === undefined ? '' : valor)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Clave de comparación de una familia: nombre legible sin tildes ni mayúsculas, de modo que
+ * «TOMATE MORESCO» y «Moresco» sean la misma familia (T-047).
+ * @param {*} nombre
+ * @returns {string}
+ */
+function _claveFamiliaParte_(nombre) {
+  const legible = typeof nombreLegible_ === 'function' ? nombreLegible_(nombre) : String(nombre || '');
+  return _normTextoParte_(legible);
+}
+
+/**
+ * Extrae el código corto de categoría ('I', 'II', 'EXTRA', 'ESTANDAR', 'S/C')
+ * usando CalibreCategoria.extraerCalibreYCategoria (T-047).
+ * @param {string} articulo
+ * @returns {string}
+ */
+function _categoriaCortaParte_(articulo) {
+  const fn = typeof extraerCalibreYCategoria === 'function' ? extraerCalibreYCategoria : null;
+  if (!fn) return '';
+  const ext = fn(String(articulo || ''));
+  const cat = _normTextoParte_(ext && ext.categoria);
+  if (!cat || cat === 's/c') return 'S/C';
+  if (cat === 'extra') return 'EXTRA';
+  if (cat.startsWith('1') || cat.includes('(i)')) return 'I';
+  if (cat.startsWith('2') || cat.includes('(ii)')) return 'II';
+  if (cat.includes('estandar')) return 'ESTANDAR';
+  return cat.toUpperCase();
+}
+
+/**
+ * Normaliza un filtro de categoría de PARTE_LINEAS a su código corto.
+ * @param {*} valor
+ * @returns {string}
+ */
+function _normalizarFiltroCategoriaParte_(valor) {
+  const norm = _normTextoParte_(valor).replace(/^cat\.?\s*/i, '').trim();
+  if (!norm) return '';
+  if (norm === 'extra') return 'EXTRA';
+  if (norm === 'i' || norm === '1' || norm === '1a' || norm === '1ª' || norm.startsWith('1a ')) return 'I';
+  if (norm === 'ii' || norm === '2' || norm === '2a' || norm === '2ª' || norm.startsWith('2a ')) return 'II';
+  if (norm === 'estandar') return 'ESTANDAR';
+  if (norm === 's/c' || norm === 'sc') return 'S/C';
+  return norm.toUpperCase();
+}
+
+/**
+ * Comprueba si un artículo cumple la condición de categoría de una línea de parte.
+ * @param {string} articulo
+ * @param {string} condicionCategoria
+ * @returns {boolean}
+ */
+function _categoriaCoincideParte_(articulo, condicionCategoria) {
+  const filtro = _normalizarFiltroCategoriaParte_(condicionCategoria);
+  if (!filtro) return true;
+  const corta = _categoriaCortaParte_(articulo);
+  if (corta === filtro) return true;
+  const fn = typeof extraerCalibreYCategoria === 'function' ? extraerCalibreYCategoria : null;
+  if (!fn) return false;
+  const ext = fn(String(articulo || ''));
+  return _normTextoParte_(ext && ext.categoria) === _normTextoParte_(condicionCategoria);
+}
+
+/**
+ * Etiqueta legible de categoría para el formato por defecto (sin configuración).
+ * @param {string} codigoCat
+ * @returns {string}
+ */
+function _etiquetaCategoriaParte_(codigoCat) {
+  if (codigoCat === 'I') return 'Cat. I';
+  if (codigoCat === 'II') return 'Cat. II';
+  if (codigoCat === 'EXTRA') return 'Extra';
+  return '';
+}
+
+/**
+ * Quita el calibre (y la categoría redundante) del nombre legible del artículo
+ * para agrupar el parte móvil cuando no hay configuración en PARTE_LINEAS (T-047).
+ * @param {string} articulo
+ * @returns {string}
+ */
+function _articuloSinCalibreParte_(articulo) {
+  const legible = typeof nombreLegible_ === 'function'
+    ? nombreLegible_(articulo)
+    : String(articulo || '').trim();
+  if (!legible) return '';
+  const tokens = legible.split(/\s+/);
+  const calibres = new Set(['GGG', 'GG/GGG', 'GG', 'G', 'MMM', 'MM', 'M', 'S/C', 'UND', 'UNID']);
+  const categorias = new Set(['I', 'II', 'EXTRA']);
+  const filtrados = tokens.filter((t) => {
+    const up = t.replace(/[(),;]/g, '').toUpperCase();
+    return !calibres.has(up) && !categorias.has(up);
+  });
+  return (filtrados.join(' ').trim()) || legible;
+}
+
+/**
+ * Comprueba si un valor de la columna `activo` está activo (vacío = activo).
+ * @param {*} valor
+ * @returns {boolean}
+ */
+function _esActivoParte_(valor) {
+  if (valor === undefined || valor === null || valor === '') return true;
+  if (typeof valor === 'boolean') return valor;
+  const norm = _normTextoParte_(valor);
+  return norm !== 'no' && norm !== 'false' && norm !== '0' && norm !== 'inactivo';
+}
+
+/**
+ * Formatea la lista `sacar_primero` en una sola línea legible.
+ * Agrupa familias que comparten fecha y días: «Moresco y Azul (23/11, 6 días)».
+ * @param {Array<{familia:string, fecha:string, dias:number}>} lista
+ * @returns {string}
+ */
+function _formatearSacarPrimeroParte_(lista) {
+  if (!Array.isArray(lista) || lista.length === 0) return '';
+  const grupos = [];
+  const porClave = new Map();
+  for (const item of lista) {
+    if (!item || !item.familia) continue;
+    const clave = `${item.fecha || ''}|${Number(item.dias || 0)}`;
+    if (!porClave.has(clave)) {
+      const grp = { familias: [], fecha: item.fecha || '', dias: Number(item.dias || 0) };
+      porClave.set(clave, grp);
+      grupos.push(grp);
+    }
+    porClave.get(clave).familias.push(String(item.familia).trim());
+  }
+  if (grupos.length === 0) return '';
+  const partes = grupos.map((g) => {
+    let nombres = '';
+    if (g.familias.length === 1) {
+      nombres = g.familias[0];
+    } else if (g.familias.length === 2) {
+      nombres = `${g.familias[0]} y ${g.familias[1]}`;
+    } else {
+      nombres = `${g.familias.slice(0, -1).join(', ')} y ${g.familias[g.familias.length - 1]}`;
+    }
+    const detalle = g.fecha ? `${g.fecha}, ${_fmtDiasParte_(g.dias)}` : _fmtDiasParte_(g.dias);
+    return `${nombres} (${detalle})`;
+  });
+  return `⚠ Sacar primero: ${partes.join(' · ')}`;
+}
+
+/**
+ * Texto corto para acompañar la imagen en WhatsApp (T-047 regla 5).
+ * @param {string} fecha
+ * @param {string} hora
+ * @param {number} total
+ * @param {Array<Object>} sacarPrimero
+ * @returns {string}
+ */
+function _construirTextoCortoParte_(fecha, hora, total, sacarPrimero) {
+  const lineas = [`Stock ${fecha} · ${hora} · ${_fmtNumeroParte_(total)} cajas`];
+  const avisoSacar = _formatearSacarPrimeroParte_(sacarPrimero);
+  if (avisoSacar) lineas.push(avisoSacar);
+  return lineas.join('\n');
+}
+
+/**
+ * Texto largo en formato VISTA MÓVIL para «Copiar texto» y cuerpo plano del correo (T-047 regla 5).
+ * @param {Object} parteMovil
+ * @returns {string}
+ */
+function _construirTextoLargoParte_(parteMovil) {
+  const lineas = [
+    `STOCK · ${parteMovil.fecha} · ${parteMovil.hora}`,
+    `Total: ${_fmtNumeroParte_(parteMovil.total)} cajas`
+  ];
+  const familias = Array.isArray(parteMovil.familias) ? parteMovil.familias : [];
+  for (const fam of familias) {
+    if (!fam || Number(fam.total || 0) <= 0) continue;
+    lineas.push('');
+    lineas.push(`${String(fam.nombre || '').toUpperCase()} · ${_fmtNumeroParte_(fam.total)}`);
+    const items = Array.isArray(fam.lineas) ? fam.lineas : [];
+    for (const lin of items) {
+      if (!lin || Number(lin.cajas || 0) <= 0) continue;
+      const fmtStr = lin.formato ? ` (${lin.formato})` : '';
+      lineas.push(`  ${lin.etiqueta}${fmtStr}: ${_fmtNumeroParte_(lin.cajas)}`);
+    }
+  }
+  const avisoSacar = _formatearSacarPrimeroParte_(parteMovil.sacar_primero);
+  if (avisoSacar) {
+    lineas.push('');
+    lineas.push(avisoSacar);
+  }
+  if (parteMovil.confeccion_texto) {
+    lineas.push('');
+    lineas.push(parteMovil.confeccion_texto);
+  }
+  if (parteMovil.pendientes_texto || parteMovil.importado_texto) {
+    lineas.push('');
+    lineas.push(parteMovil.pendientes_texto
+      ? `${parteMovil.pendientes_texto} · ${parteMovil.importado_texto}`
+      : parteMovil.importado_texto);
+  }
+  if (parteMovil.cierre_texto) {
+    lineas.push(parteMovil.cierre_texto);
+  }
+  return lineas.join('\n');
+}
+
+/**
+ * Normaliza y valida una lista de líneas para PARTE_LINEAS (T-047).
+ * @param {Array<Object>} lista
+ * @returns {Array<Object>}
+ */
+function normalizarLineasParte_(lista) {
+  if (!Array.isArray(lista)) {
+    throw new Error('La configuración de líneas del parte debe ser una lista.');
+  }
+  return lista.map((item, idx) => {
+    if (!item || typeof item !== 'object') {
+      throw new Error(`Línea de parte inválida en posición ${idx + 1}.`);
+    }
+    const familia = String(item.familia || '').trim();
+    const etiqueta = String(item.etiqueta || '').trim();
+    if (!familia) throw new Error(`Falta la familia en la línea ${idx + 1} del parte.`);
+    if (!etiqueta) throw new Error(`Falta la etiqueta en la línea ${idx + 1} del parte.`);
+    const ordenRaw = item.orden !== undefined && item.orden !== null && String(item.orden).trim() !== ''
+      ? Number(item.orden)
+      : (idx + 1);
+    const orden = Number.isFinite(ordenRaw) ? ordenRaw : (idx + 1);
+    return {
+      familia,
+      orden,
+      etiqueta,
+      formato: String(item.formato || '').trim(),
+      articulo_contiene: String(item.articulo_contiene || '').trim(),
+      envase_contiene: String(item.envase_contiene || '').trim(),
+      categoria: String(item.categoria || '').trim(),
+      activo: _esActivoParte_(item.activo) ? 'SI' : 'NO'
+    };
+  });
+}
+
+/**
  * Construye la estructura de variedades del parte a partir de obtenerInicio().
  * @param {Object} inicio
  * @returns {Array<Object>}
@@ -397,6 +658,341 @@ class ParteService {
     };
   }
 
+  /**
+   * Genera el parte móvil con estructura VISTA MÓVIL (T-047):
+   * por familia (en orden de AGRUPACIONES), líneas configurables de PARTE_LINEAS
+   * (o agrupación automática por artículo sin calibre y categoría si no hay configuración),
+   * subtotales, gran total, `sacar_primero` (>= umbral días) y avisos de combinaciones sin regla.
+   *
+   * @param {Object} [options]
+   * @returns {Object}
+   */
+  obtenerParteMovil(options = {}) {
+    const opcionesInicio = {};
+    if (options && options.hoy !== undefined && options.hoy !== null && String(options.hoy).trim() !== '') {
+      opcionesInicio.hoy = options.hoy;
+    }
+    if (options && options.incluirCierre !== undefined) {
+      opcionesInicio.incluirCierre = options.incluirCierre;
+    }
+    const inicio = this.inicioService.obtenerInicio(opcionesInicio);
+
+    const reloj = options && (options.clock !== undefined ? options.clock : options.reloj);
+    const fechaIso = (inicio && inicio.fecha_referencia)
+      ? String(inicio.fecha_referencia).trim()
+      : _hoyMadridParte_(reloj !== undefined ? reloj : this.clock);
+    const fecha = _fmtFechaDdMmParte_(fechaIso);
+    const hora = _horaMadridParte_(reloj !== undefined ? reloj : this.clock);
+    const ocultarFamiliasVacias = options && options.ocultarFamiliasVacias !== undefined
+      ? Boolean(options.ocultarFamiliasVacias)
+      : leerOcultarFamiliasVaciasParte_(options);
+    const diasAviso = options && options.diasAviso !== undefined && options.diasAviso !== null
+      ? Math.max(0, Number(options.diasAviso))
+      : leerDiasAvisoParte_(options);
+
+    // 1. Leer configuración de PARTE_LINEAS (inyectable o desde repositorio).
+    let rawLineas = [];
+    if (options && Array.isArray(options.lineasParte)) {
+      rawLineas = options.lineasParte;
+    } else if (this.repo && typeof this.repo.getParteLineas === 'function') {
+      try {
+        rawLineas = this.repo.getParteLineas() || [];
+      } catch (e) {
+        rawLineas = [];
+      }
+    }
+
+    const lineasActivas = rawLineas
+      .map((row, idx) => ({ row, idx }))
+      .filter(({ row }) => row && _esActivoParte_(row.activo) && String(row.familia || '').trim() && String(row.etiqueta || '').trim());
+
+    const hayConfiguracion = lineasActivas.length > 0;
+    const configPorFamilia = new Map();
+    const familiasConfigOrden = [];
+    if (hayConfiguracion) {
+      for (const { row, idx } of lineasActivas) {
+        const famRaw = String(row.familia || '').trim();
+        const famKey = _claveFamiliaParte_(famRaw);
+        if (!configPorFamilia.has(famKey)) {
+          configPorFamilia.set(famKey, { nombreRaw: famRaw, reglas: [] });
+          familiasConfigOrden.push(famKey);
+        }
+        const ordenNum = Number(row.orden);
+        configPorFamilia.get(famKey).reglas.push({
+          orden: Number.isFinite(ordenNum) ? ordenNum : (idx + 1),
+          idx,
+          etiqueta: String(row.etiqueta || '').trim(),
+          formato: String(row.formato || '').trim(),
+          articulo_contiene: _normTextoParte_(row.articulo_contiene),
+          envase_contiene: _normTextoParte_(row.envase_contiene),
+          categoria: String(row.categoria || '').trim()
+        });
+      }
+      for (const entry of configPorFamilia.values()) {
+        entry.reglas.sort((a, b) => (a.orden - b.orden) || (a.idx - b.idx));
+      }
+    }
+
+    // 2. Construir familias en el orden de AGRUPACIONES (el mismo de inicio.variedades).
+    const variedades = inicio && Array.isArray(inicio.variedades) ? inicio.variedades : [];
+    const familias = [];
+    const avisos = [];
+    const familiasVistas = new Set();
+
+    const procesarFamilia = (nombreGrupo, partidas) => {
+      const famKey = _claveFamiliaParte_(nombreGrupo);
+      familiasVistas.add(famKey);
+      const nombreMostrar = typeof nombreLegible_ === 'function'
+        ? nombreLegible_(nombreGrupo)
+        : String(nombreGrupo || '').trim();
+
+      // Agrupar partidas por (articulo, envase) con cajas > 0.
+      const combosMap = new Map();
+      for (const p of (Array.isArray(partidas) ? partidas : [])) {
+        if (!p) continue;
+        const c = Number(p.cajas || 0);
+        if (c <= 0) continue;
+        const art = String(p.articulo || '').trim();
+        const env = String(p.envase || '').trim();
+        const key = `${art}|${env}`;
+        if (!combosMap.has(key)) combosMap.set(key, { articulo: art, envase: env, cajas: 0 });
+        combosMap.get(key).cajas += c;
+      }
+      const combos = Array.from(combosMap.values());
+
+      let lineasFamilia = [];
+      if (hayConfiguracion) {
+        const cfg = configPorFamilia.get(famKey);
+        const reglas = cfg ? cfg.reglas : [];
+        lineasFamilia = reglas.map((r) => ({
+          etiqueta: r.etiqueta,
+          formato: r.formato,
+          cajas: 0
+        }));
+        let otrosCajas = 0;
+
+        for (const combo of combos) {
+          const artNorm = _normTextoParte_(combo.articulo);
+          const envNorm = _normTextoParte_(combo.envase);
+          let asignado = false;
+          for (let i = 0; i < reglas.length; i++) {
+            const regla = reglas[i];
+            if (regla.articulo_contiene && !artNorm.includes(regla.articulo_contiene)) continue;
+            if (regla.envase_contiene && !envNorm.includes(regla.envase_contiene)) continue;
+            if (regla.categoria && !_categoriaCoincideParte_(combo.articulo, regla.categoria)) continue;
+            lineasFamilia[i].cajas += combo.cajas;
+            asignado = true;
+            break;
+          }
+          if (!asignado) {
+            otrosCajas += combo.cajas;
+            const artLeg = typeof nombreLegible_ === 'function' ? nombreLegible_(combo.articulo) : combo.articulo;
+            const envLeg = typeof nombreLegible_ === 'function' ? nombreLegible_(combo.envase) : combo.envase;
+            const desc = envLeg ? `${artLeg} · ${envLeg}` : artLeg;
+            avisos.push(`Sin línea configurada en ${nombreMostrar}: ${desc} (${_fmtNumeroParte_(combo.cajas)} cj) → Otros`);
+          }
+        }
+        if (otrosCajas > 0) {
+          lineasFamilia.push({
+            etiqueta: 'Otros',
+            formato: 'Sin clasificar',
+            cajas: otrosCajas,
+            es_otros: true
+          });
+        }
+      } else {
+        // Sin configuración: agrupar por artículo sin calibre y categoría (T-047 regla 1).
+        const autoMap = new Map();
+        for (const combo of combos) {
+          const etiq = _articuloSinCalibreParte_(combo.articulo);
+          const catCod = _categoriaCortaParte_(combo.articulo);
+          const formato = _etiquetaCategoriaParte_(catCod);
+          const clave = `${_normTextoParte_(etiq)}|${catCod}`;
+          if (!autoMap.has(clave)) {
+            autoMap.set(clave, { etiqueta: etiq, formato, cajas: 0 });
+          }
+          autoMap.get(clave).cajas += combo.cajas;
+        }
+        lineasFamilia = Array.from(autoMap.values()).sort((a, b) => {
+          if (b.cajas !== a.cajas) return b.cajas - a.cajas;
+          const cmpEtiq = a.etiqueta.localeCompare(b.etiqueta);
+          if (cmpEtiq !== 0) return cmpEtiq;
+          return a.formato.localeCompare(b.formato);
+        });
+      }
+
+      const totalFamilia = lineasFamilia.reduce((acc, l) => acc + Number(l.cajas || 0), 0);
+      if (ocultarFamiliasVacias && totalFamilia <= 0) return;
+      if (!hayConfiguracion && totalFamilia <= 0 && lineasFamilia.length === 0) {
+        if (ocultarFamiliasVacias) return;
+        // Sin configuración y sin stock ni líneas, no aporta filas útiles.
+        return;
+      }
+
+      familias.push({
+        nombre: nombreMostrar,
+        grupo: String(nombreGrupo || '').trim(),
+        total: totalFamilia,
+        lineas: lineasFamilia
+      });
+    };
+
+    for (const v of variedades) {
+      if (!v) continue;
+      procesarFamilia(v.grupo, v.partidas);
+    }
+
+    // Familias configuradas en PARTE_LINEAS que no aparecían en inicio.variedades.
+    if (hayConfiguracion && !ocultarFamiliasVacias) {
+      for (const famKey of familiasConfigOrden) {
+        if (familiasVistas.has(famKey)) continue;
+        const cfg = configPorFamilia.get(famKey);
+        if (!cfg) continue;
+        procesarFamilia(cfg.nombreRaw, []);
+      }
+    }
+
+    const totalCalculado = familias.reduce((acc, f) => acc + Number(f.total || 0), 0);
+
+    // 3. Sacar primero: una sola lista con familias cuya partida más antigua tiene >= diasAviso días.
+    const sacarPrimero = [];
+    for (const v of variedades) {
+      if (!v || Number(v.cajas || 0) <= 0 || !v.sale_primero) continue;
+      const dias = Math.max(0, Math.round(Number(v.dias || 0)));
+      if (dias >= diasAviso) {
+        sacarPrimero.push({
+          familia: typeof nombreLegible_ === 'function' ? nombreLegible_(v.grupo) : String(v.grupo || '').trim(),
+          fecha: _fmtFechaDdMmParte_(v.sale_primero),
+          dias
+        });
+      }
+    }
+    sacarPrimero.sort((a, b) => b.dias - a.dias);
+
+    // 4. Confección del día (T-046) y pies informativos.
+    let confeccionResumen = null;
+    try {
+      const DescuadreClass = (typeof DescuadreService !== 'undefined')
+        ? DescuadreService
+        : (typeof require !== 'undefined' ? require('./DescuadreService').DescuadreService : null);
+      if (DescuadreClass && this.repo) {
+        const descSvc = new DescuadreClass({
+          repository: this.repo,
+          reloj: reloj !== undefined ? reloj : this.clock
+        });
+        confeccionResumen = descSvc.resumenConfeccionDia(fechaIso);
+      }
+    } catch (errConf) {}
+    const confeccionTexto = confeccionResumen && confeccionResumen.texto ? String(confeccionResumen.texto) : '';
+    const pendientesTexto = _textoPendientesParte_(inicio && inicio.pendientes);
+    const importadoTexto = _textoImportadoParte_(inicio && inicio.importado_hasta);
+    const cierreTexto = _textoCierreIncompletoParte_(inicio && inicio.cierre);
+
+    const resultado = {
+      fecha,
+      fecha_iso: fechaIso,
+      hora,
+      total: totalCalculado,
+      familias,
+      sacar_primero: sacarPrimero,
+      avisos,
+      confeccion: confeccionResumen,
+      confeccion_texto: confeccionTexto,
+      pendientes_texto: pendientesTexto,
+      importado_texto: importadoTexto,
+      cierre_texto: cierreTexto,
+      resumen_hoy: (inicio && inicio.resumen_hoy) || null,
+      configurado: hayConfiguracion,
+      ocultar_familias_vacias: ocultarFamiliasVacias,
+      dias_aviso: diasAviso,
+      datos: inicio
+    };
+
+    resultado.texto_corto = _construirTextoCortoParte_(fecha, hora, totalCalculado, sacarPrimero);
+    resultado.texto_largo = _construirTextoLargoParte_(resultado);
+    resultado.texto = resultado.texto_largo;
+    resultado.html = this._htmlParteMovil_(resultado);
+    return resultado;
+  }
+
+  /**
+   * HTML en formato tabla por familias (VISTA MÓVIL) para el correo de las 21:00 (T-047 regla 6).
+   * Sin imágenes, con estilos en línea compatibles con clientes de correo.
+   * @param {Object} parteMovil
+   * @returns {string}
+   */
+  _htmlParteMovil_(parteMovil) {
+    const familias = Array.isArray(parteMovil.familias) ? parteMovil.familias : [];
+    const filas = [];
+    for (const fam of familias) {
+      const famCero = Number(fam.total || 0) <= 0;
+      const colorFam = famCero ? '#888888' : '#111111';
+      filas.push(`
+        <tr style="background:#ecece7;">
+          <td colspan="2" style="padding:8px 10px;border-top:2px solid #d4d4ce;font-size:13px;font-weight:bold;letter-spacing:0.04em;text-transform:uppercase;color:${colorFam};">${_escHtmlParte_(fam.nombre)}</td>
+          <td align="right" style="padding:8px 10px;border-top:2px solid #d4d4ce;font-size:14px;font-weight:bold;font-family:Consolas,Menlo,monospace;color:${colorFam};white-space:nowrap;">${_fmtNumeroParte_(fam.total)}</td>
+        </tr>`);
+      const lineas = Array.isArray(fam.lineas) ? fam.lineas : [];
+      for (const lin of lineas) {
+        const esCero = Number(lin.cajas || 0) <= 0;
+        const colorTexto = esCero ? '#999999' : '#1f1f1f';
+        const colorFmt = esCero ? '#b0b0b0' : '#666666';
+        filas.push(`
+          <tr>
+            <td style="padding:6px 10px 6px 18px;border-top:1px solid #ececec;font-size:13px;color:${colorTexto};">${_escHtmlParte_(lin.etiqueta)}</td>
+            <td style="padding:6px 8px;border-top:1px solid #ececec;font-size:12px;color:${colorFmt};">${_escHtmlParte_(lin.formato || '')}</td>
+            <td align="right" style="padding:6px 10px;border-top:1px solid #ececec;font-size:13px;font-weight:${esCero ? 'normal' : 'bold'};font-family:Consolas,Menlo,monospace;color:${colorTexto};white-space:nowrap;">${_fmtNumeroParte_(lin.cajas)}</td>
+          </tr>`);
+      }
+    }
+
+    const cuerpoTabla = filas.join('') || `
+      <tr>
+        <td colspan="3" style="padding:14px 10px;border-top:1px solid #dddddd;color:#666666;">Sin stock.</td>
+      </tr>`;
+
+    const avisoSacar = _formatearSacarPrimeroParte_(parteMovil.sacar_primero);
+    const bloqueSacar = avisoSacar
+      ? `<p style="margin:14px 0 0;padding:10px 12px;background:#fff8e6;border:1px solid #f0c36d;border-radius:6px;font-size:13px;font-weight:bold;color:#7a4a00;">${_escHtmlParte_(avisoSacar)}</p>`
+      : '';
+    const confeccion = parteMovil.confeccion_texto
+      ? `<p style="margin:12px 0 0;font-size:13px;line-height:1.45;color:#1f1f1f;white-space:pre-line;">${_escHtmlParte_(parteMovil.confeccion_texto)}</p>`
+      : '';
+    const pendientes = parteMovil.pendientes_texto
+      ? `<p style="margin:12px 0 0;font-size:13px;line-height:1.4;color:#3f3f3f;">${_escHtmlParte_(parteMovil.pendientes_texto)}</p>`
+      : '';
+    const importado = parteMovil.importado_texto
+      ? `<p style="margin:6px 0 0;font-size:13px;line-height:1.4;color:#3f3f3f;">${_escHtmlParte_(parteMovil.importado_texto)}</p>`
+      : '';
+    const cierre = parteMovil.cierre_texto
+      ? `<p style="margin:12px 0 0;font-size:13px;line-height:1.4;color:#7a4a00;font-weight:bold;">${_escHtmlParte_(parteMovil.cierre_texto)}</p>`
+      : '';
+
+    return `
+      <div style="margin:0;padding:0;background:#f4f4f2;">
+        <div style="max-width:600px;margin:0 auto;padding:16px;font-family:Arial,Helvetica,sans-serif;color:#1f1f1f;">
+          <table role="presentation" style="width:100%;border-collapse:collapse;margin-bottom:12px;">
+            <tr>
+              <td style="vertical-align:bottom;">
+                <div style="font-size:11px;font-weight:bold;letter-spacing:0.08em;text-transform:uppercase;color:#666666;">STOCK · ${_escHtmlParte_(parteMovil.fecha)} · ${_escHtmlParte_(parteMovil.hora)}</div>
+                <div style="font-size:16px;font-weight:bold;color:#1f1f1f;margin-top:2px;">GRAN TOTAL ALMACÉN</div>
+              </td>
+              <td align="right" style="vertical-align:bottom;font-size:24px;font-weight:bold;font-family:Consolas,Menlo,monospace;color:#111111;white-space:nowrap;">${_fmtNumeroParte_(parteMovil.total)} <span style="font-size:12px;font-weight:normal;color:#666666;">cajas</span></td>
+            </tr>
+          </table>
+          <table role="presentation" style="width:100%;border-collapse:collapse;background:#ffffff;border:1px solid #dddddd;">
+            <tbody>${cuerpoTabla}
+            </tbody>
+          </table>
+          ${bloqueSacar}
+          ${confeccion}
+          ${pendientes}
+          ${importado}
+          ${cierre}
+        </div>
+      </div>`;
+  }
+
   _htmlParte_(fecha, hora, total, variedades, pendientesTexto, importadoTexto, cierreTexto = '', confeccionTexto = '') {
     const filas = variedades.map((variedad) => {
       const detalle = variedad.textoDesglose
@@ -483,6 +1079,38 @@ function leerHoraParte_(options = {}) {
   if (raw === null || raw === undefined || String(raw).trim() === '') return PARTE_HORA_DEFECTO;
   const hora = Number(raw);
   return Number.isInteger(hora) && hora >= 0 && hora <= 23 ? hora : PARTE_HORA_DEFECTO;
+}
+
+/**
+ * Lee si el parte móvil debe ocultar familias enteras a 0 (T-047).
+ * Propiedad `PARTE_OCULTAR_FAMILIAS_VACIAS` = `SI` (por defecto `NO`).
+ * @param {Object} [options]
+ * @returns {boolean}
+ */
+function leerOcultarFamiliasVaciasParte_(options = {}) {
+  const propService = options.propertiesService
+    || (typeof PropertiesService !== 'undefined' ? PropertiesService.getScriptProperties() : null);
+  if (!propService || typeof propService.getProperty !== 'function') return false;
+  const raw = propService.getProperty(PARTE_OCULTAR_FAMILIAS_VACIAS_KEY);
+  if (raw === null || raw === undefined || String(raw).trim() === '') return false;
+  const norm = _normTextoParte_(raw);
+  return norm === 'si' || norm === 'true' || norm === '1';
+}
+
+/**
+ * Lee el umbral de días para «Sacar primero» en el parte móvil (T-047).
+ * Propiedad `PARTE_DIAS_AVISO` (por defecto 4).
+ * @param {Object} [options]
+ * @returns {number}
+ */
+function leerDiasAvisoParte_(options = {}) {
+  const propService = options.propertiesService
+    || (typeof PropertiesService !== 'undefined' ? PropertiesService.getScriptProperties() : null);
+  if (!propService || typeof propService.getProperty !== 'function') return PARTE_DIAS_AVISO_DEFECTO;
+  const raw = propService.getProperty(PARTE_DIAS_AVISO_KEY);
+  if (raw === null || raw === undefined || String(raw).trim() === '') return PARTE_DIAS_AVISO_DEFECTO;
+  const num = Number(raw);
+  return Number.isFinite(num) && num >= 0 ? Math.round(num) : PARTE_DIAS_AVISO_DEFECTO;
 }
 
 /**
@@ -588,11 +1216,13 @@ function enviarParteDiario_(options = {}) {
     clock: options.clock
   });
 
-  const parte = servicio.generarParte(options);
+  const parte = typeof servicio.obtenerParteMovil === 'function'
+    ? servicio.obtenerParteMovil(options)
+    : servicio.generarParte(options);
   const destinatarios = leerDestinatariosParte_(options);
   const repo = options.repository || servicio.repo || null;
-  const asunto = `Stock ${parte.fecha} · ${_fmtNumeroParte_(parte.datos && parte.datos.total)} cajas`;
-  const cajas = Number(parte.datos && parte.datos.total || 0);
+  const cajas = Number((parte.total !== undefined ? parte.total : (parte.datos && parte.datos.total)) || 0);
+  const asunto = `Stock ${parte.fecha} · ${_fmtNumeroParte_(cajas)} cajas`;
 
   if (destinatarios.length === 0) {
     const logRegistrado = _registrarLogParte_(repo, options, {
@@ -652,10 +1282,16 @@ if (typeof module !== 'undefined' && module.exports) {
     enviarParteDiario_,
     leerDestinatariosParte_,
     leerHoraParte_,
+    leerOcultarFamiliasVaciasParte_,
+    leerDiasAvisoParte_,
     normalizarDestinatariosParte_,
+    normalizarLineasParte_,
     PARTE_DESTINATARIOS_KEY,
     PARTE_HORA_KEY,
     PARTE_HORA_DEFECTO,
+    PARTE_OCULTAR_FAMILIAS_VACIAS_KEY,
+    PARTE_DIAS_AVISO_KEY,
+    PARTE_DIAS_AVISO_DEFECTO,
     PARTE_HANDLER
   };
 }

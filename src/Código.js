@@ -80,6 +80,7 @@ if (typeof require !== 'undefined') {
     global.leerDestinatariosParte_ = global.leerDestinatariosParte_ || parteMod.leerDestinatariosParte_;
     global.leerHoraParte_ = global.leerHoraParte_ || parteMod.leerHoraParte_;
     global.normalizarDestinatariosParte_ = global.normalizarDestinatariosParte_ || parteMod.normalizarDestinatariosParte_;
+    global.normalizarLineasParte_ = global.normalizarLineasParte_ || parteMod.normalizarLineasParte_;
   }
   if (cuadreMod) global.CuadreService = global.CuadreService || cuadreMod.CuadreService;
   if (cierreMod) global.CierreService = global.CierreService || cierreMod.CierreService;
@@ -448,6 +449,40 @@ function adminConfigurarParte(destinatarios, hora = 21, options = {}) {
   propService.setProperty('PARTE_DESTINATARIOS', lista.join(','));
   propService.setProperty('PARTE_HORA', String(horaNum));
   return { destinatarios: lista, hora: horaNum };
+}
+
+/**
+ * Configura las líneas del parte móvil en la hoja PARTE_LINEAS (T-047).
+ * Reservada al propietario del script (ejecución desde el editor de Apps Script).
+ *
+ * @param {Array<Object>} lista - Lista de reglas { familia, orden, etiqueta, formato, articulo_contiene, envase_contiene, categoria, activo }
+ * @param {Object} [options={}] - Inyección para pruebas (session, repository).
+ * @returns {{ ok: boolean, total: number, lineas: Array<Object> }}
+ */
+function adminConfigurarLineasParte(lista, options = {}) {
+  exigirPropietario_(options && options.session);
+
+  const normFn = typeof normalizarLineasParte_ === 'function'
+    ? normalizarLineasParte_
+    : (typeof require !== 'undefined' ? require('./ParteService').normalizarLineasParte_ : null);
+  if (typeof normFn !== 'function') {
+    throw new Error('normalizarLineasParte_ no está disponible.');
+  }
+  const filas = normFn(lista);
+  const repo = (options && options.repository) || _obtenerRepoPeticion_(options);
+
+  const lock = (typeof LockService !== 'undefined' && LockService && typeof LockService.getScriptLock === 'function')
+    ? LockService.getScriptLock()
+    : null;
+  if (lock) lock.waitLock(30000);
+  try {
+    repo.saveParteLineas(filas);
+  } finally {
+    if (lock) {
+      try { lock.releaseLock(); } catch (e) {}
+    }
+  }
+  return { ok: true, total: filas.length, lineas: filas };
 }
 
 /**
@@ -2839,7 +2874,7 @@ function apiObtenerParte(options = {}) {
   const puedeVerCierre = typeof rolAlcanza_ === 'function'
     && typeof rolActual_ === 'function'
     && rolAlcanza_(rolActual_(), 'ENCARGADO');
-  return service.generarParte(Object.assign({}, options, { incluirCierre: puedeVerCierre }));
+  return service.obtenerParteMovil(Object.assign({}, options, { incluirCierre: puedeVerCierre }));
 }
 
 /**
@@ -3277,6 +3312,7 @@ if (typeof module !== 'undefined' && module.exports) {
     adminInstalarCopiaDiaria,
     adminConfigurarCarpetaCopias,
     adminConfigurarParte,
+    adminConfigurarLineasParte,
     adminInstalarParteDiario,
     adminEnviarParteAhora,
     adminConfigurarClientesExcluidos: (typeof adminConfigurarClientesExcluidos !== 'undefined')

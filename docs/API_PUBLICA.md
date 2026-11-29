@@ -108,7 +108,7 @@ no las expone.
 | `planificarReproceso` | `src/Reproceso.js` | INTERNA | Valida y planifica movimientos de un reproceso (función pura, T-009). |
 | `doGet` | `src/Código.js` | LECTURA | Punto de entrada HTTP que sirve la interfaz. Sin sesión por diseño. |
 | `apiObtenerInicio` | `src/Código.js` | LECTURA | Devuelve existencias, serie de 30 días, variedades, pendientes, destrío, importado hasta, últimos movimientos, hora del último movimiento y, si está en caché, el resumen mínimo del cierre (la pantalla pide `apiObtenerCierre` después); rol CONSULTA (T-024, T-043, T-045). |
-| `apiObtenerParte` | `src/Código.js` | LECTURA | Devuelve `{ fecha, hora, texto, html, datos }` del parte de stock de la noche; rol CONSULTA (T-029). |
+| `apiObtenerParte` | `src/Código.js` | LECTURA | Devuelve el parte móvil `{ fecha, hora, total, familias: [{ nombre, total, lineas: [{ etiqueta, formato, cajas }] }], sacar_primero, avisos, texto_corto, texto_largo, texto, html, datos }` (estructura VISTA MÓVIL, T-047); rol CONSULTA (T-029). |
 | `apiObtenerCuadre` | `src/Código.js` | LECTURA | Devuelve `{ generado_en, id_cuadre, familias }` del cuadre de la noche, con las cajas que debería haber y el último cuadre de cada familia; rol ENCARGADO (T-040). |
 | `apiConfirmarCuadreFamilia` | `src/Código.js` | ESCRITURA | Confirma el recuento de una familia, guarda las líneas contadas en `CUADRE_LINEAS` y la fila de `CUADRES`, y crea o difiere los ajustes `RECUENTO` según el flujo de revisión de descuadres; usuario del servidor; rol ENCARGADO (T-040, T-046). |
 | `adminConfigurarBajoPedido` | `src/Código.js` | ADMIN | Configura artículos confeccionados bajo pedido (`CONFECCION = BAJO_PEDIDO`) y sus orígenes de granel en `REGLAS_CLASIFICACION`, y reintenta pendientes en espera; editor de Apps Script (T-046). |
@@ -231,6 +231,7 @@ no las expone.
 | `adminInstalarCopiaDiaria` | `src/Código.js` | ADMIN | Instala o reinstala el disparador diario de copia a las 23:00. |
 | `adminConfigurarCarpetaCopias` | `src/Código.js` | ADMIN | Persiste la carpeta de Drive de las copias (`BACKUP_FOLDER_ID`). |
 | `adminConfigurarParte` | `src/Código.js` | ADMIN | Guarda los destinatarios y la hora del parte diario en ScriptProperties (T-029). |
+| `adminConfigurarLineasParte` | `src/Código.js` | ADMIN | Carga en la hoja `PARTE_LINEAS` las líneas configurables del parte móvil (`familia, orden, etiqueta, formato, articulo_contiene, envase_contiene, categoria, activo`); reservada al propietario (T-047). |
 | `adminConfigurarClientesExcluidos` | `src/Exclusiones.js` | ADMIN | Añade patrones de clientes cuyas ventas no pasan por el almacén; idempotente (T-031). |
 | `adminConfigurarArticulosFuera` | `src/Exclusiones.js` | ADMIN | Crea o actualiza reglas de seguimiento NO para nombres comerciales fuera; idempotente (T-031). |
 | `adminConfigurarEquivalencias` | `src/Equivalencias.js` | ADMIN | Añade o actualiza equivalencias descripción de recepción → nombre de artículo; idempotente (T-032). |

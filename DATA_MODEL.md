@@ -542,6 +542,24 @@ Marcas manuales del cierre del día. Es una hoja de **solo añadir**; la última
 
 Los pasos 2, 4 y 5 son automáticos y no admiten fila manual. El paso 6 también se marca solo cuando el parte sale por correo o se copia su texto.
 
+### 3.14b. Tabla: `PARTE_LINEAS` (T-047)
+Líneas configurables del parte de la noche («VISTA MÓVIL»). Es una hoja de **configuración** (se reemplaza entera con `adminConfigurarLineasParte`, reservada al propietario); no contiene stock ni movimientos. Los nombres reales los carga el director técnico en DEV, nunca el repositorio.
+
+| Campo | Tipo | Nulo | Descripción / Regla |
+| :--- | :--- | :---: | :--- |
+| `familia` | `VARCHAR(100)` | NO | Familia del parte. Se compara con el nombre legible del grupo de `AGRUPACIONES`, sin mayúsculas ni tildes («TOMATE MORESCO» = «Moresco»). |
+| `orden` | `INTEGER` | NO | Orden de la línea dentro de su familia. Vacío = posición en la lista cargada. |
+| `etiqueta` | `VARCHAR(100)` | NO | Texto a la izquierda de la línea. |
+| `formato` | `VARCHAR(100)` | SÍ | Texto en gris (formato o categoría), p. ej. «Cat. I» o «6x350g». |
+| `articulo_contiene` | `VARCHAR(100)` | SÍ | La combinación artículo + caja solo cae en la línea si el artículo contiene este texto (sin mayúsculas ni tildes). Vacío = cualquiera. |
+| `envase_contiene` | `VARCHAR(100)` | SÍ | Igual, para el envase. |
+| `categoria` | `VARCHAR(20)` | SÍ | `I`, `II`, `EXTRA`… según `CalibreCategoria` (D-029). Vacío = cualquiera. |
+| `activo` | `BOOLEAN` | NO | `SI`/`NO`. Vacío = activo. |
+
+Cada combinación artículo + caja con stock se asigna a **la primera línea activa** de su familia (por `orden`) cuyas condiciones cumple. Lo que no case con ninguna cae en una línea «Otros» de su familia y genera un aviso en la pantalla: nunca se pierde stock. Sin ninguna línea configurada, el parte agrupa por familia, artículo sin calibre y categoría.
+
+Propiedades de configuración (ScriptProperties): `PARTE_OCULTAR_FAMILIAS_VACIAS` (`SI`/`NO`, por defecto `NO`) y `PARTE_DIAS_AVISO` (días de la partida más antigua para «Sacar primero», por defecto 4).
+
 
 
 `crearCopiaSeguridad_(motivo)` es la única función que crea copias y registra el resultado

@@ -77,9 +77,14 @@ En **Pendientes** hay tres bloques:
 ## 7. Parte de la noche
 
 1. Entra en **Parte** desde la barra lateral, desde el icono de luna del móvil o desde el botón **Parte de la noche** que hay junto a **Importar CSV** en el ordenador.
-2. Revisa la fecha, la hora, el total y el desglose de cada variedad con «sale primero».
-3. Pulsa **Copiar texto**. El botón cambia a **Copiado** y el texto queda listo para pegar en el canal de WhatsApp.
-4. El correo del parte se envía solo por la noche (por defecto, a las 21:00).
+2. Revisa la tarjeta: arriba la fecha, la hora y el **gran total**; debajo cada familia con su subtotal y una línea por artículo y categoría (sin calibres). Las líneas a 0 salen en gris. Al final, **⚠ Sacar primero** si alguna familia lleva 4 días o más.
+3. Pulsa **Compartir**:
+   - en el **móvil** se abre la lista de aplicaciones (WhatsApp) con la **imagen** del parte y un texto corto;
+   - en el **ordenador** se copia la imagen: pégala en WhatsApp Web (Ctrl+V);
+   - si el navegador no deja ninguna de las dos, se **descarga la imagen** y la envías a mano.
+4. **Copiar texto** copia el detalle por familia en texto, por si alguien prefiere texto. Compartir, copiar o descargar marcan el paso **Enviar el parte** del cierre.
+5. Si aparece un aviso amarillo de **artículos sin línea configurada**, ese stock está contado en «Otros»: avisa al responsable para añadir la línea.
+6. El correo del parte se envía solo por la noche (por defecto, a las 21:00) con la misma estructura.
 
 ![Parte de la noche en el móvil](guia/07-parte-390.png)
 
