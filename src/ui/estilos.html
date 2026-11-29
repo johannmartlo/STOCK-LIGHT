@@ -2364,4 +2364,184 @@
       flex-direction: column;
     }
   }
+
+  /* --- Inicio por días y filtro Día en Movimientos (T-049) --- */
+  .sl-dias-wrap {
+    margin-top: 16px;
+  }
+  .sl-dias-head-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    margin-bottom: 8px;
+  }
+  .sl-dias-title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .sl-dias-hint {
+    font-size: 12px;
+    color: var(--sl-text-secondary);
+  }
+  .sl-dias-table {
+    background: var(--sl-panel);
+    border: 1px solid var(--sl-line);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .sl-dias-row {
+    width: 100%;
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) repeat(4, minmax(84px, 1fr));
+    gap: 10px;
+    align-items: center;
+    padding: 11px 16px;
+    border: 0;
+    border-bottom: 1px solid var(--sl-line-subtle);
+    background: transparent;
+    color: var(--sl-text);
+    text-align: left;
+  }
+  .sl-dias-row:last-child {
+    border-bottom: 0;
+  }
+  .sl-dias-thead {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--sl-text-label);
+    background: rgba(255, 255, 255, .02);
+  }
+  .sl-dias-btn {
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 14px;
+  }
+  .sl-dias-btn:hover {
+    background: rgba(255, 255, 255, .03);
+  }
+  .sl-dias-dia {
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 14px;
+  }
+  .sl-dias-entrega {
+    font-size: 12px;
+    color: var(--sl-amber);
+    font-weight: 500;
+  }
+  .sl-dias-num {
+    text-align: right;
+    font-family: var(--sl-mono);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .sl-dias-entran {
+    color: var(--sl-green);
+  }
+  .sl-dias-salen {
+    color: var(--sl-out);
+  }
+  .sl-dias-cambios {
+    color: var(--sl-text);
+  }
+  .sl-dias-destrio {
+    color: var(--sl-red);
+  }
+  .sl-dias-quedan {
+    font-weight: 700;
+    color: var(--sl-text);
+  }
+  .sl-dias-cero {
+    color: var(--sl-text-label);
+  }
+  .sl-dias-card-mob {
+    margin-top: 12px;
+    overflow: hidden;
+  }
+  .sl-dias-head-mob {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 14px 14px 6px;
+  }
+  .sl-dias-table-mob {
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .sl-dias-row-mob {
+    width: 100%;
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) repeat(3, minmax(0, .85fr));
+    gap: 6px;
+    align-items: center;
+  }
+  .sl-dias-thead-mob {
+    padding: 6px 14px 8px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--sl-text-label);
+    border-bottom: 1px solid var(--sl-line-subtle);
+  }
+  .sl-dias-btn-mob {
+    width: 100%;
+    box-sizing: border-box;
+    display: block;
+    padding: 11px 14px;
+    border: 0;
+    border-bottom: 1px solid var(--sl-line-subtle);
+    background: transparent;
+    color: var(--sl-text);
+    text-align: left;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .sl-dias-btn-mob:last-child {
+    border-bottom: 0;
+  }
+  .sl-dias-btn-mob .sl-dias-num {
+    font-size: 15px;
+  }
+  .sl-dias-sub-mob {
+    margin-top: 4px;
+    font-family: var(--sl-mono);
+    font-size: 13px;
+    color: var(--sl-text-secondary);
+  }
+  .sl-hist-dia-controles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+  .sl-hist-resumen-dia {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px 16px;
+    padding: 12px 16px;
+    margin-bottom: 12px;
+    border-radius: 12px;
+    background: var(--sl-panel);
+    border: 1px solid var(--sl-line);
+    font-size: 13px;
+  }
+  .sl-hist-resumen-dia-nums {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    color: var(--sl-text-secondary);
+  }
+  .sl-hist-resumen-dia-nums b {
+    margin-left: 4px;
+    font-size: 14px;
+  }
 </style>

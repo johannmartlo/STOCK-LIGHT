@@ -3,7 +3,7 @@
     const SL = {
       inicio: null,
       ultimoOkAt: null,
-      periodo: '30',
+      periodo: '7',
       filtroModo: 'todas',
       busqueda: '',
       rol: '',
@@ -750,6 +750,13 @@
             '<span class="sl-dot-ind" style="background:var(--sl-brand)"></span>' +
             '<span style="flex:1"><b>' + esc(prev.confeccionadoTexto) + '</b></span>' +
             '</summary><div class="sl-imp-details-body">Artículos bajo pedido: se confeccionan al importar la venta y el granel se descuenta al revisar los descuadres de la noche.</div></details>';
+        }
+        if (prev.fechaEntregaTexto) {
+          filasDetalle +=
+            '<details class="sl-imp-details" open><summary>' +
+            '<span class="sl-dot-ind" style="background:var(--sl-amber)"></span>' +
+            '<span style="flex:1"><b>' + esc(prev.fechaEntregaTexto) + '</b></span>' +
+            '</summary><div class="sl-imp-details-body">El albarán conserva su fecha original y el movimiento se apunta el día anterior (si cae en domingo, el sábado).</div></details>';
         }
         if (docsYa.length > 0) {
           filasDetalle +=
@@ -1710,11 +1717,19 @@
     }
 
     function obtenerSerieVisible() {
-      const serie = (SL.inicio && Array.isArray(SL.inicio.serie)) ? SL.inicio.serie : [];
-      if (SL.periodo === '7' && serie.length > 7) {
-        return serie.slice(serie.length - 7);
+      const serieBase = (SL.periodo === 'campana' && SL.inicio && Array.isArray(SL.inicio.serie_campana) && SL.inicio.serie_campana.length > 0)
+        ? SL.inicio.serie_campana
+        : ((SL.inicio && Array.isArray(SL.inicio.serie)) ? SL.inicio.serie : []);
+      let recorte = serieBase;
+      if (SL.periodo === '7' && serieBase.length > 7) {
+        recorte = serieBase.slice(serieBase.length - 7);
       }
-      return serie;
+      // T-049 regla 9: desde fechaInicioDatos o inicio del rango, lo que sea más tarde
+      let primerValido = 0;
+      while (primerValido < recorte.length - 1 && (recorte[primerValido].stock === null || recorte[primerValido].stock === undefined)) {
+        primerValido++;
+      }
+      return recorte.slice(primerValido);
     }
 
     function construirSegmentosCurva(pts) {
@@ -1736,10 +1751,9 @@
       const serie = obtenerSerieVisible();
       const svg = document.getElementById('deskCurveSvg');
       const overlay = document.getElementById('deskCurveOverlay');
-      const bars = document.getElementById('deskBarsWrap');
       const axisStart = document.getElementById('deskAxisStart');
       const axisEnd = document.getElementById('deskAxisEnd');
-      if (!svg || !overlay || !bars || serie.length === 0) return;
+      if (!svg || !overlay || serie.length === 0) return;
 
       const W = 1120;
       const H = 150;
@@ -1788,13 +1802,7 @@
         SL.hoverIdx = lastValid;
       }
 
-      const maxBar = Math.max(
-        1,
-        Math.max.apply(null, serie.map(d => Math.max(Math.abs(Number(d.entradas || 0)), Math.abs(Number(d.salidas || 0)))))
-      );
-
       overlay.innerHTML = '';
-      bars.innerHTML = '<div style="position:absolute;left:0;right:0;top:32px;border-top:1px solid var(--sl-line-strong)"></div>';
 
       serie.forEach((d, i) => {
         const activo = i === SL.hoverIdx;
@@ -1808,50 +1816,102 @@
         });
 
         if (activo) {
-          const tipX = i > serie.length - 6 ? '-94%' : (i < 4 ? '-6%' : '-50%');
+          const tipX = i > serie.length - 4 ? '-94%' : (i < 2 ? '-6%' : '-50%');
           const tieneDato = Boolean(pts[i]);
           const yPx = tieneDato ? pts[i][1].toFixed(1) : null;
+          const ent = Number(d.entradas || 0);
+          const sal = Number(d.salidas || 0);
+          const cam = Number(d.cambios || 0);
+          const partesTip = [fmtFechaDdMm(d.fecha)];
+          if (tieneDato) {
+            partesTip.push(fmt(d.stock) + ' cj');
+            if (ent !== 0) partesTip.push('entran ' + fmt(ent));
+            if (sal !== 0) partesTip.push('salen ' + fmt(sal));
+            if (cam !== 0) partesTip.push('cambios y cuadre ' + fmtSigned(cam));
+          } else {
+            partesTip.push('Sin datos');
+          }
           slot.innerHTML =
             '<div style="position:absolute;left:50%;top:0;bottom:0;width:1px;background:#3F3F46"></div>' +
             (tieneDato ? '<div style="position:absolute;left:50%;top:' + yPx + 'px;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:#F2553D;box-shadow:0 0 0 3px #0A0A0B"></div>' : '') +
-            '<div style="position:absolute;left:50%;top:-6px;transform:translate(' + tipX + ',-100%);white-space:nowrap;background:var(--sl-elevated);border:1px solid var(--sl-line-strong);border-radius:8px;padding:7px 10px;font-size:12px;z-index:3">' +
-            '<div style="color:var(--sl-text-secondary)">' + esc(fmtFechaDdMm(d.fecha)) + '</div>' +
-            '<div class="sl-mono" style="margin-top:2px">' +
-            (tieneDato
-              ? ('<span style="color:var(--sl-text)">' + fmt(d.stock) + ' cj</span> ' +
-                '<span style="color:var(--sl-green)">' + esc(fmtSigned(Math.abs(Number(d.entradas || 0)))) + '</span> ' +
-                '<span style="color:#A1A1AA">' + esc(fmtSigned(-Math.abs(Number(d.salidas || 0)))) + '</span>')
-              : '<span style="color:var(--sl-text-secondary)">Sin datos</span>') +
-            '</div></div>';
+            '<div style="position:absolute;left:50%;top:-6px;transform:translate(' + tipX + ',-100%);white-space:nowrap;background:var(--sl-elevated);border:1px solid var(--sl-line-strong);border-radius:8px;padding:7px 10px;font-size:13px;z-index:3">' +
+            '<div class="sl-mono">' + esc(partesTip.join(' · ')) + '</div></div>';
         }
         overlay.appendChild(slot);
-
-        const ent = Math.max(0, Number(d.entradas || 0));
-        const sal = Math.max(0, Number(d.salidas || 0));
-        const hE = ent > 0 ? Math.max(2, (ent / maxBar) * 30).toFixed(1) : '0';
-        const hS = sal > 0 ? Math.max(2, (sal / maxBar) * 30).toFixed(1) : '0';
-        const cE = activo ? '#4ADE80' : '#4ADE8099';
-        const cS = activo ? '#A1A1AA' : '#71717A99';
-        const delay = (220 + i * 14) + 'ms';
-
-        const col = document.createElement('div');
-        col.style.cssText = 'flex:1;display:flex;flex-direction:column;align-items:center;height:100%';
-        col.addEventListener('mouseenter', function () {
-          if (SL.hoverIdx !== i) {
-            SL.hoverIdx = i;
-            renderGraficoOrdenador();
-          }
-        });
-        col.innerHTML =
-          '<div style="height:32px;width:100%;display:flex;align-items:flex-end;justify-content:center">' +
-          '<div class="sl-rise" style="width:70%;max-width:14px;height:' + hE + 'px;background:' + cE + ';border-radius:2px 2px 0 0;animation-delay:' + delay + '"></div></div>' +
-          '<div style="height:32px;width:100%;display:flex;align-items:flex-start;justify-content:center">' +
-          '<div class="sl-drop" style="width:70%;max-width:14px;height:' + hS + 'px;background:' + cS + ';border-radius:0 0 2px 2px;animation-delay:' + delay + '"></div></div>';
-        bars.appendChild(col);
       });
 
       if (axisStart) axisStart.textContent = fmtFechaDdMm(serie[0].fecha);
       if (axisEnd) axisEnd.textContent = fmtFechaDdMm(serie[serie.length - 1].fecha);
+    }
+
+    function renderUltimosDias() {
+      const filas = (SL.inicio && Array.isArray(SL.inicio.ultimos_dias)) ? SL.inicio.ultimos_dias : [];
+      const deskBody = document.getElementById('deskUltimosDiasBody');
+      const mobBody = document.getElementById('mobUltimosDiasBody');
+      const fechaHoy = SL.inicio && SL.inicio.fecha_referencia ? SL.inicio.fecha_referencia : '';
+
+      const fmtCelda = function (valor, esConSigno) {
+        const n = Math.round(Number(valor) || 0);
+        if (n === 0) return '—';
+        return esConSigno ? fmtSigned(n) : fmt(n);
+      };
+
+      const etiquetaEntrega = function (fila) {
+        if (!fila || !Array.isArray(fila.fecha_entrega) || fila.fecha_entrega.length === 0) return '';
+        return '<span class="sl-dias-entrega">·fecha de entrega ' + esc(fila.fecha_entrega.map(fmtFechaDdMm).join(', ')) + '</span>';
+      };
+
+      if (deskBody) {
+        deskBody.innerHTML = filas.map(function (f) {
+          const esHoy = f.fecha === fechaHoy;
+          const esDestrio = Number(f.destrio || 0) > 0 && Number(f.cambios || 0) < 0;
+          const claseCambios = Number(f.cambios || 0) === 0
+            ? 'sl-dias-cero'
+            : (esDestrio ? 'sl-dias-destrio' : 'sl-dias-cambios');
+          return (
+            '<button type="button" class="sl-dias-row sl-dias-btn" data-dia-fecha="' + esc(f.fecha) + '">' +
+            '<span class="sl-dias-dia" role="cell"><b>' + esc(esHoy ? 'Hoy ' + fmtFechaDdMm(f.fecha) : fmtFechaDdMm(f.fecha)) + '</b>' + etiquetaEntrega(f) + '</span>' +
+            '<span class="sl-dias-num ' + (Number(f.entran || 0) !== 0 ? 'sl-dias-entran' : 'sl-dias-cero') + '" role="cell">' + esc(fmtCelda(f.entran, false)) + '</span>' +
+            '<span class="sl-dias-num ' + (Number(f.salen || 0) !== 0 ? 'sl-dias-salen' : 'sl-dias-cero') + '" role="cell">' + esc(fmtCelda(f.salen, false)) + '</span>' +
+            '<span class="sl-dias-num ' + claseCambios + '" role="cell">' + esc(fmtCelda(f.cambios, true)) + '</span>' +
+            '<span class="sl-dias-num sl-dias-quedan" role="cell">' + esc(fmt(f.quedan)) + '</span>' +
+            '</button>'
+          );
+        }).join('');
+        deskBody.querySelectorAll('[data-dia-fecha]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const fecha = btn.getAttribute('data-dia-fecha');
+            if (fecha) abrirMovimientos({ fecha: fecha });
+          });
+        });
+      }
+
+      if (mobBody) {
+        mobBody.innerHTML = filas.map(function (f) {
+          const esHoy = f.fecha === fechaHoy;
+          const cam = Math.round(Number(f.cambios || 0));
+          const esDestrio = Number(f.destrio || 0) > 0 && cam < 0;
+          const subCambios = cam !== 0
+            ? '<div class="sl-dias-sub-mob ' + (esDestrio ? 'sl-dias-destrio' : '') + '">Cambios y cuadre ' + esc(fmtSigned(cam)) + '</div>'
+            : '';
+          return (
+            '<button type="button" class="sl-dias-btn-mob" data-dia-fecha="' + esc(f.fecha) + '">' +
+            '<div class="sl-dias-row-mob" role="row">' +
+            '<span class="sl-dias-dia" role="cell"><b>' + esc(esHoy ? 'Hoy ' + fmtFechaDdMm(f.fecha) : fmtFechaDdMm(f.fecha)) + '</b>' + etiquetaEntrega(f) + '</span>' +
+            '<span class="sl-dias-num ' + (Number(f.entran || 0) !== 0 ? 'sl-dias-entran' : 'sl-dias-cero') + '" role="cell">' + esc(fmtCelda(f.entran, false)) + '</span>' +
+            '<span class="sl-dias-num ' + (Number(f.salen || 0) !== 0 ? 'sl-dias-salen' : 'sl-dias-cero') + '" role="cell">' + esc(fmtCelda(f.salen, false)) + '</span>' +
+            '<span class="sl-dias-num sl-dias-quedan" role="cell">' + esc(fmt(f.quedan)) + '</span>' +
+            '</div>' + subCambios +
+            '</button>'
+          );
+        }).join('');
+        mobBody.querySelectorAll('[data-dia-fecha]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const fecha = btn.getAttribute('data-dia-fecha');
+            if (fecha) abrirMovimientos({ fecha: fecha });
+          });
+        });
+      }
     }
 
     function renderGraficoMovil() {
@@ -2488,24 +2548,28 @@
       if (mobTotal) mobTotal.textContent = fmt(data.total);
 
       const deskFecha = document.getElementById('deskFechaSub');
-      if (deskFecha) {
-        deskFecha.textContent = 'Cajas en cámara · ' + fmtFechaDdMm(data.fecha_referencia);
-      }
+      const mobFecha = document.getElementById('mobFechaSub');
+      const tituloHoy = 'Cajas en cámara · hoy ' + fmtFechaDdMm(data.fecha_referencia);
+      if (deskFecha) deskFecha.textContent = tituloHoy;
+      if (mobFecha) mobFecha.textContent = tituloHoy;
 
-      const delta = calcularDeltaSemanal(data.serie, data.fecha_inicio_datos);
+      const resumenTexto = (data.resumen_hoy && data.resumen_hoy.texto)
+        ? String(data.resumen_hoy.texto)
+        : calcularDeltaSemanal(data.serie, data.fecha_inicio_datos).texto;
       const deskDelta = document.getElementById('deskTotalDelta');
       const mobDelta = document.getElementById('mobTotalDelta');
       if (deskDelta) {
-        deskDelta.textContent = delta.texto;
-        deskDelta.style.color = delta.color;
+        deskDelta.textContent = resumenTexto;
+        deskDelta.style.color = 'var(--sl-text-secondary)';
       }
       if (mobDelta) {
-        mobDelta.textContent = delta.texto;
-        mobDelta.style.color = delta.color;
+        mobDelta.textContent = resumenTexto;
+        mobDelta.style.color = 'var(--sl-text-secondary)';
       }
 
       renderGraficoOrdenador();
       renderGraficoMovil();
+      renderUltimosDias();
       renderIndicadores();
       renderVariedades();
       renderMovimientos();

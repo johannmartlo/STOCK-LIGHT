@@ -578,6 +578,8 @@ informe de ventas. Solo afecta al nombre del artículo; el envase no se transfor
 (sin corte). Los documentos con fecha ≤ corte no se registran en `DOCUMENTOS` y se cuentan en
 `IMPORTACIONES.lineas_anteriores_corte` (T-037).
 
+`CLIENTES_FECHA_ENTREGA` (ScriptProperties) guarda un array JSON de patrones de clientes cuyas ventas llegan con fecha de entrega (día siguiente). Al importar una venta de esos clientes, `DOCUMENTOS.fecha_documento` conserva la fecha original del albarán y `MOVIMIENTOS.fecha_negocio` se apunta el día anterior (si cae en domingo, el sábado; T-049).
+
 ---
 
 ## 4. Reconciliación y Reconstrucción de Stock

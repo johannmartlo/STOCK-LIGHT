@@ -89,7 +89,85 @@ class ImportacionService {
     this.clientesExcluidos = options.clientesExcluidos !== undefined ? options.clientesExcluidos : null;
     this.fuenteEntradas = options.fuenteEntradas !== undefined ? options.fuenteEntradas : null;
     this.fechaCorte = options.fechaCorte !== undefined ? options.fechaCorte : null;
+    this.clientesFechaEntrega = options.clientesFechaEntrega !== undefined ? options.clientesFechaEntrega : null;
     this.propertiesService = options.propertiesService || null;
+  }
+
+  /**
+   * Lee los patrones de clientes cuyas ventas traen fecha de entrega (T-049 reglas 4-5).
+   * @returns {Array<string>}
+   * @private
+   */
+  _clientesFechaEntrega_() {
+    if (Array.isArray(this.clientesFechaEntrega)) {
+      return this.clientesFechaEntrega.map(x => String(x || '').trim()).filter(Boolean);
+    }
+    const props = this.propertiesService
+      || (typeof PropertiesService !== 'undefined' && PropertiesService && typeof PropertiesService.getScriptProperties === 'function'
+        ? PropertiesService.getScriptProperties()
+        : null);
+    if (!props || typeof props.getProperty !== 'function') return [];
+    try {
+      const raw = props.getProperty('CLIENTES_FECHA_ENTREGA');
+      if (!raw || String(raw).trim() === '') return [];
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed.map(x => String(x || '').trim()).filter(Boolean);
+      }
+      return String(raw).split(/[\n,;]+/).map(x => x.trim()).filter(Boolean);
+    } catch (e) {
+      return [];
+    }
+  }
+
+  /**
+   * Comprueba si una entidad coincide (sin distinguir mayúsculas) con CLIENTES_FECHA_ENTREGA (T-049).
+   * @param {string} entidad
+   * @param {Array<string>} patrones
+   * @returns {boolean}
+   * @private
+   */
+  _esClienteFechaEntrega_(entidad, patrones) {
+    if (!Array.isArray(patrones) || patrones.length === 0) return false;
+    const entNorm = this._normalizar_(entidad);
+    if (!entNorm) return false;
+    return patrones.some(p => {
+      const pNorm = this._normalizar_(p);
+      return Boolean(pNorm) && entNorm.includes(pNorm);
+    });
+  }
+
+  /**
+   * Resta 1 día a una fecha ISO YYYY-MM-DD; si cae en domingo, retrocede al sábado (T-049 regla 5).
+   * @param {string} fechaIso
+   * @returns {string}
+   * @private
+   */
+  _fechaAnteriorSaltandoDomingo_(fechaIso) {
+    const s = String(fechaIso || '').trim();
+    const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return s;
+    const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) - 1));
+    if (dt.getUTCDay() === 0) {
+      dt.setUTCDate(dt.getUTCDate() - 1);
+    }
+    const y = dt.getUTCFullYear();
+    const mo = String(dt.getUTCMonth() + 1).padStart(2, '0');
+    const da = String(dt.getUTCDate()).padStart(2, '0');
+    return `${y}-${mo}-${da}`;
+  }
+
+  /**
+   * Texto resumen de albaranes con fecha de entrega (T-049 regla 5).
+   * @param {number} count
+   * @returns {string}
+   * @private
+   */
+  _textoFechaEntrega_(count) {
+    const n = Number(count || 0);
+    if (n <= 0) return '';
+    if (n === 1) return '1 albarán con fecha de entrega: se apunta el día anterior';
+    return `${n} albaranes con fecha de entrega: se apuntan el día anterior`;
   }
 
   _resolverPendientesService_() {
@@ -384,6 +462,7 @@ class ImportacionService {
       lineasPorClave.get(clave).push(linea);
     }
 
+    const patronesEntrega = this._clientesFechaEntrega_();
     documentos.forEach(documento => {
       documento.clave = this._claveDocumento_(documento.tipoDoc, documento.serie, documento.numero);
       documento.lineasTodas = lineasPorClave.get(JSON.stringify([
@@ -397,6 +476,30 @@ class ImportacionService {
       documento.entidad = primeraConEntidad ? primeraConEntidad.entidad : null;
       if (!documento.fecha && documento.lineasTodas.length > 0) {
         documento.fecha = documento.lineasTodas[0].fecha || null;
+      }
+
+      // T-049 reglas 4-6: ventas de clientes en CLIENTES_FECHA_ENTREGA usan fecha_negocio = día anterior (saltando domingo -> sábado),
+      // conservando documento.fecha (fecha_documento) con la fecha original del albarán.
+      documento.fechaEntregaAjustada = false;
+      if (documento.tipoDoc === 'SALIDA' && this._esClienteFechaEntrega_(documento.entidad, patronesEntrega)) {
+        documento.fechaEntregaAjustada = true;
+        const listas = [
+          documento.lineasTodas,
+          Array.isArray(documento.lineasOk) ? documento.lineasOk : [],
+          Array.isArray(documento.lineasPendientes) ? documento.lineasPendientes : []
+        ];
+        const vistas = new Set();
+        for (const lista of listas) {
+          for (const linea of lista) {
+            if (!linea || vistas.has(linea)) continue;
+            vistas.add(linea);
+            const fOrig = linea.fecha || documento.fecha || '';
+            if (fOrig) {
+              linea.fecha_documento_original = fOrig;
+              linea.fecha = this._fechaAnteriorSaltandoDomingo_(fOrig);
+            }
+          }
+        }
       }
     });
 
@@ -1154,6 +1257,13 @@ class ImportacionService {
     };
     const avisos = resultados.reduce((lista, doc) => lista.concat(doc.avisos || []), []);
     const resumenConfeccion = this._resumirConfeccionado_(confeccionesPrev);
+    const docsFechaEntrega = preparado.documentos.filter((doc, i) => (
+      doc && doc.fechaEntregaAjustada
+      && resultados[i]
+      && resultados[i].estado !== 'YA_IMPORTADO'
+      && resultados[i].estado !== 'ANTERIOR_AL_CORTE'
+    )).length;
+    const fechaEntregaTexto = this._textoFechaEntrega_(docsFechaEntrega);
 
     return {
       hash,
@@ -1166,6 +1276,8 @@ class ImportacionService {
       avisos,
       confeccionado: resumenConfeccion.lista,
       confeccionadoTexto: resumenConfeccion.texto,
+      documentosFechaEntrega: docsFechaEntrega,
+      fechaEntregaTexto,
       stockSimulado: { ...estado.stock }
     };
   }
@@ -1466,6 +1578,11 @@ class ImportacionService {
     }
 
     const resumenConfeccion = this._resumirConfeccionado_(confeccionesConfirmadas);
+    const docsFechaEntregaConf = clasificados.filter(item => (
+      item && item.documento && item.documento.fechaEntregaAjustada
+      && item.estado !== 'YA_IMPORTADO'
+      && item.estado !== 'ANTERIOR_AL_CORTE'
+    )).length;
     const salida = {
       success: true,
       status: importacion.estado,
@@ -1477,6 +1594,8 @@ class ImportacionService {
       documentos: documentosResultado,
       confeccionado: resumenConfeccion.lista,
       confeccionadoTexto: resumenConfeccion.texto,
+      documentosFechaEntrega: docsFechaEntregaConf,
+      fechaEntregaTexto: this._textoFechaEntrega_(docsFechaEntregaConf),
       tramos: Number(importacion.ultimo_tramo || 0),
       conteos: {
         nuevos: Number(importacion.documentos_nuevos || 0),

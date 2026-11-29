@@ -120,6 +120,8 @@ Los artículos configurados como **bajo pedido** (por ejemplo, formatos de 500 g
 El contador del menú se actualiza solo. Si un dato cambia (por ejemplo, entra un pendiente nuevo), el paso vuelve a **Pendiente**. Los pasos automáticos no se marcan a mano; solo se marcan **Hoy no hubo entradas**, **Está todo apuntado** y el envío del parte.
 
 
+- **Existencias (Inicio por días):** arriba ves «Cajas en cámara · hoy dd/mm» y el resumen del día («Hoy: entran X · salen Y · cambios y cuadre Z»), seguido de la línea de stock (7 d por defecto, 30 d y Campaña) y la tabla **Últimos días**. Tocar cualquier fila de la tabla abre **Movimientos** filtrado por ese día con su resumen arriba.
+- **Ventas con fecha de entrega:** para los clientes configurados en `CLIENTES_FECHA_ENTREGA`, la vista previa avisa («N albaranes con fecha de entrega: se apuntan el día anterior») y el movimiento se apunta el día anterior (si cae en domingo, el sábado), conservando la fecha original en el documento.
 - Las recepciones y las ventas se importan juntas; la app pone el orden.
 - Un albarán no se borra: se corrige en Hispatec y se aplica la versión nueva.
 - Los cambios, destríos y ajustes se pueden deshacer desde **Movimientos**, siempre con vista previa y motivo.

@@ -493,6 +493,15 @@
         </select>
       </label>
       <div class="sl-hist-campo">
+        <span>Día</span>
+        <div class="sl-hist-dia-controles">
+          <button type="button" id="btnHistHoy" class="sl-hist-chip" data-hist-dia-preset="hoy" aria-pressed="false">Hoy</button>
+          <button type="button" id="btnHistAyer" class="sl-hist-chip" data-hist-dia-preset="ayer" aria-pressed="false">Ayer</button>
+          <input id="histDia" class="sl-hist-input" type="date" aria-label="Filtrar por día">
+          <button type="button" id="btnHistDiaLimpiar" class="sl-hist-chip sl-hidden" aria-label="Quitar filtro de día">Todos</button>
+        </div>
+      </div>
+      <div class="sl-hist-campo">
         <span>Fechas</span>
         <div class="sl-hist-fechas">
           <label class="sl-hist-campo">
@@ -512,6 +521,7 @@
     </div>
   </div>
 
+  <div id="histResumenDia" class="sl-hist-resumen-dia sl-hidden" role="status" aria-live="polite"></div>
   <div id="histError" class="sl-hist-alert error sl-hidden" role="alert"></div>
   <div id="histCargando" class="sl-hist-cargando sl-hidden" aria-busy="true">Cargando movimientos…</div>
   <div id="histLista" class="sl-hist-lista"></div>
@@ -574,7 +584,8 @@
 
     var estado = {
       categoria: 'todo',
-      filtros: { tipo: null, variedad: '', desde: '', hasta: '', texto: '' },
+      filtros: { tipo: null, variedad: '', fecha: '', desde: '', hasta: '', texto: '' },
+      resumenDia: null,
       cursor: null,
       siguiente: null,
       cargando: false,
@@ -903,11 +914,58 @@
       if (Array.isArray(tipo) && tipo.length > 0) filtros.tipo = tipo.slice();
       else if (typeof tipo === 'string' && tipo) filtros.tipo = tipo;
       if (estado.filtros.variedad) filtros.variedad = estado.filtros.variedad;
-      if (estado.filtros.desde) filtros.desde = estado.filtros.desde;
-      if (estado.filtros.hasta) filtros.hasta = estado.filtros.hasta;
+      if (estado.filtros.fecha) {
+        filtros.fecha = estado.filtros.fecha;
+      } else {
+        if (estado.filtros.desde) filtros.desde = estado.filtros.desde;
+        if (estado.filtros.hasta) filtros.hasta = estado.filtros.hasta;
+      }
       if (estado.filtros.texto) filtros.texto = estado.filtros.texto;
       if (estado.cursor !== null && estado.cursor !== undefined) filtros.cursor = estado.cursor;
       return filtros;
+    }
+
+    function renderResumenDia() {
+      if (typeof document === 'undefined') return;
+      var box = document.getElementById('histResumenDia');
+      if (!box) return;
+      var r = estado.resumenDia;
+      if (!r || !r.fecha) {
+        box.classList.add('sl-hidden');
+        box.innerHTML = '';
+        return;
+      }
+      var fmtCel = function (v, sig) {
+        var n = Math.round(Number(v) || 0);
+        if (n === 0) return '—';
+        return sig ? fmtSigned(n) : fmt(n);
+      };
+      var esDestrio = Number(r.destrio || 0) > 0 && Number(r.cambios || 0) < 0;
+      box.innerHTML =
+        '<div class="sl-hist-resumen-dia-head"><b>' + esc(formatearDia(r.fecha, hoyIso())) + '</b></div>' +
+        '<div class="sl-hist-resumen-dia-nums">' +
+        '<span>Entran <b class="sl-mono sl-dias-entran">' + esc(fmtCel(r.entran, false)) + '</b></span>' +
+        '<span>Salen <b class="sl-mono sl-dias-salen">' + esc(fmtCel(r.salen, false)) + '</b></span>' +
+        '<span>Cambios y cuadre <b class="sl-mono ' + (esDestrio ? 'sl-dias-destrio' : '') + '">' + esc(fmtCel(r.cambios, true)) + '</b></span>' +
+        '</div>';
+      box.classList.remove('sl-hidden');
+    }
+
+    function actualizarControlesDia() {
+      if (typeof document === 'undefined') return;
+      var fecha = estado.filtros.fecha || '';
+      var hoy = hoyIso();
+      var dtAyer = new Date();
+      dtAyer.setDate(dtAyer.getDate() - 1);
+      var ayer = dtAyer.getFullYear() + '-' + String(dtAyer.getMonth() + 1).padStart(2, '0') + '-' + String(dtAyer.getDate()).padStart(2, '0');
+      var inpDia = document.getElementById('histDia');
+      var btnHoy = document.getElementById('btnHistHoy');
+      var btnAyer = document.getElementById('btnHistAyer');
+      var btnLimpiar = document.getElementById('btnHistDiaLimpiar');
+      if (inpDia) inpDia.value = fecha;
+      if (btnHoy) btnHoy.setAttribute('aria-pressed', fecha === hoy ? 'true' : 'false');
+      if (btnAyer) btnAyer.setAttribute('aria-pressed', fecha === ayer ? 'true' : 'false');
+      if (btnLimpiar) btnLimpiar.classList.toggle('sl-hidden', !fecha);
     }
 
     function cargarVariedades() {
@@ -962,8 +1020,10 @@
             });
           });
           estado.siguiente = res && res.siguiente_cursor !== undefined ? res.siguiente_cursor : null;
+          estado.resumenDia = res && res.resumen_dia ? res.resumen_dia : null;
           estado.iniciado = true;
           estado.cursor = estado.siguiente;
+          renderResumenDia();
           renderLista();
           pintarEstado();
         })
@@ -987,24 +1047,29 @@
 
     function aplicarFiltrosUI() {
       var select = typeof document !== 'undefined' ? document.getElementById('histVariedad') : null;
+      var dia = typeof document !== 'undefined' ? document.getElementById('histDia') : null;
       var desde = typeof document !== 'undefined' ? document.getElementById('histDesde') : null;
       var hasta = typeof document !== 'undefined' ? document.getElementById('histHasta') : null;
       var texto = typeof document !== 'undefined' ? document.getElementById('histTexto') : null;
       estado.filtros.variedad = select ? String(select.value || '') : '';
+      estado.filtros.fecha = dia ? String(dia.value || '') : '';
       estado.filtros.desde = desde ? String(desde.value || '') : '';
       estado.filtros.hasta = hasta ? String(hasta.value || '') : '';
       estado.filtros.texto = texto ? String(texto.value || '').trim() : '';
       var cat = CATEGORIAS.filter(function (c) { return c.id === estado.categoria; })[0] || CATEGORIAS[0];
       estado.filtros.tipo = cat.tipos;
+      actualizarControlesDia();
       recargar();
     }
 
     function cargar(filtros) {
       filtros = filtros || {};
       estado.categoria = 'todo';
+      estado.resumenDia = null;
       estado.filtros = {
         tipo: filtros.tipo && filtros.tipo !== 'todo' ? (Array.isArray(filtros.tipo) ? filtros.tipo : [filtros.tipo]) : null,
         variedad: filtros.variedad || '',
+        fecha: filtros.fecha || '',
         desde: filtros.desde || '',
         hasta: filtros.hasta || '',
         texto: filtros.texto || ''
@@ -1023,6 +1088,8 @@
         if (hasta) hasta.value = estado.filtros.hasta;
         if (texto) texto.value = estado.filtros.texto;
       }
+      actualizarControlesDia();
+      renderResumenDia();
       renderChips();
       cargarVariedades();
       recargar();
@@ -1173,6 +1240,26 @@
       }
       var select = document.getElementById('histVariedad');
       if (select) select.addEventListener('change', aplicarFiltrosUI);
+      var dia = document.getElementById('histDia');
+      if (dia) dia.addEventListener('change', aplicarFiltrosUI);
+      var btnHoy = document.getElementById('btnHistHoy');
+      if (btnHoy) btnHoy.addEventListener('click', function () {
+        if (dia) dia.value = hoyIso();
+        aplicarFiltrosUI();
+      });
+      var btnAyer = document.getElementById('btnHistAyer');
+      if (btnAyer) btnAyer.addEventListener('click', function () {
+        var dt = new Date();
+        dt.setDate(dt.getDate() - 1);
+        var ayer = dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
+        if (dia) dia.value = ayer;
+        aplicarFiltrosUI();
+      });
+      var btnDiaLimpiar = document.getElementById('btnHistDiaLimpiar');
+      if (btnDiaLimpiar) btnDiaLimpiar.addEventListener('click', function () {
+        if (dia) dia.value = '';
+        aplicarFiltrosUI();
+      });
       var desde = document.getElementById('histDesde');
       if (desde) desde.addEventListener('change', aplicarFiltrosUI);
       var hasta = document.getElementById('histHasta');

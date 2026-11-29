@@ -965,7 +965,7 @@ class OperacionesService {
         documento: objetivo ? objetivo.documento : this._etiquetaDocumento_(documento),
         usuario: usuarioVisibleAnul,
         fecha_hora: primero.fecha_hora || '',
-        fecha_negocio: this._fechaNegocio_(primero.fecha_negocio || ''),
+        fecha_negocio: (objetivo && objetivo.fecha_negocio) || this._fechaNegocio_(primero.fecha_negocio || ''),
         anulable: false,
         anulado: false,
         anulado_por: '',
@@ -991,7 +991,7 @@ class OperacionesService {
         documento: objetivo ? objetivo.documento : `REPROCESO:${idRep}`,
         usuario: usuarioVisibleAnulRep,
         fecha_hora: primero.fecha_hora || '',
-        fecha_negocio: this._fechaNegocio_(primero.fecha_negocio || ''),
+        fecha_negocio: (objetivo && objetivo.fecha_negocio) || this._fechaNegocio_(primero.fecha_negocio || ''),
         anulable: false,
         anulado: false,
         anulado_por: '',
@@ -1047,8 +1047,9 @@ class OperacionesService {
       ? null
       : (Array.isArray(opciones.tipo) ? opciones.tipo : [opciones.tipo]).map(tipo => this._normalizarTipoFiltro_(tipo));
     const variedad = opciones.variedad === undefined || opciones.variedad === null ? '' : this._sinAcentos_(opciones.variedad);
-    const desde = opciones.desde ? this._fechaNegocio_(opciones.desde) : '';
-    const hasta = opciones.hasta ? this._fechaNegocio_(opciones.hasta) : '';
+    const fechaExacta = opciones.fecha ? this._fechaNegocio_(opciones.fecha) : '';
+    const desde = fechaExacta || (opciones.desde ? this._fechaNegocio_(opciones.desde) : '');
+    const hasta = fechaExacta || (opciones.hasta ? this._fechaNegocio_(opciones.hasta) : '');
     const texto = opciones.texto ? this._sinAcentos_(opciones.texto) : '';
 
     return transacciones.filter(transaccion => {
@@ -1122,13 +1123,104 @@ class OperacionesService {
       grupo.elementos.push(this._publicarTransaccion_(transaccion));
     }
 
+    const fechaFiltro = filtros && filtros.fecha ? this._fechaNegocio_(filtros.fecha) : '';
+    let resumenDia = null;
+    if (fechaFiltro) {
+      resumenDia = this._resumenDiaOperacion_(datos, fechaFiltro);
+    }
+
     return {
       grupos,
       total: filtradas.length,
       limite,
       cursor: inicio,
-      siguiente_cursor: siguiente
+      siguiente_cursor: siguiente,
+      resumen_dia: resumenDia
     };
+  }
+
+  /**
+   * Calcula las cifras del día de operación (entran, salen, cambios y cuadre) con la misma
+   * regla de InicioService (T-049 reglas 1, 11, 12).
+   * @private
+   */
+  _resumenDiaOperacion_(datos, fechaObjetivo) {
+    const fechaPorRep = new Map();
+    const reprocesosActivos = new Map();
+    for (const r of (datos.reprocesos || [])) {
+      if (!r || !r.id_reproceso) continue;
+      const idRep = String(r.id_reproceso).trim();
+      const fRep = this._fechaNegocio_(r.fecha || r.fecha_hora || '');
+      if (fRep) fechaPorRep.set(idRep, fRep);
+      if (String(r.estado || '').trim().toUpperCase() !== 'ANULADO') {
+        reprocesosActivos.set(idRep, r);
+      }
+    }
+
+    const movById = new Map();
+    for (const m of (datos.movimientos || [])) {
+      if (m && m.id_movimiento) movById.set(String(m.id_movimiento).trim(), m);
+    }
+
+    const motivosDestrio = new Set(['DESTRIO', 'MERMA', 'ROTURA', 'DETERIORO']);
+    let entran = 0;
+    let salen = 0;
+    let cambios = 0;
+    let destrio = 0;
+
+    for (const m of (datos.movimientos || [])) {
+      if (!m) continue;
+      if (String(m.estado || '').trim().toUpperCase() !== 'CONFIRMADO') continue;
+      const docRef = String(m.id_documento_ref || '').trim();
+      let fechaOp = this._fechaNegocio_(m.fecha_negocio || m.fecha_hora || '');
+      if (docRef.startsWith('REPROCESO:')) {
+        const idRep = docRef.slice('REPROCESO:'.length).trim();
+        fechaOp = fechaPorRep.get(idRep) || fechaOp;
+      }
+      if (fechaOp !== fechaObjetivo) continue;
+
+      const cajas = Math.abs(Number(m.cajas || 0));
+      const signo = Number(m.signo || 0);
+      const delta = signo * cajas;
+      const tipo = String(m.tipo_movimiento || '').trim().toUpperCase();
+      const motivo = String(m.motivo_ajuste || '').trim().toUpperCase();
+      const origenDato = String(m.origen_dato || '').trim().toUpperCase();
+      const esStockInicial = motivo === 'STOCK_INICIAL' || origenDato === 'STOCK_INICIAL';
+
+      if (tipo === 'ENTRADA') {
+        if (!esStockInicial) entran += cajas;
+      } else if (tipo === 'SALIDA') {
+        salen += cajas;
+      } else if (tipo === 'AJUSTE') {
+        if (!esStockInicial) {
+          cambios += delta;
+          if (signo === -1 && motivosDestrio.has(motivo)) destrio += cajas;
+        }
+      } else if (tipo === 'ANULACION') {
+        const refMov = m.id_movimiento_ref ? movById.get(String(m.id_movimiento_ref).trim()) : null;
+        const refTipo = refMov ? String(refMov.tipo_movimiento || '').trim().toUpperCase() : '';
+        const refEsStockInicial = Boolean(refMov && (
+          String(refMov.motivo_ajuste || '').trim().toUpperCase() === 'STOCK_INICIAL'
+          || String(refMov.origen_dato || '').trim().toUpperCase() === 'STOCK_INICIAL'
+        ));
+        if ((refTipo === 'ENTRADA' && !refEsStockInicial) || (!refTipo && motivo === 'ANULAR_ENTRADA')) {
+          entran -= cajas;
+        } else if (refTipo === 'SALIDA' || (!refTipo && motivo === 'ANULAR_SALIDA')) {
+          salen -= cajas;
+        } else if ((refTipo === 'AJUSTE' && !refEsStockInicial) || (!refTipo && motivo && motivo !== 'STOCK_INICIAL')) {
+          cambios += delta;
+        }
+      }
+    }
+
+    for (const rep of reprocesosActivos.values()) {
+      const fRep = this._fechaNegocio_(rep.fecha || rep.fecha_hora || '');
+      if (fRep === fechaObjetivo) {
+        destrio += Math.max(0, Number(rep.destrio_cajas || 0));
+      }
+    }
+
+    return { fecha: fechaObjetivo, entran, salen, cambios, destrio };
   }
 
   _variedadesCatalogo_() {

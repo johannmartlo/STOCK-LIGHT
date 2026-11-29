@@ -529,12 +529,22 @@ class InicioService {
       return info;
     };
 
-    // 3. Indexar movimientos confirmados en una sola pasada y determinar fechaFin y fechaInicioDatos
+    // 3. Indexar reprocesos primero (T-049 regla 1: fecha de operación de movimientos de reproceso = fecha en REPROCESOS)
+    const idxRep = this._indexarReprocesos_(reprocesos, reprocesoLineas);
+    const fechaPorReproceso = new Map();
+    for (const r of reprocesos) {
+      if (!r || !r.id_reproceso) continue;
+      const idRep = String(r.id_reproceso).trim();
+      const fRep = _normFechaInicio_(r.fecha) || _normFechaInicio_(r.fecha_hora);
+      if (fRep) fechaPorReproceso.set(idRep, fRep);
+    }
+
+    // Indexar movimientos confirmados en una sola pasada y determinar fechaFin y fechaInicioDatos
     const movsConfirmados = [];
     const movById = new Map();
     const docIdsCsv = new Set();
-    let maxFechaMov = '';
     let maxFechaStockInicial = '';
+    let minFechaOp = '';
 
     for (let i = 0; i < movimientos.length; i++) {
       const m = movimientos[i];
@@ -542,9 +552,16 @@ class InicioService {
       if (String(m.estado || '').trim().toUpperCase() !== 'CONFIRMADO') continue;
 
       const fechaNeg = _normFechaInicio_(m.fecha_negocio) || _normFechaInicio_(m.fecha_hora);
-      if (fechaNeg && (!maxFechaMov || fechaNeg > maxFechaMov)) {
-        maxFechaMov = fechaNeg;
+      const docRef = String(m.id_documento_ref || '').trim();
+      let fechaOp = fechaNeg;
+      if (docRef.startsWith('REPROCESO:')) {
+        const idRep = docRef.slice('REPROCESO:'.length).trim();
+        fechaOp = fechaPorReproceso.get(idRep) || fechaNeg;
       }
+      if (fechaOp && (!minFechaOp || fechaOp < minFechaOp)) {
+        minFechaOp = fechaOp;
+      }
+
       const motMov = String(m.motivo_ajuste || '').trim().toUpperCase();
       const origMov = String(m.origen_dato || '').trim().toUpperCase();
       if ((motMov === 'STOCK_INICIAL' || origMov === 'STOCK_INICIAL') && fechaNeg) {
@@ -552,11 +569,11 @@ class InicioService {
           maxFechaStockInicial = fechaNeg;
         }
       }
-      if (origMov === 'CSV' && m.id_documento_ref) {
-        docIdsCsv.add(String(m.id_documento_ref).trim());
+      if (origMov === 'CSV' && docRef) {
+        docIdsCsv.add(docRef);
       }
 
-      const item = { raw: m, fechaNeg, idx: i };
+      const item = { raw: m, fechaNeg, fechaOp, idx: i };
       movsConfirmados.push(item);
       if (m.id_movimiento) {
         movById.set(String(m.id_movimiento).trim(), m);
@@ -579,12 +596,10 @@ class InicioService {
     } catch (e) {
       fechaCorteInicio = '';
     }
-    const fechaInicioDatos = fechaCorteInicio || maxFechaStockInicial;
+    const fechaInicioDatos = fechaCorteInicio || maxFechaStockInicial || minFechaOp;
 
-    let fechaFin = opts.hoy ? _normFechaInicio_(opts.hoy) : _hoyInicio_(this.reloj);
-    if (!opts.hoy && maxFechaMov && maxFechaMov > fechaFin) {
-      fechaFin = maxFechaMov;
-    }
+    // T-049 regla 2: nunca después de hoy (reloj)
+    const fechaFin = opts.hoy ? _normFechaInicio_(opts.hoy) : _hoyInicio_(this.reloj);
     const fechaInicio30 = _sumarDiasIsoInicio_(fechaFin, -29);
     const fechaHace7 = _sumarDiasIsoInicio_(fechaFin, -7);
     const fechaInicio7 = _sumarDiasIsoInicio_(fechaFin, -6);
@@ -601,6 +616,17 @@ class InicioService {
     const deltaStock30 = new Array(30).fill(0);
     const entradas30 = new Array(30).fill(0);
     const salidas30 = new Array(30).fill(0);
+    const cambios30 = new Array(30).fill(0);
+    const destrio30 = new Array(30).fill(0);
+    const fechasEntregaFutura = new Set();
+    const porDiaTodos = new Map();
+    const asegurarDiaTodos = (f) => {
+      if (!porDiaTodos.has(f)) {
+        porDiaTodos.set(f, { delta: 0, entran: 0, salen: 0, cambios: 0, destrio: 0, stock_inicial: 0 });
+      }
+      return porDiaTodos.get(f);
+    };
+
     let stockPrevio30 = 0;
     let destrioAjustes7 = 0;
 
@@ -617,7 +643,13 @@ class InicioService {
 
     for (const item of movsConfirmados) {
       const m = item.raw;
-      const fecha = item.fechaNeg;
+      const fechaRaw = item.fechaOp || item.fechaNeg;
+      const esFutura = Boolean(fechaRaw && fechaRaw > fechaFin);
+      const fecha = esFutura ? fechaFin : fechaRaw;
+      if (esFutura && fechaRaw) {
+        fechasEntregaFutura.add(fechaRaw);
+      }
+
       const cajas = Math.abs(Number(m.cajas || 0));
       const signo = Number(m.signo || 0);
       const delta = signo * cajas;
@@ -626,6 +658,48 @@ class InicioService {
       const origenDato = String(m.origen_dato || '').trim().toUpperCase();
       const esStockInicial = motivo === 'STOCK_INICIAL' || origenDato === 'STOCK_INICIAL';
 
+      let dEntran = 0;
+      let dSalen = 0;
+      let dCambios = 0;
+      let dDestrio = 0;
+
+      if (tipo === 'ENTRADA') {
+        if (!esStockInicial) dEntran += cajas;
+      } else if (tipo === 'SALIDA') {
+        dSalen += cajas;
+      } else if (tipo === 'AJUSTE') {
+        if (!esStockInicial) {
+          dCambios += delta;
+          if (signo === -1 && MOTIVOS_DESTRIO_INICIO_.has(motivo)) {
+            dDestrio += cajas;
+          }
+        }
+      } else if (tipo === 'ANULACION') {
+        const refMov = m.id_movimiento_ref ? movById.get(String(m.id_movimiento_ref).trim()) : null;
+        const refTipo = refMov ? String(refMov.tipo_movimiento || '').trim().toUpperCase() : '';
+        const refEsStockInicial = Boolean(refMov && (
+          String(refMov.motivo_ajuste || '').trim().toUpperCase() === 'STOCK_INICIAL'
+          || String(refMov.origen_dato || '').trim().toUpperCase() === 'STOCK_INICIAL'
+        ));
+        if ((refTipo === 'ENTRADA' && !refEsStockInicial) || (!refTipo && motivo === 'ANULAR_ENTRADA')) {
+          dEntran -= cajas;
+        } else if (refTipo === 'SALIDA' || (!refTipo && motivo === 'ANULAR_SALIDA')) {
+          dSalen -= cajas;
+        } else if ((refTipo === 'AJUSTE' && !refEsStockInicial) || (!refTipo && motivo && motivo !== 'STOCK_INICIAL')) {
+          dCambios += delta;
+        }
+      }
+
+      // Acumulador completo por día de operación (para Campaña e invariantes)
+      const diaClave = fecha || fechaFin;
+      const bucket = asegurarDiaTodos(diaClave);
+      bucket.delta += delta;
+      bucket.entran += dEntran;
+      bucket.salen += dSalen;
+      bucket.cambios += dCambios;
+      bucket.destrio += dDestrio;
+      if (esStockInicial) bucket.stock_inicial += delta;
+
       // Serie 30 días
       if (!fecha || fecha < fechaInicio30) {
         stockPrevio30 += delta;
@@ -633,30 +707,16 @@ class InicioService {
         const idx30 = idxPorFecha30.get(fecha);
         if (idx30 !== undefined) {
           deltaStock30[idx30] += delta;
-
-          if (tipo === 'ENTRADA' && !esStockInicial) {
-            entradas30[idx30] += cajas;
-          } else if (tipo === 'SALIDA') {
-            salidas30[idx30] += cajas;
-          } else if (tipo === 'ANULACION') {
-            const refMov = m.id_movimiento_ref ? movById.get(String(m.id_movimiento_ref).trim()) : null;
-            const refTipo = refMov ? String(refMov.tipo_movimiento || '').trim().toUpperCase() : '';
-            const refEsStockInicial = Boolean(refMov && (
-              String(refMov.motivo_ajuste || '').trim().toUpperCase() === 'STOCK_INICIAL'
-              || String(refMov.origen_dato || '').trim().toUpperCase() === 'STOCK_INICIAL'
-            ));
-            if ((refTipo === 'ENTRADA' && !refEsStockInicial) || (!refTipo && motivo === 'ANULAR_ENTRADA')) {
-              entradas30[idx30] -= cajas;
-            } else if (refTipo === 'SALIDA' || (!refTipo && motivo === 'ANULAR_SALIDA')) {
-              salidas30[idx30] -= cajas;
-            }
-          }
+          entradas30[idx30] += dEntran;
+          salidas30[idx30] += dSalen;
+          cambios30[idx30] += dCambios;
+          destrio30[idx30] += dDestrio;
         }
       }
 
       // Destrío en ajustes negativos últimos 7 días
-      if (fecha && fecha >= fechaInicio7 && fecha <= fechaFin && tipo === 'AJUSTE' && signo === -1 && MOTIVOS_DESTRIO_INICIO_.has(motivo)) {
-        destrioAjustes7 += cajas;
+      if (fecha && fecha >= fechaInicio7 && fecha <= fechaFin && dDestrio > 0) {
+        destrioAjustes7 += dDestrio;
       }
 
       // Evolución 7 días por variedad
@@ -671,6 +731,24 @@ class InicioService {
       }
     }
 
+    // 4. Reprocesos: destrío 7 días y destrío diario
+    let destrioReprocesos7 = 0;
+    for (const rep of idxRep.reprocesosActivos.values()) {
+      const fRepRaw = _normFechaInicio_(rep.fecha) || _normFechaInicio_(rep.fecha_hora);
+      const fRep = fRepRaw && fRepRaw > fechaFin ? fechaFin : fRepRaw;
+      const destCajas = Math.max(0, Number(rep.destrio_cajas || 0));
+      if (fRep && destCajas > 0) {
+        const idx30Rep = idxPorFecha30.get(fRep);
+        if (idx30Rep !== undefined) destrio30[idx30Rep] += destCajas;
+        if (porDiaTodos.has(fRep)) porDiaTodos.get(fRep).destrio += destCajas;
+      }
+      if (fRep && fRep >= fechaInicio7 && fRep <= fechaFin) {
+        destrioReprocesos7 += destCajas;
+      }
+    }
+    const destrio7 = destrioReprocesos7 + destrioAjustes7;
+
+    const listaEntregaFutura = Array.from(fechasEntregaFutura).sort();
     let stockAcumulado = stockPrevio30;
     const serie = [];
     for (let d = 0; d < 30; d++) {
@@ -681,20 +759,37 @@ class InicioService {
         fecha: fechaDia,
         stock: anteriorInicio ? null : stockAcumulado,
         entradas: entradas30[d],
-        salidas: salidas30[d]
+        salidas: salidas30[d],
+        cambios: cambios30[d],
+        destrio: destrio30[d],
+        fecha_entrega: fechaDia === fechaFin ? listaEntregaFutura : []
       });
     }
 
-    // 4. Reprocesos: indexación y destrío 7 días
-    const idxRep = this._indexarReprocesos_(reprocesos, reprocesoLineas);
-    let destrioReprocesos7 = 0;
-    for (const rep of idxRep.reprocesosActivos.values()) {
-      const fRep = _normFechaInicio_(rep.fecha) || _normFechaInicio_(rep.fecha_hora);
-      if (fRep && fRep >= fechaInicio7 && fRep <= fechaFin) {
-        destrioReprocesos7 += Math.max(0, Number(rep.destrio_cajas || 0));
-      }
+    // Serie completa desde el primer día con datos hasta hoy (Campaña + invariante T-049)
+    const serieCampana = [];
+    const primeraFechaCampana = (minFechaOp && minFechaOp <= fechaFin)
+      ? (fechaInicioDatos && fechaInicioDatos > minFechaOp ? fechaInicioDatos : minFechaOp)
+      : fechaFin;
+    let stockCampana = 0;
+    for (const [fDia, b] of porDiaTodos.entries()) {
+      if (fDia < primeraFechaCampana) stockCampana += b.delta;
     }
-    const destrio7 = destrioReprocesos7 + destrioAjustes7;
+    const diasCampanaTotal = Math.max(0, _diferenciaDiasIsoInicio_(primeraFechaCampana, fechaFin));
+    for (let d = 0; d <= diasCampanaTotal; d++) {
+      const f = _sumarDiasIsoInicio_(primeraFechaCampana, d);
+      const b = porDiaTodos.get(f) || { delta: 0, entran: 0, salen: 0, cambios: 0, destrio: 0 };
+      stockCampana += b.delta;
+      serieCampana.push({
+        fecha: f,
+        stock: stockCampana,
+        entradas: b.entran,
+        salidas: b.salen,
+        cambios: b.cambios,
+        destrio: b.destrio,
+        fecha_entrega: f === fechaFin ? listaEntregaFutura : []
+      });
+    }
 
     // 5. Capas vivas agrupadas por variedad COMERCIAL
     const partidasPorGrupo = new Map();
@@ -953,11 +1048,53 @@ class InicioService {
       }
     }
 
+    // T-049 reglas 8-10: resumen de hoy y tabla «Últimos días» (7 filas, más reciente arriba)
+    const fmtMilesInicio = (n) => String(Math.round(Math.abs(Number(n) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    const puntoHoy = serie.length > 0
+      ? serie[serie.length - 1]
+      : { fecha: fechaFin, stock: total, entradas: 0, salidas: 0, cambios: 0, destrio: 0, fecha_entrega: listaEntregaFutura };
+    const partesHoy = [];
+    if (Number(puntoHoy.entradas || 0) !== 0) partesHoy.push(`entran ${fmtMilesInicio(puntoHoy.entradas)}`);
+    if (Number(puntoHoy.salidas || 0) !== 0) partesHoy.push(`salen ${fmtMilesInicio(puntoHoy.salidas)}`);
+    if (Number(puntoHoy.cambios || 0) !== 0) {
+      const sigC = Number(puntoHoy.cambios) > 0 ? '+' : '−';
+      partesHoy.push(`cambios y cuadre ${sigC}${fmtMilesInicio(puntoHoy.cambios)}`);
+    }
+    const resumenHoy = {
+      fecha: fechaFin,
+      entran: Number(puntoHoy.entradas || 0),
+      salen: Number(puntoHoy.salidas || 0),
+      cambios: Number(puntoHoy.cambios || 0),
+      destrio: Number(puntoHoy.destrio || 0),
+      quedan: total,
+      fecha_entrega: listaEntregaFutura,
+      texto: partesHoy.length > 0 ? `Hoy: ${partesHoy.join(' · ')}` : 'Hoy sin movimientos'
+    };
+
+    const ultimosDias = [];
+    for (let d = serie.length - 1; d >= Math.max(0, serie.length - 7); d--) {
+      const p = serie[d];
+      if (!p) continue;
+      if (p.stock === null && p.fecha !== fechaFin) continue;
+      ultimosDias.push({
+        fecha: p.fecha,
+        entran: Number(p.entradas || 0),
+        salen: Number(p.salidas || 0),
+        cambios: Number(p.cambios || 0),
+        destrio: Number(p.destrio || 0),
+        quedan: p.stock === null ? total : Number(p.stock || 0),
+        fecha_entrega: Array.isArray(p.fecha_entrega) ? p.fecha_entrega : []
+      });
+    }
+
     const resultado = {
       fecha_referencia: fechaFin,
       fecha_inicio_datos: fechaInicioDatos,
       total,
       serie,
+      serie_campana: serieCampana,
+      resumen_hoy: resumenHoy,
+      ultimos_dias: ultimosDias,
       variedades,
       pendientes,
       destrio7,

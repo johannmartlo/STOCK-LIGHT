@@ -2887,6 +2887,63 @@ function apiListarEquivalencias(options = {}) {
 }
 
 /**
+ * Configura la lista de clientes cuyas ventas traen fecha de entrega (día siguiente) (T-049).
+ * Categoría: ADMIN (editor de Apps Script).
+ *
+ * Persiste el JSON en la propiedad de script `CLIENTES_FECHA_ENTREGA`.
+ *
+ * @param {Array<string>|string} lista
+ * @param {Object} [options={}]
+ * @returns {{ ok: boolean, anterior: Array<string>, nueva: Array<string>, total: number }}
+ */
+function adminConfigurarClientesFechaEntrega(lista, options = {}) {
+  exigirPropietario_(options && options.session);
+  const props = (options && options.propertiesService)
+    || (typeof PropertiesService !== 'undefined' && PropertiesService && typeof PropertiesService.getScriptProperties === 'function'
+      ? PropertiesService.getScriptProperties()
+      : null);
+  if (!props || typeof props.getProperty !== 'function' || typeof props.setProperty !== 'function') {
+    throw new Error('PropertiesService no está disponible para guardar CLIENTES_FECHA_ENTREGA.');
+  }
+
+  let anterior = [];
+  try {
+    const rawAnt = props.getProperty('CLIENTES_FECHA_ENTREGA');
+    if (rawAnt && String(rawAnt).trim() !== '') {
+      const parsed = JSON.parse(rawAnt);
+      anterior = Array.isArray(parsed) ? parsed : [];
+    }
+  } catch (e) {
+    anterior = [];
+  }
+
+  const entrada = Array.isArray(lista)
+    ? lista
+    : (lista === null || lista === undefined || String(lista).trim() === ''
+      ? []
+      : String(lista).split(/[\n,;]+/));
+
+  const vistos = new Set();
+  const nueva = [];
+  for (const item of entrada) {
+    const limpio = String(item === null || item === undefined ? '' : item).trim().replace(/\s+/g, ' ');
+    if (!limpio) continue;
+    const clave = limpio.toUpperCase();
+    if (vistos.has(clave)) continue;
+    vistos.add(clave);
+    nueva.push(limpio);
+  }
+
+  props.setProperty('CLIENTES_FECHA_ENTREGA', JSON.stringify(nueva));
+  return {
+    ok: true,
+    anterior,
+    nueva,
+    total: nueva.length
+  };
+}
+
+/**
  * Configura artículos que se confeccionan bajo pedido y sus orígenes de granel (T-046).
  * Categoría: ADMIN (editor de Apps Script).
  *
@@ -3249,6 +3306,7 @@ if (typeof module !== 'undefined' && module.exports) {
     apiObtenerCuadre,
     apiConfirmarCuadreFamilia,
     adminConfigurarBajoPedido,
+    adminConfigurarClientesFechaEntrega,
     apiAnalizarDescuadres,
     apiConfirmarDescuadre,
     apiConfirmarTodasConfecciones,

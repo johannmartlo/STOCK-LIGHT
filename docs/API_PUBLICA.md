@@ -98,7 +98,7 @@ no las expone.
 | `apiSugerenciasCambio` | `src/Código.js` | LECTURA | Destinos habituales de un cambio con proporciones, destrío y veces de uso (T-025). |
 | `apiEvaluarCambio` | `src/Código.js` | LECTURA | Compara el rendimiento real de un cambio con el habitual (T-025). |
 | `apiPrevisualizarAnulacion` | `src/Código.js` | LECTURA | Vista previa de anulación sin escribir, con las mismas reglas que la anulación real (T-025). |
-| `apiListarMovimientos` | `src/Código.js` | LECTURA | Historial de movimientos agrupado por fecha de negocio, con filtros y paginado (T-025). |
+| `apiListarMovimientos` | `src/Código.js` | LECTURA | Historial de movimientos agrupado por fecha de negocio, con filtros (`tipo`, `variedad`, `fecha`, `desde`, `hasta`, `texto`), resumen diario (`resumen_dia`) y paginado (T-025, T-049). |
 | `apiBuscar` | `src/Código.js` | LECTURA | Búsqueda global de variedades, partidas, albaranes y cambios (T-025). |
 | `apiListarVersionesPendientes` | `src/Código.js` | LECTURA | Lista las versiones nuevas de documentos modificados pendientes de aplicar (T-027). |
 | `apiPrevisualizarVersion` | `src/Código.js` | LECTURA | Previsualiza la aplicación de una versión nueva sin escribir (T-027). |
@@ -112,6 +112,7 @@ no las expone.
 | `apiObtenerCuadre` | `src/Código.js` | LECTURA | Devuelve `{ generado_en, id_cuadre, familias }` del cuadre de la noche, con las cajas que debería haber y el último cuadre de cada familia; rol ENCARGADO (T-040). |
 | `apiConfirmarCuadreFamilia` | `src/Código.js` | ESCRITURA | Confirma el recuento de una familia, guarda las líneas contadas en `CUADRE_LINEAS` y la fila de `CUADRES`, y crea o difiere los ajustes `RECUENTO` según el flujo de revisión de descuadres; usuario del servidor; rol ENCARGADO (T-040, T-046). |
 | `adminConfigurarBajoPedido` | `src/Código.js` | ADMIN | Configura artículos confeccionados bajo pedido (`CONFECCION = BAJO_PEDIDO`) y sus orígenes de granel en `REGLAS_CLASIFICACION`, y reintenta pendientes en espera; editor de Apps Script (T-046). |
+| `adminConfigurarClientesFechaEntrega` | `src/Código.js` | ADMIN | Guarda la lista de clientes cuyas ventas traen fecha de entrega (día siguiente) en la propiedad `CLIENTES_FECHA_ENTREGA` (JSON); editor de Apps Script (T-049). |
 | `apiAnalizarDescuadres` | `src/Código.js` | LECTURA | Analiza los descuadres del cuadre y la confección del día y devuelve propuestas agrupadas (`confeccion`, `avisos`, `sin_explicacion`); rol ENCARGADO (T-046). |
 | `apiConfirmarDescuadre` | `src/Código.js` | ESCRITURA | Confirma una propuesta de revisión de descuadres (`A_CONFECCION`, `DESTRIO`, `RECUENTO` o `CAJA_MAL_PUESTA`), evitando ajustes dobles con el cuadre; usuario del servidor; rol ENCARGADO (T-046). |
 | `apiConfirmarTodasConfecciones` | `src/Código.js` | ESCRITURA | Confirma en lote todas las propuestas de confección pendientes de una fecha; usuario del servidor; rol ENCARGADO (T-046). |
