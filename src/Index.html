@@ -85,6 +85,12 @@
             <span>Buscar</span>
             <kbd class="sl2-kbd">/</kbd>
           </button>
+          <div class="sl3-settings-wrap" data-solo-admin="1" data-solo-escritura="1">
+            <button type="button" id="btnAjustesDesk" class="sl2-nav-link" data-solo-admin="1" data-solo-escritura="1" aria-expanded="false" aria-controls="menuAjustesDesk" aria-label="Ajustes">Ajustes</button>
+            <div id="menuAjustesDesk" class="sl3-settings-menu sl-hidden" role="menu" aria-label="Ajustes de administrador">
+              <button type="button" id="btnAjustesStockInicial" class="sl3-settings-item" role="menuitem" data-solo-admin="1" data-solo-escritura="1">Cargar stock inicial</button>
+            </div>
+          </div>
           <span id="lblUsuarioAvatar" class="sl-avatar">SL</span>
           <span id="lblUsuario" class="sl-user-name sl-hidden"></span>
           <button type="button" id="btnSalir" class="sl-btn-salir-pill" style="display: none;" title="Cerrar sesión">Salir</button>
@@ -173,6 +179,10 @@
         <button type="button" id="btnBuscarGlobalMob" class="sl2-more-row">
           <span class="sl2-more-row-left">Buscar</span>
           <span class="sl2-more-row-sub">Variedad, calibre o albarán</span>
+        </button>
+        <button type="button" id="masStockInicial" class="sl2-more-row" data-solo-admin="1" data-solo-escritura="1">
+          <span class="sl2-more-row-left">Stock inicial</span>
+          <span class="sl2-more-row-sub">Ajustes · solo administrador</span>
         </button>
       </div>
       <div class="sl2-more-foot">

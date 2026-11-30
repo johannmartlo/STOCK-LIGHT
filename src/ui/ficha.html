@@ -32,8 +32,8 @@
     </div>
     <div id="fichaError" class="sl3-state-block sl3-red sl-hidden" role="alert"></div>
 
-    <div id="fichaContenido" class="sl3-grid sl-hidden">
-      <main class="sl3-col">
+    <div id="fichaContenido" class="sl3-grid sl3-ficha-grid sl-hidden">
+      <main class="sl3-col sl3-ficha-col-main">
         <section aria-labelledby="fichaNombre">
           <div class="sl3-ficha-title-row">
             <div class="sl3-ficha-name-wrap">
@@ -66,15 +66,17 @@
         </section>
       </main>
 
-      <aside class="sl3-col">
-        <section class="sl3-section" aria-labelledby="fichaPartidasTitulo">
+      <section class="sl3-col sl3-ficha-col-partidas" aria-labelledby="fichaPartidasTitulo">
+        <div class="sl3-section">
           <div class="sl3-section-head">
             <h2 id="fichaPartidasTitulo" class="sl3-section-title">Partidas</h2>
             <span class="sl3-muted">la de arriba sale primero</span>
           </div>
           <div id="fichaPartidas"></div>
-        </section>
+        </div>
+      </section>
 
+      <aside class="sl3-col sl3-ficha-col-hist">
         <section class="sl3-section" aria-labelledby="fichaDiasTitulo">
           <div class="sl3-section-head">
             <h2 id="fichaDiasTitulo" class="sl3-section-title">Últimos días</h2>
@@ -112,8 +114,9 @@
     function fechaCorta(v) { if (window.SLComun) return window.SLComun.fechaCorta(v); var m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3]+'/'+m[2] : '—'; }
     function fijarVisible(id, visible) { var el=document.getElementById(id); if(el) el.classList.toggle('sl-hidden',!visible); }
 
-    function pintarCalibres(data) {
-      var cont=document.getElementById('fichaCalibres');
+    function pintarCalibres(data, contOpt) {
+      var cont=contOpt||document.getElementById('fichaCalibres');
+      if(!cont) return;
       var items=Array.isArray(data.calibres)?data.calibres:[];
       if(!items.length) { cont.innerHTML='<div class="sl3-muted">No hay calibres con stock vivo.</div>'; return; }
       var maxCal=Math.max(1, Math.max.apply(null, items.map(function(it){ return Number(it.cajas)||0; })));
@@ -142,11 +145,12 @@
       }).join('');
     }
 
-    function pintarMatriz(data) {
-      var wrap=document.getElementById('fichaMatriz');
+    function pintarMatriz(data, wrapOpt, notaOpt) {
+      var wrap=wrapOpt||document.getElementById('fichaMatriz');
+      if(!wrap) return;
       var matriz=data.matriz||{}; var fechas=Array.isArray(matriz.fechas)?matriz.fechas:[]; var filas=Array.isArray(matriz.filas)?matriz.filas:[];
       var umbral=Number(data.umbral_dias||4);
-      var nota=document.getElementById('fichaMatrizNota');
+      var nota=notaOpt!==undefined?notaOpt:document.getElementById('fichaMatrizNota');
       if(nota) nota.textContent='ámbar = '+umbral+' días o más';
       if(!fechas.length||!filas.length){wrap.innerHTML='<div class="sl3-muted">No hay fechas de entrada con stock vivo.</div>';return;}
       var referencia=String(data.fecha_referencia||'').slice(0,10);
@@ -156,8 +160,10 @@
       wrap.innerHTML='<table class="sl3-table">'+head+body+foot+'</table>';
     }
 
-    function pintarPartidas(data) {
-      var cont=document.getElementById('fichaPartidas'); var rows=Array.isArray(data.partidas_por_dia)?data.partidas_por_dia:[];
+    function pintarPartidas(data, contOpt) {
+      var cont=contOpt||document.getElementById('fichaPartidas');
+      if(!cont) return;
+      var rows=Array.isArray(data.partidas_por_dia)?data.partidas_por_dia:[];
       if(!rows.length){cont.innerHTML='<div class="sl3-muted">No hay partidas con saldo.</div>';return;}
       var umbral=Number(data.umbral_dias||4);
       cont.innerHTML=rows.map(function(row){
@@ -172,6 +178,153 @@
         );
       }).join('');
       if(cont.querySelectorAll){cont.querySelectorAll('[data-id-capa]').forEach(function(btn){btn.addEventListener('click',function(){if(window.SLApp)window.SLApp.abrirPartida(btn.getAttribute('data-id-capa'));});});}
+    }
+
+    function construirDatosCompactosDesdeVariedad(v, fechaRef) {
+      if(!v || Array.isArray(v.calibres)) return v;
+      var partidas = Array.isArray(v.partidas) ? v.partidas.filter(function(p){ return Number(p && p.cajas || 0) > 0; }) : [];
+      var colorBase = (Array.isArray(v.tipos) && v.tipos[0] && v.tipos[0].color) || v.color || '#71757E';
+      var umbral = Number(v.umbral_dias || v.dias_aviso || 4);
+      var porCal = {};
+      var fechasMap = {};
+      var porDiaMap = {};
+      var envMap = {};
+      var extraerCal = function(art) {
+        var s = String(art || '').toUpperCase();
+        var m = s.match(/\b(GGG|GG|MM|MMM|G|M|P|S\/C)\b/);
+        return m ? m[1] : 'S/C';
+      };
+      partidas.forEach(function(p) {
+        var f = String(p.fecha || '').slice(0, 10);
+        var cal = extraerCal(p.articulo);
+        var cajas = Number(p.cajas || 0);
+        if (p.envase) envMap[p.envase] = (envMap[p.envase] || 0) + cajas;
+        if (!porCal[cal]) porCal[cal] = { calibre: cal, etiqueta: cal, color: colorBase, cajas: 0, fechas: {} };
+        porCal[cal].cajas += cajas;
+        if (f) {
+          fechasMap[f] = (fechasMap[f] || 0) + cajas;
+          porCal[cal].fechas[f] = (porCal[cal].fechas[f] || 0) + cajas;
+          if (!porDiaMap[f]) porDiaMap[f] = { fecha: f, dias: Number(p.dias || 0), origen: p.proveedor || '—', id_capa: p.id_capa || '', cajas: 0, calMap: {} };
+          porDiaMap[f].cajas += cajas;
+          porDiaMap[f].calMap[cal] = (porDiaMap[f].calMap[cal] || 0) + cajas;
+        }
+      });
+      var fechas = Object.keys(fechasMap).sort();
+      var calibres = Object.keys(porCal).map(function(k) {
+        var item = porCal[k];
+        return {
+          calibre: item.calibre,
+          etiqueta: item.etiqueta,
+          color: item.color,
+          cajas: item.cajas,
+          por_dia: Object.keys(item.fechas).sort().map(function(f) {
+            var dRow = porDiaMap[f];
+            return { fecha: f, cajas: item.fechas[f], dias: dRow ? dRow.dias : 0, color: item.color };
+          })
+        };
+      });
+      var filasMatriz = calibres.map(function(item) {
+        var raw = porCal[item.calibre];
+        return {
+          calibre: item.calibre,
+          etiqueta: item.etiqueta,
+          cajas: item.cajas,
+          por_fecha: fechas.map(function(f) { return Number((raw && raw.fechas[f]) || 0); })
+        };
+      });
+      var partidasPorDia = fechas.map(function(f) {
+        var r = porDiaMap[f];
+        return {
+          fecha: f,
+          dias: r.dias,
+          origen: (window.SLApp && typeof window.SLApp.nombreLegible === 'function') ? window.SLApp.nombreLegible(r.origen) : r.origen,
+          id_capa: r.id_capa,
+          cajas: r.cajas,
+          calibres: Object.keys(r.calMap).map(function(c) { return { calibre: c, cajas: r.calMap[c] }; })
+        };
+      });
+      var envTop = Object.keys(envMap).sort(function(a, b) { return envMap[b] - envMap[a]; })[0] || '';
+      var nombreGrp = (window.SLApp && typeof window.SLApp.nombreLegible === 'function') ? window.SLApp.nombreLegible(v.grupo || v.nombre || '') : (v.nombre || v.grupo || '');
+      return {
+        grupo: v.grupo || '',
+        nombre: nombreGrp,
+        color: colorBase,
+        tipos: Array.isArray(v.tipos) ? v.tipos : [],
+        envase_principal: envTop && window.SLApp && typeof window.SLApp.nombreLegible === 'function' ? window.SLApp.nombreLegible(envTop) : envTop,
+        total: Number(v.cajas || 0),
+        sale_primero: v.sale_primero || fechas[0] || '',
+        cajas_sale_primero: (v.sale_primero && fechasMap[v.sale_primero]) ? fechasMap[v.sale_primero] : 0,
+        dias: Number(v.dias || 0),
+        umbral_dias: umbral,
+        fecha_referencia: fechaRef || '',
+        calibres: calibres,
+        matriz: {
+          fechas: fechas,
+          filas: filasMatriz,
+          totales_por_fecha: fechas.map(function(f) { return fechasMap[f]; }),
+          totales_por_calibre: filasMatriz.map(function(r) { return r.cajas; })
+        },
+        partidas_por_dia: partidasPorDia
+      };
+    }
+
+    function renderEnContenedor(datosRaw, contenedor, opciones) {
+      if (!contenedor || !datosRaw) return;
+      var opts = opciones || {};
+      var data = construirDatosCompactosDesdeVariedad(datosRaw, opts.fechaReferencia);
+      var colorTipo = (Array.isArray(data.tipos) && data.tipos[0] && data.tipos[0].color) || data.color || '#71757E';
+      var isOld = Number(data.dias || 0) >= Number(data.umbral_dias || 4);
+      var diasNum = Math.max(0, Math.round(Number(data.dias) || 0));
+      var fraseEdad = diasNum === 0 ? 'hoy' : ('hace ' + txtDias(diasNum));
+      var cjPartida = Number(data.cajas_sale_primero || 0);
+      var edadHtml = data.sale_primero
+        ? ('<span class="' + (isOld ? 'is-old' : '') + '">Sale primero ' + esc(fechaCorta(data.sale_primero)) + ' · ' + esc(fraseEdad) + '</span>' + (cjPartida > 0 ? '<span> · ' + esc(fmt(cjPartida)) + ' cajas</span>' : ''))
+        : 'Sin partidas vivas';
+      var pref = esc(String(opts.prefijoId || 'inicioDet'));
+      contenedor.innerHTML =
+        '<div class="sl3-detail-head">' +
+          '<div class="sl3-ficha-title-row">' +
+            '<div class="sl3-ficha-name-wrap">' +
+              '<span class="sl3-dot sl3-dot-lg" style="background:' + esc(colorTipo) + '" aria-hidden="true"></span>' +
+              '<h2 class="sl3-ficha-name txt-corte">' + esc(data.nombre || data.grupo || '') + '</h2>' +
+            '</div>' +
+            '<button type="button" class="sl3-btn sl3-btn-sm" data-abrir-ficha-completa="' + esc(data.grupo || '') + '">Abrir ficha →</button>' +
+          '</div>' +
+          (data.envase_principal ? '<div class="sl3-ficha-sub">' + esc(data.envase_principal) + '</div>' : '') +
+          '<div class="sl3-hero-wrap">' +
+            '<span class="sl3-hero-num">' + esc(fmt(data.total)) + '</span>' +
+            '<span class="sl3-hero-unit">cajas</span>' +
+          '</div>' +
+          '<div class="sl3-ficha-age-line">' + edadHtml + '</div>' +
+        '</div>' +
+        '<section class="sl3-section">' +
+          '<div class="sl3-section-head"><h3 class="sl3-section-title">Por calibre</h3><span class="sl3-muted">tonos = fecha</span></div>' +
+          '<div id="' + pref + 'Calibres"></div>' +
+        '</section>' +
+        '<section class="sl3-section">' +
+          '<div class="sl3-section-head"><h3 class="sl3-section-title">De cuándo es</h3><span id="' + pref + 'MatrizNota" class="sl3-muted"></span></div>' +
+          '<div id="' + pref + 'Matriz" class="sl3-table-scroll" tabindex="0"></div>' +
+        '</section>' +
+        '<section class="sl3-section">' +
+          '<div class="sl3-section-head"><h3 class="sl3-section-title">Partidas</h3><span class="sl3-muted">la de arriba sale primero</span></div>' +
+          '<div id="' + pref + 'Partidas"></div>' +
+        '</section>';
+
+      var calEl = contenedor.querySelector ? contenedor.querySelector('#' + pref + 'Calibres') : document.getElementById(pref + 'Calibres');
+      var matEl = contenedor.querySelector ? contenedor.querySelector('#' + pref + 'Matriz') : document.getElementById(pref + 'Matriz');
+      var notaEl = contenedor.querySelector ? contenedor.querySelector('#' + pref + 'MatrizNota') : document.getElementById(pref + 'MatrizNota');
+      var partEl = contenedor.querySelector ? contenedor.querySelector('#' + pref + 'Partidas') : document.getElementById(pref + 'Partidas');
+      pintarCalibres(data, calEl);
+      pintarMatriz(data, matEl, notaEl);
+      pintarPartidas(data, partEl);
+      var btnAbrir = contenedor.querySelector ? contenedor.querySelector('[data-abrir-ficha-completa]') : null;
+      if (btnAbrir) {
+        btnAbrir.addEventListener('click', function () {
+          if (window.SLApp && typeof window.SLApp.abrirFichaVariedad === 'function') {
+            window.SLApp.abrirFichaVariedad(data.grupo);
+          }
+        });
+      }
     }
 
     function pintarDias(data) {
@@ -258,7 +411,7 @@
       var volver=document.getElementById('fichaVolver');if(volver)volver.addEventListener('click',function(){if(window.SLApp)window.SLApp.volverAExistencias();});
       ['fichaCompartirTop','fichaCompartirDesk','fichaCompartirMob'].forEach(function(id){var b=document.getElementById(id);if(b)b.addEventListener('click',compartir);});
     }
-    if(typeof window!=='undefined')window.SLFicha={abrir:abrir,render:render,pintarMovimientos:pintarMovimientos,pintarDias:pintarDias,pintarPartidas:pintarPartidas,pintarCalibres:pintarCalibres,renderFilaMovimiento:window.SLComun?window.SLComun.renderFilaMovimiento:renderFilaMovimientoLocal,txtDias:txtDias,setVisible:function(v){fijarVisible('viewFichaVariedad',Boolean(v));},get:function(){return fichaActual;}};
+    if(typeof window!=='undefined')window.SLFicha={abrir:abrir,render:render,renderEnContenedor:renderEnContenedor,pintarMovimientos:pintarMovimientos,pintarDias:pintarDias,pintarPartidas:pintarPartidas,pintarCalibres:pintarCalibres,pintarMatriz:pintarMatriz,renderFilaMovimiento:window.SLComun?window.SLComun.renderFilaMovimiento:renderFilaMovimientoLocal,txtDias:txtDias,setVisible:function(v){fijarVisible('viewFichaVariedad',Boolean(v));},get:function(){return fichaActual;}};
     if(typeof document!=='undefined'){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',inicializar);else inicializar();}
   })();
 </script>

@@ -20,6 +20,12 @@ const OPERACIONES_FECHAS_NODE = typeof module !== 'undefined' && module.exports
 const OPERACIONES_CALIBRE_NODE = typeof module !== 'undefined' && module.exports
   ? require('./CalibreCategoria')
   : null;
+const OPERACIONES_NOMBRES_NODE = typeof module !== 'undefined' && module.exports
+  ? require('./NombresLegibles')
+  : null;
+const OPERACIONES_TIPOS_NODE = typeof module !== 'undefined' && module.exports
+  ? require('./Tipos')
+  : null;
 
 const UMBRAL_RENDE_DISTINTO_PCT = 10;
 const OPERACIONES_LIMITE_BUSQUEDA = 20;
@@ -188,9 +194,18 @@ class OperacionesService {
         usuarios = [];
       }
     }
+    let parteLineas = [];
+    if (this.repo && typeof this.repo.getParteLineas === 'function') {
+      try {
+        const resParte = this.repo.getParteLineas();
+        if (Array.isArray(resParte)) parteLineas = resParte;
+      } catch (e) {
+        parteLineas = [];
+      }
+    }
     const { reprocesos, lineas } = this._cargarReprocesos_();
     const config = this._configCatalogo_();
-    return { movimientos, capas, stock, consumos, documentos, maestro, usuarios, reprocesos, lineas, config };
+    return { movimientos, capas, stock, consumos, documentos, maestro, usuarios, parteLineas, reprocesos, lineas, config };
   }
 
   _fechaOrdenReproceso_(reproceso) {
@@ -680,7 +695,85 @@ class OperacionesService {
     };
   }
 
+  _legible_(texto) {
+    if (OPERACIONES_NOMBRES_NODE && typeof OPERACIONES_NOMBRES_NODE.nombreLegible_ === 'function') {
+      return OPERACIONES_NOMBRES_NODE.nombreLegible_(texto);
+    }
+    if (typeof nombreLegible_ === 'function') return nombreLegible_(texto);
+    return String(texto === null || texto === undefined ? '' : texto).trim();
+  }
+
+  _calibre_(articulo) {
+    const fn = OPERACIONES_CALIBRE_NODE
+      ? OPERACIONES_CALIBRE_NODE.extraerCalibreYCategoria
+      : (typeof extraerCalibreYCategoria === 'function' ? extraerCalibreYCategoria : null);
+    if (fn) return fn(articulo);
+    return { categoria: '', calibre: 'S/C', calibreCategoria: '' };
+  }
+
+  _envaseCorto_(envase) {
+    const raw = String(envase || '').trim();
+    if (!raw) return '';
+    const norm = this._sinAcentos_(raw).toUpperCase();
+    if (/\bMADERA\b/.test(norm)) return 'Madera';
+    if (/\bCARTON\b/.test(norm)) return 'Cartón';
+    if (/\bPLASTICO\b/.test(norm)) return 'Plástico';
+    const limpio = raw
+      .replace(/^(?:CAJAS?|ENVASES?)\s+(?:DE\s+)?/i, '')
+      .replace(/\b\d+\s*[xX]\s*\d+(?:\s*[xX]\s*\d+)?\s*(?:CM|MM|G|GR|KG)?\b/gi, '')
+      .replace(/\b\d+(?:[.,]\d+)?\s*(?:KG|KGS|G|GR|GRS|CM|MM|ML|L)\b/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim() || raw;
+    return this._legible_(limpio).split(/\s+/).filter(Boolean).slice(0, 2).join(' ');
+  }
+
+  _formatearCambioNombre_(origen, destino) {
+    const calOrig = String(this._calibre_(origen && origen.codigo_articulo).calibre || 'S/C');
+    const calDest = String(this._calibre_(destino && destino.codigo_articulo).calibre || 'S/C');
+    const cambiaCalibre = calOrig !== calDest;
+    const envOrigRaw = String((origen && origen.codigo_envase) || '').trim();
+    const envDestRaw = String((destino && destino.codigo_envase) || '').trim();
+    const cambiaEnvase = Boolean(envOrigRaw && envDestRaw && this._sinAcentos_(envOrigRaw) !== this._sinAcentos_(envDestRaw));
+    let envOrig = cambiaEnvase ? this._envaseCorto_(envOrigRaw) : '';
+    let envDest = cambiaEnvase ? this._envaseCorto_(envDestRaw) : '';
+    if (cambiaEnvase && envOrig && envOrig === envDest) {
+      envOrig = this._legible_(envOrigRaw.replace(/^(?:CAJAS?|ENVASES?)\s+(?:DE\s+)?/i, '').trim() || envOrigRaw);
+      envDest = this._legible_(envDestRaw.replace(/^(?:CAJAS?|ENVASES?)\s+(?:DE\s+)?/i, '').trim() || envDestRaw);
+    }
+    if (!cambiaCalibre && cambiaEnvase) return `Cambio de caja · ${envOrig} → ${envDest}`;
+    if (cambiaCalibre && cambiaEnvase) return `Cambio ${calOrig} → ${calDest} · ${envOrig} → ${envDest}`;
+    if (cambiaCalibre) return `Cambio ${calOrig} → ${calDest}`;
+    return 'Cambio de caja';
+  }
+
+  _compilarReglasTipos_(parteLineas) {
+    const fn = OPERACIONES_TIPOS_NODE
+      ? OPERACIONES_TIPOS_NODE.compilarReglasParte_
+      : (typeof compilarReglasParte_ === 'function' ? compilarReglasParte_ : null);
+    return fn ? fn(Array.isArray(parteLineas) ? parteLineas : []) : null;
+  }
+
+  _resolverTipoYColor_(variedad, articulo, envase, reglasParteComp) {
+    const fn = OPERACIONES_TIPOS_NODE
+      ? OPERACIONES_TIPOS_NODE.tipoDeArticulo_
+      : (typeof tipoDeArticulo_ === 'function' ? tipoDeArticulo_ : null);
+    if (fn && articulo) {
+      const res = fn(variedad || '', articulo, envase || '', reglasParteComp);
+      if (res && res.tipo) {
+        const tipoLimpio = (res.tipo === 'Otros' && variedad && variedad !== 'SIN CLASIFICAR' && variedad !== 'VARIAS')
+          ? this._legible_(variedad)
+          : res.tipo;
+        return { tipo: tipoLimpio, color: res.color || '#71757E' };
+      }
+    }
+    const fallbackTipo = (variedad && variedad !== 'SIN CLASIFICAR' && variedad !== 'VARIAS')
+      ? this._legible_(variedad)
+      : '';
+    return { tipo: fallbackTipo, color: '#71757E' };
+  }
+
   _construirTransacciones_(datos) {
+    const reglasParteComp = this._compilarReglasTipos_(datos.parteLineas);
     const fechaPorReproceso = new Map();
     for (const r of (datos.reprocesos || [])) {
       if (!r || !r.id_reproceso) continue;
@@ -700,6 +793,15 @@ class OperacionesService {
       if (capa.id_movimiento_entrada) {
         capasPorMovimiento.set(String(capa.id_movimiento_entrada), capa);
       }
+    }
+
+    const consumosPorMovimiento = new Map();
+    for (const cons of (datos.consumos || [])) {
+      if (!cons) continue;
+      const idMov = String(cons.id_movimiento_salida || '').trim();
+      if (!idMov) continue;
+      if (!consumosPorMovimiento.has(idMov)) consumosPorMovimiento.set(idMov, []);
+      consumosPorMovimiento.get(idMov).push(cons);
     }
 
     const reprocesosPorId = new Map();
@@ -798,9 +900,41 @@ class OperacionesService {
       }
 
       const usuarioVisibleRep = this._usuarioVisible_(rep.usuario, nombreAdminUnico);
+      const tipoInfoRep = this._resolverTipoYColor_(variedad, origen.codigo_articulo || destino.codigo_articulo, origen.codigo_envase || destino.codigo_envase, reglasParteComp);
+      const nombreRep = this._formatearCambioNombre_(origen, destino);
+      const partidasRep = [];
+      for (const l of origenes) {
+        const cObj = capasPorId.get(String(l.id_capa || ''));
+        partidasRep.push({
+          id_capa: String(l.id_capa || ''),
+          accion: 'consumida',
+          cajas: Number(l.cajas || 0),
+          fecha: this._fechaNegocio_(cObj ? cObj.fecha_capa : ''),
+          articulo: l.codigo_articulo || '',
+          envase: l.codigo_envase || ''
+        });
+      }
+      for (const l of destinos) {
+        const cObj = capasPorId.get(String(l.id_capa || ''));
+        partidasRep.push({
+          id_capa: String(l.id_capa || ''),
+          accion: 'creada',
+          cajas: Number(l.cajas || 0),
+          fecha: this._fechaNegocio_(cObj ? cObj.fecha_capa : rep.fecha || ''),
+          articulo: l.codigo_articulo || '',
+          envase: l.codigo_envase || ''
+        });
+      }
       const transaccion = {
         id: idRep,
         tipo: 'cambio',
+        nombre: nombreRep,
+        tipo_producto: tipoInfoRep.tipo,
+        calibre: '',
+        color: tipoInfoRep.color,
+        fecha_entrega: '',
+        cajas_cambio: totalRetirado || totalDestinos,
+        partidas_afectadas: partidasRep,
         texto,
         detalle,
         cajas: totalDestinos - totalRetirado,
@@ -815,7 +949,7 @@ class OperacionesService {
         anulado_por: anulaciones.length > 0 ? String(anulaciones[0].id_movimiento || '') : '',
         anula_id: '',
         _busqueda: this._sinAcentos_([
-          idRep, texto, detalle, rep.usuario, usuarioVisibleRep, variantesTexto_(lineas)
+          idRep, nombreRep, tipoInfoRep.tipo, texto, detalle, rep.usuario, usuarioVisibleRep, variantesTexto_(lineas)
         ].join(' ')),
         _mov_ids: [],
         _rep_id: idRep
@@ -860,9 +994,36 @@ class OperacionesService {
 
       const cajas = -movs.reduce((total, mov) => total + Math.abs(Number(mov.cajas || 0)), 0);
       const usuarioVisibleSal = this._usuarioVisible_(primero.usuario, nombreAdminUnico);
+      const diaOpSal = this._diaOperacion_(primero, fechaPorReproceso);
+      const variedadPrimSal = listaVariedades[0] || variedad;
+      const tipoInfoSal = this._resolverTipoYColor_(variedadPrimSal, articulo, envase, reglasParteComp);
+      const calibreSal = movs.length === 1 ? String(this._calibre_(articulo).calibre || 'S/C') : '';
+      const nombreEntidadSal = this._legible_(entidad) || 'Venta';
+      const nombreSal = movs.length > 1 ? `${nombreEntidadSal} (+${movs.length - 1})` : nombreEntidadSal;
+      const partidasSal = [];
+      for (const mov of movs) {
+        const consLista = consumosPorMovimiento.get(String(mov.id_movimiento || '')) || [];
+        for (const c of consLista) {
+          const cObj = capasPorId.get(String(c.id_capa || ''));
+          partidasSal.push({
+            id_capa: String(c.id_capa || ''),
+            accion: 'consumida',
+            cajas: Math.abs(Number(c.cajas_consumidas || 0)),
+            fecha: this._fechaNegocio_(cObj ? cObj.fecha_capa : ''),
+            articulo: (cObj && cObj.codigo_articulo) || mov.codigo_articulo || '',
+            envase: (cObj && cObj.codigo_envase) || mov.codigo_envase || ''
+          });
+        }
+      }
       const transaccion = {
         id: clave,
         tipo: 'salida',
+        nombre: nombreSal,
+        tipo_producto: movs.length === 1 || variedad !== 'VARIAS' ? tipoInfoSal.tipo : '',
+        calibre: calibreSal,
+        color: tipoInfoSal.color,
+        fecha_entrega: (diaOpSal && diaOpSal.fechaEntrega) || '',
+        partidas_afectadas: partidasSal,
         texto: this._textoTransaccion_('Salida', articulo, envase, entidad)
           + (movs.length > 1 ? ` (+${movs.length - 1} líneas)` : ''),
         detalle: this._etiquetaDocumento_(documento) || String(primero.id_documento_ref || ''),
@@ -872,13 +1033,13 @@ class OperacionesService {
         documento: this._etiquetaDocumento_(documento) || String(primero.id_documento_ref || ''),
         usuario: usuarioVisibleSal,
         fecha_hora: primero.fecha_hora || '',
-        fecha_negocio: this._diaOperacion_(primero, fechaPorReproceso).fecha,
+        fecha_negocio: diaOpSal.fecha,
         anulable: !anulado,
         anulado,
         anulado_por: anulaciones.length > 0 ? String(anulaciones[0].id_movimiento || '') : '',
         anula_id: '',
         _busqueda: this._sinAcentos_([
-          clave, articulo, envase, entidad, this._etiquetaDocumento_(documento),
+          clave, nombreSal, tipoInfoSal.tipo, calibreSal, articulo, envase, entidad, this._etiquetaDocumento_(documento),
           primero.usuario, usuarioVisibleSal, textoLineas, primero.fecha_negocio
         ].join(' ')),
         _mov_ids: movs.map(mov => String(mov.id_movimiento || ''))
@@ -934,9 +1095,52 @@ class OperacionesService {
       const anulable = Boolean(capa && String(capa.estado_capa || '').toUpperCase() === 'ACTIVA'
         && Number(capa.cajas_consumidas || 0) === 0 && !anulado);
 
+      const diaOpMov = this._diaOperacion_(mov, fechaPorReproceso);
+      const tipoInfoMov = this._resolverTipoYColor_(variedades[0], mov.codigo_articulo, mov.codigo_envase, reglasParteComp);
+      const calibreMov = String(this._calibre_(mov.codigo_articulo).calibre || 'S/C');
+      let nombreMov;
+      if (tipoTransaccion === 'stock inicial') {
+        nombreMov = 'Stock inicial';
+      } else if (tipoTransaccion === 'entrada') {
+        nombreMov = this._legible_(mov.entidad_nombre || (documento && documento.entidad_nombre) || '') || 'Entrada';
+      } else if (tipoTransaccion === 'destrio') {
+        nombreMov = 'Destrío';
+      } else {
+        nombreMov = motivoLegible || 'Ajuste';
+      }
+      const partidasMov = [];
+      if (capa) {
+        partidasMov.push({
+          id_capa: String(capa.id_capa || ''),
+          accion: 'creada',
+          cajas: Math.abs(Number(mov.cajas || 0)),
+          fecha: this._fechaNegocio_(capa.fecha_capa || mov.fecha_negocio || ''),
+          articulo: mov.codigo_articulo || '',
+          envase: mov.codigo_envase || ''
+        });
+      }
+      const consMov = consumosPorMovimiento.get(String(mov.id_movimiento || '')) || [];
+      for (const c of consMov) {
+        const cObj = capasPorId.get(String(c.id_capa || ''));
+        partidasMov.push({
+          id_capa: String(c.id_capa || ''),
+          accion: 'consumida',
+          cajas: Math.abs(Number(c.cajas_consumidas || 0)),
+          fecha: this._fechaNegocio_(cObj ? cObj.fecha_capa : ''),
+          articulo: (cObj && cObj.codigo_articulo) || mov.codigo_articulo || '',
+          envase: (cObj && cObj.codigo_envase) || mov.codigo_envase || ''
+        });
+      }
+
       const transaccion = {
         id: String(mov.id_movimiento || ''),
         tipo: tipoTransaccion,
+        nombre: nombreMov,
+        tipo_producto: tipoInfoMov.tipo,
+        calibre: calibreMov,
+        color: tipoInfoMov.color,
+        fecha_entrega: (diaOpMov && diaOpMov.fechaEntrega) || '',
+        partidas_afectadas: partidasMov,
         texto,
         detalle: detalleTransaccion,
         cajas,
@@ -945,13 +1149,13 @@ class OperacionesService {
         documento: etiquetaDocumento,
         usuario: usuarioVisibleMov,
         fecha_hora: mov.fecha_hora || '',
-        fecha_negocio: this._diaOperacion_(mov, fechaPorReproceso).fecha,
+        fecha_negocio: diaOpMov.fecha,
         anulable,
         anulado,
         anulado_por: anulaciones.length > 0 ? String(anulaciones[0].id_movimiento || '') : '',
         anula_id: '',
         _busqueda: this._sinAcentos_([
-          mov.id_movimiento, mov.codigo_articulo, mov.codigo_envase, mov.entidad_nombre,
+          mov.id_movimiento, nombreMov, tipoInfoMov.tipo, calibreMov, mov.codigo_articulo, mov.codigo_envase, mov.entidad_nombre,
           etiquetaDocumento, mov.usuario, usuarioVisibleMov, motivo, motivoLegible, mov.fecha_negocio
         ].join(' ')),
         _mov_ids: [String(mov.id_movimiento || '')]
@@ -976,14 +1180,39 @@ class OperacionesService {
       const objetivo = transacciones.find(item => item.id === idObjetivo);
       const documento = documentosPorId.get(String(primero.id_documento_ref || ''));
       const usuarioVisibleAnul = this._usuarioVisible_(primero.usuario, nombreAdminUnico);
+      const varAnul = objetivo ? objetivo.variedad : this._variedad_(primero.codigo_articulo, primero.codigo_envase);
+      const tipoInfoAnul = objetivo && objetivo.tipo_producto
+        ? { tipo: objetivo.tipo_producto, color: objetivo.color || '#71757E' }
+        : this._resolverTipoYColor_(varAnul, primero.codigo_articulo, primero.codigo_envase, reglasParteComp);
+      const calAnul = objetivo && objetivo.calibre !== undefined && objetivo.calibre !== ''
+        ? objetivo.calibre
+        : String(this._calibre_(primero.codigo_articulo).calibre || 'S/C');
+      let nombreAnul = 'Anulación';
+      if (objetivo) {
+        if (objetivo.tipo === 'ajuste') {
+          nombreAnul = /recuento/i.test(String(objetivo.nombre || objetivo.detalle || ''))
+            ? 'Anulación de recuento'
+            : 'Anulación de ajuste';
+        } else if (objetivo.tipo === 'destrio') {
+          nombreAnul = 'Anulación de destrío';
+        } else {
+          nombreAnul = `Anulación de ${objetivo.tipo}`;
+        }
+      }
       const transaccion = {
         id: String(primero.id_movimiento || ''),
         tipo: 'anulacion',
+        nombre: nombreAnul,
+        tipo_producto: tipoInfoAnul.tipo,
+        calibre: calAnul,
+        color: tipoInfoAnul.color,
+        fecha_entrega: '',
+        partidas_afectadas: [],
         texto: objetivo ? `Anulación de ${objetivo.tipo} · ${objetivo.texto}` : 'Anulación',
         detalle: [objetivo ? objetivo.detalle : '', usuarioVisibleAnul].filter(Boolean).join(' · '),
         cajas: 0,
-        variedad: objetivo ? objetivo.variedad : this._variedad_(primero.codigo_articulo, primero.codigo_envase),
-        variedades: objetivo ? objetivo.variedades : [this._variedad_(primero.codigo_articulo, primero.codigo_envase)],
+        variedad: varAnul,
+        variedades: objetivo ? objetivo.variedades : [varAnul],
         documento: objetivo ? objetivo.documento : this._etiquetaDocumento_(documento),
         usuario: usuarioVisibleAnul,
         fecha_hora: primero.fecha_hora || '',
@@ -992,7 +1221,7 @@ class OperacionesService {
         anulado: false,
         anulado_por: '',
         anula_id: idObjetivo,
-        _busqueda: this._sinAcentos_([objetivo ? objetivo.texto : '', primero.usuario || '', usuarioVisibleAnul].join(' ')),
+        _busqueda: this._sinAcentos_([nombreAnul, tipoInfoAnul.tipo, calAnul, objetivo ? objetivo.texto : '', primero.usuario || '', usuarioVisibleAnul].join(' ')),
         _mov_ids: movs.map(mov => String(mov.id_movimiento || ''))
       };
       transacciones.push(transaccion);
@@ -1005,6 +1234,12 @@ class OperacionesService {
       const transaccion = {
         id: String(primero.id_movimiento || ''),
         tipo: 'anulacion',
+        nombre: 'Anulación de cambio',
+        tipo_producto: objetivo ? (objetivo.tipo_producto || '') : '',
+        calibre: objetivo ? (objetivo.calibre || '') : '',
+        color: objetivo ? (objetivo.color || '#71757E') : '#71757E',
+        fecha_entrega: '',
+        partidas_afectadas: [],
         texto: objetivo ? `Anulación de cambio · ${objetivo.texto}` : 'Anulación de cambio',
         detalle: usuarioVisibleAnulRep,
         cajas: 0,
@@ -1018,7 +1253,7 @@ class OperacionesService {
         anulado: false,
         anulado_por: '',
         anula_id: idRep,
-        _busqueda: this._sinAcentos_([objetivo ? objetivo.texto : '', primero.usuario || '', usuarioVisibleAnulRep].join(' ')),
+        _busqueda: this._sinAcentos_(['Anulación de cambio', objetivo ? objetivo.texto : '', primero.usuario || '', usuarioVisibleAnulRep].join(' ')),
         _mov_ids: movs.map(mov => String(mov.id_movimiento || ''))
       };
       transacciones.push(transaccion);
@@ -1026,14 +1261,23 @@ class OperacionesService {
 
     for (const mov of anulacionesSinReferencia) {
       const usuarioVisibleSinRef = this._usuarioVisible_(mov.usuario, nombreAdminUnico);
+      const varSinRef = this._variedad_(mov.codigo_articulo, mov.codigo_envase);
+      const tipoInfoSinRef = this._resolverTipoYColor_(varSinRef, mov.codigo_articulo, mov.codigo_envase, reglasParteComp);
+      const calSinRef = mov.codigo_articulo ? String(this._calibre_(mov.codigo_articulo).calibre || 'S/C') : '';
       const transaccion = {
         id: String(mov.id_movimiento || ''),
         tipo: 'anulacion',
+        nombre: 'Anulación',
+        tipo_producto: tipoInfoSinRef.tipo,
+        calibre: calSinRef,
+        color: tipoInfoSinRef.color,
+        fecha_entrega: '',
+        partidas_afectadas: [],
         texto: 'Anulación',
         detalle: mov.observaciones || '',
         cajas: 0,
-        variedad: this._variedad_(mov.codigo_articulo, mov.codigo_envase),
-        variedades: [this._variedad_(mov.codigo_articulo, mov.codigo_envase)],
+        variedad: varSinRef,
+        variedades: [varSinRef],
         documento: String(mov.id_documento_ref || ''),
         usuario: usuarioVisibleSinRef,
         fecha_hora: mov.fecha_hora || '',
@@ -1092,6 +1336,13 @@ class OperacionesService {
     return {
       id: transaccion.id,
       tipo: transaccion.tipo,
+      nombre: transaccion.nombre || '',
+      tipo_producto: transaccion.tipo_producto || '',
+      calibre: transaccion.calibre || '',
+      color: transaccion.color || '',
+      fecha_entrega: transaccion.fecha_entrega || '',
+      cajas_cambio: transaccion.cajas_cambio || 0,
+      partidas_afectadas: Array.isArray(transaccion.partidas_afectadas) ? transaccion.partidas_afectadas : [],
       texto: transaccion.texto,
       detalle: transaccion.detalle,
       cajas: transaccion.cajas,
@@ -1273,22 +1524,39 @@ class OperacionesService {
     const capas = (this.repo && typeof this.repo.getCapasFifo === 'function') ? this.repo.getCapasFifo() : [];
     const stock = (this.repo && typeof this.repo.getStockActual === 'function') ? this.repo.getStockActual() : [];
     const documentos = (this.repo && typeof this.repo.getDocumentos === 'function') ? this.repo.getDocumentos() : [];
+    let parteLineas = [];
+    if (this.repo && typeof this.repo.getParteLineas === 'function') {
+      try {
+        const resP = this.repo.getParteLineas();
+        if (Array.isArray(resP)) parteLineas = resP;
+      } catch (e) { parteLineas = []; }
+    }
+    const reglasParteComp = this._compilarReglasTipos_(parteLineas);
+    const agruparTiposFn = OPERACIONES_TIPOS_NODE
+      ? OPERACIONES_TIPOS_NODE.agruparTiposDePartidas_
+      : (typeof agruparTiposDePartidas_ === 'function' ? agruparTiposDePartidas_ : null);
     const { reprocesos, lineas } = this._cargarReprocesos_();
     this._cacheVariedad.clear();
 
     const resumenPorVariedad = new Map();
     for (const fila of stock) {
       const variedad = this._variedad_(fila.codigo_articulo, fila.codigo_envase);
-      if (!resumenPorVariedad.has(variedad)) resumenPorVariedad.set(variedad, { grupo: variedad, cajas: 0, sale_primero: '', calibres: new Map() });
+      if (!resumenPorVariedad.has(variedad)) resumenPorVariedad.set(variedad, { grupo: variedad, cajas: 0, sale_primero: '', calibres: new Map(), partidas: [] });
       resumenPorVariedad.get(variedad).cajas += Number(fila.cajas_actuales || 0);
     }
 
     for (const capa of capas) {
       if (Number(capa.cajas_restantes || 0) <= 0) continue;
       const grupo = this._variedad_(capa.codigo_articulo, capa.codigo_envase);
-      if (!resumenPorVariedad.has(grupo)) resumenPorVariedad.set(grupo, { grupo, cajas: 0, sale_primero: '', calibres: new Map() });
+      if (!resumenPorVariedad.has(grupo)) resumenPorVariedad.set(grupo, { grupo, cajas: 0, sale_primero: '', calibres: new Map(), partidas: [] });
       const resumen = resumenPorVariedad.get(grupo);
       const fecha = this._fechaNegocio_(capa.fecha_capa);
+      resumen.partidas.push({
+        articulo: capa.codigo_articulo || '',
+        envase: capa.codigo_envase || '',
+        fecha,
+        cajas: Number(capa.cajas_restantes || 0)
+      });
       if (fecha && (!resumen.sale_primero || fecha < resumen.sale_primero)) resumen.sale_primero = fecha;
       const extract = OPERACIONES_CALIBRE_NODE
         ? OPERACIONES_CALIBRE_NODE.extraerCalibreYCategoria(capa.codigo_articulo)
@@ -1330,7 +1598,9 @@ class OperacionesService {
       const dias = resumen.sale_primero && OPERACIONES_FECHAS_NODE
         ? Math.max(0, Math.round((Date.parse(hoyFicha + 'T12:00:00Z') - Date.parse(resumen.sale_primero + 'T12:00:00Z')) / 86400000))
         : 0;
-      respuesta.variedades.push({ id: grupo, tipo: 'variedad', grupo, cajas: Number(resumen.cajas || 0), sale_primero: resumen.sale_primero, dias, calibres });
+      const tiposVar = agruparTiposFn ? agruparTiposFn(grupo, resumen.partidas || [], reglasParteComp) : [];
+      const colorVar = (tiposVar.length > 0 && tiposVar[0].color) ? tiposVar[0].color : '#71757E';
+      respuesta.variedades.push({ id: grupo, tipo: 'variedad', grupo, cajas: Number(resumen.cajas || 0), sale_primero: resumen.sale_primero, dias, calibres, tipos: tiposVar, color: colorVar });
       if (!respuesta.calibres) respuesta.calibres = [];
       const grupoCoincide = this._sinAcentos_(grupo).includes(consulta);
       for (const item of calibres) {

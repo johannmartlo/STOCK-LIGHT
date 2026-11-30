@@ -55,6 +55,39 @@
       return m ? m[1] : '';
     }
 
+    function renderPuntoTipo(color, claseExtra) {
+      var col = String(color || COLOR_OTROS_V3);
+      var cls = 'sl3-dot' + (claseExtra ? (' ' + claseExtra) : '');
+      return '<span class="' + esc(cls) + '" style="background:' + esc(col) + '" aria-hidden="true"></span>';
+    }
+
+    function renderSegmentos(hechos, total, opciones) {
+      var opts = opciones || {};
+      var tot = Math.max(1, Math.round(Number(total) || 1));
+      var done = Math.max(0, Math.min(tot, Math.round(Number(hechos) || 0)));
+      var actualIdx = opts.actualIndice !== undefined ? Number(opts.actualIndice) : -1;
+      var estados = Array.isArray(opts.estados) ? opts.estados : null;
+      var aria = opts.ariaLabel || (done + ' de ' + tot);
+      var segs = [];
+      for (var i = 0; i < tot; i++) {
+        var cls = 'sl3-seg';
+        if (estados && estados[i]) {
+          if (estados[i] === 'done') cls += ' is-done';
+          else if (estados[i] === 'current') cls += ' is-current';
+          else if (estados[i] === 'skipped') cls += ' is-skipped';
+        } else {
+          if (i < done) cls += ' is-done';
+          else if (i === actualIdx) cls += ' is-current';
+        }
+        segs.push('<span class="' + cls + '"></span>');
+      }
+      return (
+        '<div class="sl3-segs" role="progressbar" aria-valuenow="' + done + '" aria-valuemin="0" aria-valuemax="' + tot + '" aria-label="' + esc(aria) + '">' +
+        segs.join('') +
+        '</div>'
+      );
+    }
+
     function renderFilaMovimiento(m, opciones) {
       var item = m || {};
       var opts = opciones || {};
@@ -62,14 +95,15 @@
       var cambio = tipo === 'cambio';
       var destrio = tipo === 'destrio' || tipo === 'destr\u00edo';
       var anulacion = tipo === 'anulacion' || tipo === 'anulaci\u00f3n';
-      var num = Math.round(Number(item.cajas) || 0);
+      var rawNum = cambio && Number(item.cajas_cambio || 0) > 0 ? Number(item.cajas_cambio) : Number(item.cajas);
+      var num = Math.round(rawNum || 0);
       var cant = Math.abs(num);
       var negative = !cambio && num < 0;
       var positive = !cambio && num > 0;
 
       var icon;
       if (cambio) icon = '\u21c4';
-      else if (anulacion) icon = num < 0 ? '\u2193' : (num > 0 ? '\u2191' : '\u21ba');
+      else if (anulacion) icon = '\u21ba';
       else if (negative) icon = '\u2193';
       else if (positive) icon = '\u2191';
       else icon = '\u2022';
@@ -90,8 +124,22 @@
       }
 
       var nombre = String(item.nombre || item.texto || item.tipo || '').trim();
+      var tipoProd = String(item.tipo_producto || '').trim();
       var calibre = String(item.calibre || '').trim();
-      var titulo = cambio ? nombre : (calibre ? (nombre + ' \u00b7 ' + calibre) : nombre);
+      var titulo;
+      if (cambio) {
+        titulo = nombre;
+      } else if (opts.mostrarTipo) {
+        var sufijoPartes = [];
+        if (tipoProd) sufijoPartes.push(tipoProd);
+        if (calibre && (!tipoProd || tipoProd.toUpperCase().slice(-calibre.length) !== calibre.toUpperCase())) {
+          sufijoPartes.push(calibre);
+        }
+        var sufijo = sufijoPartes.join(' ').trim();
+        titulo = sufijo ? (nombre + ' \u00b7 ' + sufijo) : nombre;
+      } else {
+        titulo = calibre ? (nombre + ' \u00b7 ' + calibre) : nombre;
+      }
       var titleClass = 'sl2-movement-title txt-corte' + (item.anulado ? ' is-struck' : '');
 
       var metaFecha = '';
@@ -102,9 +150,9 @@
         if (opts.hora) metaPartes.push(String(opts.hora));
         if (item.fecha) metaPartes.push(fechaCorta(item.fecha));
         if (item.fecha_entrega) metaPartes.push('entrega ' + fechaCorta(item.fecha_entrega));
-        if (!item.fecha && item.detalle) metaPartes.push(String(item.detalle));
-        else if (!item.fecha && item.documento) metaPartes.push(String(item.documento));
-        if (!item.fecha && item.usuario && String(item.detalle || '').indexOf(String(item.usuario)) < 0) {
+        if (!item.fecha && !opts.hora && item.detalle) metaPartes.push(String(item.detalle));
+        else if (!item.fecha && !opts.hora && item.documento) metaPartes.push(String(item.documento));
+        if (!item.fecha && item.usuario && String(metaPartes.join(' ')).indexOf(String(item.usuario)) < 0) {
           metaPartes.push(String(item.usuario));
         }
         metaFecha = metaPartes.filter(Boolean).join(' \u00b7 ') || '\u2014';
@@ -119,8 +167,12 @@
         importe = fmtSigned(num);
       }
 
+      var dotHtml = item.color
+        ? '<span class="sl3-mov-dot" style="background:' + esc(String(item.color)) + '" aria-hidden="true"></span>'
+        : '';
+
       var interior =
-        '<span class="' + iconClass + '" aria-hidden="true">' + icon + '</span>' +
+        '<span class="' + iconClass + '" aria-hidden="true">' + icon + dotHtml + '</span>' +
         '<span class="sl2-movement-copy">' +
         '<span class="' + titleClass + '">' + esc(titulo) + '</span>' +
         '<span class="sl2-movement-meta txt-corte">' + esc(metaFecha) + '</span>' +
@@ -130,7 +182,19 @@
       if (opts.interactivo) {
         var clave = opts.clave !== undefined ? String(opts.clave) : String(item.id || '');
         var aria = opts.ariaLabel || ('Abrir detalle de ' + titulo);
-        return '<button type="button" class="sl2-movement-row sl2-movement-btn" data-hist-clave="' + esc(clave) + '" aria-label="' + esc(aria) + '">' + interior + '</button>';
+        var btnCls = 'sl2-movement-row sl2-movement-btn' + (opts.seleccionado ? ' is-selected' : '');
+        var btnHtml = '<button type="button" class="' + btnCls + '" data-hist-clave="' + esc(clave) + '" aria-label="' + esc(aria) + '">' + interior + '</button>';
+        var relId = item.anulado_por || item.anula_id || '';
+        if (opts.mostrarEnlaceRelacionado && relId) {
+          var relTxt = item.anulado_por ? 'Ver anulaci\u00f3n' : 'Ver movimiento original';
+          return (
+            '<div class="sl3-mov-item' + (opts.seleccionado ? ' is-selected' : '') + '">' +
+            btnHtml +
+            '<button type="button" class="sl3-mov-rel-link" data-ir-mov="' + esc(String(relId)) + '">' + esc(relTxt) + ' \u2192</button>' +
+            '</div>'
+          );
+        }
+        return btnHtml;
       }
       return '<div class="sl2-movement-row">' + interior + '</div>';
     }
@@ -296,7 +360,9 @@
         horaDeIso: horaDeIso,
         renderFilaMovimiento: renderFilaMovimiento,
         visibilidadColumnasUltimosDias: visibilidadColumnasUltimosDias,
-        renderBarra: renderBarra
+        renderBarra: renderBarra,
+        renderSegmentos: renderSegmentos,
+        renderPuntoTipo: renderPuntoTipo
       };
       window.SLAnim = {
         contar: animContar,

@@ -1,568 +1,174 @@
-<style>
-  /* T-033 — Pantalla Cambiar (ordenador primero + móvil ref. 06) */
-  .sl-chg-desktop { display: none; }
-  .sl-chg-mobile { display: block; }
-  @media (min-width: 1024px) {
-    .sl-chg-desktop { display: block; }
-    .sl-chg-mobile { display: none; }
-  }
+<section id="viewCambiar" class="sl3-view sl-hidden" aria-label="Cambiar confección">
+  <div class="sl3-shell sl3-task-page-narrow">
+    <header class="sl3-head-bar">
+      <button type="button" id="btnVolverCambiar" class="sl3-icon-btn" aria-label="Volver a existencias">←</button>
+      <span class="sl3-muted">Cambiar</span>
+      <button type="button" id="btnChgCancelar" class="sl3-btn-ghost sl3-btn-sm">Cancelar</button>
+    </header>
 
-  .sl-chg-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.9fr);
-    gap: 18px;
-    align-items: start;
-  }
-  .sl-chg-col {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    min-width: 0;
-  }
-  .sl-chg-section-title {
-    margin: 0 0 10px;
-    font-size: 13px;
-    font-weight: 600;
-    letter-spacing: .04em;
-    text-transform: uppercase;
-    color: var(--sl-text-secondary);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-  .sl-chg-input {
-    width: 100%;
-    height: 40px;
-    padding: 0 12px;
-    border-radius: 10px;
-    border: 1px solid var(--sl-line-strong);
-    background: var(--sl-bg);
-    color: var(--sl-text);
-    font-family: var(--sl-font);
-    font-size: 14px;
-    outline: none;
-  }
-  .sl-chg-input:focus {
-    border-color: var(--sl-text-secondary);
-  }
-  .sl-chg-num-input {
-    width: 92px;
-    height: 36px;
-    padding: 0 10px;
-    border-radius: 8px;
-    border: 1px solid var(--sl-line-strong);
-    background: var(--sl-bg);
-    color: var(--sl-text);
-    font-family: var(--sl-mono);
-    font-size: 15px;
-    font-weight: 600;
-    text-align: right;
-    outline: none;
-  }
-  .sl-chg-num-input:focus {
-    border-color: var(--sl-green);
-  }
-  .sl-chg-search-results {
-    margin-top: 8px;
-    max-height: 220px;
-    overflow-y: auto;
-    border: 1px solid var(--sl-line);
-    border-radius: 10px;
-    background: var(--sl-bg);
-  }
-  .sl-chg-result-btn {
-    width: 100%;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 10px;
-    padding: 9px 12px;
-    border: 0;
-    border-bottom: 1px solid var(--sl-line-subtle);
-    background: transparent;
-    color: var(--sl-text);
-    text-align: left;
-    cursor: pointer;
-    font-size: 13px;
-  }
-  .sl-chg-result-btn:last-child { border-bottom: 0; }
-  .sl-chg-result-btn:hover, .sl-chg-result-btn:focus-visible {
-    background: var(--sl-elevated);
-    outline: none;
-  }
-  .sl-chg-selected-list {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    margin-top: 12px;
-  }
-  .sl-chg-orig-card {
-    background: var(--sl-bg);
-    border: 1px solid var(--sl-line-strong);
-    border-radius: 12px;
-    padding: 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-  .sl-chg-pill-row {
-    display: flex;
-    gap: 6px;
-    flex-wrap: wrap;
-    align-items: center;
-  }
-  .sl-chg-pill {
-    height: 28px;
-    padding: 0 10px;
-    border-radius: 999px;
-    border: 1px solid var(--sl-line-strong);
-    background: transparent;
-    color: var(--sl-text-secondary);
-    font-size: 12px;
-    font-weight: 500;
-    cursor: pointer;
-  }
-  .sl-chg-pill:hover, .sl-chg-pill[aria-pressed="true"] {
-    background: var(--sl-elevated);
-    color: var(--sl-text);
-    border-color: var(--sl-text-secondary);
-  }
-  .sl-chg-sugs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 12px;
-  }
-  .sl-chg-sug-btn {
-    padding: 8px 12px;
-    border-radius: 10px;
-    border: 1px solid var(--sl-line-strong);
-    background: var(--sl-bg);
-    color: var(--sl-text);
-    font-size: 13px;
-    text-align: left;
-    cursor: pointer;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .sl-chg-sug-btn:hover, .sl-chg-sug-btn.active {
-    border-color: var(--sl-green);
-    background: rgba(74, 222, 128, .08);
-  }
-  .sl-chg-dest-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr) 88px auto;
-    gap: 8px;
-    align-items: center;
-    padding: 10px;
-    border-radius: 10px;
-    background: var(--sl-bg);
-    border: 1px solid var(--sl-line);
-  }
-  .sl-chg-field-label {
-    display: block;
-    font-size: 12px;
-    color: var(--sl-text-secondary);
-    margin-bottom: 5px;
-  }
-  .sl-chg-kbd-hint {
-    font-size: 12px;
-    color: var(--sl-text-label);
-    margin-top: 8px;
-  }
-
-  /* Móvil referencia 06-cambiar-movil.png */
-  .sl-chg-mob-wrap {
-    max-width: 440px;
-    margin: 0 auto;
-    padding: 12px 16px 28px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-  .sl-chg-mob-top {
-    display: grid;
-    grid-template-columns: 40px 1fr 40px;
-    align-items: center;
-    margin-bottom: 4px;
-  }
-  .sl-chg-mob-close {
-    width: 38px;
-    height: 38px;
-    border-radius: 50%;
-    border: 1px solid var(--sl-line-strong);
-    background: var(--sl-panel);
-    color: var(--sl-text);
-    font-size: 18px;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .sl-chg-mob-cards {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .sl-chg-mob-card {
-    background: var(--sl-panel);
-    border: 1px solid var(--sl-line);
-    border-radius: 18px;
-    padding: 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-  .sl-chg-mob-card.active {
-    border-color: var(--sl-line-strong);
-  }
-  .sl-chg-mob-swap {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    transform: translate(-50%, -50%);
-    width: 36px;
-    height: 36px;
-    border-radius: 50%;
-    background: var(--sl-bg);
-    border: 1px solid var(--sl-line-strong);
-    color: var(--sl-text);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 15px;
-    z-index: 2;
-    pointer-events: none;
-  }
-  .sl-chg-mob-big {
-    font-family: var(--sl-mono);
-    font-size: 30px;
-    font-weight: 700;
-    letter-spacing: -.03em;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-  .sl-chg-mob-stepper {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .sl-chg-mob-step-btn {
-    width: 32px;
-    height: 32px;
-    border-radius: 8px;
-    border: 1px solid var(--sl-line-strong);
-    background: var(--sl-bg);
-    color: var(--sl-text);
-    font-size: 16px;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .sl-chg-mob-info {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-    padding: 4px 2px;
-    font-size: 13px;
-    color: var(--sl-text-secondary);
-  }
-  .sl-chg-mob-keypad {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 6px;
-    margin-top: 8px;
-  }
-  .sl-chg-mob-key {
-    height: 50px;
-    border-radius: 12px;
-    border: 0;
-    background: transparent;
-    color: var(--sl-text);
-    font: 500 24px var(--sl-font);
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .sl-chg-mob-key:active {
-    background: var(--sl-elevated);
-  }
-  .sl-chg-mob-cta {
-    width: 100%;
-    height: 52px;
-    border-radius: 999px;
-    border: 0;
-    background: var(--sl-btn-bg);
-    color: var(--sl-btn-text);
-    font: 700 16px var(--sl-font);
-    cursor: pointer;
-    margin-top: 6px;
-  }
-  .sl-chg-mob-cta:disabled {
-    opacity: .38;
-    cursor: not-allowed;
-  }
-</style>
-
-<section id="viewCambiar" class="sl-hidden" aria-label="Cambiar confección">
-  <!-- ÉXITO / DESHACER (compartido ordenador y móvil) -->
-  <div id="chgExitoWrap" class="sl-page-wrap sl-hidden" aria-live="polite">
-    <div class="sl-card-flat" style="border-color:rgba(74,222,128,.35);max-width:640px;margin:0 auto;width:100%">
-      <div style="display:flex;align-items:center;gap:10px">
-        <span style="width:32px;height:32px;border-radius:50%;background:rgba(74,222,128,.16);color:var(--sl-green);display:inline-flex;align-items:center;justify-content:center;font-weight:700">✓</span>
+    <div id="chgFormWrap">
+      <div class="sl3-page-head">
         <div>
-          <div style="font-size:17px;font-weight:700;color:var(--sl-green)">Cambio registrado</div>
-          <div id="chgExitoResumen" style="font-size:14px;color:var(--sl-text);margin-top:2px"></div>
-        </div>
-      </div>
-      <div id="chgExitoDetalle" style="font-size:13px;color:var(--sl-text-secondary);margin-top:10px"></div>
-
-      <!-- Vista previa de anulación antes de deshacer -->
-      <div id="chgDeshacerPreview" class="sl-hidden" style="margin-top:14px;padding:12px 14px;border-radius:12px;background:var(--sl-bg);border:1px solid var(--sl-line-strong)">
-        <div style="font-size:13px;font-weight:600;color:var(--sl-amber)">Vista previa al deshacer</div>
-        <div id="chgDeshacerBody" style="font-size:13px;color:var(--sl-text-secondary);margin-top:6px;line-height:1.5"></div>
-        <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
-          <button type="button" id="btnChgConfirmarDeshacer" class="sl-btn" style="background:var(--sl-red);color:#0A0A0B">Sí, deshacer cambio</button>
-          <button type="button" id="btnChgCancelarDeshacer" class="sl-ghost">Cancelar</button>
+          <h1 id="chgTitulo" class="sl3-page-title">Elige qué cambias</h1>
         </div>
       </div>
 
-      <div id="chgExitoError" class="sl-alert-box error sl-hidden" role="alert" style="margin-top:12px"></div>
+      <div id="chgErrorBox" class="sl3-banner is-red sl-hidden" role="alert"></div>
+      <div id="chgAvisoRinde" class="sl3-banner is-amber sl-hidden" role="status" aria-live="polite"></div>
 
-      <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">
-        <button type="button" id="btnChgOtroCambio" class="sl-btn sl-btn-lg">Otro cambio</button>
-        <button type="button" id="btnChgVerPartida" class="sl-ghost sl-btn-lg sl-hidden">Ver partida destino</button>
-        <button type="button" id="btnChgDeshacer" class="sl-ghost sl-btn-lg" style="color:var(--sl-amber);border-color:rgba(251,191,36,.35)">Deshacer</button>
-        <button type="button" id="btnChgIrExistencias" class="sl-ghost sl-btn-lg">Existencias</button>
+      <!-- Origen -->
+      <button type="button" id="btnChgElegirOrig" class="sl3-chg-pick-row" aria-label="Elegir origen">
+        <span class="sl3-chg-pick-left">
+          <span id="chgOrigDot" class="sl3-dot sl3-dot-lg sl-hidden" aria-hidden="true"></span>
+          <span class="sl3-chg-pick-copy">
+            <span class="sl3-chg-pick-label">Sale de</span>
+            <span id="chgOrigNombre" class="sl3-chg-pick-main is-empty txt-corte">Elegir partida de origen</span>
+            <span id="chgOrigFechas" class="sl3-chg-pick-dates txt-corte"></span>
+          </span>
+        </span>
+        <span class="sl3-chg-pick-right">
+          <span id="chgOrigDisp" class="sl3-muted"></span>
+          <span aria-hidden="true">›</span>
+        </span>
+      </button>
+
+      <!-- Destino -->
+      <button type="button" id="btnChgElegirDest" class="sl3-chg-pick-row" aria-label="Elegir destino">
+        <span class="sl3-chg-pick-left">
+          <span id="chgDestDot" class="sl3-dot sl3-dot-lg sl-hidden" aria-hidden="true"></span>
+          <span class="sl3-chg-pick-copy">
+            <span class="sl3-chg-pick-label">Pasa a</span>
+            <span id="chgDestNombre" class="sl3-chg-pick-main is-empty txt-corte">Elegir destino</span>
+            <span id="chgDestMeta" class="sl3-chg-pick-dates txt-corte"></span>
+          </span>
+        </span>
+        <span class="sl3-chg-pick-right">
+          <span id="chgDestCajas" class="sl3-muted"></span>
+          <span aria-hidden="true">›</span>
+        </span>
+      </button>
+
+      <!-- Cifra grande + porcentajes -->
+      <div class="sl3-chg-qty-block">
+        <button type="button" id="btnChgFocusOrig" class="sl3-chg-big-num is-zero" aria-label="Cajas que cambian">0</button>
+        <div id="chgQtySub" class="sl3-muted">cajas</div>
+        <div class="sl3-chg-pcts" role="group" aria-label="Atajos de cantidad">
+          <button type="button" class="sl3-chg-pct" data-chg-pct="0.25">25 %</button>
+          <button type="button" class="sl3-chg-pct" data-chg-pct="0.5">50 %</button>
+          <button type="button" class="sl3-chg-pct" data-chg-pct="1">Todas</button>
+        </div>
+      </div>
+
+      <!-- Cajas destino si difiere la proporción -->
+      <div id="chgDestQtyRow" class="sl3-chg-destrio-row sl-hidden">
+        <div>
+          <div>Cajas de destino</div>
+          <div id="chgPropInfo" class="sl3-muted"></div>
+        </div>
+        <div class="sl3-chg-stepper">
+          <button type="button" id="btnChgDestMenos" class="sl3-chg-step-btn" aria-label="Restar caja de destino">−</button>
+          <button type="button" id="btnChgFocusDest" class="sl3-chg-step-val sl3-btn-ghost sl3-btn-sm" aria-label="Editar cajas de destino">0</button>
+          <button type="button" id="btnChgDestMas" class="sl3-chg-step-btn" aria-label="Sumar caja de destino">+</button>
+        </div>
+      </div>
+
+      <!-- Destrío -->
+      <div class="sl3-chg-destrio-row">
+        <div>
+          <div>Destrío</div>
+          <div id="chgDestrioHint" class="sl3-muted">Cajas que se pierden</div>
+        </div>
+        <div class="sl3-chg-stepper">
+          <button type="button" id="btnChgSinDestrio" class="sl3-btn-ghost sl3-btn-sm">Sin destrío</button>
+          <button type="button" id="btnChgDestrioMenos" class="sl3-chg-step-btn" aria-label="Restar caja de destrío">−</button>
+          <span id="chgDestrioVal" class="sl3-chg-step-val" aria-live="polite">0</span>
+          <button type="button" id="btnChgDestrioMas" class="sl3-chg-step-btn" aria-label="Sumar caja de destrío">+</button>
+        </div>
+      </div>
+
+      <!-- Teclado numérico -->
+      <div id="chgKeypad" class="sl3-chg-keypad" role="group" aria-label="Teclado numérico">
+        <button type="button" class="sl3-chg-key" data-chg-key="1">1</button>
+        <button type="button" class="sl3-chg-key" data-chg-key="2">2</button>
+        <button type="button" class="sl3-chg-key" data-chg-key="3">3</button>
+        <button type="button" class="sl3-chg-key" data-chg-key="4">4</button>
+        <button type="button" class="sl3-chg-key" data-chg-key="5">5</button>
+        <button type="button" class="sl3-chg-key" data-chg-key="6">6</button>
+        <button type="button" class="sl3-chg-key" data-chg-key="7">7</button>
+        <button type="button" class="sl3-chg-key" data-chg-key="8">8</button>
+        <button type="button" class="sl3-chg-key" data-chg-key="9">9</button>
+        <button type="button" class="sl3-chg-key" data-chg-key="clear" aria-label="Borrar cantidad">C</button>
+        <button type="button" class="sl3-chg-key" data-chg-key="0">0</button>
+        <button type="button" class="sl3-chg-key" data-chg-key="back" aria-label="Borrar última cifra">⌫</button>
+      </div>
+
+      <!-- Línea gris FIFO + fecha -->
+      <div id="chgFifoLinea" class="sl3-chg-fifo-note">Fecha del cambio: hoy</div>
+
+      <div class="sl3-flat-row-actions">
+        <button type="button" id="btnChgFechaHoy" class="sl3-btn-ghost sl3-btn-sm">Hoy</button>
+        <button type="button" id="btnChgFechaAyer" class="sl3-btn-ghost sl3-btn-sm">Ayer</button>
+        <input id="chgFecha" type="date" class="sl3-input sl-hidden" aria-label="Fecha del cambio">
+      </div>
+
+      <!-- Botón principal dinámico -->
+      <div class="sl3-divider-top">
+        <button type="button" id="btnChgConfirmar" class="sl3-btn sl3-btn-primary sl3-chg-submit" data-solo-escritura="1" disabled>Cambiar</button>
+        <button type="button" id="btnChgMobConfirmar" class="sl-hidden" data-solo-escritura="1" aria-hidden="true" tabindex="-1">Cambiar</button>
       </div>
     </div>
-  </div>
 
-  <!-- VISTA ORDENADOR (>= 1024px) -->
-  <div id="chgDesktopWrap" class="sl-page-wrap sl-chg-desktop">
-    <div class="sl-page-header">
-      <div style="display:flex;align-items:center;gap:10px;min-width:0">
-        <button type="button" id="btnVolverCambiar" class="sl-icon-btn" aria-label="Volver a existencias">
-          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"></path></svg>
-        </button>
-        <div style="min-width:0">
-          <h1 class="sl-page-title">Cambiar confección</h1>
-          <p class="sl-page-sub">Pasa cajas de una o varias partidas a otro formato o artículo. Navegable con Tab, Intro y Esc.</p>
-        </div>
+    <!-- Selector de origen / destino (capa sin tarjetas) -->
+    <div id="chgPickerWrap" class="sl-hidden" role="region" aria-label="Selector de partida o destino">
+      <div class="sl3-head-bar">
+        <h2 id="chgPickerTitulo" class="sl3-section-title">Elegir origen</h2>
+        <button type="button" id="btnChgPickerCerrar" class="sl3-icon-btn" aria-label="Cerrar selector">✕</button>
+      </div>
+      <input id="chgPickerBuscar" type="search" class="sl3-input" placeholder="Buscar variedad, calibre o envase…" aria-label="Buscar en selector">
+      <div id="chgPickerSugerencias" class="sl3-divider-top sl-hidden"></div>
+      <div id="chgPickerLista" class="sl3-divider-top"></div>
+      <div id="chgPickerManual" class="sl3-chg-extra sl-hidden">
+        <div class="sl3-muted">Otro destino (nombre de Hispatec)</div>
+        <input id="chgManualArt" type="text" class="sl3-input" placeholder="Artículo de destino" aria-label="Artículo de destino">
+        <input id="chgManualEnv" type="text" class="sl3-input" placeholder="Envase de destino" aria-label="Envase de destino">
+        <button type="button" id="btnChgManualAplicar" class="sl3-btn">Usar este destino</button>
       </div>
     </div>
 
-    <div id="chgErrorBox" class="sl-alert-box error sl-hidden" role="alert"></div>
+    <!-- Resultado tras confirmar + Deshacer -->
+    <div id="chgExitoWrap" class="sl-hidden">
+      <div class="sl3-banner is-green" role="status" aria-live="polite">Cambio registrado</div>
+      <h2 id="chgExitoResumen" class="sl3-page-title"></h2>
+      <p id="chgExitoDetalle" class="sl3-page-sub"></p>
+      <div id="chgExitoError" class="sl3-banner is-red sl-hidden" role="alert"></div>
 
-    <div class="sl-chg-grid">
-      <!-- COLUMNA IZQUIERDA: ORIGEN + DESTINO -->
-      <div class="sl-chg-col">
-        <!-- 1. ORIGEN -->
-        <section class="sl-card-flat" aria-labelledby="lblChgOrigen">
-          <h2 id="lblChgOrigen" class="sl-chg-section-title">
-            <span>1. Origen · partidas vivas</span>
-            <span id="chgOrigenTotalPill" class="sl-count-pill">0 cj</span>
-          </h2>
-          <input id="chgOrigenBuscar" type="search" class="sl-chg-input" placeholder="Buscar partida (ej. rosa cart, moresco, volley…)" aria-label="Buscar partida de origen" autocomplete="off">
-          <div id="chgOrigenResultados" class="sl-chg-search-results" role="listbox" aria-label="Partidas disponibles"></div>
-          <div id="chgOrigenSeleccionadas" class="sl-chg-selected-list"></div>
-        </section>
-
-        <!-- 2. DESTINO -->
-        <section class="sl-card-flat" aria-labelledby="lblChgDestino">
-          <h2 id="lblChgDestino" class="sl-chg-section-title">
-            <span>2. Destino</span>
-            <span id="chgDestinoTotalPill" class="sl-count-pill">0 cj</span>
-          </h2>
-
-          <div id="chgSugerenciasBlock" class="sl-hidden">
-            <div style="font-size:12px;color:var(--sl-text-secondary);margin-bottom:6px">Habituales para este origen</div>
-            <div id="chgSugerenciasWrap" class="sl-chg-sugs"></div>
-          </div>
-
-          <div id="chgProporcionHint" class="sl-hidden" style="font-size:13px;color:var(--sl-green);margin-bottom:10px"></div>
-
-          <datalist id="chgCatalogoArticulos"></datalist>
-          <datalist id="chgCatalogoEnvases"></datalist>
-          <div id="chgDestinosList" style="display:flex;flex-direction:column;gap:8px"></div>
-
-          <div id="chgCatalogoRapidoWrap" style="margin-top:10px">
-            <label class="sl-chg-field-label" for="chgDestinoBuscarCat">Elegir combinación de Hispatec (CATALOGO)</label>
-            <input id="chgDestinoBuscarCat" type="search" class="sl-chg-input" placeholder="Filtrar artículo + envase conocidos…" autocomplete="off">
-            <div id="chgDestinoCatResultados" class="sl-chg-search-results sl-hidden"></div>
-          </div>
-
-          <div id="chgAvisoNombreNuevo" class="sl-alert-box amber sl-hidden" style="margin-top:10px">
-            <b>Aviso:</b> nombre que nunca ha aparecido en Hispatec. Revisa que coincida exactamente con Hispatec.
-          </div>
-
-          <div style="margin-top:10px">
-            <button type="button" id="btnChgAnadirDestino" class="sl-ghost">+ Añadir otro destino</button>
-          </div>
-        </section>
-      </div>
-
-      <!-- COLUMNA DERECHA: DESTRÍO, FECHA Y CONFIRMAR -->
-      <div class="sl-chg-col">
-        <section class="sl-card-flat" aria-labelledby="lblChgDetalles">
-          <h2 id="lblChgDetalles" class="sl-chg-section-title">3. Destrío y fecha</h2>
-
-          <div style="margin-bottom:14px">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px">
-              <label class="sl-chg-field-label" for="chgDestrioCajas" style="margin:0">
-                Destrío (cajas) <span id="chgDestrioReqTag" style="color:var(--sl-amber)"></span>
-              </label>
-              <button type="button" id="btnChgSinDestrio" class="sl-chg-pill">Sin destrío (0)</button>
-            </div>
-            <div style="display:flex;gap:10px;align-items:center">
-              <input id="chgDestrioCajas" type="number" min="0" step="1" class="sl-chg-input" placeholder="Escribe 0 o más…" style="font-family:var(--sl-mono);font-weight:600">
-              <input id="chgDestrioKg" type="number" min="0" step="0.1" class="sl-chg-input" placeholder="Kg (opcional)" style="width:140px;font-family:var(--sl-mono)">
-            </div>
-          </div>
-
-          <div style="margin-bottom:14px">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px">
-              <label class="sl-chg-field-label" for="chgFecha" style="margin:0">Fecha del cambio</label>
-              <div class="sl-chg-pill-row">
-                <button type="button" id="btnChgFechaHoy" class="sl-chg-pill">Hoy</button>
-                <button type="button" id="btnChgFechaAyer" class="sl-chg-pill">Ayer</button>
-              </div>
-            </div>
-            <input id="chgFecha" type="date" class="sl-chg-input">
-          </div>
-
-          <div style="margin-bottom:14px">
-            <label class="sl-chg-field-label" for="chgObs">Observaciones (opcional)</label>
-            <input id="chgObs" type="text" class="sl-chg-input" placeholder="Ej. Confección tarrinas 500 g">
-          </div>
-
-          <div id="chgAvisoRinde" class="sl-alert-box amber sl-hidden" style="margin-bottom:14px"></div>
-
-          <div style="display:flex;gap:10px;flex-wrap:wrap" data-solo-escritura="1">
-            <button type="button" id="btnChgConfirmar" class="sl-btn sl-btn-lg" style="flex:1" data-solo-escritura="1">Confirmar cambio</button>
-            <button type="button" id="btnChgCancelar" class="sl-ghost sl-btn-lg">Cancelar</button>
-          </div>
-          <div class="sl-chg-kbd-hint">Teclado: Tab / Intro para avanzar · Esc para cancelar</div>
-        </section>
-      </div>
-    </div>
-  </div>
-
-  <!-- VISTA MÓVIL (< 1024px, referencia 06-cambiar-movil.png) -->
-  <div id="chgMobileWrap" class="sl-chg-mobile">
-    <div class="sl-chg-mob-wrap">
-      <div class="sl-chg-mob-top">
-        <button type="button" id="btnChgMobCerrar" class="sl-chg-mob-close" aria-label="Cerrar">✕</button>
-        <div style="text-align:center;font-size:17px;font-weight:700">Cambiar</div>
-        <span></span>
-      </div>
-
-      <div id="chgMobError" class="sl-alert-box error sl-hidden" role="alert"></div>
-
-      <div class="sl-chg-mob-cards">
-        <!-- Tarjeta DE -->
-        <div id="chgMobDeCard" class="sl-chg-mob-card active">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
-            <button type="button" id="btnChgMobElegirOrig" style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;background:transparent;border:0;color:var(--sl-text);text-align:left;padding:0;cursor:pointer">
-              <span id="chgMobOrigDot" style="width:32px;height:32px;border-radius:50%;background:rgba(245,163,181,.18);display:flex;align-items:center;justify-content:center;flex:none"><span style="width:12px;height:12px;border-radius:50%;background:#F5A3B5"></span></span>
-              <span style="min-width:0">
-                <span id="chgMobOrigNombre" style="display:block;font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Elegir partida</span>
-                <span id="chgMobOrigSub" style="display:block;font-size:12px;color:var(--sl-text-secondary)">Toca para elegir origen</span>
-              </span>
-            </button>
-            <button type="button" id="btnChgMobFocusOrig" class="sl-chg-mob-big" style="background:transparent;border:0;color:var(--sl-text);cursor:pointer;padding:0">0</button>
-          </div>
-          <div class="sl-chg-pill-row">
-            <button type="button" class="sl-chg-pill" data-mob-pct="0.25">25 %</button>
-            <button type="button" class="sl-chg-pill" data-mob-pct="0.5">50 %</button>
-            <button type="button" class="sl-chg-pill" data-mob-pct="1">Toda</button>
-          </div>
-        </div>
-
-        <div class="sl-chg-mob-swap" aria-hidden="true">⇅</div>
-
-        <!-- Tarjeta A -->
-        <div id="chgMobACard" class="sl-chg-mob-card">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
-            <button type="button" id="btnChgMobElegirDest" style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;background:transparent;border:0;color:var(--sl-text);text-align:left;padding:0;cursor:pointer">
-              <span style="width:32px;height:32px;border-radius:50%;background:rgba(236,72,153,.18);display:flex;align-items:center;justify-content:center;flex:none"><span style="width:12px;height:12px;border-radius:50%;background:#EC4899"></span></span>
-              <span style="min-width:0">
-                <span id="chgMobDestNombre" style="display:block;font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Elegir destino</span>
-                <span id="chgMobDestSub" style="display:block;font-size:12px;color:var(--sl-text-secondary)">Toca para elegir destino</span>
-              </span>
-            </button>
-            <button type="button" id="btnChgMobFocusDest" class="sl-chg-mob-big" style="background:transparent;border:0;color:var(--sl-green);cursor:pointer;padding:0">0</button>
-          </div>
-          <div style="display:flex;justify-content:space-between;align-items:center">
-            <span style="font-size:13px;color:var(--sl-text-secondary)">Ajustar</span>
-            <div class="sl-chg-mob-stepper">
-              <button type="button" id="btnChgMobDestMenos" class="sl-chg-mob-step-btn" aria-label="Restar 1 caja destino">−</button>
-              <button type="button" id="btnChgMobDestMas" class="sl-chg-mob-step-btn" aria-label="Sumar 1 caja destino">+</button>
-            </div>
-          </div>
+      <div id="chgDeshacerPreview" class="sl3-divider-top sl-hidden">
+        <div class="sl3-section-title">¿Deshacer este cambio?</div>
+        <div id="chgDeshacerBody" class="sl3-page-sub"></div>
+        <div class="sl3-cierre-actions">
+          <button type="button" id="btnChgConfirmarDeshacer" class="sl3-btn-danger">Confirmar deshacer</button>
+          <button type="button" id="btnChgCancelarDeshacer" class="sl3-btn-ghost">Cancelar</button>
         </div>
       </div>
 
-      <!-- Picker inline móvil (para elegir origen o destino) -->
-      <div id="chgMobPicker" class="sl-card-flat sl-hidden" style="padding:12px">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-          <b id="chgMobPickerTitle" style="font-size:13px">Elegir</b>
-          <button type="button" id="btnChgMobPickerCerrar" class="sl-chg-pill">Cerrar</button>
-        </div>
-        <div id="chgMobPickerList" style="display:flex;flex-direction:column;gap:6px;max-height:200px;overflow-y:auto"></div>
+      <div class="sl3-cierre-actions">
+        <button type="button" id="btnChgOtroCambio" class="sl3-btn sl3-btn-primary">Hacer otro cambio</button>
+        <button type="button" id="btnChgVerPartida" class="sl3-btn-ghost sl-hidden">Ver partida destino</button>
+        <button type="button" id="btnChgDeshacer" class="sl3-btn-ghost">Deshacer</button>
+        <button type="button" id="btnChgIrExistencias" class="sl3-btn-ghost">Ir a Inicio</button>
       </div>
-
-      <!-- Fila proporción + destrío -->
-      <div class="sl-chg-mob-info">
-        <span id="chgMobPropInfo"></span>
-        <div class="sl-chg-mob-stepper">
-          <span>Destrío</span>
-          <button type="button" id="btnChgMobSinDestrio" class="sl-chg-pill sl-hidden" style="height:26px;font-size:12px">Sin destrío</button>
-          <button type="button" id="btnChgMobDestrioMenos" class="sl-chg-mob-step-btn" aria-label="Restar destrío">−</button>
-          <span id="chgMobDestrioVal" class="sl-mono" style="min-width:20px;text-align:center;color:var(--sl-text);font-weight:700">—</span>
-          <button type="button" id="btnChgMobDestrioMas" class="sl-chg-mob-step-btn" aria-label="Sumar destrío">+</button>
-        </div>
-      </div>
-
-      <div id="chgMobAvisoRinde" class="sl-alert-box amber sl-hidden" style="padding:8px 10px;font-size:12px"></div>
-
-      <!-- Teclado numérico móvil -->
-      <div class="sl-chg-mob-keypad" id="chgMobKeypad">
-        <button type="button" class="sl-chg-mob-key" data-mob-key="1">1</button>
-        <button type="button" class="sl-chg-mob-key" data-mob-key="2">2</button>
-        <button type="button" class="sl-chg-mob-key" data-mob-key="3">3</button>
-        <button type="button" class="sl-chg-mob-key" data-mob-key="4">4</button>
-        <button type="button" class="sl-chg-mob-key" data-mob-key="5">5</button>
-        <button type="button" class="sl-chg-mob-key" data-mob-key="6">6</button>
-        <button type="button" class="sl-chg-mob-key" data-mob-key="7">7</button>
-        <button type="button" class="sl-chg-mob-key" data-mob-key="8">8</button>
-        <button type="button" class="sl-chg-mob-key" data-mob-key="9">9</button>
-        <span></span>
-        <button type="button" class="sl-chg-mob-key" data-mob-key="0">0</button>
-        <button type="button" class="sl-chg-mob-key" data-mob-key="back" aria-label="Borrar">⌫</button>
-      </div>
-
-      <button type="button" id="btnChgMobConfirmar" class="sl-chg-mob-cta" data-solo-escritura="1">Cambiar</button>
     </div>
   </div>
 </section>
 
 <script>
   (function () {
+    'use strict';
+
     function normTxt(s) {
-      if (window.SLApp && typeof window.SLApp.normalizarBusqueda === 'function') {
-        return window.SLApp.normalizarBusqueda(s);
-      }
       return String(s === null || s === undefined ? '' : s)
-        .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase().replace(/\s+/g, ' ').trim();
     }
 
     function normClave(s) {
@@ -573,77 +179,76 @@
       if (window.SLApp && typeof window.SLApp.nombreLegible === 'function') {
         return window.SLApp.nombreLegible(s);
       }
-      return String(s || '');
+      return String(s || '').trim();
     }
 
     function fmtNum(n) {
+      if (window.SLComun && typeof window.SLComun.fmt === 'function') return window.SLComun.fmt(n);
       return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
     }
 
     function fmtSignedLocal(n) {
-      if (window.SLApp && typeof window.SLApp.fmtSigned === 'function') {
-        return window.SLApp.fmtSigned(n);
-      }
-      const v = Math.round(Number(n) || 0);
+      if (window.SLComun && typeof window.SLComun.fmtSigned === 'function') return window.SLComun.fmtSigned(n);
+      var v = Math.round(Number(n) || 0);
       if (v > 0) return '+' + fmtNum(v);
       if (v < 0) return '−' + fmtNum(Math.abs(v));
       return '0';
     }
 
     function pluralLocal(n, sing, plur) {
-      if (window.SLApp && typeof window.SLApp.pluraliza === 'function') {
-        return window.SLApp.pluraliza(n, sing, plur);
-      }
-      const v = Math.round(Number(n) || 0);
+      var v = Math.round(Number(n) || 0);
       return fmtNum(v) + ' ' + (Math.abs(v) === 1 ? sing : plur);
     }
 
     function escHtml(s) {
+      if (window.SLComun && typeof window.SLComun.esc === 'function') return window.SLComun.esc(s);
       return String(s === null || s === undefined ? '' : s)
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
     }
 
     function fmtFechaCorta(iso) {
-      const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+      var m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
       return m ? (m[3] + '/' + m[2]) : (iso || '—');
+    }
+
+    function extraerCalibre(articulo) {
+      var s = String(articulo || '').toUpperCase();
+      var m = s.match(/\b(GGG|GG|MM|MMM|G|M|P|S\/C)\b/);
+      return m ? m[1] : '';
     }
 
     function hoyIsoLocal() {
       try {
-        const est = window.SLApp && typeof window.SLApp.obtenerEstadoActual === 'function'
+        var est = window.SLApp && typeof window.SLApp.obtenerEstadoActual === 'function'
           ? window.SLApp.obtenerEstadoActual() : null;
         if (est && est.inicio && est.inicio.fecha_referencia) {
           return String(est.inicio.fecha_referencia).slice(0, 10);
         }
       } catch (e) {}
-      const d = new Date();
+      var d = new Date();
       return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     }
 
     function restarDiasIso(iso, dias) {
-      const p = String(iso || '').split('-').map(Number);
+      var p = String(iso || '').split('-').map(Number);
       if (p.length !== 3) return iso;
-      const dt = new Date(Date.UTC(p[0], p[1] - 1, p[2] - dias));
+      var dt = new Date(Date.UTC(p[0], p[1] - 1, p[2] - dias));
       return dt.toISOString().slice(0, 10);
     }
 
     function formatearProporcion(p) {
-      const num = Number(p || 0);
+      var num = Number(p || 0);
       if (!Number.isFinite(num) || num <= 0) return '1';
       if (Math.abs(num - Math.round(num)) < 0.005) return String(Math.round(num));
       return num.toFixed(2).replace('.', ',');
     }
 
-    /**
-     * Calcula las cajas de destino a partir de las cajas de origen y una sugerencia,
-     * redondeando a caja entera (T-033 aceptación 1).
-     */
     function calcularDestinoSugerido(origenCajas, sugerencia) {
-      const orig = Math.max(0, Number(origenCajas) || 0);
-      const dests = (sugerencia && Array.isArray(sugerencia.destinos)) ? sugerencia.destinos : [];
+      var orig = Math.max(0, Number(origenCajas) || 0);
+      var dests = (sugerencia && Array.isArray(sugerencia.destinos)) ? sugerencia.destinos : [];
       return dests.map(function (d) {
-        const prop = Number(d.proporcion || (sugerencia && sugerencia.proporcion_total) || 1);
+        var prop = Number(d.proporcion || (sugerencia && sugerencia.proporcion_total) || 1);
         return {
           articulo: String(d.articulo || '').trim(),
           envase: String(d.envase || '').trim(),
@@ -653,38 +258,32 @@
       });
     }
 
-    /**
-     * Comprueba si algún destino cambia de envase respecto a algún origen.
-     */
     function cambiaEnvase(origenes, destinos) {
-      const origList = Array.isArray(origenes) ? origenes : [];
-      const destList = Array.isArray(destinos) ? destinos : [];
+      var origList = Array.isArray(origenes) ? origenes : [];
+      var destList = Array.isArray(destinos) ? destinos : [];
       if (origList.length === 0 || destList.length === 0) return false;
-      const envOrig = new Set(origList.map(function (o) { return normClave(o.envase); }).filter(Boolean));
+      var envOrig = new Set(origList.map(function (o) { return normClave(o.envase); }).filter(Boolean));
       return destList.some(function (d) {
-        const envD = normClave(d.envase);
+        var envD = normClave(d.envase);
         if (!envD) return false;
         if (envOrig.size === 0) return false;
         return !envOrig.has(envD) || envOrig.size > 1;
       });
     }
 
-    /**
-     * Valida un cambio en cliente (T-033 aceptación 1 y precisión 1).
-     */
     function validarCambio(datos) {
-      const d = datos || {};
-      const origenes = Array.isArray(d.origenes) ? d.origenes : [];
-      const destinos = Array.isArray(d.destinos) ? d.destinos : [];
-      const hoy = String(d.hoy || hoyIsoLocal()).slice(0, 10);
-      const fecha = String(d.fecha || '').trim();
+      var d = datos || {};
+      var origenes = Array.isArray(d.origenes) ? d.origenes : [];
+      var destinos = Array.isArray(d.destinos) ? d.destinos : [];
+      var hoy = String(d.hoy || hoyIsoLocal()).slice(0, 10);
+      var fecha = String(d.fecha || '').trim();
 
       if (origenes.length === 0) {
         return { ok: false, error: 'Elige al menos una partida de origen.' };
       }
-      for (let i = 0; i < origenes.length; i++) {
-        const o = origenes[i];
-        const cj = Number(o.cajas);
+      for (var i = 0; i < origenes.length; i++) {
+        var o = origenes[i];
+        var cj = Number(o.cajas);
         if (!Number.isInteger(cj) || cj <= 0) {
           return { ok: false, error: 'Indica un número entero mayor que 0 para las cajas de origen.' };
         }
@@ -695,25 +294,25 @@
       if (destinos.length === 0) {
         return { ok: false, error: 'Indica al menos un destino.' };
       }
-      for (let j = 0; j < destinos.length; j++) {
-        const dst = destinos[j];
+      for (var j = 0; j < destinos.length; j++) {
+        var dst = destinos[j];
         if (!String(dst.articulo || '').trim() || !String(dst.envase || '').trim()) {
           return { ok: false, error: 'Completa el artículo y el envase de destino.' };
         }
-        const cjD = Number(dst.cajas);
+        var cjD = Number(dst.cajas);
         if (!Number.isInteger(cjD) || cjD <= 0) {
           return { ok: false, error: 'Las cajas de destino deben ser un número entero mayor que 0.' };
         }
       }
 
-      const hayCambioEnv = cambiaEnvase(origenes, destinos);
-      const rawDest = d.destrioCajasRaw === null || d.destrioCajasRaw === undefined ? '' : String(d.destrioCajasRaw).trim();
+      var hayCambioEnv = cambiaEnvase(origenes, destinos);
+      var rawDest = d.destrioCajasRaw === null || d.destrioCajasRaw === undefined ? '' : String(d.destrioCajasRaw).trim();
       if (hayCambioEnv && rawDest === '') {
         return { ok: false, error: 'El destrío es obligatorio al cambiar de envase (0 es válido; pulsa «Sin destrío» si no hubo).' };
       }
-      let destrioCajas = 0;
+      var destrioCajas = 0;
       if (rawDest !== '') {
-        const parsed = Number(rawDest);
+        var parsed = Number(rawDest);
         if (!Number.isInteger(parsed) || parsed < 0) {
           return { ok: false, error: 'El destrío en cajas debe ser un entero mayor o igual que 0.' };
         }
@@ -731,14 +330,14 @@
     }
 
     function filtrarPartidasOrigen(partidas, query) {
-      const lista = (Array.isArray(partidas) ? partidas : []).slice().sort(function (a, b) {
+      var lista = (Array.isArray(partidas) ? partidas : []).slice().sort(function (a, b) {
         return String(a.fecha || '').localeCompare(String(b.fecha || ''));
       });
-      const q = normTxt(query);
+      var q = normTxt(query);
       if (!q) return lista;
-      const tokens = q.split(/\s+/).filter(Boolean);
+      var tokens = q.split(/\s+/).filter(Boolean);
       return lista.filter(function (p) {
-        const texto = normTxt([
+        var texto = normTxt([
           p.articulo, nombreLeg(p.articulo),
           p.envase, nombreLeg(p.envase),
           p.grupo, nombreLeg(p.grupo),
@@ -749,21 +348,20 @@
     }
 
     function esCombinacionConocida(articulo, envase, combinaciones) {
-      const art = normClave(articulo);
-      const env = normClave(envase);
+      var art = normClave(articulo);
+      var env = normClave(envase);
       if (!art || !env) return true;
-      const clave = art + '|' + env;
+      var clave = art + '|' + env;
       return (Array.isArray(combinaciones) ? combinaciones : []).some(function (c) {
         return (normClave(c.articulo) + '|' + normClave(c.envase)) === clave;
       });
     }
 
-    // --- Estado interactivo ---
-    const St = {
+    var St = {
       partidasVivas: [],
       combinaciones: [],
-      origenes: [], // { id_capa, articulo, envase, fecha, proveedor, disponibles, cajas, color }
-      destinos: [{ articulo: '', envase: '', cajas: 0 }],
+      origenes: [],
+      destinos: [],
       sugerencias: [],
       sugerenciaActiva: null,
       destrioCajasRaw: '',
@@ -773,16 +371,18 @@
       evaluacion: null,
       enviando: false,
       ultimoResultado: null,
-      mobCampoActivo: 'origen', // 'origen' | 'destino'
-      mobPickerModo: null // 'origen' | 'destino' | null
+      campoActivo: 'origen',
+      pickerModo: null
     };
 
     function recopilarPartidasVivas() {
-      const est = window.SLApp && typeof window.SLApp.obtenerEstadoActual === 'function'
+      var est = window.SLApp && typeof window.SLApp.obtenerEstadoActual === 'function'
         ? window.SLApp.obtenerEstadoActual() : null;
-      const vars = (est && est.inicio && Array.isArray(est.inicio.variedades)) ? est.inicio.variedades : [];
-      const lista = [];
+      var vars = (est && est.inicio && Array.isArray(est.inicio.variedades)) ? est.inicio.variedades : [];
+      var lista = [];
       vars.forEach(function (v) {
+        var umbral = Number(v.umbral_dias || v.dias_aviso || 4);
+        var colorBase = (Array.isArray(v.tipos) && v.tipos[0] && v.tipos[0].color) || v.color || '#71757E';
         (v.partidas || []).forEach(function (p) {
           if (Number(p.cajas || 0) > 0) {
             lista.push({
@@ -790,10 +390,12 @@
               articulo: p.articulo,
               envase: p.envase,
               fecha: p.fecha,
+              dias: Number(p.dias || 0),
+              antiguo: Number(p.dias || 0) >= umbral,
               proveedor: p.proveedor || '',
               disponibles: Number(p.cajas || 0),
               grupo: v.grupo || '',
-              color: v.color || '#4FA37C'
+              color: p.color || colorBase
             });
           }
         });
@@ -810,31 +412,9 @@
       return window.SLBridge.call('apiListarCombinacionesCatalogo')
         .then(function (res) {
           St.combinaciones = (res && Array.isArray(res.combinaciones)) ? res.combinaciones : [];
-          actualizarDatalists();
           return St.combinaciones;
         })
         .catch(function () { return St.combinaciones; });
-    }
-
-    function actualizarDatalists() {
-      const dlArt = document.getElementById('chgCatalogoArticulos');
-      const dlEnv = document.getElementById('chgCatalogoEnvases');
-      const arts = new Set();
-      const envs = new Set();
-      St.combinaciones.forEach(function (c) {
-        if (c.articulo) arts.add(c.articulo);
-        if (c.envase) envs.add(c.envase);
-      });
-      if (dlArt) {
-        dlArt.innerHTML = Array.from(arts).sort().map(function (a) {
-          return '<option value="' + escHtml(a) + '">';
-        }).join('');
-      }
-      if (dlEnv) {
-        dlEnv.innerHTML = Array.from(envs).sort().map(function (e) {
-          return '<option value="' + escHtml(e) + '">';
-        }).join('');
-      }
     }
 
     function totalOrigenCajas() {
@@ -845,6 +425,23 @@
       return St.destinos.reduce(function (acc, d) { return acc + (Number(d.cajas) || 0); }, 0);
     }
 
+    function textoBotonConfirmar() {
+      var totO = totalOrigenCajas();
+      if (St.origenes.length === 0 || totO <= 0) return 'Cambiar';
+      var o = St.origenes[0];
+      var d = St.destinos[0];
+      var calO = extraerCalibre(o && o.articulo);
+      var calD = extraerCalibre(d && d.articulo);
+      var base = 'Cambiar ' + pluralLocal(totO, 'caja', 'cajas');
+      if (calO && calD && calO !== calD) {
+        return base + ' ' + calO + ' → ' + calD;
+      }
+      if (d && d.articulo && cambiaEnvase(St.origenes, St.destinos)) {
+        return base + ' de envase';
+      }
+      return base;
+    }
+
     function cargarSugerenciasParaOrigen() {
       if (St.origenes.length === 0 || !window.SLBridge || typeof window.SLBridge.call !== 'function') {
         St.sugerencias = [];
@@ -852,7 +449,7 @@
         renderTodo();
         return Promise.resolve();
       }
-      const prim = St.origenes[0];
+      var prim = St.origenes[0];
       return window.SLBridge.call('apiSugerenciasCambio', prim.articulo, prim.envase)
         .then(function (sugs) {
           St.sugerencias = Array.isArray(sugs) ? sugs : [];
@@ -864,11 +461,11 @@
         });
     }
 
-    let evalTimer = null;
+    var evalTimer = null;
     function programarEvaluacion() {
       clearTimeout(evalTimer);
-      const totO = totalOrigenCajas();
-      const totD = totalDestinoCajas();
+      var totO = totalOrigenCajas();
+      var totD = totalDestinoCajas();
       if (totO <= 0 || totD <= 0 || !St.sugerenciaActiva || !window.SLBridge) {
         St.evaluacion = null;
         renderAvisoRinde();
@@ -885,427 +482,364 @@
     }
 
     function renderAvisoRinde() {
-      const boxDesk = document.getElementById('chgAvisoRinde');
-      const boxMob = document.getElementById('chgMobAvisoRinde');
-      const ev = St.evaluacion;
-      const mostrar = Boolean(ev && ev.rinde_distinto);
-      const txt = mostrar
-        ? ('Rinde distinto: 1 caja → ' + formatearProporcion(ev.real) + ' (lo habitual es ' + formatearProporcion(ev.esperado) + ', desviación ' + fmtSignedLocal(Math.round(ev.desviacion_pct)) + ' %). Puedes confirmar igualmente.')
-        : '';
-      [boxDesk, boxMob].forEach(function (el) {
-        if (!el) return;
-        if (mostrar) {
-          el.textContent = txt;
-          el.classList.remove('sl-hidden');
-        } else {
-          el.classList.add('sl-hidden');
-        }
-      });
-    }
-
-    function aplicarSugerencia(sug) {
-      St.sugerenciaActiva = sug;
-      const totO = totalOrigenCajas();
-      const calc = calcularDestinoSugerido(totO, sug);
-      if (calc.length > 0) {
-        St.destinos = calc.map(function (c) {
-          return { articulo: c.articulo, envase: c.envase, cajas: c.cajas, proporcion: c.proporcion };
-        });
+      var box = document.getElementById('chgAvisoRinde');
+      if (!box) return;
+      var ev = St.evaluacion;
+      if (ev && ev.rinde_distinto) {
+        box.textContent = 'Rinde distinto: 1 caja → ' + formatearProporcion(ev.real) + ' (lo habitual es ' + formatearProporcion(ev.esperado) + ', desviación ' + fmtSignedLocal(Math.round(ev.desviacion_pct)) + ' %). Puedes confirmar igualmente.';
+        box.classList.remove('sl-hidden');
+      } else {
+        box.classList.add('sl-hidden');
       }
-      renderTodo();
-      programarEvaluacion();
     }
 
-    function recalcularDestinosSiSugerencia() {
-      if (!St.sugerenciaActiva) return;
-      const totO = totalOrigenCajas();
-      const calc = calcularDestinoSugerido(totO, St.sugerenciaActiva);
-      if (calc.length === St.destinos.length) {
-        St.destinos = calc.map(function (c) {
-          return { articulo: c.articulo, envase: c.envase, cajas: c.cajas, proporcion: c.proporcion };
-        });
+    function sincronizarCajasDestino() {
+      var totO = totalOrigenCajas();
+      if (St.destinos.length === 0) return;
+      if (St.sugerenciaActiva) {
+        var calc = calcularDestinoSugerido(totO, St.sugerenciaActiva);
+        if (calc.length === St.destinos.length) {
+          St.destinos = calc.map(function (c) {
+            return { articulo: c.articulo, envase: c.envase, cajas: c.cajas, proporcion: c.proporcion };
+          });
+          return;
+        }
+      }
+      if (St.destinos.length === 1) {
+        var d0 = St.destinos[0];
+        var destrio = St.destrioCajasRaw !== '' ? Math.max(0, Number(St.destrioCajasRaw) || 0) : 0;
+        if (!cambiaEnvase(St.origenes, St.destinos)) {
+          d0.cajas = Math.max(0, totO - destrio);
+        } else if (!d0.cajas || d0.cajas === 0) {
+          d0.cajas = totO;
+        }
       }
     }
 
     function seleccionarPartidaOrigen(p, cajasIniciales) {
       if (!p) return;
-      const ya = St.origenes.find(function (o) { return o.id_capa === p.id_capa; });
-      if (ya) {
-        renderTodo();
-        return;
-      }
-      const cajas = cajasIniciales !== undefined ? cajasIniciales : p.disponibles;
-      St.origenes.push({
+      var cajas = cajasIniciales !== undefined ? Math.min(p.disponibles, Math.max(0, Math.round(Number(cajasIniciales) || 0))) : 0;
+      St.origenes = [{
         id_capa: p.id_capa,
         articulo: p.articulo,
         envase: p.envase,
         fecha: p.fecha,
-        proveedor: p.proveedor,
-        disponibles: p.disponibles,
-        cajas: Math.min(p.disponibles, Math.max(1, Math.round(Number(cajas) || p.disponibles))),
-        color: p.color
-      });
-      if (St.origenes.length === 1) {
-        cargarSugerenciasParaOrigen();
-      } else {
-        recalcularDestinosSiSugerencia();
-        renderTodo();
-        programarEvaluacion();
-      }
+        dias: Number(p.dias || 0),
+        antiguo: Boolean(p.antiguo),
+        proveedor: p.proveedor || '',
+        disponibles: Number(p.disponibles || 0),
+        cajas: cajas,
+        grupo: p.grupo || '',
+        color: p.color || '#71757E'
+      }];
+      St.campoActivo = 'origen';
+      sincronizarCajasDestino();
+      cargarSugerenciasParaOrigen();
+      renderTodo();
     }
 
-    function renderResultadosOrigen() {
-      const box = document.getElementById('chgOrigenResultados');
-      const inp = document.getElementById('chgOrigenBuscar');
-      if (!box) return;
-      const q = inp ? inp.value : '';
-      const filtradas = filtrarPartidasOrigen(St.partidasVivas, q).slice(0, 12);
-      if (filtradas.length === 0) {
-        box.innerHTML = '<div style="padding:10px 12px;font-size:13px;color:var(--sl-text-secondary)">No hay partidas vivas que coincidan.</div>';
+    function seleccionarDestino(articulo, envase, sugOpt) {
+      St.sugerenciaActiva = sugOpt || null;
+      var totO = totalOrigenCajas();
+      if (sugOpt) {
+        var calc = calcularDestinoSugerido(totO, sugOpt);
+        St.destinos = calc.map(function (c) {
+          return { articulo: c.articulo, envase: c.envase, cajas: c.cajas, proporcion: c.proporcion };
+        });
+      } else {
+        St.destinos = [{
+          articulo: String(articulo || '').trim(),
+          envase: String(envase || '').trim(),
+          cajas: totO > 0 ? totO : 0
+        }];
+      }
+      sincronizarCajasDestino();
+      renderTodo();
+      programarEvaluacion();
+    }
+
+    function abrirPicker(modo) {
+      St.pickerModo = modo;
+      var form = document.getElementById('chgFormWrap');
+      var pick = document.getElementById('chgPickerWrap');
+      var tit = document.getElementById('chgPickerTitulo');
+      var inp = document.getElementById('chgPickerBuscar');
+      var man = document.getElementById('chgPickerManual');
+      if (form) form.classList.add('sl-hidden');
+      if (pick) pick.classList.remove('sl-hidden');
+      if (tit) tit.textContent = modo === 'origen' ? 'Elegir origen' : 'Elegir destino';
+      if (inp) { inp.value = ''; }
+      if (man) man.classList.toggle('sl-hidden', modo !== 'destino');
+      renderPickerLista();
+    }
+
+    function cerrarPicker() {
+      St.pickerModo = null;
+      var form = document.getElementById('chgFormWrap');
+      var pick = document.getElementById('chgPickerWrap');
+      if (pick) pick.classList.add('sl-hidden');
+      if (form) form.classList.remove('sl-hidden');
+    }
+
+    function renderPickerLista() {
+      var listEl = document.getElementById('chgPickerLista');
+      var sugEl = document.getElementById('chgPickerSugerencias');
+      var inp = document.getElementById('chgPickerBuscar');
+      if (!listEl) return;
+      var q = inp ? inp.value : '';
+
+      if (St.pickerModo === 'origen') {
+        if (sugEl) sugEl.classList.add('sl-hidden');
+        var filtradas = filtrarPartidasOrigen(St.partidasVivas, q).slice(0, 20);
+        if (filtradas.length === 0) {
+          listEl.innerHTML = '<div class="sl3-muted">No hay partidas con stock que coincidan.</div>';
+          return;
+        }
+        listEl.innerHTML = filtradas.map(function (p) {
+          var fechaCls = p.antiguo ? 'sl3-amber' : 'sl3-muted';
+          return (
+            '<button type="button" class="sl3-chg-list-row" data-pick-orig="' + escHtml(p.id_capa) + '">' +
+            '<span class="sl3-chg-pick-left">' +
+            '<span class="sl3-dot" style="background:' + escHtml(p.color || '#71757E') + '" aria-hidden="true"></span>' +
+            '<span class="sl3-chg-pick-copy">' +
+            '<span class="txt-corte">' + escHtml(nombreLeg(p.articulo)) + '</span>' +
+            '<span class="' + fechaCls + ' txt-corte">' + escHtml(nombreLeg(p.envase) + ' · del ' + fmtFechaCorta(p.fecha)) + '</span>' +
+            '</span></span>' +
+            '<span class="sl3-num">' + escHtml(fmtNum(p.disponibles)) + ' cj</span>' +
+            '</button>'
+          );
+        }).join('');
+        listEl.querySelectorAll('[data-pick-orig]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var id = btn.getAttribute('data-pick-orig');
+            var p = St.partidasVivas.find(function (x) { return x.id_capa === id; });
+            if (p) {
+              seleccionarPartidaOrigen(p, 0);
+              cerrarPicker();
+            }
+          });
+        });
         return;
       }
-      box.innerHTML = filtradas.map(function (p) {
-        const elegida = St.origenes.some(function (o) { return o.id_capa === p.id_capa; });
+
+      // Modo destino: sugerencias habituales + catálogo
+      if (sugEl) {
+        if (St.sugerencias.length > 0 && !q) {
+          sugEl.classList.remove('sl-hidden');
+          sugEl.innerHTML = '<div class="sl3-muted">Habituales</div>' + St.sugerencias.map(function (s, idx) {
+            var d0 = s.destinos && s.destinos[0] ? s.destinos[0] : {};
+            return (
+              '<button type="button" class="sl3-chg-list-row" data-pick-sug="' + idx + '">' +
+              '<span class="sl3-chg-pick-copy">' +
+              '<span class="txt-corte">' + escHtml(nombreLeg(d0.articulo || '')) + '</span>' +
+              '<span class="sl3-muted txt-corte">' + escHtml(nombreLeg(d0.envase || '') + ' · 1 → ' + formatearProporcion(s.proporcion_total)) + '</span>' +
+              '</span>' +
+              '<span class="sl3-muted">' + escHtml(pluralLocal(s.veces || 1, 'vez', 'veces')) + '</span>' +
+              '</button>'
+            );
+          }).join('');
+          sugEl.querySelectorAll('[data-pick-sug]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+              var s = St.sugerencias[Number(btn.getAttribute('data-pick-sug'))];
+              if (s) {
+                seleccionarDestino('', '', s);
+                cerrarPicker();
+              }
+            });
+          });
+        } else {
+          sugEl.classList.add('sl-hidden');
+        }
+      }
+
+      var tokens = normTxt(q).split(/\s+/).filter(Boolean);
+      var fuente = St.combinaciones.length > 0
+        ? St.combinaciones
+        : St.partidasVivas.map(function (p) { return { articulo: p.articulo, envase: p.envase, color: p.color }; });
+      var vistos = {};
+      var combos = [];
+      fuente.forEach(function (c) {
+        var clave = normClave(c.articulo) + '|' + normClave(c.envase);
+        if (!c.articulo || !c.envase || vistos[clave]) return;
+        vistos[clave] = true;
+        var hay = normTxt(c.articulo + ' ' + nombreLeg(c.articulo) + ' ' + c.envase + ' ' + nombreLeg(c.envase));
+        if (tokens.length === 0 || tokens.every(function (tk) { return hay.indexOf(tk) >= 0; })) {
+          combos.push(c);
+        }
+      });
+      var top = combos.slice(0, 20);
+      if (top.length === 0) {
+        listEl.innerHTML = '<div class="sl3-muted">Sin coincidencias. Puedes escribir el artículo abajo.</div>';
+        return;
+      }
+      listEl.innerHTML = top.map(function (c, idx) {
         return (
-          '<button type="button" class="sl-chg-result-btn" data-add-orig="' + escHtml(p.id_capa) + '"' + (elegida ? ' style="opacity:.5"' : '') + '>' +
-          '<span><b>' + escHtml(nombreLeg(p.articulo)) + '</b> · ' + escHtml(nombreLeg(p.envase)) + '<br><span style="font-size:13px;color:var(--sl-text-secondary)">Entrada ' + escHtml(fmtFechaCorta(p.fecha)) + (p.proveedor ? ' · ' + escHtml(nombreLeg(p.proveedor)) : '') + '</span></span>' +
-          '<span class="sl-mono" style="font-weight:600">' + (elegida ? 'Elegida' : ('hay ' + fmtNum(p.disponibles))) + '</span>' +
+          '<button type="button" class="sl3-chg-list-row" data-pick-dest="' + idx + '">' +
+          '<span class="sl3-chg-pick-copy">' +
+          '<span class="txt-corte">' + escHtml(nombreLeg(c.articulo)) + '</span>' +
+          '<span class="sl3-muted txt-corte">' + escHtml(nombreLeg(c.envase)) + '</span>' +
+          '</span>' +
+          '<span aria-hidden="true">›</span>' +
           '</button>'
         );
       }).join('');
-
-      box.querySelectorAll('[data-add-orig]').forEach(function (btn) {
+      listEl.querySelectorAll('[data-pick-dest]').forEach(function (btn) {
         btn.addEventListener('click', function () {
-          const id = btn.getAttribute('data-add-orig');
-          const p = St.partidasVivas.find(function (x) { return x.id_capa === id; });
-          if (p) {
-            seleccionarPartidaOrigen(p);
-            setTimeout(function () {
-              const inpC = document.querySelector('[data-orig-cajas="' + id + '"]');
-              if (inpC) { inpC.focus(); inpC.select(); }
-            }, 30);
+          var c = top[Number(btn.getAttribute('data-pick-dest'))];
+          if (c) {
+            seleccionarDestino(c.articulo, c.envase, null);
+            cerrarPicker();
           }
         });
       });
     }
 
-    function renderDesktop() {
-      const totO = totalOrigenCajas();
-      const totD = totalDestinoCajas();
-      const pO = document.getElementById('chgOrigenTotalPill');
-      const pD = document.getElementById('chgDestinoTotalPill');
-      if (pO) pO.textContent = fmtNum(totO) + ' cj';
-      if (pD) pD.textContent = fmtNum(totD) + ' cj';
-
-      renderResultadosOrigen();
-
-      // Orígenes seleccionados
-      const selWrap = document.getElementById('chgOrigenSeleccionadas');
-      if (selWrap) {
-        if (St.origenes.length === 0) {
-          selWrap.innerHTML = '<div style="font-size:13px;color:var(--sl-text-secondary)">Elige una o varias partidas arriba (sale primero la más antigua).</div>';
-        } else {
-          selWrap.innerHTML = St.origenes.map(function (o, idx) {
-            return (
-              '<div class="sl-chg-orig-card">' +
-              '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px">' +
-              '<div style="min-width:0"><div style="font-weight:600">' + escHtml(nombreLeg(o.articulo)) + ' · ' + escHtml(nombreLeg(o.envase)) + '</div>' +
-              '<div style="font-size:12px;color:var(--sl-text-secondary)">Entrada ' + escHtml(fmtFechaCorta(o.fecha)) + ' · hay ' + fmtNum(o.disponibles) + '</div></div>' +
-              '<div style="display:flex;align-items:center;gap:6px">' +
-              '<input type="number" min="1" max="' + o.disponibles + '" step="1" class="sl-chg-num-input" data-orig-cajas="' + escHtml(o.id_capa) + '" value="' + o.cajas + '" aria-label="Cajas de origen">' +
-              '<button type="button" class="sl-chg-pill" data-del-orig="' + idx + '" aria-label="Quitar partida">✕</button>' +
-              '</div></div>' +
-              '<div class="sl-chg-pill-row">' +
-              '<button type="button" class="sl-chg-pill" data-orig-pct="' + idx + ':0.25">25 %</button>' +
-              '<button type="button" class="sl-chg-pill" data-orig-pct="' + idx + ':0.5">50 %</button>' +
-              '<button type="button" class="sl-chg-pill" data-orig-pct="' + idx + ':1">Toda</button>' +
-              '</div></div>'
-            );
-          }).join('');
-
-          selWrap.querySelectorAll('[data-orig-cajas]').forEach(function (inp) {
-            inp.addEventListener('input', function () {
-              const id = inp.getAttribute('data-orig-cajas');
-              const o = St.origenes.find(function (x) { return x.id_capa === id; });
-              if (!o) return;
-              o.cajas = Math.max(0, Math.round(Number(inp.value) || 0));
-              recalcularDestinosSiSugerencia();
-              actualizarResumenSinPerderFoco();
-              programarEvaluacion();
-            });
-            inp.addEventListener('keydown', function (e) {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                const sugBtn = document.querySelector('#chgSugerenciasWrap .sl-chg-sug-btn');
-                if (sugBtn) sugBtn.focus();
-                else {
-                  const dstInp = document.querySelector('#chgDestinosList input');
-                  if (dstInp) dstInp.focus();
-                }
-              }
-            });
-          });
-          selWrap.querySelectorAll('[data-orig-pct]').forEach(function (btn) {
-            btn.addEventListener('click', function () {
-              const parts = btn.getAttribute('data-orig-pct').split(':');
-              const idx = Number(parts[0]);
-              const pct = Number(parts[1]);
-              const o = St.origenes[idx];
-              if (!o) return;
-              o.cajas = Math.max(1, Math.round(o.disponibles * pct));
-              recalcularDestinosSiSugerencia();
-              renderTodo();
-              programarEvaluacion();
-            });
-          });
-          selWrap.querySelectorAll('[data-del-orig]').forEach(function (btn) {
-            btn.addEventListener('click', function () {
-              const idx = Number(btn.getAttribute('data-del-orig'));
-              St.origenes.splice(idx, 1);
-              if (St.origenes.length === 0) {
-                St.sugerencias = [];
-                St.sugerenciaActiva = null;
-              } else if (idx === 0) {
-                cargarSugerenciasParaOrigen();
-                return;
-              }
-              recalcularDestinosSiSugerencia();
-              renderTodo();
-              programarEvaluacion();
-            });
-          });
-        }
-      }
-
-      // Sugerencias habituales
-      const sugBlock = document.getElementById('chgSugerenciasBlock');
-      const sugWrap = document.getElementById('chgSugerenciasWrap');
-      if (sugBlock && sugWrap) {
-        if (St.sugerencias.length === 0) {
-          sugBlock.classList.add('sl-hidden');
-        } else {
-          sugBlock.classList.remove('sl-hidden');
-          sugWrap.innerHTML = St.sugerencias.map(function (s, idx) {
-            const nombre = (s.destinos || []).map(function (d) {
-              return nombreLeg(d.articulo) + ' · ' + nombreLeg(d.envase);
-            }).join(' + ');
-            const activa = St.sugerenciaActiva === s;
-            return (
-              '<button type="button" class="sl-chg-sug-btn' + (activa ? ' active' : '') + '" data-sug-idx="' + idx + '">' +
-              '<span style="font-weight:600">' + escHtml(nombre) + '</span>' +
-              '<span style="font-size:12px;color:var(--sl-text-secondary)">1 caja → ' + escHtml(formatearProporcion(s.proporcion_total)) + ' · usado ' + escHtml(pluralLocal(s.veces, 'vez', 'veces')) + '</span>' +
-              '</button>'
-            );
-          }).join('');
-          sugWrap.querySelectorAll('[data-sug-idx]').forEach(function (btn) {
-            btn.addEventListener('click', function () {
-              const s = St.sugerencias[Number(btn.getAttribute('data-sug-idx'))];
-              if (s) {
-                aplicarSugerencia(s);
-                const destrioInp = document.getElementById('chgDestrioCajas');
-                if (destrioInp) destrioInp.focus();
-              }
-            });
-          });
-        }
-      }
-
-      // Hint proporción habitual
-      const propHint = document.getElementById('chgProporcionHint');
-      if (propHint) {
-        if (St.sugerenciaActiva && totO > 0) {
-          propHint.textContent = fmtNum(totO) + ' → ' + fmtNum(totD) + ' · 1 caja → ' + formatearProporcion(St.sugerenciaActiva.proporcion_total) + ' · lo habitual';
-          propHint.classList.remove('sl-hidden');
-        } else {
-          propHint.classList.add('sl-hidden');
-        }
-      }
-
-      // Filas de destino
-      const dstList = document.getElementById('chgDestinosList');
-      if (dstList) {
-        dstList.innerHTML = St.destinos.map(function (d, idx) {
-          return (
-            '<div class="sl-chg-dest-row">' +
-            '<input type="text" list="chgCatalogoArticulos" class="sl-chg-input" data-dst-art="' + idx + '" value="' + escHtml(d.articulo) + '" placeholder="Artículo Hispatec" aria-label="Artículo de destino">' +
-            '<input type="text" list="chgCatalogoEnvases" class="sl-chg-input" data-dst-env="' + idx + '" value="' + escHtml(d.envase) + '" placeholder="Envase Hispatec" aria-label="Envase de destino">' +
-            '<input type="number" min="1" step="1" class="sl-chg-num-input" style="width:100%" data-dst-cajas="' + idx + '" value="' + (d.cajas > 0 ? d.cajas : '') + '" placeholder="Cajas" aria-label="Cajas de destino">' +
-            (St.destinos.length > 1 ? '<button type="button" class="sl-chg-pill" data-del-dst="' + idx + '" aria-label="Quitar destino">✕</button>' : '<span></span>') +
-            '</div>'
-          );
-        }).join('');
-
-        dstList.querySelectorAll('[data-dst-art]').forEach(function (inp) {
-          inp.addEventListener('input', function () {
-            const idx = Number(inp.getAttribute('data-dst-art'));
-            St.destinos[idx].articulo = inp.value;
-            actualizarAvisosDestino();
-          });
-        });
-        dstList.querySelectorAll('[data-dst-env]').forEach(function (inp) {
-          inp.addEventListener('input', function () {
-            const idx = Number(inp.getAttribute('data-dst-env'));
-            St.destinos[idx].envase = inp.value;
-            actualizarAvisosDestino();
-          });
-        });
-        dstList.querySelectorAll('[data-dst-cajas]').forEach(function (inp) {
-          inp.addEventListener('input', function () {
-            const idx = Number(inp.getAttribute('data-dst-cajas'));
-            St.destinos[idx].cajas = Math.max(0, Math.round(Number(inp.value) || 0));
-            actualizarResumenSinPerderFoco();
-            programarEvaluacion();
-          });
-          inp.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              const dInp = document.getElementById('chgDestrioCajas');
-              if (dInp) dInp.focus();
-            }
-          });
-        });
-        dstList.querySelectorAll('[data-del-dst]').forEach(function (btn) {
-          btn.addEventListener('click', function () {
-            St.destinos.splice(Number(btn.getAttribute('data-del-dst')), 1);
-            renderTodo();
-            programarEvaluacion();
-          });
-        });
-      }
-
-      // Destrío y fecha
-      const dInp = document.getElementById('chgDestrioCajas');
-      if (dInp && document.activeElement !== dInp) dInp.value = St.destrioCajasRaw;
-      const kgInp = document.getElementById('chgDestrioKg');
-      if (kgInp && document.activeElement !== kgInp) kgInp.value = St.destrioKg;
-      const fInp = document.getElementById('chgFecha');
-      if (fInp) {
-        fInp.max = hoyIsoLocal();
-        if (document.activeElement !== fInp) fInp.value = St.fecha;
-      }
-      const oInp = document.getElementById('chgObs');
-      if (oInp && document.activeElement !== oInp) oInp.value = St.observaciones;
-
-      actualizarAvisosDestino();
-      renderAvisoRinde();
-    }
-
-    function actualizarResumenSinPerderFoco() {
-      const pO = document.getElementById('chgOrigenTotalPill');
-      const pD = document.getElementById('chgDestinoTotalPill');
-      const totO = totalOrigenCajas();
-      const totD = totalDestinoCajas();
-      if (pO) pO.textContent = fmtNum(totO) + ' cj';
-      if (pD) pD.textContent = fmtNum(totD) + ' cj';
-      const propHint = document.getElementById('chgProporcionHint');
-      if (propHint && St.sugerenciaActiva && totO > 0) {
-        propHint.textContent = fmtNum(totO) + ' → ' + fmtNum(totD) + ' · 1 caja → ' + formatearProporcion(St.sugerenciaActiva.proporcion_total) + ' · lo habitual';
-      }
-      // Actualizar inputs de destino si no tienen foco
-      document.querySelectorAll('#chgDestinosList [data-dst-cajas]').forEach(function (inp) {
-        const idx = Number(inp.getAttribute('data-dst-cajas'));
-        if (document.activeElement !== inp && St.destinos[idx]) {
-          inp.value = St.destinos[idx].cajas > 0 ? St.destinos[idx].cajas : '';
-        }
-      });
-      renderMobile();
-    }
-
-    function actualizarAvisosDestino() {
-      const hayNuevo = St.destinos.some(function (d) {
-        return String(d.articulo || '').trim() && String(d.envase || '').trim() && !esCombinacionConocida(d.articulo, d.envase, St.combinaciones);
-      });
-      const avisoNuevo = document.getElementById('chgAvisoNombreNuevo');
-      if (avisoNuevo) {
-        if (hayNuevo && St.combinaciones.length > 0) avisoNuevo.classList.remove('sl-hidden');
-        else avisoNuevo.classList.add('sl-hidden');
-      }
-      const reqTag = document.getElementById('chgDestrioReqTag');
-      if (reqTag) {
-        reqTag.textContent = cambiaEnvase(St.origenes, St.destinos) ? '· obligatorio (0 válido)' : '· opcional';
-      }
-    }
-
-    function renderMobile() {
-      const orig = St.origenes[0] || null;
-      const dst = St.destinos[0] || { articulo: '', envase: '', cajas: 0 };
-      const totO = totalOrigenCajas();
-      const totD = totalDestinoCajas();
-
-      const deCard = document.getElementById('chgMobDeCard');
-      const aCard = document.getElementById('chgMobACard');
-      if (deCard) deCard.classList.toggle('active', St.mobCampoActivo === 'origen');
-      if (aCard) aCard.classList.toggle('active', St.mobCampoActivo === 'destino');
-
-      const oNom = document.getElementById('chgMobOrigNombre');
-      const oSub = document.getElementById('chgMobOrigSub');
-      const oBig = document.getElementById('btnChgMobFocusOrig');
-      if (oNom) oNom.textContent = orig ? nombreLeg(orig.articulo) : 'Elegir partida';
-      if (oSub) oSub.textContent = orig ? (nombreLeg(orig.envase) + ' · ' + fmtFechaCorta(orig.fecha) + ' · hay ' + fmtNum(orig.disponibles)) : 'Toca para elegir origen';
-      if (oBig) oBig.textContent = fmtSignedLocal(-Math.abs(totO));
-
-      const dNom = document.getElementById('chgMobDestNombre');
-      const dSub = document.getElementById('chgMobDestSub');
-      const dBig = document.getElementById('btnChgMobFocusDest');
-      if (dNom) dNom.textContent = dst.articulo ? nombreLeg(dst.articulo) : 'Elegir destino';
-      if (dSub) dSub.textContent = dst.envase ? nombreLeg(dst.envase) : 'Toca para elegir destino';
-      if (dBig) dBig.textContent = fmtSignedLocal(Math.abs(totD));
-
-      const propInfo = document.getElementById('chgMobPropInfo');
-      if (propInfo) {
-        if (St.sugerenciaActiva) {
-          propInfo.textContent = '↗ 1 caja → ' + formatearProporcion(St.sugerenciaActiva.proporcion_total) + ' · lo habitual';
-        } else if (totO > 0 && totD > 0) {
-          propInfo.textContent = '↗ 1 caja → ' + formatearProporcion(totD / totO);
-        } else {
-          propInfo.textContent = 'Fecha: ' + fmtFechaCorta(St.fecha);
-        }
-      }
-
-      const dVal = document.getElementById('chgMobDestrioVal');
-      if (dVal) dVal.textContent = St.destrioCajasRaw === '' ? '—' : fmtNum(Number(St.destrioCajasRaw));
-      const btnSinD = document.getElementById('btnChgMobSinDestrio');
-      if (btnSinD) {
-        const mostrarSin = cambiaEnvase(St.origenes, St.destinos) && St.destrioCajasRaw === '';
-        btnSinD.classList.toggle('sl-hidden', !mostrarSin);
-      }
-
-      const cta = document.getElementById('btnChgMobConfirmar');
-      if (cta) {
-        cta.textContent = totO > 0 ? ('Cambiar ' + pluralLocal(totO, 'caja', 'cajas')) : 'Cambiar';
-        const val = validarCambio({
-          origenes: St.origenes,
-          destinos: St.destinos,
-          destrioCajasRaw: St.destrioCajasRaw,
-          fecha: St.fecha,
-          hoy: hoyIsoLocal()
-        });
-        cta.disabled = !val.ok || St.enviando;
-      }
-    }
-
     function renderTodo() {
-      renderDesktop();
-      renderMobile();
+      var o = St.origenes[0] || null;
+      var d = St.destinos[0] && St.destinos[0].articulo ? St.destinos[0] : null;
+      var totO = totalOrigenCajas();
+      var totD = totalDestinoCajas();
+
+      var tit = document.getElementById('chgTitulo');
+      if (tit) {
+        tit.textContent = (!o && !d) ? 'Elige qué cambias' : 'Cambiar confección';
+      }
+
+      // Fila origen
+      var oDot = document.getElementById('chgOrigDot');
+      var oNom = document.getElementById('chgOrigNombre');
+      var oFec = document.getElementById('chgOrigFechas');
+      var oDisp = document.getElementById('chgOrigDisp');
+      if (o) {
+        if (oDot) { oDot.style.background = o.color || '#71757E'; oDot.classList.remove('sl-hidden'); }
+        if (oNom) { oNom.textContent = nombreLeg(o.articulo); oNom.classList.remove('is-empty'); }
+        if (oFec) {
+          oFec.textContent = nombreLeg(o.envase) + ' · del ' + fmtFechaCorta(o.fecha);
+          oFec.classList.toggle('sl3-amber', Boolean(o.antiguo));
+        }
+        if (oDisp) oDisp.textContent = fmtNum(o.disponibles) + ' cj';
+      } else {
+        if (oDot) oDot.classList.add('sl-hidden');
+        if (oNom) { oNom.textContent = 'Elegir partida de origen'; oNom.classList.add('is-empty'); }
+        if (oFec) { oFec.textContent = ''; oFec.classList.remove('sl3-amber'); }
+        if (oDisp) oDisp.textContent = '';
+      }
+
+      // Fila destino
+      var dDot = document.getElementById('chgDestDot');
+      var dNom = document.getElementById('chgDestNombre');
+      var dMeta = document.getElementById('chgDestMeta');
+      var dCj = document.getElementById('chgDestCajas');
+      if (d) {
+        if (dDot) { dDot.style.background = (o && o.color) || '#71757E'; dDot.classList.remove('sl-hidden'); }
+        if (dNom) { dNom.textContent = nombreLeg(d.articulo); dNom.classList.remove('is-empty'); }
+        if (dMeta) dMeta.textContent = nombreLeg(d.envase);
+        if (dCj) dCj.textContent = totD > 0 ? (fmtNum(totD) + ' cj') : '';
+      } else {
+        if (dDot) dDot.classList.add('sl-hidden');
+        if (dNom) { dNom.textContent = 'Elegir destino'; dNom.classList.add('is-empty'); }
+        if (dMeta) dMeta.textContent = '';
+        if (dCj) dCj.textContent = '';
+      }
+
+      // Cifra grande
+      var bigNum = document.getElementById('btnChgFocusOrig');
+      if (bigNum) {
+        bigNum.textContent = fmtNum(totO);
+        bigNum.classList.toggle('is-zero', totO === 0);
+      }
+
+      // Fila cantidad destino (si cambia envase o hay sugerencia)
+      var destRow = document.getElementById('chgDestQtyRow');
+      var destVal = document.getElementById('btnChgFocusDest');
+      var propInfo = document.getElementById('chgPropInfo');
+      var mostrarDestQty = Boolean(d && (cambiaEnvase(St.origenes, St.destinos) || St.sugerenciaActiva));
+      if (destRow) destRow.classList.toggle('sl-hidden', !mostrarDestQty);
+      if (destVal) destVal.textContent = fmtNum(totD);
+      if (propInfo) {
+        propInfo.textContent = St.sugerenciaActiva
+          ? ('1 → ' + formatearProporcion(St.sugerenciaActiva.proporcion_total))
+          : 'Ajusta si salen distintas cajas';
+      }
+
+      // Destrío
+      var dVal = document.getElementById('chgDestrioVal');
+      var dHint = document.getElementById('chgDestrioHint');
+      var btnSin = document.getElementById('btnChgSinDestrio');
+      var hayCambioEnv = cambiaEnvase(St.origenes, St.destinos);
+      if (dVal) dVal.textContent = St.destrioCajasRaw === '' ? '0' : fmtNum(Number(St.destrioCajasRaw));
+      if (dHint) {
+        dHint.textContent = (hayCambioEnv && St.destrioCajasRaw === '')
+          ? 'Obligatorio al cambiar de envase (0 vale)'
+          : 'Cajas que se pierden';
+      }
+      if (btnSin) btnSin.classList.toggle('sl-hidden', !hayCambioEnv && St.destrioCajasRaw === '0');
+
+      // Línea gris FIFO + fecha
+      var fifo = document.getElementById('chgFifoLinea');
+      if (fifo) {
+        var hoy = hoyIsoLocal();
+        var fTxt = St.fecha === hoy ? 'hoy' : (St.fecha === restarDiasIso(hoy, 1) ? 'ayer' : fmtFechaCorta(St.fecha));
+        fifo.textContent = o
+          ? ('Sale primero lo del ' + fmtFechaCorta(o.fecha) + ' · fecha del cambio: ' + fTxt)
+          : ('Fecha del cambio: ' + fTxt);
+      }
+
+      // Botón principal
+      var val = validarCambio({
+        origenes: St.origenes,
+        destinos: St.destinos,
+        destrioCajasRaw: St.destrioCajasRaw,
+        fecha: St.fecha,
+        hoy: hoyIsoLocal()
+      });
+      var labelBtn = textoBotonConfirmar();
+      ['btnChgConfirmar', 'btnChgMobConfirmar'].forEach(function (id) {
+        var btn = document.getElementById(id);
+        if (!btn) return;
+        btn.textContent = labelBtn;
+        btn.disabled = !val.ok || St.enviando;
+      });
     }
 
     function mostrarErrorCambio(msg) {
-      ['chgErrorBox', 'chgMobError'].forEach(function (id) {
-        const el = document.getElementById(id);
-        if (!el) return;
-        if (msg) {
-          el.textContent = msg;
-          el.classList.remove('sl-hidden');
-        } else {
-          el.classList.add('sl-hidden');
-        }
-      });
+      var el = document.getElementById('chgErrorBox');
+      if (!el) return;
+      if (msg) {
+        el.textContent = msg;
+        el.classList.remove('sl-hidden');
+      } else {
+        el.classList.add('sl-hidden');
+      }
+    }
+
+    function pulsarTecla(key) {
+      if (St.campoActivo === 'origen') {
+        if (St.origenes.length === 0) return;
+        var o = St.origenes[0];
+        var s = String(o.cajas || 0);
+        if (key === 'clear') s = '0';
+        else if (key === 'back') s = s.length > 1 ? s.slice(0, -1) : '0';
+        else s = s === '0' ? key : (s + key);
+        o.cajas = Math.min(o.disponibles, Number(s) || 0);
+        sincronizarCajasDestino();
+      } else {
+        if (St.destinos.length === 0) return;
+        var d = St.destinos[0];
+        var sd = String(d.cajas || 0);
+        if (key === 'clear') sd = '0';
+        else if (key === 'back') sd = sd.length > 1 ? sd.slice(0, -1) : '0';
+        else sd = sd === '0' ? key : (sd + key);
+        d.cajas = Math.min(99999, Number(sd) || 0);
+      }
+      renderTodo();
+      programarEvaluacion();
     }
 
     function confirmarCambio() {
       if (St.enviando) return;
       mostrarErrorCambio('');
-      const val = validarCambio({
+      var val = validarCambio({
         origenes: St.origenes,
         destinos: St.destinos,
         destrioCajasRaw: St.destrioCajasRaw,
@@ -1320,21 +854,13 @@
         mostrarErrorCambio('Puente de servidor no disponible.');
         return;
       }
-
       St.enviando = true;
-      const btnDesk = document.getElementById('btnChgConfirmar');
-      const btnMob = document.getElementById('btnChgMobConfirmar');
-      if (btnDesk) btnDesk.disabled = true;
-      if (btnMob) btnMob.disabled = true;
+      renderTodo();
 
-      const payload = {
+      var payload = {
         fecha: St.fecha,
-        origenes: St.origenes.map(function (o) {
-          return { id_capa: o.id_capa, cajas: Number(o.cajas) };
-        }),
-        destinos: St.destinos.map(function (d) {
-          return { articulo: String(d.articulo).trim(), envase: String(d.envase).trim(), cajas: Number(d.cajas) };
-        }),
+        origenes: St.origenes.map(function (o) { return { id_capa: o.id_capa, cajas: Number(o.cajas) }; }),
+        destinos: St.destinos.map(function (d) { return { articulo: String(d.articulo).trim(), envase: String(d.envase).trim(), cajas: Number(d.cajas) }; }),
         destrio_cajas: val.destrioCajas,
         destrio_kg: St.destrioKg !== '' ? Number(St.destrioKg) : undefined,
         observaciones: String(St.observaciones || '').trim()
@@ -1356,36 +882,33 @@
         })
         .finally(function () {
           St.enviando = false;
-          if (btnDesk) btnDesk.disabled = false;
-          if (btnMob) btnMob.disabled = false;
+          renderTodo();
         });
     }
 
     function mostrarExitoCambio(res) {
-      const desk = document.getElementById('chgDesktopWrap');
-      const mob = document.getElementById('chgMobileWrap');
-      const ex = document.getElementById('chgExitoWrap');
-      if (desk) desk.classList.add('sl-hidden');
-      if (mob) mob.classList.add('sl-hidden');
+      var form = document.getElementById('chgFormWrap');
+      var pick = document.getElementById('chgPickerWrap');
+      var ex = document.getElementById('chgExitoWrap');
+      if (form) form.classList.add('sl-hidden');
+      if (pick) pick.classList.add('sl-hidden');
       if (ex) ex.classList.remove('sl-hidden');
 
-      const resEl = document.getElementById('chgExitoResumen');
-      const detEl = document.getElementById('chgExitoDetalle');
-      const prevEl = document.getElementById('chgDeshacerPreview');
-      const errEl = document.getElementById('chgExitoError');
+      var resEl = document.getElementById('chgExitoResumen');
+      var detEl = document.getElementById('chgExitoDetalle');
+      var prevEl = document.getElementById('chgDeshacerPreview');
+      var errEl = document.getElementById('chgExitoError');
       if (prevEl) prevEl.classList.add('sl-hidden');
       if (errEl) errEl.classList.add('sl-hidden');
-
       if (resEl) {
         resEl.textContent = pluralLocal(res.totalRetirado, 'caja', 'cajas') + ' → ' + pluralLocal(res.totalDestinos, 'caja', 'cajas') + (Number(res.destrioCajas || 0) > 0 ? (' · destrío ' + fmtNum(res.destrioCajas) + ' cj') : ' · sin destrío');
       }
       if (detEl) {
-        const destTxt = St.destinos.map(function (d) { return nombreLeg(d.articulo) + ' · ' + nombreLeg(d.envase) + ' (' + fmtNum(d.cajas) + ' cj)'; }).join(', ');
+        var destTxt = St.destinos.map(function (d) { return nombreLeg(d.articulo) + ' · ' + nombreLeg(d.envase) + ' (' + fmtNum(d.cajas) + ' cj)'; }).join(', ');
         detEl.textContent = 'Destino: ' + destTxt + ' · Fecha ' + fmtFechaCorta(St.fecha);
       }
-
-      const btnVer = document.getElementById('btnChgVerPartida');
-      const capaCreada = res.capasCreadas && res.capasCreadas[0];
+      var btnVer = document.getElementById('btnChgVerPartida');
+      var capaCreada = res.capasCreadas && res.capasCreadas[0];
       if (btnVer) {
         if (capaCreada && capaCreada.id_capa) {
           btnVer.classList.remove('sl-hidden');
@@ -1394,36 +917,29 @@
           btnVer.classList.add('sl-hidden');
         }
       }
-
-      const btnDesh = document.getElementById('btnChgDeshacer');
-      if (btnDesh) btnDesh.classList.remove('sl-hidden');
     }
 
     function pedirVistaPreviaDeshacer() {
-      const res = St.ultimoResultado;
+      var res = St.ultimoResultado;
       if (!res || !res.id_reproceso || !window.SLBridge) return;
-      const errEl = document.getElementById('chgExitoError');
+      var errEl = document.getElementById('chgExitoError');
       if (errEl) errEl.classList.add('sl-hidden');
 
       window.SLBridge.call('apiPrevisualizarAnulacion', 'REPROCESO', res.id_reproceso)
         .then(function (prev) {
-          const prevBox = document.getElementById('chgDeshacerPreview');
-          const body = document.getElementById('chgDeshacerBody');
-          const btnConf = document.getElementById('btnChgConfirmarDeshacer');
+          var prevBox = document.getElementById('chgDeshacerPreview');
+          var body = document.getElementById('chgDeshacerBody');
+          var btnConf = document.getElementById('btnChgConfirmarDeshacer');
           if (!prevBox || !body) return;
           if (!prev || !prev.posible) {
             body.textContent = 'No se puede deshacer: ' + ((prev && prev.motivo) || 'las partidas destino ya tienen consumos.');
             if (btnConf) btnConf.disabled = true;
           } else {
-            const vuelven = (prev.partidas_vuelven || []).map(function (p) {
-              return nombreLeg(p.articulo) + ' (' + fmtSignedLocal(Math.abs(p.cajas || 0)) + ' cj)';
-            }).join(', ');
-            const desap = (prev.partidas_desaparecen || []).map(function (p) {
-              return nombreLeg(p.articulo) + ' (' + fmtSignedLocal(-Math.abs(p.cajas || 0)) + ' cj)';
-            }).join(', ');
+            var vuelven = (prev.partidas_vuelven || []).map(function (p) { return nombreLeg(p.articulo) + ' (' + fmtSignedLocal(Math.abs(p.cajas || 0)) + ' cj)'; }).join(', ');
+            var desap = (prev.partidas_desaparecen || []).map(function (p) { return nombreLeg(p.articulo) + ' (' + fmtSignedLocal(-Math.abs(p.cajas || 0)) + ' cj)'; }).join(', ');
             body.innerHTML =
-              (vuelven ? '<div><b>Vuelven al stock:</b> ' + escHtml(vuelven) + '</div>' : '') +
-              (desap ? '<div><b>Desaparecen:</b> ' + escHtml(desap) + '</div>' : '');
+              (vuelven ? '<div>Vuelven al stock: ' + escHtml(vuelven) + '</div>' : '') +
+              (desap ? '<div>Desaparecen: ' + escHtml(desap) + '</div>' : '');
             if (btnConf) btnConf.disabled = false;
           }
           prevBox.classList.remove('sl-hidden');
@@ -1437,9 +953,9 @@
     }
 
     function ejecutarDeshacer() {
-      const res = St.ultimoResultado;
+      var res = St.ultimoResultado;
       if (!res || !res.id_reproceso || !window.SLBridge) return;
-      const btnConf = document.getElementById('btnChgConfirmarDeshacer');
+      var btnConf = document.getElementById('btnChgConfirmarDeshacer');
       if (btnConf) btnConf.disabled = true;
 
       window.SLBridge.call('apiAnularReproceso', res.id_reproceso)
@@ -1456,7 +972,7 @@
           reiniciarFormulario();
         })
         .catch(function (err) {
-          const errEl = document.getElementById('chgExitoError');
+          var errEl = document.getElementById('chgExitoError');
           if (errEl) {
             errEl.textContent = err && err.message ? err.message : String(err);
             errEl.classList.remove('sl-hidden');
@@ -1468,10 +984,10 @@
     }
 
     function reiniciarFormulario(opciones) {
-      const opts = opciones || {};
+      var opts = opciones || {};
       recopilarPartidasVivas();
       St.origenes = [];
-      St.destinos = [{ articulo: '', envase: '', cajas: 0 }];
+      St.destinos = [];
       St.sugerencias = [];
       St.sugerenciaActiva = null;
       St.destrioCajasRaw = '';
@@ -1480,378 +996,186 @@
       St.observaciones = '';
       St.evaluacion = null;
       St.ultimoResultado = null;
-      St.mobCampoActivo = 'origen';
-      St.mobPickerModo = null;
+      St.campoActivo = 'origen';
+      St.pickerModo = null;
 
-      const desk = document.getElementById('chgDesktopWrap');
-      const mob = document.getElementById('chgMobileWrap');
-      const ex = document.getElementById('chgExitoWrap');
-      if (desk) desk.classList.remove('sl-hidden');
-      if (mob) mob.classList.remove('sl-hidden');
+      var form = document.getElementById('chgFormWrap');
+      var pick = document.getElementById('chgPickerWrap');
+      var ex = document.getElementById('chgExitoWrap');
+      if (form) form.classList.remove('sl-hidden');
+      if (pick) pick.classList.add('sl-hidden');
       if (ex) ex.classList.add('sl-hidden');
-      const picker = document.getElementById('chgMobPicker');
-      if (picker) picker.classList.add('sl-hidden');
       mostrarErrorCambio('');
 
-      const inpB = document.getElementById('chgOrigenBuscar');
-      if (inpB) inpB.value = '';
-      const inpCat = document.getElementById('chgDestinoBuscarCat');
-      if (inpCat) inpCat.value = '';
-      const catRes = document.getElementById('chgDestinoCatResultados');
-      if (catRes) catRes.classList.add('sl-hidden');
-
+      // Solo preseleccionar si se abrió explícitamente desde una partida concreta (T-053 A3: empieza vacío)
       if (opts.idCapa) {
-        const p = St.partidasVivas.find(function (x) { return x.id_capa === opts.idCapa; });
-        if (p) seleccionarPartidaOrigen(p);
-      } else if (opts.variedad && Array.isArray(opts.variedad.partidas) && opts.variedad.partidas.length > 0) {
-        const primera = opts.variedad.partidas[0];
-        const p = St.partidasVivas.find(function (x) { return x.id_capa === primera.id_capa; });
-        if (p) seleccionarPartidaOrigen(p);
-      } else if (window.innerWidth < 1024 && St.partidasVivas.length > 0) {
-        seleccionarPartidaOrigen(St.partidasVivas[0]);
+        var found = St.partidasVivas.find(function (p) { return p.id_capa === opts.idCapa; });
+        if (found) seleccionarPartidaOrigen(found, 0);
       }
-
       renderTodo();
-      if (window.innerWidth >= 1024 && inpB && !opts.idCapa) {
-        setTimeout(function () { inpB.focus(); }, 40);
-      }
     }
 
     function abrir(opciones) {
-      const est = window.SLApp && typeof window.SLApp.obtenerEstadoActual === 'function'
+      var est = window.SLApp && typeof window.SLApp.obtenerEstadoActual === 'function'
         ? window.SLApp.obtenerEstadoActual() : null;
       if (est && est.rol === 'CONSULTA') return;
       if (window.SLApp && typeof window.SLApp.mostrarVista === 'function') {
         window.SLApp.mostrarVista('cambiar');
       }
       cargarCatalogoCombinaciones();
-      reiniciarFormulario(opciones);
-    }
-
-    function abrirMobPicker(modo) {
-      St.mobPickerModo = modo;
-      const box = document.getElementById('chgMobPicker');
-      const title = document.getElementById('chgMobPickerTitle');
-      const list = document.getElementById('chgMobPickerList');
-      if (!box || !list) return;
-      box.classList.remove('sl-hidden');
-      if (modo === 'origen') {
-        if (title) title.textContent = 'Elegir partida de origen';
-        list.innerHTML = St.partidasVivas.slice(0, 15).map(function (p) {
-          return '<button type="button" class="sl-chg-result-btn" data-mp-orig="' + escHtml(p.id_capa) + '"><span><b>' + escHtml(nombreLeg(p.articulo)) + '</b> · ' + escHtml(nombreLeg(p.envase)) + '</span><span class="sl-mono">' + fmtNum(p.disponibles) + ' cj</span></button>';
-        }).join('');
-        list.querySelectorAll('[data-mp-orig]').forEach(function (btn) {
-          btn.addEventListener('click', function () {
-            const p = St.partidasVivas.find(function (x) { return x.id_capa === btn.getAttribute('data-mp-orig'); });
-            if (p) {
-              St.origenes = [];
-              seleccionarPartidaOrigen(p);
-            }
-            box.classList.add('sl-hidden');
-          });
-        });
-      } else {
-        if (title) title.textContent = 'Elegir destino';
-        let html = '';
-        if (St.sugerencias.length > 0) {
-          html += St.sugerencias.map(function (s, idx) {
-            const d0 = s.destinos && s.destinos[0];
-            if (!d0) return '';
-            return '<button type="button" class="sl-chg-result-btn" data-mp-sug="' + idx + '"><span><b>' + escHtml(nombreLeg(d0.articulo)) + '</b> · ' + escHtml(nombreLeg(d0.envase)) + '</span><span style="color:var(--sl-green);font-size:12px">1 → ' + escHtml(formatearProporcion(s.proporcion_total)) + '</span></button>';
-          }).join('');
-        }
-        html += St.combinaciones.slice(0, 15).map(function (c, idx) {
-          return '<button type="button" class="sl-chg-result-btn" data-mp-cat="' + idx + '"><span>' + escHtml(nombreLeg(c.articulo)) + ' · ' + escHtml(nombreLeg(c.envase)) + '</span></button>';
-        }).join('');
-        list.innerHTML = html || '<div style="font-size:13px;color:var(--sl-text-secondary)">Sin destinos cargados.</div>';
-        list.querySelectorAll('[data-mp-sug]').forEach(function (btn) {
-          btn.addEventListener('click', function () {
-            const s = St.sugerencias[Number(btn.getAttribute('data-mp-sug'))];
-            if (s) aplicarSugerencia(s);
-            box.classList.add('sl-hidden');
-          });
-        });
-        list.querySelectorAll('[data-mp-cat]').forEach(function (btn) {
-          btn.addEventListener('click', function () {
-            const c = St.combinaciones[Number(btn.getAttribute('data-mp-cat'))];
-            if (c) {
-              St.sugerenciaActiva = null;
-              St.destinos = [{ articulo: c.articulo, envase: c.envase, cajas: Math.max(1, totalOrigenCajas()) }];
-              renderTodo();
-            }
-            box.classList.add('sl-hidden');
-          });
-        });
-      }
-    }
-
-    function pulsarTeclaMovil(key) {
-      if (St.mobCampoActivo === 'origen') {
-        if (St.origenes.length === 0) return;
-        const o = St.origenes[0];
-        let s = String(o.cajas || 0);
-        if (key === 'back') s = s.length > 1 ? s.slice(0, -1) : '0';
-        else s = s === '0' ? key : (s + key);
-        o.cajas = Math.min(o.disponibles, Number(s) || 0);
-        recalcularDestinosSiSugerencia();
-      } else {
-        const d = St.destinos[0];
-        if (!d) return;
-        let s = String(d.cajas || 0);
-        if (key === 'back') s = s.length > 1 ? s.slice(0, -1) : '0';
-        else s = s === '0' ? key : (s + key);
-        d.cajas = Math.min(99999, Number(s) || 0);
-      }
-      renderTodo();
-      programarEvaluacion();
+      reiniciarFormulario(opciones || {});
     }
 
     function enlazarCambiar() {
-      const btnVol = document.getElementById('btnVolverCambiar');
-      const btnCanc = document.getElementById('btnChgCancelar');
-      const btnMobC = document.getElementById('btnChgMobCerrar');
-      const volver = function () {
+      var volver = function () {
         if (window.SLApp && typeof window.SLApp.volverAExistencias === 'function') {
           window.SLApp.volverAExistencias();
         }
       };
-      if (btnVol) btnVol.addEventListener('click', volver);
-      if (btnCanc) btnCanc.addEventListener('click', volver);
-      if (btnMobC) btnMobC.addEventListener('click', volver);
-
-      const inpB = document.getElementById('chgOrigenBuscar');
-      if (inpB) {
-        inpB.addEventListener('input', renderResultadosOrigen);
-        inpB.addEventListener('keydown', function (e) {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            const firstBtn = document.querySelector('#chgOrigenResultados [data-add-orig]');
-            if (firstBtn) firstBtn.click();
-          }
-        });
-      }
-
-      const inpCat = document.getElementById('chgDestinoBuscarCat');
-      const catRes = document.getElementById('chgDestinoCatResultados');
-      if (inpCat && catRes) {
-        inpCat.addEventListener('input', function () {
-          const q = normTxt(inpCat.value);
-          if (!q) { catRes.classList.add('sl-hidden'); return; }
-          const tokens = q.split(/\s+/).filter(Boolean);
-          const matches = St.combinaciones.filter(function (c) {
-            const t = normTxt(c.articulo + ' ' + nombreLeg(c.articulo) + ' ' + c.envase + ' ' + nombreLeg(c.envase));
-            return tokens.every(function (tk) { return t.indexOf(tk) >= 0; });
-          }).slice(0, 10);
-          catRes.classList.remove('sl-hidden');
-          if (matches.length === 0) {
-            catRes.innerHTML = '<div style="padding:8px 10px;font-size:12px;color:var(--sl-text-secondary)">Sin coincidencias en CATALOGO. Escribe arriba el nombre exacto de Hispatec.</div>';
-            return;
-          }
-          catRes.innerHTML = matches.map(function (c, idx) {
-            return '<button type="button" class="sl-chg-result-btn" data-cat-pick="' + idx + '"><span><b>' + escHtml(nombreLeg(c.articulo)) + '</b> · ' + escHtml(nombreLeg(c.envase)) + '</span><span style="font-size:12px;color:var(--sl-text-secondary)">' + escHtml(c.articulo) + '</span></button>';
-          }).join('');
-          catRes.querySelectorAll('[data-cat-pick]').forEach(function (btn) {
-            btn.addEventListener('click', function () {
-              const c = matches[Number(btn.getAttribute('data-cat-pick'))];
-              if (!c) return;
-              St.sugerenciaActiva = null;
-              const target = St.destinos[St.destinos.length - 1] || { articulo: '', envase: '', cajas: 0 };
-              target.articulo = c.articulo;
-              target.envase = c.envase;
-              if (!target.cajas && totalOrigenCajas() > 0) target.cajas = totalOrigenCajas();
-              inpCat.value = '';
-              catRes.classList.add('sl-hidden');
-              renderTodo();
-            });
-          });
-        });
-      }
-
-      const btnAddDst = document.getElementById('btnChgAnadirDestino');
-      if (btnAddDst) {
-        btnAddDst.addEventListener('click', function () {
-          St.sugerenciaActiva = null;
-          St.destinos.push({ articulo: '', envase: '', cajas: 0 });
-          renderTodo();
-        });
-      }
-
-      const dInp = document.getElementById('chgDestrioCajas');
-      if (dInp) {
-        dInp.addEventListener('input', function () {
-          St.destrioCajasRaw = dInp.value;
-          renderMobile();
-        });
-        dInp.addEventListener('keydown', function (e) {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            confirmarCambio();
-          }
-        });
-      }
-      const btnSinD = document.getElementById('btnChgSinDestrio');
-      if (btnSinD) {
-        btnSinD.addEventListener('click', function () {
-          St.destrioCajasRaw = '0';
-          if (dInp) dInp.value = '0';
-          renderMobile();
-        });
-      }
-      const kgInp = document.getElementById('chgDestrioKg');
-      if (kgInp) kgInp.addEventListener('input', function () { St.destrioKg = kgInp.value; });
-
-      const fInp = document.getElementById('chgFecha');
-      if (fInp) fInp.addEventListener('change', function () { St.fecha = fInp.value; renderMobile(); });
-      const bHoy = document.getElementById('btnChgFechaHoy');
-      const bAyer = document.getElementById('btnChgFechaAyer');
-      if (bHoy) bHoy.addEventListener('click', function () { St.fecha = hoyIsoLocal(); renderTodo(); });
-      if (bAyer) bAyer.addEventListener('click', function () { St.fecha = restarDiasIso(hoyIsoLocal(), 1); renderTodo(); });
-
-      const oInp = document.getElementById('chgObs');
-      if (oInp) {
-        oInp.addEventListener('input', function () { St.observaciones = oInp.value; });
-        oInp.addEventListener('keydown', function (e) {
-          if (e.key === 'Enter') { e.preventDefault(); confirmarCambio(); }
-        });
-      }
-
-      const btnConf = document.getElementById('btnChgConfirmar');
-      if (btnConf) btnConf.addEventListener('click', confirmarCambio);
-
-      // Éxito / Deshacer / Otro cambio
-      const btnOtro = document.getElementById('btnChgOtroCambio');
-      if (btnOtro) {
-        btnOtro.addEventListener('click', function () {
-          if (window.SLApp && typeof window.SLApp.cargarInicio === 'function') {
-            window.SLApp.cargarInicio({ silencioso: true }).then(function () { reiniciarFormulario(); });
-          } else {
-            reiniciarFormulario();
-          }
-        });
-      }
-      const btnDesh = document.getElementById('btnChgDeshacer');
-      if (btnDesh) btnDesh.addEventListener('click', pedirVistaPreviaDeshacer);
-      const btnConfDesh = document.getElementById('btnChgConfirmarDeshacer');
-      if (btnConfDesh) btnConfDesh.addEventListener('click', ejecutarDeshacer);
-      const btnCancDesh = document.getElementById('btnChgCancelarDeshacer');
-      if (btnCancDesh) {
-        btnCancDesh.addEventListener('click', function () {
-          const p = document.getElementById('chgDeshacerPreview');
-          if (p) p.classList.add('sl-hidden');
-        });
-      }
-      const btnVerP = document.getElementById('btnChgVerPartida');
-      if (btnVerP) {
-        btnVerP.addEventListener('click', function () {
-          const id = btnVerP.getAttribute('data-capa-destino');
-          if (id && window.SLApp && typeof window.SLApp.abrirPartida === 'function') {
-            window.SLApp.abrirPartida(id);
-          }
-        });
-      }
-      const btnIrEx = document.getElementById('btnChgIrExistencias');
-      if (btnIrEx) btnIrEx.addEventListener('click', volver);
-
-      // Eventos móvil
-      const mEligO = document.getElementById('btnChgMobElegirOrig');
-      const mEligD = document.getElementById('btnChgMobElegirDest');
-      const mFocO = document.getElementById('btnChgMobFocusOrig');
-      const mFocD = document.getElementById('btnChgMobFocusDest');
-      if (mEligO) mEligO.addEventListener('click', function () { abrirMobPicker('origen'); });
-      if (mEligD) mEligD.addEventListener('click', function () { abrirMobPicker('destino'); });
-      if (mFocO) mFocO.addEventListener('click', function () { St.mobCampoActivo = 'origen'; renderMobile(); });
-      if (mFocD) mFocD.addEventListener('click', function () { St.mobCampoActivo = 'destino'; renderMobile(); });
-      const mPickC = document.getElementById('btnChgMobPickerCerrar');
-      if (mPickC) mPickC.addEventListener('click', function () {
-        const b = document.getElementById('chgMobPicker');
-        if (b) b.classList.add('sl-hidden');
+      ['btnVolverCambiar', 'btnChgCancelar', 'btnChgIrExistencias'].forEach(function (id) {
+        var b = document.getElementById(id);
+        if (b) b.addEventListener('click', volver);
       });
 
-      document.querySelectorAll('[data-mob-pct]').forEach(function (btn) {
+      var bOrig = document.getElementById('btnChgElegirOrig');
+      var bDest = document.getElementById('btnChgElegirDest');
+      if (bOrig) bOrig.addEventListener('click', function () { abrirPicker('origen'); });
+      if (bDest) bDest.addEventListener('click', function () { abrirPicker('destino'); });
+
+      var bPickCerrar = document.getElementById('btnChgPickerCerrar');
+      if (bPickCerrar) bPickCerrar.addEventListener('click', cerrarPicker);
+      var inpPick = document.getElementById('chgPickerBuscar');
+      if (inpPick) inpPick.addEventListener('input', renderPickerLista);
+
+      var bMan = document.getElementById('btnChgManualAplicar');
+      if (bMan) {
+        bMan.addEventListener('click', function () {
+          var a = document.getElementById('chgManualArt');
+          var e = document.getElementById('chgManualEnv');
+          var art = a ? String(a.value || '').trim() : '';
+          var env = e ? String(e.value || '').trim() : '';
+          if (!art || !env) return;
+          seleccionarDestino(art, env, null);
+          cerrarPicker();
+        });
+      }
+
+      var bFocO = document.getElementById('btnChgFocusOrig');
+      var bFocD = document.getElementById('btnChgFocusDest');
+      if (bFocO) bFocO.addEventListener('click', function () { St.campoActivo = 'origen'; });
+      if (bFocD) bFocD.addEventListener('click', function () { St.campoActivo = 'destino'; });
+
+      document.querySelectorAll('[data-chg-pct]').forEach(function (btn) {
         btn.addEventListener('click', function () {
           if (St.origenes.length === 0) return;
-          const pct = Number(btn.getAttribute('data-mob-pct'));
-          const o = St.origenes[0];
+          var pct = Number(btn.getAttribute('data-chg-pct'));
+          var o = St.origenes[0];
           o.cajas = Math.max(1, Math.round(o.disponibles * pct));
-          recalcularDestinosSiSugerencia();
+          sincronizarCajasDestino();
           renderTodo();
           programarEvaluacion();
         });
       });
 
-      const mDMen = document.getElementById('btnChgMobDestMenos');
-      const mDMas = document.getElementById('btnChgMobDestMas');
-      if (mDMen) mDMen.addEventListener('click', function () {
+      var bDMen = document.getElementById('btnChgDestMenos');
+      var bDMas = document.getElementById('btnChgDestMas');
+      if (bDMen) bDMen.addEventListener('click', function () {
         if (!St.destinos[0]) return;
         St.destinos[0].cajas = Math.max(0, (Number(St.destinos[0].cajas) || 0) - 1);
         renderTodo();
         programarEvaluacion();
       });
-      if (mDMas) mDMas.addEventListener('click', function () {
+      if (bDMas) bDMas.addEventListener('click', function () {
         if (!St.destinos[0]) return;
         St.destinos[0].cajas = (Number(St.destinos[0].cajas) || 0) + 1;
         renderTodo();
         programarEvaluacion();
       });
 
-      const mDestMen = document.getElementById('btnChgMobDestrioMenos');
-      const mDestMas = document.getElementById('btnChgMobDestrioMas');
-      const mSinD = document.getElementById('btnChgMobSinDestrio');
-      if (mDestMen) mDestMen.addEventListener('click', function () {
-        const cur = St.destrioCajasRaw === '' ? 0 : Math.max(0, Number(St.destrioCajasRaw) - 1);
-        St.destrioCajasRaw = String(cur);
-        renderTodo();
-      });
-      if (mDestMas) mDestMas.addEventListener('click', function () {
-        const cur = St.destrioCajasRaw === '' ? 1 : (Number(St.destrioCajasRaw) + 1);
-        St.destrioCajasRaw = String(cur);
-        renderTodo();
-      });
-      if (mSinD) mSinD.addEventListener('click', function () {
+      var bSinD = document.getElementById('btnChgSinDestrio');
+      var bDestMen = document.getElementById('btnChgDestrioMenos');
+      var bDestMas = document.getElementById('btnChgDestrioMas');
+      if (bSinD) bSinD.addEventListener('click', function () {
         St.destrioCajasRaw = '0';
+        sincronizarCajasDestino();
+        renderTodo();
+      });
+      if (bDestMen) bDestMen.addEventListener('click', function () {
+        var cur = St.destrioCajasRaw === '' ? 0 : Math.max(0, Number(St.destrioCajasRaw) - 1);
+        St.destrioCajasRaw = String(cur);
+        sincronizarCajasDestino();
+        renderTodo();
+      });
+      if (bDestMas) bDestMas.addEventListener('click', function () {
+        var cur = St.destrioCajasRaw === '' ? 1 : (Number(St.destrioCajasRaw) + 1);
+        St.destrioCajasRaw = String(cur);
+        sincronizarCajasDestino();
         renderTodo();
       });
 
-      document.querySelectorAll('#chgMobKeypad [data-mob-key]').forEach(function (btn) {
+      document.querySelectorAll('#chgKeypad [data-chg-key]').forEach(function (btn) {
         btn.addEventListener('click', function () {
-          pulsarTeclaMovil(btn.getAttribute('data-mob-key'));
+          pulsarTecla(btn.getAttribute('data-chg-key'));
         });
       });
-      const btnMobConf = document.getElementById('btnChgMobConfirmar');
-      if (btnMobConf) btnMobConf.addEventListener('click', confirmarCambio);
 
-      // Teclado global Esc en viewCambiar
+      var bHoy = document.getElementById('btnChgFechaHoy');
+      var bAyer = document.getElementById('btnChgFechaAyer');
+      if (bHoy) bHoy.addEventListener('click', function () { St.fecha = hoyIsoLocal(); renderTodo(); });
+      if (bAyer) bAyer.addEventListener('click', function () { St.fecha = restarDiasIso(hoyIsoLocal(), 1); renderTodo(); });
+
+      var btnConf = document.getElementById('btnChgConfirmar');
+      if (btnConf) btnConf.addEventListener('click', confirmarCambio);
+
+      var btnOtro = document.getElementById('btnChgOtroCambio');
+      if (btnOtro) btnOtro.addEventListener('click', function () { reiniciarFormulario(); });
+      var btnDesh = document.getElementById('btnChgDeshacer');
+      if (btnDesh) btnDesh.addEventListener('click', pedirVistaPreviaDeshacer);
+      var btnConfDesh = document.getElementById('btnChgConfirmarDeshacer');
+      if (btnConfDesh) btnConfDesh.addEventListener('click', ejecutarDeshacer);
+      var btnCancDesh = document.getElementById('btnChgCancelarDeshacer');
+      if (btnCancDesh) btnCancDesh.addEventListener('click', function () {
+        var p = document.getElementById('chgDeshacerPreview');
+        if (p) p.classList.add('sl-hidden');
+      });
+      var btnVerP = document.getElementById('btnChgVerPartida');
+      if (btnVerP) btnVerP.addEventListener('click', function () {
+        var id = btnVerP.getAttribute('data-capa-destino');
+        if (id && window.SLApp && typeof window.SLApp.abrirPartida === 'function') window.SLApp.abrirPartida(id);
+      });
+
       document.addEventListener('keydown', function (e) {
-        const v = document.getElementById('viewCambiar');
+        var v = document.getElementById('viewCambiar');
         if (!v || v.classList.contains('sl-hidden')) return;
         if (e.key === 'Escape') {
           e.preventDefault();
-          const prev = document.getElementById('chgDeshacerPreview');
-          if (prev && !prev.classList.contains('sl-hidden')) {
-            prev.classList.add('sl-hidden');
-            return;
-          }
+          if (St.pickerModo) { cerrarPicker(); return; }
           volver();
         }
       });
     }
 
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', enlazarCambiar);
-    } else {
-      enlazarCambiar();
+    if (typeof document !== 'undefined') {
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', enlazarCambiar);
+      else enlazarCambiar();
     }
 
     window.SLCambiar = {
-      abrir,
-      reiniciarFormulario,
-      confirmarCambio,
-      calcularDestinoSugerido,
-      cambiaEnvase,
-      validarCambio,
-      filtrarPartidasOrigen,
-      esCombinacionConocida,
-      formatearProporcion
+      abrir: abrir,
+      reiniciarFormulario: reiniciarFormulario,
+      confirmarCambio: confirmarCambio,
+      calcularDestinoSugerido: calcularDestinoSugerido,
+      cambiaEnvase: cambiaEnvase,
+      validarCambio: validarCambio,
+      filtrarPartidasOrigen: filtrarPartidasOrigen,
+      esCombinacionConocida: esCombinacionConocida,
+      formatearProporcion: formatearProporcion,
+      seleccionarPartidaOrigen: seleccionarPartidaOrigen,
+      seleccionarDestino: seleccionarDestino,
+      textoBotonConfirmar: textoBotonConfirmar,
+      pulsarTecla: pulsarTecla,
+      renderTodo: renderTodo,
+      _estado: St
     };
   })();
 </script>

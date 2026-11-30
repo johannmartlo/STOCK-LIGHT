@@ -382,6 +382,7 @@ class SheetsRepository {
     this._catalogoVersion = 0;
     this._lecturasReales = 0;
     this._tableCache = new Map();
+    this._headerCache = new Map();
     this._propertiesService = this._options.propertiesService || null;
     this._sheetsApi = this._options.sheetsApi || null;
     this._datosVersionLocal = 0;
@@ -809,6 +810,74 @@ class SheetsRepository {
     return entry.records.map(r => Object.assign({}, r));
   }
 
+  /**
+   * Comprueba que la fila de títulos de la hoja contenga todas las columnas
+   * definidas en SCHEMA_DEFINITIONS[sheetName]. Si falta alguna, la añade al
+   * final de la fila 1 sin mover las columnas existentes (T-053 C4).
+   *
+   * @param {Object} sheet
+   * @param {string} sheetName
+   * @param {Array<*>} [existingRowOpt] - Fila 1 ya leída (evita una lectura extra en readTable).
+   * @returns {Array<string>} Cabecera activa completa en el orden real de la hoja.
+   * @private
+   */
+  _asegurarCabeceraEsquema_(sheet, sheetName, existingRowOpt) {
+    const expected = SCHEMA_DEFINITIONS[sheetName];
+    if (!Array.isArray(expected) || expected.length === 0) {
+      return Array.isArray(existingRowOpt) ? existingRowOpt.map(h => String(h || '').trim()) : [];
+    }
+
+    let rawRow = Array.isArray(existingRowOpt) ? existingRowOpt.slice() : null;
+    if (!rawRow) {
+      const lastRow = sheet.getLastRow();
+      const lastCol = sheet.getLastColumn();
+      if (lastRow === 0 || lastCol === 0) {
+        sheet.getRange(1, 1, 1, expected.length).setValues([expected]);
+        if (this._headerCache) this._headerCache.set(sheetName, expected.slice());
+        return expected.slice();
+      }
+      // Si ya verificamos la cabecera de esta hoja y el número de columnas no ha cambiado,
+      // evitamos una lectura extra en cada escritura (preserva presupuesto de lecturas T-007/T-045).
+      const cached = this._headerCache ? this._headerCache.get(sheetName) : null;
+      if (Array.isArray(cached) && cached.length === lastCol && cached.length >= expected.length) {
+        return cached.slice();
+      }
+      // En MockSheet/Sheets recién aprovisionados donde aún no está en caché, leer fila 1 solo una vez
+      if (lastCol >= expected.length && Array.isArray(sheet.rows) && Array.isArray(sheet.rows[0])) {
+        rawRow = sheet.rows[0].slice();
+      } else {
+        rawRow = sheet.getRange(1, 1, 1, lastCol).getValues()[0] || [];
+      }
+    }
+
+    // Recortar celdas vacías al final para no dejar huecos antes de las nuevas columnas
+    let lastNonEmpty = rawRow.length - 1;
+    while (lastNonEmpty >= 0 && String(rawRow[lastNonEmpty] === null || rawRow[lastNonEmpty] === undefined ? '' : rawRow[lastNonEmpty]).trim() === '') {
+      lastNonEmpty--;
+    }
+
+    if (lastNonEmpty < 0) {
+      sheet.getRange(1, 1, 1, expected.length).setValues([expected]);
+      if (this._headerCache) this._headerCache.set(sheetName, expected.slice());
+      return expected.slice();
+    }
+
+    const baseHeaders = rawRow.slice(0, lastNonEmpty + 1).map(h => String(h === null || h === undefined ? '' : h).trim());
+    const present = new Set(baseHeaders.filter(Boolean));
+    const missing = expected.filter(h => !present.has(h));
+
+    if (missing.length > 0) {
+      const startCol = baseHeaders.length + 1;
+      sheet.getRange(1, startCol, 1, missing.length).setValues([missing]);
+      const completed = baseHeaders.concat(missing);
+      if (this._headerCache) this._headerCache.set(sheetName, completed.slice());
+      return completed;
+    }
+
+    if (this._headerCache) this._headerCache.set(sheetName, baseHeaders.slice());
+    return baseHeaders;
+  }
+
   readTable(sheetName) {
     const cached = this._leerDeCache_(sheetName);
     if (cached !== null) {
@@ -821,16 +890,27 @@ class SheetsRepository {
       throw new Error(`La hoja '${sheetName}' no existe. Ejecuta provisionDatabase() primero.`);
     }
 
+    const expected = SCHEMA_DEFINITIONS[sheetName];
     const lastRow = sheet.getLastRow();
     const lastCol = sheet.getLastColumn();
     if (lastRow <= 1 || lastCol === 0) {
+      if (lastRow === 1 && lastCol > 0 && Array.isArray(expected) && lastCol < expected.length) {
+        this._asegurarCabeceraEsquema_(sheet, sheetName);
+      }
       this._guardarEnCache_(sheetName, [], sheet);
       return []; // Solo cabecera o vacía
     }
 
-    // 1 única llamada de lectura en bloque
+    // 1 única llamada de lectura en bloque (incluye posibles columnas nuevas con datos escritos antes de tener título)
+    const colsToRead = Array.isArray(expected) ? Math.max(lastCol, expected.length) : lastCol;
     this._registrarLecturaReal_(1);
-    const matrix = sheet.getRange(1, 1, lastRow, lastCol).getValues();
+    const matrix = sheet.getRange(1, 1, lastRow, colsToRead).getValues();
+    if (Array.isArray(expected) && matrix.length > 0) {
+      const finalHeaders = this._asegurarCabeceraEsquema_(sheet, sheetName, matrix[0]);
+      if (finalHeaders.length > 0) {
+        matrix[0] = finalHeaders;
+      }
+    }
     const records = this._parseMatrixToRecords_(matrix);
     this._guardarEnCache_(sheetName, records, sheet);
     return records;
@@ -850,10 +930,12 @@ class SheetsRepository {
       throw new Error(`La hoja '${sheetName}' no existe.`);
     }
 
-    const headers = SCHEMA_DEFINITIONS[sheetName];
-    if (!headers) {
+    const schemaHeaders = SCHEMA_DEFINITIONS[sheetName];
+    if (!schemaHeaders) {
       throw new Error(`Esquema no definido para '${sheetName}'`);
     }
+
+    const headers = this._asegurarCabeceraEsquema_(sheet, sheetName);
 
     const DATE_COLUMNS = new Set(['fecha_negocio', 'fecha_capa', 'fecha_documento']);
     const normFn = typeof normalizarFechaNegocio === 'function' ? normalizarFechaNegocio : (global.normalizarFechaNegocio || (d => d));
@@ -900,15 +982,15 @@ class SheetsRepository {
       throw new Error(`La hoja '${sheetName}' no existe.`);
     }
 
-    const headers = SCHEMA_DEFINITIONS[sheetName];
+    const schemaHeaders = SCHEMA_DEFINITIONS[sheetName];
     const lastRow = sheet.getLastRow();
-    const lastCol = sheet.getLastColumn() || headers.length;
+    const lastColPrev = sheet.getLastColumn() || (schemaHeaders ? schemaHeaders.length : 0);
 
-    // Asegurar cabeceras si la tabla estuviera vacía, o limpiar datos bajo la cabecera
-    if (lastRow === 0) {
-      sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
-    } else if (lastRow > 1) {
-      sheet.getRange(2, 1, lastRow - 1, lastCol).clearContent();
+    // Asegurar cabeceras completas (sin mover las existentes) y limpiar datos bajo la cabecera
+    const headers = this._asegurarCabeceraEsquema_(sheet, sheetName);
+    const clearCols = Math.max(lastColPrev, headers.length);
+    if (lastRow > 1 && clearCols > 0) {
+      sheet.getRange(2, 1, lastRow - 1, clearCols).clearContent();
     }
 
     if (!records || records.length === 0) {

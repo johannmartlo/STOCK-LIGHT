@@ -163,85 +163,92 @@
   }
 </style>
 
-<section id="viewMovimientos" class="sl2-view sl-hidden" aria-label="Movimientos">
-  <div class="sl2-shell">
-    <header class="sl2-screen-head sl2-reveal">
-      <div class="sl2-screen-head-copy">
-        <div class="sl2-eyebrow">HISTORIAL</div>
-        <h1 class="sl2-screen-title">Movimientos</h1>
+<section id="viewMovimientos" class="sl3-view sl-hidden" aria-label="Movimientos">
+  <div class="sl3-shell">
+    <header class="sl3-page-head">
+      <div>
+        <div class="sl3-muted">Historial</div>
+        <h1 class="sl3-page-title">Movimientos</h1>
       </div>
-      <div class="sl2-screen-head-right">
-        <span id="histActualizado" class="sl2-updated-right" aria-live="polite"></span>
+      <div>
+        <span id="histActualizado" class="sl3-time-line" aria-live="polite"></span>
       </div>
     </header>
 
-    <div class="sl2-card sl2-filter-card sl2-mov-filter-card sl2-reveal">
-      <div class="sl2-mov-search-row">
-        <input id="histTexto" class="sl2-input sl2-mov-search-input" type="search" placeholder="Buscar artículo, albarán, persona…" aria-label="Buscar en movimientos">
-        <button type="button" id="btnHistFiltros" class="sl2-button sl2-button-quiet sl2-mov-filters-btn" aria-expanded="false" aria-controls="histFiltrosSheet">
+    <div class="sl3-mov-controls">
+      <div class="sl3-mov-search-row">
+        <input id="histTexto" class="sl3-input" type="search" placeholder="Buscar variedad, albarán, persona…" aria-label="Buscar en movimientos">
+        <button type="button" id="btnHistFiltros" class="sl3-btn sl2-mov-filters-btn" aria-expanded="false" aria-controls="histFiltrosSheet">
           Filtros
           <span id="histFiltrosBadge" class="sl2-badge sl-hidden"></span>
         </button>
       </div>
-      <div id="histChips" class="sl2-chips sl2-mov-chips" role="group" aria-label="Filtrar por tipo"></div>
+      <div id="histChips" class="sl3-mov-tabs" role="group" aria-label="Filtrar por tipo"></div>
 
       <div id="histFiltrosBackdrop" class="sl2-sheet-backdrop sl-hidden" aria-hidden="true"></div>
-      <div id="histFiltrosSheet" class="sl2-mov-filters-sheet" role="dialog" aria-modal="true" aria-labelledby="histFiltrosTitulo">
+      <div id="histFiltrosSheet" class="sl2-mov-filters-sheet sl3-mov-filters-desk" role="dialog" aria-modal="true" aria-labelledby="histFiltrosTitulo">
         <div class="sl2-mov-sheet-chrome">
           <div class="sl2-sheet-handle" aria-hidden="true"></div>
           <div class="sl2-more-head">
             <h2 id="histFiltrosTitulo" class="sl2-more-title">Filtros</h2>
-            <button type="button" id="btnHistFiltrosX" class="sl2-icon-button" aria-label="Cerrar filtros">✕</button>
+            <button type="button" id="btnHistFiltrosX" class="sl3-icon-btn" aria-label="Cerrar filtros">✕</button>
           </div>
         </div>
         <div class="sl2-filter-grid">
           <label class="sl2-field">
             <span class="sl2-field-label">Variedad</span>
-            <select id="histVariedad" class="sl2-select" aria-label="Filtrar por variedad">
+            <select id="histVariedad" class="sl3-input" aria-label="Filtrar por variedad">
               <option value="">Todas las variedades</option>
             </select>
           </label>
           <div class="sl2-field">
             <span class="sl2-field-label">Día</span>
             <div class="sl-hist-dia-controles">
-              <button type="button" id="btnHistHoy" class="sl2-chip" data-hist-dia-preset="hoy" aria-pressed="false">Hoy</button>
-              <button type="button" id="btnHistAyer" class="sl2-chip" data-hist-dia-preset="ayer" aria-pressed="false">Ayer</button>
-              <input id="histDia" class="sl2-input" type="date" aria-label="Filtrar por día">
-              <button type="button" id="btnHistDiaLimpiar" class="sl2-chip sl-hidden" aria-label="Quitar filtro de día">Todos</button>
+              <button type="button" id="btnHistHoy" class="sl3-btn sl3-btn-sm" data-hist-dia-preset="hoy" aria-pressed="false">Hoy</button>
+              <button type="button" id="btnHistAyer" class="sl3-btn sl3-btn-sm" data-hist-dia-preset="ayer" aria-pressed="false">Ayer</button>
+              <input id="histDia" class="sl3-input" type="date" aria-label="Filtrar por día">
+              <button type="button" id="btnHistDiaLimpiar" class="sl3-btn sl3-btn-sm sl-hidden" aria-label="Quitar filtro de día">Todos</button>
             </div>
           </div>
           <label class="sl2-field">
             <span class="sl2-field-label">Desde</span>
-            <input id="histDesde" class="sl2-input" type="date" aria-label="Desde">
+            <input id="histDesde" class="sl3-input" type="date" aria-label="Desde">
           </label>
           <label class="sl2-field">
             <span class="sl2-field-label">Hasta</span>
-            <input id="histHasta" class="sl2-input" type="date" aria-label="Hasta">
+            <input id="histHasta" class="sl3-input" type="date" aria-label="Hasta">
           </label>
         </div>
         <div class="sl2-mov-sheet-foot">
-          <button type="button" id="btnHistFiltrosLimpiar" class="sl2-button sl2-button-quiet">Limpiar</button>
-          <button type="button" id="btnHistFiltrosCerrar" class="sl2-button sl2-button-primary">Ver resultados</button>
+          <button type="button" id="btnHistFiltrosLimpiar" class="sl3-btn-ghost">Limpiar</button>
+          <button type="button" id="btnHistFiltrosCerrar" class="sl3-btn sl3-btn-primary">Ver resultados</button>
         </div>
       </div>
     </div>
 
-    <div id="histResumenDia" class="sl-hist-resumen-dia sl-hidden" role="status" aria-live="polite"></div>
-    <div id="histError" class="sl-hist-alert error sl-hidden" role="alert"></div>
+    <div id="histResumenDia" class="sl3-mov-resumen-dia sl-hidden" role="status" aria-live="polite"></div>
+    <div id="histError" class="sl3-banner is-red sl-hidden" role="alert"></div>
 
-    <div id="histCargando" class="sl2-card sl2-skeleton-card sl-hidden" aria-busy="true">
+    <div id="histCargando" class="sl3-skel-block sl-hidden" aria-busy="true">
       <span class="sl2-skeleton sl2-skeleton-line"></span>
       <span class="sl2-skeleton sl2-skeleton-row"></span>
       <span class="sl2-skeleton sl2-skeleton-row"></span>
       <span class="sl2-skeleton sl2-skeleton-row"></span>
     </div>
 
-    <div id="histLista"></div>
-    <div id="histVacio" class="sl2-card sl2-section-card sl2-muted sl-hidden">No hay movimientos con estos filtros.</div>
-    <div id="histMasWrap" class="sl-hist-mas sl-hidden">
-      <button type="button" id="histCargarMas" class="sl2-button sl2-button-quiet">Cargar más movimientos</button>
+    <div class="sl3-mov-layout">
+      <div>
+        <div id="histLista"></div>
+        <div id="histVacio" class="sl3-state-block sl3-muted sl-hidden">No hay movimientos con estos filtros.</div>
+        <div id="histMasWrap" class="sl-hist-mas sl-hidden">
+          <button type="button" id="histCargarMas" class="sl3-btn">Cargar más movimientos</button>
+        </div>
+        <div id="histCentinela" class="sl-hist-centinela" aria-hidden="true"></div>
+      </div>
+      <aside id="histDetailPane" class="sl3-mov-detail-pane" aria-label="Detalle del movimiento seleccionado">
+        <div class="sl3-muted">Selecciona un movimiento para ver su detalle.</div>
+      </aside>
     </div>
-    <div id="histCentinela" class="sl-hist-centinela" aria-hidden="true"></div>
   </div>
 </section>
 
@@ -249,7 +256,7 @@
 <aside id="histPanel" class="sl-hist-panel sl-hidden" role="dialog" aria-modal="true" aria-labelledby="histPanelTitulo">
   <div class="sl-hist-panel-head">
     <h2 id="histPanelTitulo">Detalle</h2>
-    <button type="button" id="histCerrarPanel" class="sl2-icon-button" aria-label="Cerrar detalle">✕</button>
+    <button type="button" id="histCerrarPanel" class="sl3-icon-btn" aria-label="Cerrar detalle">✕</button>
   </div>
   <div id="histPanelCuerpo" class="sl-hist-panel-cuerpo"></div>
 </aside>
@@ -510,36 +517,50 @@
       opciones = opciones || {};
       if (!t) return '<div class="sl-hist-alert error">Movimiento no encontrado.</div>';
       var ic = icono(t.tipo);
+      var nombreLegFn = (window.SLApp && typeof window.SLApp.nombreLegible === 'function')
+        ? window.SLApp.nombreLegible
+        : function (s) { return String(s || ''); };
+      var tituloDet = t.nombre || t.tipo || 'Detalle';
       var meta = [
         ['Tipo', ic.titulo || t.tipo],
-        ['Documento', t.documento || '—'],
+        ['Albarán / Documento', t.documento || '—'],
         ['Usuario', t.usuario || '—'],
         ['Fecha y hora', formatearFechaHora(t.fecha_hora)],
-        ['Variedad', (t.variedades && t.variedades.length ? t.variedades.join(' · ') : (t.variedad || '—'))],
-        ['Cajas', fmtSigned(t.cajas)]
+        ['Variedad', (t.variedades && t.variedades.length ? t.variedades.map(nombreLegFn).join(' · ') : (nombreLegFn(t.variedad) || '—'))],
+        ['Cajas', t.tipo === 'cambio' && t.cajas_cambio ? fmt(t.cajas_cambio) : fmtSigned(t.cajas)]
       ];
-      var metaHtml = meta.map(function (fila, idx) {
-        var clase = idx === 1 ? ' class="sl-hist-ancho"' : '';
-        return '<div' + clase + '><span>' + esc(fila[0]) + '</span><b>' + esc(fila[1]) + '</b></div>';
+      var metaHtml = meta.map(function (fila) {
+        return '<div class="sl3-mov-detail-row"><span class="sl3-mov-detail-k">' + esc(fila[0]) + '</span><span class="sl3-mov-detail-v">' + esc(fila[1]) + '</span></div>';
       }).join('');
 
-      var cuerpo = '<div class="sl-hist-meta">' + metaHtml + '</div>';
-      if (t.detalle) {
-        cuerpo += '<div class="sl-hist-preview-bloque"><h4>Detalle</h4><div class="sl2-muted">' + esc(t.detalle) + '</div></div>';
+      var cuerpo = '<h3 class="sl3-section-title">' + esc(tituloDet) + '</h3>' + metaHtml;
+      if (t.fecha_entrega) {
+        var feTxt = String(t.fecha_entrega).slice(8, 10) + '/' + String(t.fecha_entrega).slice(5, 7);
+        cuerpo += '<div class="sl3-mov-detail-row"><span class="sl3-mov-detail-k">Fecha de entrega</span><span class="sl3-mov-detail-v">' + esc(feTxt) + '</span></div>';
+      }
+      if (Array.isArray(t.partidas_afectadas) && t.partidas_afectadas.length > 0) {
+        cuerpo += '<div class="sl3-mov-partidas"><div class="sl3-muted">Partidas</div>' + t.partidas_afectadas.map(function (p) {
+          var accTxt = p.accion === 'creada' ? 'Creada' : 'Consumida';
+          var fTxt = p.fecha ? (String(p.fecha).slice(8, 10) + '/' + String(p.fecha).slice(5, 7)) : '';
+          return '<button type="button" class="sl3-mov-partida-btn" data-abrir-partida="' + esc(p.id_capa || '') + '"><span>' + esc(accTxt + (fTxt ? ' · ' + fTxt : '')) + '</span><span class="sl3-num">' + esc(fmt(p.cajas)) + ' cj</span></button>';
+        }).join('') + '</div>';
+      }
+      if (t.detalle && t.detalle !== t.documento) {
+        cuerpo += '<div class="sl3-divider-top"><div class="sl3-muted">Detalle</div><div>' + esc(t.detalle) + '</div></div>';
       }
       if (t.tipo === 'anulacion' && t.anula_id) {
-        cuerpo += '<button type="button" class="sl-hist-enlace-detalle" data-abrir-original="' + esc(t.anula_id) + '">Ver el movimiento anulado</button>';
+        cuerpo += '<div class="sl3-divider-top"><button type="button" class="sl3-btn-ghost" data-abrir-original="' + esc(t.anula_id) + '">Ver el movimiento anulado</button></div>';
       } else if (t.anulado) {
-        cuerpo += '<div class="sl-hist-alert muted">Este movimiento está anulado.' +
-          (t.anulado_por ? ' <button type="button" class="sl-hist-enlace-detalle" data-abrir-anulacion="' + esc(t.anulado_por) + '">Ver la anulación</button>' : '') +
+        cuerpo += '<div class="sl3-banner sl3-divider-top">Este movimiento está anulado.' +
+          (t.anulado_por ? ' <button type="button" class="sl3-btn-ghost sl3-btn-sm" data-abrir-anulacion="' + esc(t.anulado_por) + '">Ver la anulación</button>' : '') +
           '</div>';
       }
 
       if (t.tipo !== 'anulacion' && !t.anulado && !opciones.esConsulta) {
-        cuerpo += renderPreviewAnulacion(opciones.preview, {
+        cuerpo += '<div class="sl3-divider-top">' + renderPreviewAnulacion(opciones.preview, {
           tipo: t.tipo,
           esConsulta: false
-        });
+        }) + '</div>';
       }
       return cuerpo;
     }
@@ -548,15 +569,17 @@
       var texto = String(fecha || '').trim();
       var m = texto.match(/^(\d{4})-(\d{2})-(\d{2})/);
       if (!m) return texto || 'Sin fecha';
-      if (String(hoy || '') === texto) return 'Hoy';
-      var dtHoy = hoy ? new Date(hoy + 'T12:00:00Z') : null;
       var dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12));
+      var diasLargos = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+      var diaNom = !isNaN(dt.getTime()) ? diasLargos[dt.getUTCDay()] : '';
+      var ddMm = m[3] + '/' + m[2];
+      if (String(hoy || '') === texto) return 'Hoy · ' + diaNom + ' ' + ddMm;
+      var dtHoy = hoy ? new Date(hoy + 'T12:00:00Z') : null;
       if (dtHoy && !isNaN(dtHoy.getTime()) && !isNaN(dt.getTime())) {
         var diff = Math.round((dtHoy.getTime() - dt.getTime()) / 86400000);
-        if (diff === 1) return 'Ayer';
+        if (diff === 1) return 'Ayer · ' + diaNom + ' ' + ddMm;
       }
-      var diasCortos = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
-      return diasCortos[dt.getUTCDay()] + ' ' + m[3] + '/' + m[2];
+      return (diaNom ? diaNom.charAt(0).toUpperCase() + diaNom.slice(1) + ' ' : '') + ddMm;
     }
 
     function renderFilaMovimientoComun(m, opciones) {
@@ -575,37 +598,60 @@
       return '<div class="sl2-movement-row">' + interior + '</div>';
     }
 
+    function esPantallaAnchaMov() {
+      return typeof window !== 'undefined' && Number(window.innerWidth || 0) >= 1600;
+    }
+
+    function nombreCortoMovimiento(t) {
+      if (t && t.nombre) return String(t.nombre).trim();
+      var tipo = String((t && t.tipo) || '').toLowerCase();
+      if (tipo === 'cambio') return 'Cambio de caja';
+      if (tipo === 'destrio') return 'Destrío';
+      if (tipo === 'stock inicial') return 'Stock inicial';
+      if (tipo === 'anulacion') return 'Anulación';
+      if (tipo === 'ajuste') return 'Ajuste';
+      if (tipo === 'entrada') return 'Entrada';
+      if (tipo === 'salida') return 'Venta';
+      return 'Movimiento';
+    }
+
     function renderItem(t) {
-      var detalle = String(t.detalle || '');
-      if (t.usuario && detalle.indexOf(String(t.usuario)) < 0) {
-        detalle = [detalle, t.usuario].filter(Boolean).join(' · ');
-      }
       var hora = formatearHora(t.fecha_hora);
       var metaPartes = [];
-      if (hora && hora !== '—') metaPartes.push(hora);
-      if (t.fecha_entrega) metaPartes.push('entrega ' + String(t.fecha_entrega).slice(8, 10) + '/' + String(t.fecha_entrega).slice(5, 7));
-      if (detalle || t.documento) metaPartes.push(detalle || t.documento);
+      if (t.fecha_entrega) {
+        if (t.fecha_negocio) {
+          metaPartes.push(String(t.fecha_negocio).slice(8, 10) + '/' + String(t.fecha_negocio).slice(5, 7));
+        }
+        metaPartes.push('entrega ' + String(t.fecha_entrega).slice(8, 10) + '/' + String(t.fecha_entrega).slice(5, 7));
+        if (t.usuario) metaPartes.push(String(t.usuario));
+      } else {
+        if (hora && hora !== '—') metaPartes.push(hora);
+        if (t.usuario) metaPartes.push(String(t.usuario));
+        else if (t.documento) metaPartes.push(String(t.documento));
+      }
       var clave = claveElemento(t);
-      var filaHtml = renderFilaMovimientoComun({
+      var nombreCorto = nombreCortoMovimiento(t);
+      return renderFilaMovimientoComun({
         id: t.id,
-        nombre: t.nombre || t.texto || t.tipo,
+        nombre: nombreCorto,
+        tipo_producto: t.tipo_producto || '',
         calibre: t.calibre || '',
+        color: t.color || '',
         tipo: t.tipo,
         cajas: t.cajas,
-        anulado: Boolean(t.anulado)
+        cajas_cambio: t.cajas_cambio || 0,
+        anulado: Boolean(t.anulado),
+        anulado_por: t.anulado_por || '',
+        anula_id: t.anula_id || ''
       }, {
         interactivo: true,
+        mostrarTipo: true,
+        mostrarEnlaceRelacionado: true,
+        seleccionado: Boolean(estado.panelClave && estado.panelClave === clave),
         clave: clave,
         meta: metaPartes.join(' · ') || '—',
-        ariaLabel: 'Abrir detalle de ' + (t.texto || t.tipo)
+        ariaLabel: 'Abrir detalle de ' + nombreCorto
       });
-      var enlace = '';
-      if (t.tipo !== 'anulacion' && t.anulado && t.anulado_por) {
-        enlace = '<div class="sl2-day-link"><button type="button" data-hist-abrir="' + esc(t.anulado_por) + '">Ver la anulación</button></div>';
-      } else if (t.tipo === 'anulacion' && t.anula_id) {
-        enlace = '<div class="sl2-day-link"><button type="button" data-hist-abrir="' + esc(t.anula_id) + '">Ver el movimiento original</button></div>';
-      }
-      return filaHtml + enlace;
     }
 
     function renderLista() {
@@ -615,13 +661,13 @@
       cont.innerHTML = (estado.grupos || []).map(function (grupo) {
         var elementos = (grupo.elementos || []).map(renderItem).join('');
         var total = totalDia(grupo.elementos);
-        var clsTotal = total > 0 ? 'sl2-is-in' : 'sl2-is-muted';
+        var clsTotal = total > 0 ? 'sl3-green' : 'sl3-muted';
         var totalTxt = total === 0 ? '—' : (fmtSigned(total) + ' cj');
         return (
-          '<section class="sl2-card sl2-day-group sl2-reveal">' +
-          '<header class="sl2-day-sticky"><span class="sl2-day-sticky-label">' + esc(etiquetaDiaPegajoso(grupo.fecha, hoy)) + '</span>' +
-          '<span class="sl2-day-sticky-total ' + clsTotal + '">' + esc(totalTxt) + '</span></header>' +
-          '<div class="sl2-day-items">' + elementos + '</div>' +
+          '<section class="sl3-mov-day-group">' +
+          '<header class="sl3-mov-day"><span class="sl3-mov-day-label">' + esc(etiquetaDiaPegajoso(grupo.fecha, hoy)) + '</span>' +
+          '<span class="sl3-mov-day-total ' + clsTotal + '">' + esc(totalTxt) + '</span></header>' +
+          '<div class="sl3-mov-rows">' + elementos + '</div>' +
           '</section>'
         );
       }).join('');
@@ -647,7 +693,7 @@
       if (!cont) return;
       cont.innerHTML = CATEGORIAS.map(function (cat) {
         var activo = estado.categoria === cat.id;
-        return '<button type="button" class="sl2-chip" data-hist-categoria="' + esc(cat.id) + '" aria-pressed="' + (activo ? 'true' : 'false') + '">' + esc(cat.nombre) + '</button>';
+        return '<button type="button" class="sl3-mov-tab' + (activo ? ' is-active' : '') + '" data-hist-categoria="' + esc(cat.id) + '" aria-pressed="' + (activo ? 'true' : 'false') + '">' + esc(cat.nombre) + '</button>';
       }).join('');
     }
 
@@ -774,6 +820,9 @@
           renderResumenDia();
           renderLista();
           pintarEstado();
+          if (esPantallaAnchaMov() && !estado.panelClave && estado.grupos.length > 0 && estado.grupos[0].elementos && estado.grupos[0].elementos.length > 0) {
+            abrirDetalle(claveElemento(estado.grupos[0].elementos[0]));
+          }
         })
         .catch(function (err) {
           estado.cargando = false;
@@ -934,16 +983,25 @@
       estado.panelTransaccion = t;
       estado.preview = null;
       estado.errorPreview = '';
+      var ancha = esPantallaAnchaMov();
+      var detailPane = typeof document !== 'undefined' ? document.getElementById('histDetailPane') : null;
       var panel = typeof document !== 'undefined' ? document.getElementById('histPanel') : null;
       var backdrop = typeof document !== 'undefined' ? document.getElementById('histBackdrop') : null;
       var titulo = typeof document !== 'undefined' ? document.getElementById('histPanelTitulo') : null;
-      var cuerpo = typeof document !== 'undefined' ? document.getElementById('histPanelCuerpo') : null;
-      if (titulo) titulo.textContent = t.texto || 'Detalle';
+      var cuerpo = (ancha && detailPane) ? detailPane : (typeof document !== 'undefined' ? document.getElementById('histPanelCuerpo') : null);
+      if (titulo) titulo.textContent = nombreCortoMovimiento(t);
       if (cuerpo) cuerpo.innerHTML = renderDetalleHtml(t, { esConsulta: esConsulta(), preview: null });
-      if (panel) panel.classList.remove('sl-hidden');
-      if (backdrop) backdrop.classList.remove('sl-hidden');
+      if (ancha && detailPane) {
+        if (panel) panel.classList.add('sl-hidden');
+        if (backdrop) backdrop.classList.add('sl-hidden');
+        renderLista();
+      } else {
+        if (panel) panel.classList.remove('sl-hidden');
+        if (backdrop) backdrop.classList.remove('sl-hidden');
+      }
 
       if (esConsulta() || t.tipo === 'anulacion' || t.anulado) return;
+      if (!window.SLBridge || typeof window.SLBridge.call !== 'function') return;
       apiPreview(t).then(function (preview) {
         if (estado.panelClave !== claveElemento(t)) return;
         estado.preview = preview;
@@ -1092,17 +1150,23 @@
       var lista = document.getElementById('histLista');
       if (lista) {
         lista.addEventListener('click', function (e) {
-          var boton = e.target && e.target.closest ? e.target.closest('[data-hist-clave], [data-hist-abrir]') : null;
+          var boton = e.target && e.target.closest ? e.target.closest('[data-hist-clave], [data-hist-abrir], [data-ir-mov]') : null;
           if (!boton) return;
           var clave = boton.getAttribute('data-hist-clave');
           if (clave) { abrirDetalle(clave); return; }
-          var id = boton.getAttribute('data-hist-abrir');
+          var id = boton.getAttribute('data-hist-abrir') || boton.getAttribute('data-ir-mov');
           if (id) abrirDetalle(id);
         });
       }
-      var panel = document.getElementById('histPanel');
-      if (panel) {
-        panel.addEventListener('click', function (e) {
+      var enlazarPanelDetalle = function (contDet) {
+        if (!contDet) return;
+        contDet.addEventListener('click', function (e) {
+          var partBtn = e.target && e.target.closest ? e.target.closest('[data-abrir-partida]') : null;
+          if (partBtn) {
+            var idCapa = partBtn.getAttribute('data-abrir-partida');
+            if (idCapa && window.SLApp && typeof window.SLApp.abrirPartida === 'function') window.SLApp.abrirPartida(idCapa);
+            return;
+          }
           var original = e.target && e.target.closest ? e.target.closest('[data-abrir-original]') : null;
           if (original) { abrirDetalle(original.getAttribute('data-abrir-original')); return; }
           var anulacion = e.target && e.target.closest ? e.target.closest('[data-abrir-anulacion]') : null;
@@ -1110,12 +1174,14 @@
           var confirmar = e.target && e.target.closest ? e.target.closest('[data-confirmar-anulacion]') : null;
           if (confirmar) confirmarAnulacion();
         });
-        panel.addEventListener('input', function (e) {
+        contDet.addEventListener('input', function (e) {
           if (!e.target || !e.target.matches || !e.target.matches('[data-hist-motivo]')) return;
-          var boton = document.querySelector('[data-confirmar-anulacion="1"]');
+          var boton = contDet.querySelector('[data-confirmar-anulacion="1"]') || document.querySelector('[data-confirmar-anulacion="1"]');
           if (boton) boton.disabled = !validarMotivo(e.target.value);
         });
-      }
+      };
+      enlazarPanelDetalle(document.getElementById('histPanel'));
+      enlazarPanelDetalle(document.getElementById('histDetailPane'));
       var btnFiltros = document.getElementById('btnHistFiltros');
       if (btnFiltros) btnFiltros.addEventListener('click', abrirHojaFiltros);
       var btnFiltrosX = document.getElementById('btnHistFiltrosX');

@@ -1,54 +1,60 @@
-<section id="viewDescuadres" class="sl-page-wrap sl-descuadres-page sl-hidden" aria-label="Revisar descuadres">
-  <header class="sl-descuadres-cabecera">
-    <button type="button" id="btnDescuadresCerrar" class="sl-icon-btn" aria-label="Volver al cierre">
-      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"></path></svg>
-    </button>
-    <div class="sl-descuadres-cabecera-texto">
-      <h1 class="sl-page-title">Revisar descuadres</h1>
-      <p class="sl-page-sub">Confección del día y diferencias del cuadre.</p>
-    </div>
-    <span id="descuadresBadge" class="sl-descuadres-badge">quedan 0</span>
-  </header>
+<section id="viewDescuadres" class="sl3-view sl-descuadres-page sl-hidden" aria-label="Revisar descuadres">
+  <div class="sl3-shell sl3-task-page">
+    <header class="sl3-head-bar">
+      <button type="button" id="btnDescuadresCerrar" class="sl3-icon-btn" aria-label="Volver al cierre">←</button>
+      <span class="sl3-muted">Cierre</span>
+      <span id="descuadresBadge" class="sl3-muted" aria-live="polite">quedan 0</span>
+    </header>
 
-  <div id="descuadresError" class="sl-descuadres-error sl-hidden" role="alert"></div>
-  <div id="descuadresCargando" class="sl-descuadres-cargando" aria-busy="true">Analizando descuadres…</div>
-
-  <div id="descuadresDeshacerBar" class="sl-descuadres-deshacer sl-hidden" role="status" aria-live="polite">
-    <span id="descuadresDeshacerTexto" class="sl-descuadres-deshacer-texto">Confirmado.</span>
-    <button type="button" id="btnDescuadresDeshacer" class="sl-ghost sl-descuadres-btn-deshacer">Deshacer</button>
-  </div>
-
-  <div id="descuadresContenido" class="sl-descuadres-contenido sl-hidden">
-    <div id="descuadresVacio" class="sl-descuadres-vacio sl-hidden">
-      <div class="sl-descuadres-vacio-icono" aria-hidden="true">✓</div>
-      <h2 class="sl-descuadres-vacio-titulo">Sin descuadres pendientes</h2>
-      <p class="sl-descuadres-vacio-texto">Todo lo contado hoy está explicado y confirmado.</p>
-      <div class="sl-descuadres-vacio-acciones">
-        <button type="button" id="btnDescuadresIrCierre" class="sl-btn">Volver al cierre</button>
+    <div class="sl3-page-head">
+      <div>
+        <h1 class="sl3-page-title">Revisar descuadres</h1>
+        <p class="sl3-page-sub">Confección del día y diferencias del cuadre.</p>
       </div>
     </div>
 
-    <section id="descuadresSecConfeccion" class="sl-descuadres-bloque sl-hidden" aria-labelledby="descuadresTituloConfeccion">
-      <div class="sl-descuadres-bloque-cab">
-        <h2 id="descuadresTituloConfeccion" class="sl-descuadres-titulo">Confección del día</h2>
-        <button type="button" id="btnConfirmarTodasConfecciones" class="sl-btn sl-descuadres-btn-todas">Confirmar todas las de confección</button>
-      </div>
-      <div id="descuadresListaConfeccion" class="sl-descuadres-lista"></div>
-    </section>
+    <div id="descuadresError" class="sl3-banner is-red sl-hidden" role="alert"></div>
+    <div id="descuadresCargando" class="sl3-skel-block" aria-busy="true">
+      <span class="sl2-skeleton sl2-skeleton-line"></span>
+      <span class="sl2-skeleton sl2-skeleton-row"></span>
+    </div>
 
-    <section id="descuadresSecAvisos" class="sl-descuadres-bloque sl-descuadres-ambar sl-hidden" aria-labelledby="descuadresTituloAvisos">
-      <div class="sl-descuadres-bloque-cab">
-        <h2 id="descuadresTituloAvisos" class="sl-descuadres-titulo">Avisos</h2>
-      </div>
-      <div id="descuadresListaAvisos" class="sl-descuadres-lista"></div>
-    </section>
+    <div id="descuadresDeshacerBar" class="sl3-banner is-green sl-hidden" role="status" aria-live="polite">
+      <span id="descuadresDeshacerTexto">Confirmado.</span>
+      <button type="button" id="btnDescuadresDeshacer" class="sl3-btn-ghost sl3-btn-sm">Deshacer</button>
+    </div>
 
-    <section id="descuadresSecSinExplicar" class="sl-descuadres-bloque sl-descuadres-ambar sl-hidden" aria-labelledby="descuadresTituloSinExplicar">
-      <div class="sl-descuadres-bloque-cab">
-        <h2 id="descuadresTituloSinExplicar" class="sl-descuadres-titulo">Sin explicar</h2>
+    <div id="descuadresContenido" class="sl-hidden">
+      <div id="descuadresVacio" class="sl3-state-block sl-hidden">
+        <h2 class="sl3-section-title">Sin descuadres pendientes</h2>
+        <p class="sl3-page-sub">Todo lo contado hoy está explicado y confirmado.</p>
+        <div class="sl3-cierre-actions">
+          <button type="button" id="btnDescuadresIrCierre" class="sl3-btn sl3-btn-primary">Volver al cierre</button>
+        </div>
       </div>
-      <div id="descuadresListaSinExplicar" class="sl-descuadres-lista"></div>
-    </section>
+
+      <section id="descuadresSecConfeccion" class="sl3-divider-top sl-hidden" aria-labelledby="descuadresTituloConfeccion">
+        <div class="sl3-section-head">
+          <h2 id="descuadresTituloConfeccion" class="sl3-section-title">Confección del día</h2>
+          <button type="button" id="btnConfirmarTodasConfecciones" class="sl3-btn sl3-btn-primary sl3-btn-sm">Confirmar todas las de confección</button>
+        </div>
+        <div id="descuadresListaConfeccion"></div>
+      </section>
+
+      <section id="descuadresSecAvisos" class="sl3-divider-top sl-descuadres-ambar sl-hidden" aria-labelledby="descuadresTituloAvisos">
+        <div class="sl3-section-head">
+          <h2 id="descuadresTituloAvisos" class="sl3-section-title sl3-amber">Avisos</h2>
+        </div>
+        <div id="descuadresListaAvisos"></div>
+      </section>
+
+      <section id="descuadresSecSinExplicar" class="sl3-divider-top sl-descuadres-ambar sl-hidden" aria-labelledby="descuadresTituloSinExplicar">
+        <div class="sl3-section-head">
+          <h2 id="descuadresTituloSinExplicar" class="sl3-section-title sl3-amber">Sin explicar</h2>
+        </div>
+        <div id="descuadresListaSinExplicar"></div>
+      </section>
+    </div>
   </div>
 </section>
 
@@ -170,15 +176,17 @@
       }).filter(Boolean).join('');
 
       return (
-        '<article class="sl-descuadres-card" data-prop-id="' + esc(prop.id) + '">' +
-        '<div class="sl-descuadres-fila">' +
-        '<span class="sl-descuadres-cifra">' + esc(prop.cifra || '') + '</span>' +
-        '<p class="sl-descuadres-exp">' + esc(prop.explicacion || '') + '</p>' +
-        '<button type="button" class="sl-btn sl-descuadres-btn" data-desc-accion="A_CONFECCION" data-desc-id="' + esc(prop.id) + '">' +
+        '<div class="sl3-flat-row" data-prop-id="' + esc(prop.id) + '">' +
+        '<div class="sl3-flat-row-copy">' +
+        '<div class="sl3-flat-row-title">' + esc(prop.cifra || '') + '</div>' +
+        '<div class="sl3-flat-row-sub">' + esc(prop.explicacion || '') + '</div>' +
+        (controlesOrigenes ? '<div class="sl-descuadres-controles">' + controlesOrigenes + '</div>' : '') +
+        '</div>' +
+        '<div class="sl3-flat-row-actions">' +
+        '<button type="button" class="sl3-btn sl3-btn-primary sl3-btn-sm" data-desc-accion="A_CONFECCION" data-desc-id="' + esc(prop.id) + '">' +
         esc(prop.etiqueta_boton || 'Confirmar confección') + '</button>' +
         '</div>' +
-        (controlesOrigenes ? '<div class="sl-descuadres-controles">' + controlesOrigenes + '</div>' : '') +
-        '</article>'
+        '</div>'
       );
     }
 
@@ -186,37 +194,37 @@
       var botones = [];
       if (prop.tipo === 'CAJA_MAL_PUESTA') {
         botones.push(
-          '<button type="button" class="sl-btn sl-descuadres-btn" data-desc-accion="CAJA_MAL_PUESTA" data-desc-id="' + esc(prop.id) + '">Cambiar caja</button>'
+          '<button type="button" class="sl3-btn sl3-btn-primary sl3-btn-sm" data-desc-accion="CAJA_MAL_PUESTA" data-desc-id="' + esc(prop.id) + '">Cambiar caja</button>'
         );
         botones.push(
-          '<button type="button" class="sl-ghost sl-descuadres-btn" data-desc-accion="RECUENTO" data-desc-id="' + esc(prop.id) + '">Error de conteo</button>'
+          '<button type="button" class="sl3-btn-ghost sl3-btn-sm" data-desc-accion="RECUENTO" data-desc-id="' + esc(prop.id) + '">Error de conteo</button>'
         );
       } else if (prop.tipo === 'BAJO_PEDIDO_SOBRANTE') {
         botones.push(
-          '<button type="button" class="sl-btn sl-descuadres-btn" data-desc-accion="DESTRIO" data-desc-id="' + esc(prop.id) + '">Apuntar destrío</button>'
+          '<button type="button" class="sl3-btn sl3-btn-primary sl3-btn-sm" data-desc-accion="DESTRIO" data-desc-id="' + esc(prop.id) + '">Apuntar destrío</button>'
         );
         botones.push(
-          '<button type="button" class="sl-ghost sl-descuadres-btn" data-desc-accion="SE_QUEDAN" data-desc-id="' + esc(prop.id) + '">Se quedan en cámara</button>'
+          '<button type="button" class="sl3-btn-ghost sl3-btn-sm" data-desc-accion="SE_QUEDAN" data-desc-id="' + esc(prop.id) + '">Se quedan en cámara</button>'
         );
       } else {
         if (Number(prop.diferencia || 0) < 0) {
           botones.push(
-            '<button type="button" class="sl-btn sl-descuadres-btn" data-desc-accion="DESTRIO" data-desc-id="' + esc(prop.id) + '">Apuntar destrío</button>'
+            '<button type="button" class="sl3-btn sl3-btn-primary sl3-btn-sm" data-desc-accion="DESTRIO" data-desc-id="' + esc(prop.id) + '">Apuntar destrío</button>'
           );
         }
         botones.push(
-          '<button type="button" class="sl-ghost sl-descuadres-btn" data-desc-accion="RECUENTO" data-desc-id="' + esc(prop.id) + '">Error de conteo</button>'
+          '<button type="button" class="sl3-btn-ghost sl3-btn-sm" data-desc-accion="RECUENTO" data-desc-id="' + esc(prop.id) + '">Error de conteo</button>'
         );
       }
 
       return (
-        '<article class="sl-descuadres-card sl-descuadres-card-ambar" data-prop-id="' + esc(prop.id) + '">' +
-        '<div class="sl-descuadres-fila">' +
-        '<span class="sl-descuadres-cifra">' + esc(prop.cifra || '') + '</span>' +
-        '<p class="sl-descuadres-exp">' + esc(prop.explicacion || '') + '</p>' +
-        '<div class="sl-descuadres-acciones">' + botones.join('') + '</div>' +
+        '<div class="sl3-flat-row" data-prop-id="' + esc(prop.id) + '">' +
+        '<div class="sl3-flat-row-copy">' +
+        '<div class="sl3-flat-row-title sl3-amber">' + esc(prop.cifra || '') + '</div>' +
+        '<div class="sl3-flat-row-sub">' + esc(prop.explicacion || '') + '</div>' +
         '</div>' +
-        '</article>'
+        '<div class="sl3-flat-row-actions">' + botones.join('') + '</div>' +
+        '</div>'
       );
     }
 
@@ -283,11 +291,9 @@
       if (secAvisos) secAvisos.classList.toggle('sl-hidden', avisos.length === 0);
       if (listaAvisos) {
         listaAvisos.innerHTML = avisos.map(function (av) {
-          return '<article class="sl-descuadres-card sl-descuadres-card-ambar">' +
-            '<div class="sl-descuadres-fila">' +
-            '<span class="sl-descuadres-cifra">!</span>' +
-            '<p class="sl-descuadres-exp">' + esc(av.explicacion || av.mensaje || '') + '</p>' +
-            '</div></article>';
+          return '<div class="sl3-flat-row">' +
+            '<div class="sl3-flat-row-copy"><div class="sl3-flat-row-sub sl3-amber">' + esc(av.explicacion || av.mensaje || '') + '</div></div>' +
+            '</div>';
         }).join('');
       }
 

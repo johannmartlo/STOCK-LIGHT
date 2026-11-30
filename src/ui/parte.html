@@ -43,7 +43,7 @@
 
       <div id="parteHoja">
         <div id="parteCabeceraMeta" class="sl-hidden"></div>
-        <div id="parteFamilias"></div>
+        <div id="parteFamilias" class="sl3-parte-cols"></div>
 
         <div id="parteSacarPrimero" class="sl-parte-sacar sl-hidden"></div>
         <div id="parteConfeccion" class="sl-parte-confeccion sl-hidden"></div>
@@ -106,7 +106,7 @@
         '<div class="sl3-parte-line' + (esCero ? ' is-zero' : '') + '">' +
         '<span class="sl3-parte-line-left">' +
         '<span class="txt-corte">' + esc(item.etiqueta || '') + '</span>' +
-        (esAntigua && !esCero ? '<span class="sl3-parte-sacar sl2-dot-old">sacar</span>' : '') +
+        (esAntigua && !esCero ? '<span class="sl3-parte-sacar"><span class="sl2-dot-old" aria-hidden="true"></span>sacar</span>' : '') +
         '</span>' +
         '<span class="sl3-parte-line-fmt">' + esc(item.formato || '') + '</span>' +
         '<span class="sl3-parte-line-num">' + esc(fmtCeldaParte(n)) + '</span>' +

@@ -7,7 +7,7 @@ const FICHA_ORDEN_NODE = typeof module !== 'undefined' && module.exports ? requi
 const FICHA_CALIBRE_NODE = typeof module !== 'undefined' && module.exports ? require('./CalibreCategoria') : null;
 const FICHA_NOMBRES_NODE = typeof module !== 'undefined' && module.exports ? require('./NombresLegibles') : null;
 const FICHA_TIPOS_NODE = typeof module !== 'undefined' && module.exports ? require('./Tipos') : null;
-const FICHA_ESQUEMA = '5';
+const FICHA_ESQUEMA = '6';
 
 function _fichaNormalizar_(valor) {
   return String(valor === null || valor === undefined ? '' : valor)
@@ -57,6 +57,52 @@ function _fichaEtiquetaCalibre_(categoria, calibre, variasCategorias) {
   const cat = String(categoria || '').trim();
   const etiqueta = /EXTRA/i.test(cat) ? 'Extra' : /(?:\bII\b|\(II\))/i.test(cat) ? 'II' : /(?:\bI\b|\(I\))/i.test(cat) ? 'I' : cat;
   return (variasCategorias && etiqueta ? etiqueta + ' · ' : '') + String(calibre || 'S/C');
+}
+
+function _fichaEnvaseCorto_(envase, legibleFn) {
+  const raw = String(envase || '').trim();
+  if (!raw) return '';
+  const norm = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+  if (/\bMADERA\b/.test(norm)) return 'Madera';
+  if (/\bCARTON\b/.test(norm)) return 'Cartón';
+  if (/\bPLASTICO\b/.test(norm)) return 'Plástico';
+  const limpio = raw
+    .replace(/^(?:CAJAS?|ENVASES?)\s+(?:DE\s+)?/i, '')
+    .replace(/\b\d+\s*[xX]\s*\d+(?:\s*[xX]\s*\d+)?\s*(?:CM|MM|G|GR|KG)?\b/gi, '')
+    .replace(/\b\d+(?:[.,]\d+)?\s*(?:KG|KGS|G|GR|GRS|CM|MM|ML|L)\b/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim() || raw;
+  const texto = typeof legibleFn === 'function' ? legibleFn(limpio) : limpio;
+  return texto.split(/\s+/).filter(Boolean).slice(0, 2).join(' ');
+}
+
+function _fichaFormatearCambio_(origen, destino, legibleFn) {
+  const calOrig = String(_fichaCalibre_(origen && origen.codigo_articulo).calibre || 'S/C');
+  const calDest = String(_fichaCalibre_(destino && destino.codigo_articulo).calibre || 'S/C');
+  const cambiaCalibre = calOrig !== calDest;
+  const envOrigRaw = String((origen && origen.codigo_envase) || '').trim();
+  const envDestRaw = String((destino && destino.codigo_envase) || '').trim();
+  const cambiaEnvase = Boolean(envOrigRaw && envDestRaw && _fichaNormalizar_(envOrigRaw) !== _fichaNormalizar_(envDestRaw));
+  let envOrig = cambiaEnvase ? _fichaEnvaseCorto_(envOrigRaw, legibleFn) : '';
+  let envDest = cambiaEnvase ? _fichaEnvaseCorto_(envDestRaw, legibleFn) : '';
+  if (cambiaEnvase && envOrig && envOrig === envDest) {
+    const clean = (s) => {
+      const c = String(s || '').replace(/^(?:CAJAS?|ENVASES?)\s+(?:DE\s+)?/i, '').trim() || s;
+      return typeof legibleFn === 'function' ? legibleFn(c) : c;
+    };
+    envOrig = clean(envOrigRaw);
+    envDest = clean(envDestRaw);
+  }
+  if (!cambiaCalibre && cambiaEnvase) {
+    return `Cambio de caja · ${envOrig} → ${envDest}`;
+  }
+  if (cambiaCalibre && cambiaEnvase) {
+    return `Cambio ${calOrig} → ${calDest} · ${envOrig} → ${envDest}`;
+  }
+  if (cambiaCalibre) {
+    return `Cambio ${calOrig} → ${calDest}`;
+  }
+  return 'Cambio de caja';
 }
 
 class FichaVariedadService {
@@ -288,7 +334,14 @@ class FichaVariedadService {
       .filter(t => this._esDeVariedad_(t, solicitado))
       .sort((a, b) => (String(b.fecha_negocio || '').localeCompare(String(a.fecha_negocio || '')) || String(b.fecha_hora || '').localeCompare(String(a.fecha_hora || ''))))
       .slice(0, 5)
-      .map(t => this._movimientoVisible_(t, movimientosRawPorId, { reprocesosPorId, lineasPorReproceso }));
+      .map(t => this._movimientoVisible_(t, movimientosRawPorId, {
+        reprocesosPorId,
+        lineasPorReproceso,
+        grupo: variedad.grupo,
+        tipoArtFn,
+        reglasParteComp,
+        colorGrupo: (tiposVariedad.length > 0 && tiposVariedad[0].color) ? tiposVariedad[0].color : (variedad.color || '')
+      }));
     const resultado = {
       grupo: variedad.grupo,
       nombre: this._legible_(variedad.grupo),
@@ -448,6 +501,8 @@ class FichaVariedadService {
       : (articuloCalibre ? (_fichaCalibre_(articuloCalibre).calibre || '') : '');
     let nombre;
     let cajas = Number(t.cajas || 0);
+    let artParaTipo = articuloCalibre;
+    let envParaTipo = relacionado.codigo_envase || (refMov && refMov.codigo_envase) || '';
     if (tipo === 'cambio') {
       const idRep = String(t._rep_id || t.id || '');
       const lineas = (reprocesoCtx.lineasPorReproceso && reprocesoCtx.lineasPorReproceso.get(idRep)) || [];
@@ -462,7 +517,9 @@ class FichaVariedadService {
         || Math.abs(Number(rep && (rep.total_retirado || rep.total_destinos) || 0))
         || (matchNum ? Number(matchNum[1]) : Math.abs(Number(t.cajas || 0)));
       if (origenes.length && destinos.length) {
-        nombre = `Cambio ${_fichaCalibre_(origenes[0].codigo_articulo).calibre} → ${_fichaCalibre_(destinos[0].codigo_articulo).calibre}`;
+        artParaTipo = origenes[0].codigo_articulo || artParaTipo;
+        envParaTipo = origenes[0].codigo_envase || envParaTipo;
+        nombre = _fichaFormatearCambio_(origenes[0], destinos[0], s => this._legible_(s));
       } else {
         nombre = `Cambio ${this._textoCambio_(textoCambioRaw, false)}`;
       }
@@ -491,11 +548,16 @@ class FichaVariedadService {
     } else {
       nombre = this._legible_(relacionado.entidad_nombre || t.texto || t.documento || 'Movimiento');
     }
+    const infoTipoMov = (reprocesoCtx.tipoArtFn && artParaTipo)
+      ? reprocesoCtx.tipoArtFn(reprocesoCtx.grupo || '', artParaTipo, envParaTipo, reprocesoCtx.reglasParteComp)
+      : null;
     return {
       id: String(t.id || ''),
       nombre,
       calibre,
       tipo,
+      tipo_producto: infoTipoMov && infoTipoMov.tipo ? infoTipoMov.tipo : '',
+      color: (infoTipoMov && infoTipoMov.color) || reprocesoCtx.colorGrupo || '',
       cajas,
       fecha: _fichaFecha_(t.fecha_negocio || t.fecha_hora),
       fecha_entrega: fechaEntrega

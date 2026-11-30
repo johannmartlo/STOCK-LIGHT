@@ -7,6 +7,9 @@
       filtroModo: 'todas',
       ordenFamilias: 'excel',
       desplegadas: {},
+      seleccionadaGrupo: '',
+      ultimaListaFamilias: [],
+      fichaDetalleCache: {},
       diaEvoIdx: null,
       ultimoTotalPintado: null,
       busqueda: '',
@@ -28,7 +31,7 @@
       if (datos.rol) SL.rol = String(datos.rol).trim().toUpperCase();
     }
 
-    const INICIO_CACHE_ESQUEMA = '4';
+    const INICIO_CACHE_ESQUEMA = '5';
 
     function claveCacheInicioLocal(esquema) {
       let nombre = SL.usuarioNombre;
@@ -665,10 +668,40 @@
       setVisibilidad('hojaVariedad', false);
     }
 
+    function renderLoUltimoImportado() {
+      const box = document.getElementById('impLoUltimoBody');
+      if (!box) return;
+      const inicio = SL.inicio || {};
+      const impHasta = inicio.importado_hasta || {};
+      const hoy = String(inicio.fecha_referencia || '').slice(0, 10);
+      const pendTotal = Number((inicio.pendientes && inicio.pendientes.total) || 0);
+      const fila = function (etiqueta, fechaIso, textoExtra, atrasado) {
+        const val = textoExtra !== undefined
+          ? textoExtra
+          : (fechaIso ? (fechaIso === hoy ? ('Hoy · ' + fmtFechaDdMm(fechaIso)) : fmtFechaDdMm(fechaIso)) : 'Sin datos');
+        return (
+          '<div class="sl3-imp-last-row">' +
+          '<span>' + esc(etiqueta) + '</span>' +
+          '<span class="sl3-imp-last-val' + (atrasado ? ' is-late' : '') + '">' + esc(val) + '</span>' +
+          '</div>'
+        );
+      };
+      const fRec = String(impHasta.compras || '').slice(0, 10);
+      const fVen = String(impHasta.ventas || '').slice(0, 10);
+      const recAtrasada = Boolean(hoy && (!fRec || fRec < hoy));
+      const venAtrasada = Boolean(hoy && (!fVen || fVen < hoy));
+      box.innerHTML =
+        fila('Recepciones', fRec, undefined, recAtrasada) +
+        fila('Ventas', fVen, undefined, venAtrasada) +
+        fila('Pendientes', '', pendTotal > 0 ? pluraliza(pendTotal, '1 por revisar', pendTotal + ' por revisar') : 'Al día', pendTotal > 0);
+    }
+
     function activarPestanaImportar(tab) {
       const esStock = tab === 'stock_inicial' && SL.rol === 'ADMIN';
       setVisibilidad('panelImpCsv', !esStock);
       setVisibilidad('panelStockInicial', esStock);
+      const tituloEl = document.getElementById('impTituloVista');
+      if (tituloEl) tituloEl.textContent = esStock ? 'Stock inicial' : 'Importar';
       const tCsv = document.getElementById('tabImpCsv');
       const tSi = document.getElementById('tabImpStockInicial');
       if (tCsv) tCsv.setAttribute('aria-selected', esStock ? 'false' : 'true');
@@ -682,6 +715,7 @@
       }
       mostrarVista('importar');
       activarPestanaImportar(tabInicial === 'stock_inicial' ? 'stock_inicial' : 'csv');
+      renderLoUltimoImportado();
     }
 
     function abrirPendientes() {
@@ -803,7 +837,7 @@
       const html = ordenados.map(function (archivo, idx) {
         if (archivo.error) {
           return (
-            '<div class="sl-imp-file-card">' +
+            '<div class="sl3-divider-top">' +
             '<div class="sl-imp-file-head">' +
             '<div class="sl-file-icon-box" style="background:rgba(248,113,113,.14);color:var(--sl-red)">!</div>' +
             '<div style="min-width:0;flex:1">' +
@@ -998,7 +1032,7 @@
           );
 
         return (
-          '<article class="sl-imp-file-card">' +
+          '<article class="sl3-divider-top">' +
           '<div class="sl-imp-file-head">' +
           '<div class="sl-file-icon-box" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg></div>' +
           '<div style="min-width:0;flex:1">' +
@@ -1188,7 +1222,7 @@
           const resWrap = document.getElementById('impResultadoWrap');
           if (resWrap) {
             resWrap.innerHTML =
-              '<div class="sl-card-flat" style="border-color:rgba(74,222,128,.35)">' +
+              '<div class="sl3-banner is-green">' +
               '<div style="font-weight:700;color:' + (respuesta && respuesta.success === false ? 'var(--sl-amber)' : 'var(--sl-green)') + '">' + (respuesta && respuesta.success === false ? 'Lote importado parcialmente' : (respuesta && respuesta.status === 'SIN_CAMBIOS' ? 'Nada nuevo que importar' : 'Importación completada')) + '</div>' +
               (respuesta && respuesta.success === false ? '<div class="sl-alert-box amber" style="margin-top:10px">Falló el archivo ' + esc(String(Number(respuesta.archivo) + 1)) + ': ' + esc(respuesta.error || 'error de importación') + '. Se confirmaron ' + fmt(confirmados.length) + ' archivo(s) antes del fallo.</div>' : '') +
               '<div class="sl-si-grid" style="margin-top:12px">' +
@@ -1294,7 +1328,7 @@
       }).join('');
 
       body.innerHTML =
-        '<div class="sl-card-flat">' +
+        '<div class="sl3-divider-top">' +
         '<div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:10px">' +
         '<div><div style="color:var(--sl-text-secondary)">Total general a cargar</div>' +
         '<div class="sl-imp-big-num">' + fmt(gen.cajas) + ' <span style="font-weight:400;color:var(--sl-text-secondary)">' + (Math.round(Number(gen.cajas) || 0) === 1 ? 'caja' : 'cajas') + ' · ' + esc(pluraliza(gen.filas, 'fila OK', 'filas OK')) + '</span></div></div>' +
@@ -1370,7 +1404,7 @@
           const wrap = document.getElementById('siResultadoWrap');
           if (wrap) {
             wrap.innerHTML =
-              '<div class="sl-card-flat" style="border-color:rgba(74,222,128,.35)">' +
+              '<div class="sl3-banner is-green">' +
               '<div style="font-weight:700;color:var(--sl-green)">Stock inicial cargado</div>' +
               '<p style="margin:6px 0 0">Se han cargado <b>' + esc(pluraliza(res.cajasCargadas, 'caja', 'cajas')) + '</b> en ' + esc(pluraliza(res.filasCargadas, 'partida', 'partidas')) + '.</p>' +
               (res.copia && res.copia.nombre ? '<p style="margin:4px 0 0;color:var(--sl-text-secondary)">Copia previa creada: ' + esc(res.copia.nombre) + '</p>' : '') +
@@ -2183,6 +2217,12 @@
       return s ? s.charAt(0).toLocaleUpperCase('es') : '•';
     }
 
+    function extraerCalibreSimpleInicio(articulo) {
+      const s = String(articulo || '').toUpperCase();
+      const m = s.match(/\b(GGG|GG|MM|MMM|G|M|P|S\/C)\b/);
+      return m ? m[1] : 'S/C';
+    }
+
     function renderFilaSacarPrimero(v) {
       const nombre = nombreLegible(v.grupo || '');
       const tipos = Array.isArray(v.tipos) ? v.tipos : [];
@@ -2195,12 +2235,31 @@
         ? partidasMismaFecha
         : todasPartidas.filter(function (p) { return p && p.fecha && Number(p.dias || 0) >= umbral && Number(p.cajas || 0) !== 0; });
       const basePartidas = partidasAntiguas.length > 0 ? partidasAntiguas : todasPartidas;
-      const tipoAnt = tipos.find(function (t) { return t && t.sale_primero === v.sale_primero; }) || tipos[0] || null;
-      const color = String((tipoAnt && tipoAnt.color) || v.color || '#71757E');
-      const calResumen = resumenCalibresInicio({ grupo: v.grupo, partidas: basePartidas }).split(' · ')[0] || '';
+
       const fechaAnt = v.sale_primero ? ('del ' + fmtFechaDdMm(v.sale_primero)) : '';
-      const prefTipo = (tipoAnt && tipos.length > 1 && tipoAnt.tipo) ? (tipoAnt.tipo + ' ') : '';
-      const subtitulo = [prefTipo + calResumen, fechaAnt].map(function (s) { return s.trim(); }).filter(Boolean).join(' · ') || '—';
+      let color = String(v.sacar_primero_color || '');
+      let detalleTexto = String(v.sacar_primero_detalle || '').trim();
+
+      if (!detalleTexto) {
+        // Respaldo coherente si el objeto no viene precalculado por InicioService (T-053 C2)
+        const tipoAnt = tipos.find(function (t) {
+          return t && v.sale_primero && t.sale_primero === v.sale_primero;
+        }) || tipos[0] || null;
+        if (!color) color = String((tipoAnt && tipoAnt.color) || v.color || '#71757E');
+        const p0 = basePartidas[0] || null;
+        const calP0 = p0 ? extraerCalibreSimpleInicio(p0.articulo) : '';
+        const cajasP0 = basePartidas.reduce(function (s, p) { return s + Number(p.cajas || 0); }, 0);
+        const tipoNombre = tipoAnt && tipoAnt.tipo ? String(tipoAnt.tipo).trim() : '';
+        const mostrarTipo = Boolean(tipoNombre) && (tipos.length > 1 || normalizarBusqueda(tipoNombre) !== normalizarBusqueda(nombre));
+        const calResumen = calP0 ? (calP0 + ' ' + fmt(cajasP0)) : (resumenCalibresInicio({ grupo: v.grupo, partidas: basePartidas }).split(' · ')[0] || '');
+        detalleTexto = mostrarTipo ? (tipoNombre + ' · ' + calResumen) : calResumen;
+      }
+      if (!color) {
+        const tipoAntC = tipos.find(function (t) { return t && t.sale_primero === v.sale_primero; }) || tipos[0] || null;
+        color = String((tipoAntC && tipoAntC.color) || v.color || '#71757E');
+      }
+
+      const subtitulo = [detalleTexto, fechaAnt].map(function (s) { return String(s || '').trim(); }).filter(Boolean).join(' · ') || '—';
       const diasNum = Math.round(Number(v.dias || 0));
       const diasTxt = diasNum === 0 ? '—' : fmtDias(diasNum);
       const cajasPartida = partidasAntiguas.length > 0
@@ -2253,6 +2312,42 @@
       });
     }
 
+    function esPantallaAncha() {
+      return typeof window !== 'undefined' && Number(window.innerWidth || 0) >= 1600;
+    }
+
+    function renderDetalleInicioAncho(v) {
+      const panel = document.getElementById('inicioDetallePanel');
+      if (!panel) return;
+      if (!esPantallaAncha() || !v) {
+        panel.innerHTML = '';
+        return;
+      }
+      const grupo = String(v.grupo || '');
+      const cacheada = SL.fichaDetalleCache && SL.fichaDetalleCache[grupo];
+      const fechaRef = (SL.inicio && SL.inicio.fecha_referencia) || '';
+      if (window.SLFicha && typeof window.SLFicha.renderEnContenedor === 'function') {
+        window.SLFicha.renderEnContenedor(cacheada || v, panel, { compacto: true, fechaReferencia: fechaRef, prefijoId: 'inicioDet' });
+      }
+      if (!cacheada && window.SLBridge && typeof window.SLBridge.call === 'function' && grupo) {
+        window.SLBridge.call('apiObtenerFichaVariedad', grupo).then(function (data) {
+          if (!data) return;
+          SL.fichaDetalleCache[grupo] = data;
+          if (SL.seleccionadaGrupo === grupo && esPantallaAncha() && window.SLFicha && typeof window.SLFicha.renderEnContenedor === 'function') {
+            window.SLFicha.renderEnContenedor(data, panel, { compacto: true, fechaReferencia: fechaRef, prefijoId: 'inicioDet' });
+          }
+        }).catch(function () {});
+      }
+    }
+
+    function seleccionarFamiliaAncha(grupo) {
+      const lista = Array.isArray(SL.ultimaListaFamilias) ? SL.ultimaListaFamilias : [];
+      const objetivo = lista.find(function (v) { return v && String(v.grupo || '') === String(grupo || ''); }) || lista[0] || null;
+      if (!objetivo) return;
+      SL.seleccionadaGrupo = String(objetivo.grupo || '');
+      renderVariedades();
+    }
+
     function renderFamiliaV3(v, maxCajasFamilia) {
       const nombre = nombreLegible(v.grupo);
       const umbral = Number(v.umbral_dias || v.dias_aviso || 4);
@@ -2270,6 +2365,9 @@
       const variosTipos = tipos.length > 1;
       const claveGrupo = String(v.grupo || '');
       const abierta = Boolean(variosTipos && SL.desplegadas[claveGrupo]);
+      const esAncha = esPantallaAncha();
+      const seleccionada = Boolean(esAncha && SL.seleccionadaGrupo && SL.seleccionadaGrupo === claveGrupo);
+      const colorSel = String((tipos[0] && tipos[0].color) || v.color || '#71757E');
       const cajasTxt = Number(v.cajas || 0) === 0 ? '—' : fmt(v.cajas);
       const badgeAnt = esAntigua && v.sale_primero
         ? '<span class="sl3-fam-old">' + esc(fmtFechaDdMm(v.sale_primero) + ' · ' + fmtDias(v.dias)) + '</span>'
@@ -2328,9 +2426,10 @@
         ? ('data-expand-grupo="' + esc(claveGrupo) + '" aria-expanded="' + (abierta ? 'true' : 'false') + '"')
         : ('data-var-grupo="' + esc(claveGrupo) + '"');
 
+      const selStyle = seleccionada ? (' style="--sl3-sel-color:' + esc(colorSel) + '"') : '';
       return (
-        '<div class="sl3-fam-item' + (abierta ? ' is-open' : '') + '">' +
-        '<button type="button" class="sl3-fam-btn" ' + dataAttr + '>' +
+        '<div class="sl3-fam-item sl3-fam-row' + (abierta ? ' is-open' : '') + (seleccionada ? ' is-selected' : '') + '"' + selStyle + '>' +
+        '<button type="button" class="sl3-fam-btn" ' + dataAttr + (seleccionada ? ' aria-current="true"' : '') + '>' +
         '<div class="sl3-fam-head">' +
         '<span class="sl3-fam-title-wrap"><span class="sl3-fam-name txt-corte">' + esc(nombre) + '</span>' + badgeAnt + '</span>' +
         '<span class="sl3-fam-right"><span class="sl3-fam-total">' + esc(cajasTxt) + '</span>' + chevronHtml + '</span>' +
@@ -2351,6 +2450,12 @@
           return Number(b.cajas || 0) - Number(a.cajas || 0);
         });
       }
+      SL.ultimaListaFamilias = filtradas;
+
+      if (esPantallaAncha() && filtradas.length > 0) {
+        const existeSel = filtradas.some(function (v) { return String(v.grupo || '') === SL.seleccionadaGrupo; });
+        if (!existeSel) SL.seleccionadaGrupo = String(filtradas[0].grupo || '');
+      }
 
       const countEl = document.getElementById('inicioVarCount');
       if (countEl) {
@@ -2366,17 +2471,30 @@
           body.innerHTML = filtradas.map(function (v) { return renderFamiliaV3(v, maxCajas); }).join('');
           body.querySelectorAll('[data-var-grupo]').forEach(function (btn) {
             btn.addEventListener('click', function () {
-              abrirFichaVariedad(btn.getAttribute('data-var-grupo'));
+              const g = btn.getAttribute('data-var-grupo');
+              if (esPantallaAncha() && !btn.classList.contains('sl3-tipo-btn') && SL.seleccionadaGrupo !== g) {
+                seleccionarFamiliaAncha(g);
+                return;
+              }
+              abrirFichaVariedad(g);
             });
           });
           body.querySelectorAll('[data-expand-grupo]').forEach(function (btn) {
             btn.addEventListener('click', function () {
               const g = btn.getAttribute('data-expand-grupo');
               SL.desplegadas[g] = !SL.desplegadas[g];
+              if (esPantallaAncha()) SL.seleccionadaGrupo = g;
               renderVariedades();
             });
           });
         }
+      }
+      if (esPantallaAncha()) {
+        const selObj = filtradas.find(function (v) { return String(v.grupo || '') === SL.seleccionadaGrupo; }) || filtradas[0] || null;
+        renderDetalleInicioAncho(selObj);
+      } else {
+        const detPanel = document.getElementById('inicioDetallePanel');
+        if (detPanel) detPanel.innerHTML = '';
       }
       renderSacarPrimero();
     }
@@ -3023,6 +3141,31 @@
       if (masDestrio) masDestrio.addEventListener('click', function () { cerrarHojaMas(); if (window.SLDestrioAjuste) window.SLDestrioAjuste.abrirDestrio(); });
       const masPendientes = document.getElementById('masPendientes');
       if (masPendientes) masPendientes.addEventListener('click', function () { cerrarHojaMas(); abrirPendientes(); });
+      const masStockInicial = document.getElementById('masStockInicial');
+      if (masStockInicial) masStockInicial.addEventListener('click', function () { cerrarHojaMas(); abrirImportar('stock_inicial'); });
+
+      const btnAjustesDesk = document.getElementById('btnAjustesDesk');
+      const menuAjustesDesk = document.getElementById('menuAjustesDesk');
+      if (btnAjustesDesk && menuAjustesDesk) {
+        btnAjustesDesk.addEventListener('click', function (e) {
+          e.stopPropagation();
+          const abierto = !menuAjustesDesk.classList.contains('sl-hidden');
+          menuAjustesDesk.classList.toggle('sl-hidden', abierto);
+          btnAjustesDesk.setAttribute('aria-expanded', abierto ? 'false' : 'true');
+        });
+        document.addEventListener('click', function () {
+          menuAjustesDesk.classList.add('sl-hidden');
+          btnAjustesDesk.setAttribute('aria-expanded', 'false');
+        });
+      }
+      const btnAjustesStockInicial = document.getElementById('btnAjustesStockInicial');
+      if (btnAjustesStockInicial) {
+        btnAjustesStockInicial.addEventListener('click', function () {
+          if (menuAjustesDesk) menuAjustesDesk.classList.add('sl-hidden');
+          if (btnAjustesDesk) btnAjustesDesk.setAttribute('aria-expanded', 'false');
+          abrirImportar('stock_inicial');
+        });
+      }
       inyectarAccionCuadreMovil();
 
       document.addEventListener('keydown', function (e) {
@@ -3030,6 +3173,26 @@
         if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && tecla === 'k') {
           e.preventDefault();
           abrirBuscar('');
+          return;
+        }
+        // Navegación con teclado en Inicio ancho (>= 1600px, T-053 B1)
+        const vEx = document.getElementById('viewExistencias');
+        if (!vEx || vEx.classList.contains('sl-hidden') || !esPantallaAncha()) return;
+        const tag = e.target && e.target.tagName ? String(e.target.tagName).toUpperCase() : '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        const lista = Array.isArray(SL.ultimaListaFamilias) ? SL.ultimaListaFamilias : [];
+        if (lista.length === 0) return;
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          const idxActual = lista.findIndex(function (v) { return String(v.grupo || '') === SL.seleccionadaGrupo; });
+          const base = idxActual >= 0 ? idxActual : 0;
+          const nextIdx = e.key === 'ArrowDown'
+            ? Math.min(lista.length - 1, base + 1)
+            : Math.max(0, base - 1);
+          seleccionarFamiliaAncha(lista[nextIdx].grupo);
+        } else if (e.key === 'Enter' && SL.seleccionadaGrupo) {
+          e.preventDefault();
+          abrirFichaVariedad(SL.seleccionadaGrupo);
         }
       });
 
@@ -3310,6 +3473,9 @@
       renderFilaSacarPrimero,
       renderVariedades,
       renderUltimosDias,
+      renderLoUltimoImportado,
+      seleccionarFamiliaAncha,
+      renderDetalleInicioAncho,
       INICIO_CACHE_ESQUEMA,
       claveCacheInicioLocal,
       mostrarVista,

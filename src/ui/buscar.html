@@ -171,7 +171,7 @@
   <div class="sl2-buscar-dialog" role="dialog" aria-modal="true" aria-labelledby="buscarTitulo">
     <div class="sl-buscar-top">
       <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
-      <label id="buscarTitulo" for="buscarInput" style="position:absolute;left:-9999px">Buscar</label>
+      <label id="buscarTitulo" for="buscarInput" class="sl-cuadre-sr">Buscar</label>
       <input id="buscarInput" class="sl-buscar-input" type="search" placeholder="Buscar variedad, partida, albarán o cambio…" autocomplete="off" spellcheck="false">
       <button type="button" id="buscarCerrar" class="sl-buscar-esc" aria-label="Cerrar búsqueda">Esc</button>
     </div>
@@ -315,15 +315,26 @@
         var items = grupo.items.map(function (item) {
           var clase = item.indice === activo ? ' sl-buscar-activo' : '';
           var barraMini = '';
-          if (item.tipo === 'variedades' && renderBarraFn && item.datos && Array.isArray(item.datos.tipos) && item.datos.tipos.length > 0) {
-            var partes = item.datos.tipos.map(function (t) {
-              return { etiqueta: t.tipo, cajas: Number(t.cajas || 0), color: t.color || item.color, tono: 0 };
-            });
-            barraMini = renderBarraFn(partes, { tamano: 'sm', sinLeyenda: true });
+          var puntosHtml = '<span class="sl3-dot" style="background:' + esc(item.color) + '" aria-hidden="true"></span>';
+          if (item.tipo === 'variedades' && item.datos) {
+            var tiposVar = Array.isArray(item.datos.tipos) && item.datos.tipos.length > 0 ? item.datos.tipos : null;
+            if (tiposVar) {
+              puntosHtml = '<span class="sl3-busc-dots" aria-hidden="true">' + tiposVar.slice(0, 4).map(function (t) {
+                return '<span class="sl3-dot" style="background:' + esc(t.color || item.color) + '"></span>';
+              }).join('') + '</span>';
+            }
+            if (renderBarraFn) {
+              var partes = tiposVar
+                ? tiposVar.map(function (t) {
+                  return { etiqueta: t.tipo, cajas: Number(t.cajas || 0), color: t.color || item.color, tono: 0 };
+                })
+                : [{ etiqueta: item.titulo, cajas: Number(item.datos.cajas || 0), color: item.color, tono: 0 }];
+              barraMini = renderBarraFn(partes, { tamano: 'sm', sinLeyenda: true });
+            }
           }
           return (
             '<button type="button" class="sl-buscar-item' + clase + '" data-buscar-idx="' + item.indice + '" role="option" aria-selected="' + (item.indice === activo ? 'true' : 'false') + '">' +
-            '<span class="sl3-dot" style="background:' + esc(item.color) + '" aria-hidden="true"></span>' +
+            puntosHtml +
             '<span class="sl-buscar-item-texto"><b class="txt-corte">' + resaltar(item.titulo, consulta) + '</b><span class="txt-corte">' + esc(item.detalle || '') + '</span>' + barraMini + '</span>' +
             '<span class="sl-buscar-item-dato">' + esc(item.dato || '') + '</span>' +
             '</button>'

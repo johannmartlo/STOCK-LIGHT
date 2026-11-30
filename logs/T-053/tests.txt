@@ -1,0 +1,143 @@
+================================================================
+ EJECUTOR ÚNICO DE PRUEBAS — STOCK-LIGHT
+================================================================
+
+Suites detectadas (61):
+  1. articulo_envase_persistence.test.js
+  2. commercial_group_resolver.test.js
+  3. compra_packaging_resolution.test.js
+  4. fase5_configuracion_persistencia.test.js
+  5. fase6_1_correcciones_historicas.test.js
+  6. fase6_seguridad_operativa.test.js
+  7. fase8_1_prueba_real_aislada.test.js
+  8. fase8_2_apps_script_v8_loading.test.js
+  9. fase8_auditoria_maestros_inicializacion.test.js
+  10. helpers_mock.test.js
+  11. inventory_engine.test.js
+  12. maestro_envases_import.test.js
+  13. movement_service.test.js
+  14. persistence_runtime.test.js
+  15. stock_query.test.js
+  16. t002_fecha_negocio.test.js
+  17. t003_consumos_fifo.test.js
+  18. t004_clave_nombre.test.js
+  19. t005_catalogo.test.js
+  20. t006_parser_csv.test.js
+  21. t006b_clasificador.test.js
+  22. t007_importacion_lote.test.js
+  23. t008_pendientes.test.js
+  24. t009_reproceso.test.js
+  25. t011_puesta_en_marcha.test.js
+  26. t018_copias.test.js
+  27. t020_acceso.test.js
+  28. t022_libro.test.js
+  29. t022_propiedades.test.js
+  30. t023_superficie.test.js
+  31. t024_inicio.test.js
+  32. t024_interfaz.test.js
+  33. t025_operaciones.test.js
+  34. t026_deuda_menor.test.js
+  35. t027_correcciones.test.js
+  36. t028_importar_pendientes.test.js
+  37. t029_parte_noche.test.js
+  38. t030_lector_por_columnas.test.js
+  39. t031_exclusiones.test.js
+  40. t032_recepciones.test.js
+  41. t033_cambiar.test.js
+  42. t034_movimientos.test.js
+  43. t035_recepciones_columna.test.js
+  44. t037_fecha_corte.test.js
+  45. t038_bloqueo.test.js
+  46. t039_orden_calibre.test.js
+  47. t040_cuadre.test.js
+  48. t041_pulido.test.js
+  49. t042_acceso.test.js
+  50. t043_cierre.test.js
+  51. t044_recepciones_agrupado.test.js
+  52. t045_velocidad.test.js
+  53. t045b_sintaxis_apps_script.test.js
+  54. t046_confeccion_descuadres.test.js
+  55. t047_parte_vista_movil.test.js
+  56. t048_importar_lote.test.js
+  57. t049_inicio_por_dias.test.js
+  58. t050_ficha_variedad.test.js
+  59. t051_v2_pantallas.test.js
+  60. t052_v3_tipos_barra.test.js
+  61. t053_v3_resto_ancho.test.js
+
+----------------------------------------------------------------
+
+[1/61] Ejecutando articulo_envase_persistence.test.js... ✅ OK (20 pruebas, 0.33s)
+[2/61] Ejecutando commercial_group_resolver.test.js... ✅ OK (23 pruebas, 0.35s)
+[3/61] Ejecutando compra_packaging_resolution.test.js... ✅ OK (9 pruebas, 0.20s)
+[4/61] Ejecutando fase5_configuracion_persistencia.test.js... ✅ OK (18 pruebas, 0.33s)
+[5/61] Ejecutando fase6_1_correcciones_historicas.test.js... ✅ OK (21 pruebas, 0.36s)
+[6/61] Ejecutando fase6_seguridad_operativa.test.js... ✅ OK (20 pruebas, 0.27s)
+[7/61] Ejecutando fase8_1_prueba_real_aislada.test.js... ✅ OK (8 pruebas, 0.21s)
+[8/61] Ejecutando fase8_2_apps_script_v8_loading.test.js... ✅ OK (7 pruebas, 0.41s)
+[9/61] Ejecutando fase8_auditoria_maestros_inicializacion.test.js... ✅ OK (10 pruebas, 0.23s)
+[10/61] Ejecutando helpers_mock.test.js... ✅ OK (2 pruebas, 0.12s)
+[11/61] Ejecutando inventory_engine.test.js... ✅ OK (11 pruebas, 0.11s)
+[12/61] Ejecutando maestro_envases_import.test.js... ✅ OK (22 pruebas, 0.11s)
+[13/61] Ejecutando movement_service.test.js... ✅ OK (4 pruebas, 0.12s)
+[14/61] Ejecutando persistence_runtime.test.js... ✅ OK (9 pruebas, 0.14s)
+[15/61] Ejecutando stock_query.test.js... ✅ OK (10 pruebas, 0.14s)
+[16/61] Ejecutando t002_fecha_negocio.test.js... ✅ OK (9 pruebas, 0.17s)
+[17/61] Ejecutando t003_consumos_fifo.test.js... ✅ OK (9 pruebas, 0.15s)
+[18/61] Ejecutando t004_clave_nombre.test.js... ✅ OK (6 pruebas, 0.20s)
+[19/61] Ejecutando t005_catalogo.test.js... ✅ OK (8 pruebas, 0.21s)
+[20/61] Ejecutando t006_parser_csv.test.js... ✅ OK (5 pruebas, 0.09s)
+[21/61] Ejecutando t006b_clasificador.test.js... ✅ OK (5 pruebas, 0.12s)
+[22/61] Ejecutando t007_importacion_lote.test.js... ✅ OK (13 pruebas, 0.30s)
+[23/61] Ejecutando t008_pendientes.test.js... ✅ OK (12 pruebas, 0.25s)
+[24/61] Ejecutando t009_reproceso.test.js... ✅ OK (10 pruebas, 0.22s)
+[25/61] Ejecutando t011_puesta_en_marcha.test.js... ✅ OK (10 pruebas, 0.24s)
+[26/61] Ejecutando t018_copias.test.js... ✅ OK (12 pruebas, 0.20s)
+[27/61] Ejecutando t020_acceso.test.js... ✅ OK (18 pruebas, 0.22s)
+[28/61] Ejecutando t022_libro.test.js... ✅ OK (5 pruebas, 0.14s)
+[29/61] Ejecutando t022_propiedades.test.js... ✅ OK (1 pruebas, 1.07s)
+[30/61] Ejecutando t023_superficie.test.js... ✅ OK (8 pruebas, 0.21s)
+[31/61] Ejecutando t024_inicio.test.js... ✅ OK (5 pruebas, 1.37s)
+[32/61] Ejecutando t024_interfaz.test.js... ✅ OK (11 pruebas, 0.32s)
+[33/61] Ejecutando t025_operaciones.test.js... ✅ OK (8 pruebas, 1.04s)
+[34/61] Ejecutando t026_deuda_menor.test.js... ✅ OK (3 pruebas, 0.28s)
+[35/61] Ejecutando t027_correcciones.test.js... ✅ OK (12 pruebas, 0.68s)
+[36/61] Ejecutando t028_importar_pendientes.test.js... ✅ OK (13 pruebas, 0.27s)
+[37/61] Ejecutando t029_parte_noche.test.js... ✅ OK (5 pruebas, 0.21s)
+[38/61] Ejecutando t030_lector_por_columnas.test.js... ✅ OK (4 pruebas, 0.17s)
+[39/61] Ejecutando t031_exclusiones.test.js... ✅ OK (10 pruebas, 0.35s)
+[40/61] Ejecutando t032_recepciones.test.js... ✅ OK (7 pruebas, 0.23s)
+[41/61] Ejecutando t033_cambiar.test.js... ✅ OK (12 pruebas, 0.23s)
+[42/61] Ejecutando t034_movimientos.test.js... ✅ OK (10 pruebas, 0.11s)
+[43/61] Ejecutando t035_recepciones_columna.test.js... ✅ OK (4 pruebas, 0.17s)
+[44/61] Ejecutando t037_fecha_corte.test.js... ✅ OK (6 pruebas, 0.31s)
+[45/61] Ejecutando t038_bloqueo.test.js... ✅ OK (17 pruebas, 0.19s)
+[46/61] Ejecutando t039_orden_calibre.test.js... ✅ OK (6 pruebas, 0.40s)
+[47/61] Ejecutando t040_cuadre.test.js... ✅ OK (10 pruebas, 0.26s)
+[48/61] Ejecutando t041_pulido.test.js... ✅ OK (7 pruebas, 0.19s)
+[49/61] Ejecutando t042_acceso.test.js... ✅ OK (7 pruebas, 0.21s)
+[50/61] Ejecutando t043_cierre.test.js... ✅ OK (11 pruebas, 0.21s)
+[51/61] Ejecutando t044_recepciones_agrupado.test.js... ✅ OK (6 pruebas, 0.14s)
+[52/61] Ejecutando t045_velocidad.test.js... ✅ OK (8 pruebas, 0.30s)
+[53/61] Ejecutando t045b_sintaxis_apps_script.test.js... ✅ OK (4 pruebas, 0.19s)
+[54/61] Ejecutando t046_confeccion_descuadres.test.js... ✅ OK (10 pruebas, 0.53s)
+[55/61] Ejecutando t047_parte_vista_movil.test.js... ✅ OK (15 pruebas, 1.72s)
+[56/61] Ejecutando t048_importar_lote.test.js... ✅ OK (11 pruebas, 0.58s)
+[57/61] Ejecutando t049_inicio_por_dias.test.js... ✅ OK (7 pruebas, 1.16s)
+[58/61] Ejecutando t050_ficha_variedad.test.js... ✅ OK (16 pruebas, 0.22s)
+[59/61] Ejecutando t051_v2_pantallas.test.js... ✅ OK (8 pruebas, 0.25s)
+[60/61] Ejecutando t052_v3_tipos_barra.test.js... ✅ OK (7 pruebas, 0.51s)
+[61/61] Ejecutando t053_v3_resto_ancho.test.js... ✅ OK (8 pruebas, 0.21s)
+
+================================================================
+ RESUMEN GLOBAL DE EJECUCIÓN
+================================================================
+ Suites ejecutadas:  61
+ Suites superadas:   61
+ Suites fallidas:    0
+ Pruebas superadas:  593
+ Tiempo total:       20.26s
+================================================================
+
+RESULTADO FINAL: TODO EN VERDE (0 fallos)
+

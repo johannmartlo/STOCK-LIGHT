@@ -94,25 +94,46 @@
   .sl-partida-footer-inner.sl-da-3cols {
     grid-template-columns: 1.2fr 1fr 1fr;
   }
+  .sl-da-grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .sl-da-fecha-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+  .sl-da-fecha-btns {
+    display: flex;
+    gap: 6px;
+  }
+  .sl-da-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 4px;
+  }
+  .sl-da-actions .sl3-btn-primary {
+    flex: 1;
+  }
 </style>
 
 <div id="modalDestrioAjuste" class="sl-da-backdrop sl-hidden" role="dialog" aria-modal="true" aria-labelledby="daTitle">
   <div class="sl-da-dialog">
     <div class="sl-da-head">
       <h2 id="daTitle" class="sl-da-title">Destrío</h2>
-      <button type="button" id="btnDaCerrar" aria-label="Cerrar" style="width:32px;height:32px;border-radius:8px;border:0;background:transparent;color:var(--sl-text-secondary);cursor:pointer;font-size:16px">✕</button>
+      <button type="button" id="btnDaCerrar" class="sl3-icon-btn" aria-label="Cerrar">✕</button>
     </div>
 
-    <div id="daErrorBox" class="sl-alert-box error sl-hidden" role="alert"></div>
+    <div id="daErrorBox" class="sl3-banner is-red sl-hidden" role="alert"></div>
 
-    <!-- Objetivo: partida concreta o selector artículo + envase -->
     <div id="daPartidaBox" class="sl-da-target-box sl-hidden"></div>
     <div id="daSelectorStockWrap" class="sl-hidden">
       <label class="sl-da-field-label" for="daSelectComb">Artículo y envase (consumo FIFO)</label>
-      <select id="daSelectComb" class="sl-da-select"></select>
+      <select id="daSelectComb" class="sl3-input"></select>
     </div>
 
-    <!-- Signo (solo en modo AJUSTE) -->
     <div id="daSignoWrap" class="sl-hidden">
       <label class="sl-da-field-label">Tipo de ajuste</label>
       <div class="sl-da-seg" role="group" aria-label="Sumar o restar cajas">
@@ -121,48 +142,43 @@
       </div>
     </div>
 
-    <!-- Cajas + Kg opcionales -->
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+    <div class="sl-da-grid-2">
       <div>
         <label class="sl-da-field-label" for="daCajas">Cajas</label>
-        <input id="daCajas" type="number" min="1" step="1" class="sl-da-input" style="font-family:var(--sl-mono);font-weight:600" placeholder="Ej. 5">
+        <input id="daCajas" type="number" min="1" step="1" class="sl3-input sl3-num" placeholder="Ej. 5">
       </div>
       <div>
         <label class="sl-da-field-label" for="daKg">Kg (opcional)</label>
-        <input id="daKg" type="number" min="0" step="0.1" class="sl-da-input" style="font-family:var(--sl-mono)" placeholder="Opcional">
+        <input id="daKg" type="number" min="0" step="0.1" class="sl3-input sl3-num" placeholder="Opcional">
       </div>
     </div>
 
-    <!-- Motivo -->
     <div>
       <label class="sl-da-field-label" for="daMotivo">Motivo</label>
-      <select id="daMotivo" class="sl-da-select"></select>
+      <select id="daMotivo" class="sl3-input"></select>
     </div>
 
-    <!-- Nota / texto adicional -->
     <div id="daNotaWrap">
       <label class="sl-da-field-label" for="daNota" id="daNotaLabel">Detalle (opcional)</label>
-      <input id="daNota" type="text" class="sl-da-input" placeholder="Añade una breve explicación…">
+      <input id="daNota" type="text" class="sl3-input" placeholder="Añade una breve explicación…">
     </div>
 
-    <!-- Fecha -->
     <div>
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
-        <label class="sl-da-field-label" for="daFecha" style="margin:0">Fecha</label>
-        <div style="display:flex;gap:6px">
-          <button type="button" id="btnDaFechaHoy" class="sl-chg-pill">Hoy</button>
-          <button type="button" id="btnDaFechaAyer" class="sl-chg-pill">Ayer</button>
+      <div class="sl-da-fecha-row">
+        <label class="sl-da-field-label" for="daFecha">Fecha</label>
+        <div class="sl-da-fecha-btns">
+          <button type="button" id="btnDaFechaHoy" class="sl3-btn-ghost sl3-btn-sm">Hoy</button>
+          <button type="button" id="btnDaFechaAyer" class="sl3-btn-ghost sl3-btn-sm">Ayer</button>
         </div>
       </div>
-      <input id="daFecha" type="date" class="sl-da-input">
+      <input id="daFecha" type="date" class="sl3-input">
     </div>
 
-    <!-- Paso 2: Confirmación con resumen -->
-    <div id="daResumenBox" class="sl-da-resumen sl-hidden"></div>
+    <div id="daResumenBox" class="sl-da-resumen sl-hidden" aria-live="polite"></div>
 
-    <div style="display:flex;gap:10px;margin-top:4px" data-solo-escritura="1">
-      <button type="button" id="btnDaAccion" class="sl-btn sl-btn-lg" style="flex:1" data-solo-escritura="1">Revisar</button>
-      <button type="button" id="btnDaCancelar" class="sl-ghost sl-btn-lg">Cancelar</button>
+    <div class="sl-da-actions" data-solo-escritura="1">
+      <button type="button" id="btnDaAccion" class="sl3-btn sl3-btn-primary" data-solo-escritura="1">Revisar</button>
+      <button type="button" id="btnDaCancelar" class="sl3-btn-ghost">Cancelar</button>
     </div>
   </div>
 </div>
@@ -360,7 +376,7 @@
       const sWrap = document.getElementById('daSelectorStockWrap');
       if (Da.partida) {
         if (pBox) {
-          pBox.innerHTML = '<b>' + escHtml(nombreLeg(Da.partida.articulo)) + ' · ' + escHtml(nombreLeg(Da.partida.envase)) + '</b><div style="font-size:12px;color:var(--sl-text-secondary);margin-top:2px">Partida concreta · quedan ' + escHtml(pluralLocal(Da.partida.cajas || Da.partida.cajas_restantes || 0, 'caja', 'cajas')) + '</div>';
+          pBox.innerHTML = '<b>' + escHtml(nombreLeg(Da.partida.articulo)) + ' · ' + escHtml(nombreLeg(Da.partida.envase)) + '</b><div class="sl3-muted">Partida concreta · quedan ' + escHtml(pluralLocal(Da.partida.cajas || Da.partida.cajas_restantes || 0, 'caja', 'cajas')) + '</div>';
           pBox.classList.remove('sl-hidden');
         }
         if (sWrap) sWrap.classList.add('sl-hidden');
@@ -463,10 +479,10 @@
         const motivoLbl = mSel && mSel.options[mSel.selectedIndex] ? mSel.options[mSel.selectedIndex].text : val.motivo;
         if (rBox) {
           rBox.innerHTML =
-            '<div style="font-weight:600;margin-bottom:4px">Resumen antes de confirmar</div>' +
+            '<div class="sl3-flat-row-title">Resumen antes de confirmar</div>' +
             '<div>' + accionTxt + ' en <b>' + escHtml(nombreLeg(obj.articulo) + ' · ' + nombreLeg(obj.envase)) + '</b></div>' +
-            '<div style="color:var(--sl-text-secondary)">Motivo: ' + escHtml(motivoLbl) + (val.nota ? ' · ' + escHtml(val.nota) : '') + ' · Fecha: ' + escHtml(val.fecha) + '</div>' +
-            '<div style="color:var(--sl-text-secondary)">' + (obj.tipo === 'PARTIDA' ? 'Se aplica sobre esta partida concreta.' : 'Se aplica por orden FIFO.') + '</div>';
+            '<div class="sl3-muted">Motivo: ' + escHtml(motivoLbl) + (val.nota ? ' · ' + escHtml(val.nota) : '') + ' · Fecha: ' + escHtml(val.fecha) + '</div>' +
+            '<div class="sl3-muted">' + (obj.tipo === 'PARTIDA' ? 'Se aplica sobre esta partida concreta.' : 'Se aplica por orden FIFO.') + '</div>';
           rBox.classList.remove('sl-hidden');
         }
         if (btnAcc) btnAcc.textContent = Da.modo === 'DESTRIO' ? 'Confirmar destrío' : 'Confirmar ajuste';
@@ -556,9 +572,8 @@
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.id = 'btnPartidaAjuste';
-        btn.className = 'sl-ghost';
+        btn.className = 'sl3-btn-ghost';
         btn.setAttribute('data-solo-escritura', '1');
-        btn.style.cssText = 'height:50px;border-radius:14px;font-size:15px;font-weight:700';
         btn.textContent = 'Ajuste';
         btn.addEventListener('click', function () {
           const est = window.SLApp && typeof window.SLApp.obtenerEstadoActual === 'function'

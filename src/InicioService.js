@@ -31,6 +31,15 @@ if (typeof require !== 'undefined') {
     const tiposMod = require('./Tipos');
     global.compilarReglasParte_ = global.compilarReglasParte_ || tiposMod.compilarReglasParte_;
     global.agruparTiposDePartidas_ = global.agruparTiposDePartidas_ || tiposMod.agruparTiposDePartidas_;
+    global.tipoDeArticulo_ = global.tipoDeArticulo_ || tiposMod.tipoDeArticulo_;
+  } catch (e) {}
+  try {
+    const calMod = require('./CalibreCategoria');
+    global.extraerCalibreYCategoria = global.extraerCalibreYCategoria || calMod.extraerCalibreYCategoria;
+  } catch (e) {}
+  try {
+    const nomMod = require('./NombresLegibles');
+    global.nombreLegible_ = global.nombreLegible_ || nomMod.nombreLegible_;
   } catch (e) {}
 }
 
@@ -50,7 +59,7 @@ const MOTIVOS_DESTRIO_INICIO_ = new Set([
   'DETERIORO'
 ]);
 
-const INICIO_ESQUEMA = '4';
+const INICIO_ESQUEMA = '5';
 const CACHE_INICIO_TTL_SEG_ = 21600; // 6 horas (máximo CacheService)
 const CACHE_INICIO_CHUNK_BYTES_ = 90000; // 90 KB por trozo (< límite 100 KB)
 
@@ -163,6 +172,85 @@ function _normTextoInicio_(texto) {
     : (typeof global !== 'undefined' && typeof global.normalizarNombre === 'function' ? global.normalizarNombre : null);
   if (typeof fn === 'function') return fn(texto);
   return String(texto === null || texto === undefined ? '' : texto).trim().replace(/\s+/g, ' ').toUpperCase();
+}
+
+/**
+ * Construye el detalle de «Sacar primero» usando el tipo real de la(s) partida(s)
+ * más antigua(s) en vez de mezclar el tipo de otra línea con el nombre del artículo (T-053 C2).
+ *
+ * @param {string} grupo
+ * @param {Array<Object>} partidas
+ * @param {string} salePrimero
+ * @param {Array<Object>} reglasParteComp
+ * @param {string} colorGrupo
+ * @param {number} numTipos
+ * @returns {{ detalle: string, tipo: string, color: string }}
+ * @private
+ */
+function _construirSacarPrimeroInfo_(grupo, partidas, salePrimero, reglasParteComp, colorGrupo, numTipos) {
+  const lista = Array.isArray(partidas) ? partidas : [];
+  if (lista.length === 0) {
+    return { detalle: '', tipo: '', color: colorGrupo || '' };
+  }
+  const antiguas = salePrimero
+    ? lista.filter(p => p && p.fecha === salePrimero)
+    : [lista[0]];
+  const objetivo = antiguas.length > 0 ? antiguas : [lista[0]];
+
+  const tipoFn = typeof tipoDeArticulo_ === 'function'
+    ? tipoDeArticulo_
+    : (typeof global !== 'undefined' && typeof global.tipoDeArticulo_ === 'function' ? global.tipoDeArticulo_ : null);
+  const calFn = typeof extraerCalibreYCategoria === 'function'
+    ? extraerCalibreYCategoria
+    : (typeof global !== 'undefined' && typeof global.extraerCalibreYCategoria === 'function' ? global.extraerCalibreYCategoria : null);
+  const legFn = typeof nombreLegible_ === 'function'
+    ? nombreLegible_
+    : (typeof global !== 'undefined' && typeof global.nombreLegible_ === 'function' ? global.nombreLegible_ : null);
+
+  const grupoLeg = legFn ? legFn(grupo) : String(grupo || '').trim();
+  const grupoNorm = _normTextoInicio_(grupoLeg);
+
+  const porTipo = new Map();
+  for (const p of objetivo) {
+    const resTipo = tipoFn ? tipoFn(grupo, p.articulo, p.envase, reglasParteComp) : { tipo: grupoLeg, color: colorGrupo };
+    const tipoNombre = String((resTipo && resTipo.tipo) || '').trim();
+    const tipoColor = String((resTipo && resTipo.color) || colorGrupo || '').trim();
+    const calExt = calFn ? calFn(p.articulo) : { calibre: 'S/C' };
+    const cal = String((calExt && calExt.calibre) || 'S/C').trim() || 'S/C';
+    const claveTipo = _normTextoInicio_(tipoNombre);
+    if (!porTipo.has(claveTipo)) {
+      porTipo.set(claveTipo, {
+        tipo: tipoNombre,
+        color: tipoColor,
+        cajasTotal: 0,
+        calibres: new Map()
+      });
+    }
+    const bucket = porTipo.get(claveTipo);
+    const cajas = Number(p.cajas || 0);
+    bucket.cajasTotal += cajas;
+    bucket.calibres.set(cal, (bucket.calibres.get(cal) || 0) + cajas);
+  }
+
+  const gruposTipo = [...porTipo.values()].sort((a, b) => b.cajasTotal - a.cajasTotal);
+  const principal = gruposTipo[0] || { tipo: '', color: colorGrupo || '', calibres: new Map() };
+
+  const formatearGrupo = (g) => {
+    const cals = [...g.calibres.entries()];
+    const calTxt = cals.slice(0, 3).map(([c, n]) => `${c} ${n}`).join(' · ')
+      + (cals.length > 3 ? ` +${cals.length - 3}` : '');
+    const tipoNorm = _normTextoInicio_(g.tipo);
+    const mostrarTipo = Boolean(g.tipo) && (numTipos > 1 || gruposTipo.length > 1 || tipoNorm !== grupoNorm);
+    if (mostrarTipo && calTxt) return `${g.tipo} · ${calTxt}`;
+    return calTxt || g.tipo;
+  };
+
+  const detalle = gruposTipo.slice(0, 2).map(formatearGrupo).filter(Boolean).join(' · ');
+  return {
+    detalle,
+    tipo: principal.tipo,
+    color: principal.color || colorGrupo || ''
+  };
 }
 
 function _normFechaInicio_(valor) {
@@ -929,6 +1017,15 @@ class InicioService {
         ? agruparTiposDePartidas_(def.grupo, partidas, reglasParteComp)
         : [];
 
+      const sacarPrimeroInfo = _construirSacarPrimeroInfo_(
+        def.grupo,
+        partidas,
+        salePrimero,
+        reglasParteComp,
+        def.color,
+        tiposVariedad.length
+      );
+
       return {
         grupo: def.grupo,
         color: def.color,
@@ -937,6 +1034,9 @@ class InicioService {
         partidas,
         desglose: construirDesgloseOrdenado(partidas),
         sale_primero: salePrimero,
+        sacar_primero_detalle: sacarPrimeroInfo.detalle,
+        sacar_primero_tipo: sacarPrimeroInfo.tipo,
+        sacar_primero_color: sacarPrimeroInfo.color,
         dias: diasAntiguedad,
         dias_aviso: def.dias_aviso,
         umbral_dias: def.dias_aviso,
