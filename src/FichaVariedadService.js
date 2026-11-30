@@ -238,13 +238,23 @@ class FichaVariedadService {
     });
     const envasePrincipal = [...principalEnvase.entries()].sort((a, b) => b[1] - a[1])[0];
     const salePrimero = fechas[0] || '';
+    const reprocesosRaw = this.repo.getReprocesos ? this.repo.getReprocesos() : [];
+    const reprocesoLineasRaw = this.repo.getReprocesoLineas ? this.repo.getReprocesoLineas() : [];
+    const reprocesosPorId = new Map(reprocesosRaw.map(r => [String(r.id_reproceso || ''), r]));
+    const lineasPorReproceso = new Map();
+    for (const linea of reprocesoLineasRaw) {
+      const idRep = String(linea.id_reproceso || '');
+      if (!idRep) continue;
+      if (!lineasPorReproceso.has(idRep)) lineasPorReproceso.set(idRep, []);
+      lineasPorReproceso.get(idRep).push(linea);
+    }
     const transacciones = this._transacciones_(solicitado);
     const ultimosDias = this._ultimosDias_(movimientosRaw, transacciones, variedad, hoy);
     const movs = transacciones
       .filter(t => this._esDeVariedad_(t, solicitado))
       .sort((a, b) => (String(b.fecha_negocio || '').localeCompare(String(a.fecha_negocio || '')) || String(b.fecha_hora || '').localeCompare(String(a.fecha_hora || ''))))
       .slice(0, 5)
-      .map(t => this._movimientoVisible_(t, movimientosRawPorId));
+      .map(t => this._movimientoVisible_(t, movimientosRawPorId, { reprocesosPorId, lineasPorReproceso }));
     const resultado = {
       grupo: variedad.grupo,
       nombre: variedad.grupo,
@@ -276,11 +286,13 @@ class FichaVariedadService {
   }
 
   _origenPartida_(capa, movsPorId) {
-    const movimiento = movsPorId.get(String(capa.id_movimiento_entrada || ''));
+    const movimiento = movsPorId && typeof movsPorId.get === 'function'
+      ? movsPorId.get(String(capa.id_movimiento_entrada || ''))
+      : undefined;
     if (String(capa.origen_dato || '').toUpperCase() === 'REPROCESO' || String(capa.documento_ref || '').startsWith('REPROCESO:')) return 'Cambio de caja';
     const motivo = String(movimiento && movimiento.motivo_ajuste || '').toUpperCase();
     const stockInicial = String(capa.origen_dato || '').toUpperCase() === 'STOCK_INICIAL' || motivo === 'STOCK_INICIAL';
-    if (stockInicial) return String(capa.proveedor || movimiento.entidad_nombre || '');
+    if (stockInicial) return String(capa.proveedor || (movimiento && movimiento.entidad_nombre) || '');
     if (movimiento && String(movimiento.tipo_movimiento || '').toUpperCase() === 'AJUSTE') return ['RECUENTO', 'CUADRE'].includes(motivo) ? 'Ajuste del cuadre' : 'Ajuste';
     return String(capa.proveedor || (movimiento && movimiento.entidad_nombre) || '');
   }
@@ -352,32 +364,61 @@ class FichaVariedadService {
     return dias.slice().reverse().map(fecha => buckets.get(fecha));
   }
 
-  _textoCambio_(texto) {
+  _textoCambio_(texto, incluirCajas = true) {
     const raw = String(texto || '').replace(/\s+/g, ' ').trim();
-    const match = raw.match(/^\d+\s+(.+?)\s+(?:→|->)\s+\d+\s+(.+)$/);
+    const match = raw.match(/^(\d+)\s+(.+?)\s+(?:→|->)\s+\d+\s+(.+)$/);
     if (!match) return raw.slice(0, 80);
-    const origen = _fichaCalibre_(match[1]).calibre;
-    const destino = _fichaCalibre_(match[2]).calibre;
-    return `${origen} → ${destino} ${raw.match(/^\d+/)[0]}`;
+    const origen = _fichaCalibre_(match[2]).calibre;
+    const destino = _fichaCalibre_(match[3]).calibre;
+    return incluirCajas ? `${origen} → ${destino} ${match[1]}` : `${origen} → ${destino}`;
   }
 
-  _movimientoVisible_(t, movsPorId) {
-    const relacionado = (t._mov_ids || []).map(id => movsPorId.get(String(id))).filter(Boolean)[0] || {};
-    const fechaEntrega = FICHA_FECHAS_NODE
-      ? FICHA_FECHAS_NODE.diaOperacionMovimiento_(relacionado).fechaEntrega
-      : '';
-    const calibre = _fichaCalibre_(relacionado.codigo_articulo).calibre || '';
+  _movimientoVisible_(t, movsPorId, reprocesoCtx = {}) {
+    const relacionado = (t._mov_ids || []).map(id => (movsPorId && typeof movsPorId.get === 'function' ? movsPorId.get(String(id)) : null)).filter(Boolean)[0] || {};
+    const infoFecha = FICHA_FECHAS_NODE
+      ? FICHA_FECHAS_NODE.diaOperacionMovimiento_(relacionado)
+      : (typeof diaOperacionMovimiento_ === 'function' ? diaOperacionMovimiento_(relacionado) : { fechaEntrega: '' });
+    const fechaEntrega = (infoFecha && infoFecha.fechaEntrega) || _fichaFecha_(t.fecha_entrega) || '';
     const tipo = String(t.tipo || '').toLowerCase();
-    const nombreLegible = typeof nombreLegible_ === 'function' ? nombreLegible_ : (s => String(s || '').replace(/\s+/g, ' ').trim());
-    const nombre = tipo === 'cambio'
-      ? `Cambio ${this._textoCambio_(t.texto || t.detalle || '')}`
-      : (tipo === 'ajuste' ? (/RECUENTO/i.test(relacionado.motivo_ajuste || '') ? 'Recuento' : 'Ajuste') : (FICHA_NOMBRES_NODE ? FICHA_NOMBRES_NODE.nombreLegible_(relacionado.entidad_nombre || t.texto || t.documento || 'Movimiento') : String(relacionado.entidad_nombre || t.texto || t.documento || 'Movimiento').replace(/\s+/g, ' ').trim()));
+    const calibre = tipo === 'cambio'
+      ? ''
+      : (relacionado.codigo_articulo ? (_fichaCalibre_(relacionado.codigo_articulo).calibre || '') : '');
+    const legible = s => {
+      if (FICHA_NOMBRES_NODE && typeof FICHA_NOMBRES_NODE.nombreLegible_ === 'function') return FICHA_NOMBRES_NODE.nombreLegible_(s);
+      if (typeof nombreLegible_ === 'function') return nombreLegible_(s);
+      return String(s || '').replace(/\s+/g, ' ').trim();
+    };
+    let nombre;
+    let cajas = Number(t.cajas || 0);
+    if (tipo === 'cambio') {
+      const idRep = String(t._rep_id || t.id || '');
+      const lineas = (reprocesoCtx.lineasPorReproceso && reprocesoCtx.lineasPorReproceso.get(idRep)) || [];
+      const rep = (reprocesoCtx.reprocesosPorId && reprocesoCtx.reprocesosPorId.get(idRep)) || null;
+      const origenes = lineas.filter(l => String(l.tipo || '').toUpperCase() === 'ORIGEN');
+      const destinos = lineas.filter(l => String(l.tipo || '').toUpperCase() === 'DESTINO');
+      const cajasOrigen = origenes.reduce((s, l) => s + Math.abs(Number(l.cajas || 0)), 0);
+      const cajasDestino = destinos.reduce((s, l) => s + Math.abs(Number(l.cajas || 0)), 0);
+      const textoCambioRaw = String(t.texto || t.detalle || '').replace(/\s+/g, ' ').trim();
+      const matchNum = textoCambioRaw.match(/^(\d+)\b/);
+      cajas = cajasOrigen || cajasDestino
+        || Math.abs(Number(rep && (rep.total_retirado || rep.total_destinos) || 0))
+        || (matchNum ? Number(matchNum[1]) : Math.abs(Number(t.cajas || 0)));
+      if (origenes.length && destinos.length) {
+        nombre = `Cambio ${_fichaCalibre_(origenes[0].codigo_articulo).calibre} → ${_fichaCalibre_(destinos[0].codigo_articulo).calibre}`;
+      } else {
+        nombre = `Cambio ${this._textoCambio_(textoCambioRaw, false)}`;
+      }
+    } else if (tipo === 'ajuste') {
+      nombre = /RECUENTO/i.test(relacionado.motivo_ajuste || '') ? 'Recuento' : 'Ajuste';
+    } else {
+      nombre = legible(relacionado.entidad_nombre || t.texto || t.documento || 'Movimiento');
+    }
     return {
       id: String(t.id || ''),
       nombre,
       calibre,
       tipo,
-      cajas: Number(t.cajas || 0),
+      cajas,
       fecha: _fichaFecha_(t.fecha_negocio || t.fecha_hora),
       fecha_entrega: fechaEntrega
     };

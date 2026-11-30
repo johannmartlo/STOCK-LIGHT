@@ -288,7 +288,7 @@
               var esCero = Number(lin.cajas || 0) <= 0;
               return (
                 '<div class="sl-parte-linea' + (esCero ? ' sl-parte-linea-cero' : '') + '">' +
-                '<span class="sl-parte-lin-etiq">' + esc(lin.etiqueta) + '</span>' +
+                '<span class="sl-parte-lin-etiq txt-corte">' + esc(lin.etiqueta) + '</span>' +
                 '<span class="sl-parte-lin-fmt">' + esc(lin.formato || '') + '</span>' +
                 '<span class="sl-parte-lin-cajas">' + esc(fmt(lin.cajas)) + '</span>' +
                 '</div>'
@@ -297,7 +297,7 @@
             return (
               '<article class="sl-parte-familia' + (famCero ? ' sl-parte-familia-cero' : '') + '">' +
               '<div class="sl-parte-fam-head">' +
-              '<span class="sl-parte-fam-nombre">' + esc(fam.nombre) + '</span>' +
+              '<span class="sl-parte-fam-nombre txt-corte">' + esc(fam.nombre) + '</span>' +
               '<span class="sl-parte-fam-total">' + esc(fmt(fam.total)) + '</span>' +
               '</div>' +
               (lineasHtml ? '<div class="sl-parte-lineas">' + lineasHtml + '</div>' : '') +

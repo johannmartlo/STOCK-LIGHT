@@ -5,6 +5,7 @@ const { OperacionesService } = require('../src/OperacionesService');
 const { PERMISOS_API, conContextoDePrueba_ } = require('../src/Seguridad');
 const codigo = require('../src/Código');
 const fs = require('fs');
+const vm = require('vm');
 
 function prueba(nombre, fn) {
   try { fn(); console.log(`  ✅ [PASS] ${nombre}`); }
@@ -36,8 +37,8 @@ function entornoFicticio(capitas, movimientos = [], transacciones = [], opciones
     preloadTables() {},
     getCapasFifo: () => capas,
     getMovimientos: () => movimientos,
-    getReprocesos: () => [],
-    getReprocesoLineas: () => [],
+    getReprocesos: () => opciones.reprocesos || [],
+    getReprocesoLineas: () => opciones.reprocesoLineas || [],
     getStockActual: () => [{ codigo_articulo: 'TOMATE FICTICIO I G', codigo_envase: 'CAJA FICTICIA', cajas_actuales: capas.reduce((s, c) => s + c.cajas_restantes, 0) }],
     getConsumosFifo: () => [],
     getDocumentos: () => [],
@@ -160,10 +161,12 @@ prueba('5. API protegida para CONSULTA y bloquea llamadas sin sesión', () => {
   assert.deepStrictEqual(respuesta, { grupo: 'Tomate Ficticio' });
 });
 
-prueba('6. STOCK_INICIAL conserva proveedor y otros ajustes se distinguen', () => {
+prueba('6. STOCK_INICIAL conserva proveedor sin romper sin movimiento y otros ajustes se distinguen', () => {
   const { service } = entornoFicticio([]);
   const map = new Map([['MOV-INICIAL', { tipo_movimiento: 'AJUSTE', motivo_ajuste: 'STOCK_INICIAL', entidad_nombre: 'PROVEEDOR FICTICIO' }], ['MOV-REC', { tipo_movimiento: 'AJUSTE', motivo_ajuste: 'RECUENTO' }], ['MOV-OTRO', { tipo_movimiento: 'AJUSTE', motivo_ajuste: 'OTRO' }]]);
   assert.strictEqual(service._origenPartida_({ id_movimiento_entrada: 'MOV-INICIAL', proveedor: 'FINCA FICTICIA' }, map), 'FINCA FICTICIA');
+  assert.strictEqual(service._origenPartida_({ origen_dato: 'STOCK_INICIAL' }, new Map()), '');
+  assert.strictEqual(service._origenPartida_({ origen_dato: 'STOCK_INICIAL', proveedor: 'FINCA INICIAL FICTICIA' }, new Map()), 'FINCA INICIAL FICTICIA');
   assert.strictEqual(service._origenPartida_({ id_movimiento_entrada: 'MOV-REC' }, map), 'Ajuste del cuadre');
   assert.strictEqual(service._origenPartida_({ id_movimiento_entrada: 'MOV-OTRO' }, map), 'Ajuste');
 });
@@ -177,12 +180,149 @@ prueba('7. Caché fragmentada recupera JSON mayor de 100 KB', () => {
   assert.deepStrictEqual(service._cache_('ficticia'), valor);
 });
 
-prueba('8. HTML de ficha aplica recorte y tabla de últimos días, con testigo de nombre largo inventado', () => {
+prueba('8. Render real en vm de ficha.html: cambio 14 cajas, entrega, recorte, orden de días y singular', () => {
+  const articuloLargo = 'TOMATE FICTICIO VARIEDAD LARGA ' + 'Z'.repeat(55) + ' I GG';
+  const envaseLargo = 'CAJA CARTON FICTICIA 40X30';
+  const nombreLargoCompleto = `${articuloLargo} ${envaseLargo}`;
+  assert.ok(nombreLargoCompleto.length > 80);
+
+  const movimientos = [
+    {
+      id_movimiento: 'MOV-SAL-ENT',
+      tipo_movimiento: 'SALIDA',
+      signo: -1,
+      cajas: 8,
+      estado: 'CONFIRMADO',
+      fecha_negocio: '2026-11-30',
+      fecha_hora: '2026-11-29T18:15:00.000Z',
+      codigo_articulo: articuloLargo,
+      codigo_envase: envaseLargo,
+      entidad_nombre: 'CLIENTE FICTICIO NORTE'
+    }
+  ];
+  const reprocesos = [
+    { id_reproceso: 'REP-FICT-14', fecha: '2026-11-30', fecha_hora: '2026-11-30T09:00:00.000Z', total_retirado: 14, total_destinos: 14 }
+  ];
+  const reprocesoLineas = [
+    { id_reproceso: 'REP-FICT-14', tipo: 'ORIGEN', codigo_articulo: 'TOMATE FICTICIO I M', codigo_envase: 'CAJA FICTICIA', cajas: 14 },
+    { id_reproceso: 'REP-FICT-14', tipo: 'DESTINO', codigo_articulo: 'TOMATE FICTICIO I GG', codigo_envase: 'CAJA FICTICIA', cajas: 14 }
+  ];
+  const transacciones = [
+    {
+      id: 'REP-FICT-14',
+      _rep_id: 'REP-FICT-14',
+      tipo: 'cambio',
+      texto: '14 TOMATE FICTICIO I M CAJA FICTICIA → 14 TOMATE FICTICIO I GG CAJA FICTICIA',
+      detalle: 'destrío 0',
+      cajas: 0,
+      variedad: 'Tomate Morado Ficticio',
+      variedades: ['Tomate Morado Ficticio'],
+      fecha_negocio: '2026-11-30',
+      fecha_hora: '2026-11-30T09:00:00.000Z',
+      _mov_ids: []
+    },
+    {
+      id: 'ALB-FICT-1',
+      tipo: 'salida',
+      texto: `Salida · ${nombreLargoCompleto} · CLIENTE FICTICIO NORTE`,
+      detalle: 'V/101',
+      cajas: -8,
+      variedad: 'Tomate Morado Ficticio',
+      variedades: ['Tomate Morado Ficticio'],
+      fecha_negocio: '2026-11-29',
+      fecha_hora: '2026-11-29T18:15:00.000Z',
+      _mov_ids: ['MOV-SAL-ENT']
+    },
+    {
+      id: 'MOV-SIN-CAL',
+      tipo: 'entrada',
+      texto: 'FINCA SIN CALIBRE FICTICIA',
+      detalle: '',
+      cajas: 5,
+      variedad: 'Tomate Morado Ficticio',
+      variedades: ['Tomate Morado Ficticio'],
+      fecha_negocio: '2026-11-28',
+      fecha_hora: '2026-11-28T08:00:00.000Z',
+      _mov_ids: []
+    }
+  ];
+
+  const { service } = entornoFicticio(
+    [{ fecha: '2026-11-29', cajas: 20, articulo: articuloLargo, envase: envaseLargo }],
+    movimientos,
+    transacciones,
+    { reprocesos, reprocesoLineas, version: 'vm-test' }
+  );
+  const ficha = service.obtenerFichaVariedad('Tomate Morado Ficticio', { hoy: '2026-11-30', sinCache: true });
+
+  const movCambio = ficha.movimientos.find(m => m.tipo === 'cambio');
+  assert.strictEqual(movCambio.nombre, 'Cambio M → GG');
+  assert.strictEqual(movCambio.cajas, 14);
+  const movSalida = ficha.movimientos.find(m => m.tipo === 'salida');
+  assert.strictEqual(movSalida.fecha, '2026-11-29');
+  assert.strictEqual(movSalida.fecha_entrega, '2026-11-30');
+
   const html = fs.readFileSync(require.resolve('../src/ui/ficha.html'), 'utf8');
-  const largo = 'ARTICULO FICTICIO ' + 'X'.repeat(80);
-  assert.strictEqual(largo.length > 80, true);
-  assert.ok(html.includes('txt-corte') && html.includes('sl2-days-rows'));
-  assert.ok(!html.includes(largo));
+  const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(scriptMatch, 'ficha.html debe contener bloque <script>');
+
+  const nodos = new Map();
+  const crearNodo = id => ({
+    id,
+    innerHTML: '',
+    textContent: '',
+    style: { setProperty() {} },
+    classList: { toggle() {}, add() {}, remove() {} },
+    addEventListener() {},
+    querySelectorAll: () => []
+  });
+  const doc = {
+    readyState: 'complete',
+    getElementById(id) {
+      if (!nodos.has(id)) nodos.set(id, crearNodo(id));
+      return nodos.get(id);
+    },
+    addEventListener() {}
+  };
+  const win = {
+    matchMedia: () => ({ matches: true }),
+    performance: { now: () => 0 },
+    requestAnimationFrame: fn => fn(999)
+  };
+  const sandbox = { window: win, document: doc, performance: win.performance, requestAnimationFrame: win.requestAnimationFrame };
+  vm.runInNewContext(scriptMatch[1], sandbox);
+
+  win.SLFicha.pintarMovimientos(ficha);
+  win.SLFicha.pintarDias(ficha);
+  win.SLFicha.pintarPartidas(ficha);
+  win.SLFicha.render(ficha);
+
+  const movHtml = doc.getElementById('fichaMovimientos').innerHTML;
+  const diasHtml = doc.getElementById('fichaDias').innerHTML;
+  const partidasHtml = doc.getElementById('fichaPartidas').innerHTML;
+  const chipTexto = doc.getElementById('fichaAntiguedad').textContent;
+
+  assert.ok(movHtml.includes('txt-corte'), 'movimientos debe usar txt-corte');
+  assert.ok(!movHtml.includes(nombreLargoCompleto), 'no debe mostrar el nombre largo artículo+envase');
+  assert.ok(!movHtml.includes('+0'), 'no debe contener +0');
+  assert.ok(!movHtml.includes('· 0 cajas'), 'no debe contener · 0 cajas');
+  assert.ok(movHtml.includes('Cambio M → GG · 14 cajas'), 'debe mostrar Cambio M → GG · 14 cajas');
+  assert.ok(movHtml.includes('<span class="sl2-movement-amount">14</span>'), 'debe mostrar 14 neutro a la derecha');
+  assert.ok(movHtml.includes('29/11 · entrega 30/11'), 'debe mostrar fecha de entrega');
+  assert.ok(!movHtml.includes('· 29/11'), 'no debe llevar punto delante de la fecha');
+  assert.ok(!movHtml.includes('Finca Sin Calibre Ficticia · <'), 'no debe dejar separador colgando sin calibre');
+
+  const firstDayMatch = diasHtml.match(/<tbody><tr><td>([^<]+)<\/td>/);
+  assert.ok(firstDayMatch, 'tabla de días debe tener filas');
+  assert.strictEqual(firstDayMatch[1], '30/11', 'el primer día de la tabla debe ser el más reciente');
+
+  assert.ok(partidasHtml.includes('1 día'), 'partidas debe usar 1 día en singular');
+  assert.ok(!partidasHtml.includes('1 días'), 'partidas no debe usar 1 días');
+  assert.ok(chipTexto.includes('hace 1 día'), 'cabecera debe usar hace 1 día en singular');
+
+  const css = fs.readFileSync(require.resolve('../src/ui/estilos.html'), 'utf8');
+  assert.ok(!css.includes('`n'), 'estilos.html no debe tener restos `n de PowerShell');
+  assert.strictEqual((css.match(/\.txt-corte\s*\{/g) || []).length, 1, 'solo debe haber una definición de .txt-corte');
 });
 
 console.log('\nRESULTADO T-050: suite terminada.');
