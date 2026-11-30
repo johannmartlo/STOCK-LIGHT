@@ -76,6 +76,7 @@ const PERMISOS_API = {
   apiObtenerCierre: 'ENCARGADO',
   apiAnalizarDescuadres: 'ENCARGADO',
   apiObtenerPartida: 'CONSULTA',
+  apiObtenerFichaVariedad: 'CONSULTA',
   apiListarVersionesPendientes: 'CONSULTA',
   apiPrevisualizarVersion: 'ENCARGADO',
   apiPrevisualizarAnularAjuste: 'ENCARGADO',

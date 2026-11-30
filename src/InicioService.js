@@ -898,6 +898,7 @@ class InicioService {
         sale_primero: salePrimero,
         dias: diasAntiguedad,
         dias_aviso: def.dias_aviso,
+        umbral_dias: def.dias_aviso,
         aviso_antiguedad: avisoAntiguedad,
         stock_bajo: def.stock_bajo,
         aviso_stock_bajo: def.stock_bajo !== null ? cajas <= def.stock_bajo : false,

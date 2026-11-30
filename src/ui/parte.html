@@ -734,44 +734,7 @@
 
       return dibujarImagenesParte(objetivo).then(function (imagenes) {
         var txtCorto = textoCorto(objetivo);
-
-        // Rama 1: navigator.share con archivos (móvil; en ordenador se prefiere copiar la imagen)
-        if (
-          esDispositivoMovil()
-          && typeof navigator.share === 'function'
-          && typeof navigator.canShare === 'function'
-          && typeof File === 'function'
-        ) {
-          var files = imagenes.map(function (img) {
-            return new File([img.blob], img.nombre, { type: 'image/png' });
-          });
-          var puedeCompartir = false;
-          try {
-            puedeCompartir = Boolean(navigator.canShare({ files: files }));
-          } catch (e) {
-            puedeCompartir = false;
-          }
-          if (puedeCompartir) {
-            return navigator.share({
-              files: files,
-              title: 'Stock ' + (objetivo.fecha || ''),
-              text: txtCorto
-            }).then(function () {
-              marcarCierreParte();
-              if (window.SLApp && typeof window.SLApp.mostrarAviso === 'function') {
-                window.SLApp.mostrarAviso('Parte compartido');
-              }
-              return { metodo: 'share', archivos: files.length };
-            }).catch(function (err) {
-              if (err && err.name === 'AbortError') {
-                return { metodo: 'cancelado' };
-              }
-              return intentarPortapapelesODescarga(imagenes);
-            });
-          }
-        }
-
-        return intentarPortapapelesODescarga(imagenes);
+        return compartirImagenesSecuencia(imagenes, 'Stock ' + (objetivo.fecha || ''), txtCorto, { avisoCompartido: 'Parte compartido' });
       }).then(function (res) {
         estado.compartiendo = false;
         return res;
@@ -784,7 +747,28 @@
       });
     }
 
-    function intentarPortapapelesODescarga(imagenes) {
+    function compartirImagenesSecuencia(imagenes, titulo, texto, opciones) {
+      var opts = opciones || {};
+      if (esDispositivoMovil() && typeof navigator.share === 'function' && typeof navigator.canShare === 'function' && typeof File === 'function') {
+        var files = imagenes.map(function (img) { return new File([img.blob], img.nombre, { type: 'image/png' }); });
+        var puedeCompartir = false;
+        try { puedeCompartir = Boolean(navigator.canShare({ files: files })); } catch (e) { puedeCompartir = false; }
+        if (puedeCompartir) {
+          return navigator.share({ files: files, title: titulo, text: texto }).then(function () {
+            if (!opts.sinCompletar) marcarCierreParte();
+            if (window.SLApp && typeof window.SLApp.mostrarAviso === 'function' && opts.avisoCompartido) window.SLApp.mostrarAviso(opts.avisoCompartido);
+            return { metodo: 'share', archivos: files.length };
+          }).catch(function (err) {
+            if (err && err.name === 'AbortError') return { metodo: 'cancelado' };
+            return intentarPortapapelesODescarga(imagenes, opts);
+          });
+        }
+      }
+      return intentarPortapapelesODescarga(imagenes, opts);
+    }
+
+    function intentarPortapapelesODescarga(imagenes, opciones) {
+      var opts = opciones || {};
       // Rama 2: portapapeles de imagen (ordenador -> pegar en WhatsApp Web)
       if (
         typeof navigator !== 'undefined'
@@ -796,31 +780,87 @@
         try {
           var item = new ClipboardItem({ 'image/png': imagenes[0].blob });
           return Promise.resolve(navigator.clipboard.write([item])).then(function () {
-            marcarCierreParte();
-            mostrarAvisoEstado('Imagen copiada al portapapeles. Pégala directamente en WhatsApp Web.');
+            if (!opts.sinCompletar) marcarCierreParte();
+            if (!opts.sinAvisoParte) mostrarAvisoEstado('Imagen copiada al portapapeles. Pégala directamente en WhatsApp Web.');
             if (window.SLApp && typeof window.SLApp.mostrarAviso === 'function') {
-              window.SLApp.mostrarAviso('Imagen copiada');
+              window.SLApp.mostrarAviso(opts.avisoCopiada || 'Imagen copiada');
             }
             return { metodo: 'portapapeles', archivos: 1 };
           }, function () {
-            return fallbackDescarga(imagenes);
+            return fallbackDescarga(imagenes, opts);
           });
         } catch (e) {
-          return fallbackDescarga(imagenes);
+          return fallbackDescarga(imagenes, opts);
         }
       }
-      return fallbackDescarga(imagenes);
+      return fallbackDescarga(imagenes, opts);
     }
 
-    function fallbackDescarga(imagenes) {
+    function fallbackDescarga(imagenes, opciones) {
+      var opts = opciones || {};
       // Rama 3: descarga de imagen + aviso claro
       return descargarBlobs(imagenes).then(function (res) {
-        marcarCierreParte();
-        mostrarAvisoEstado('El navegador no permite compartir ni copiar la imagen desde aquí. Se ha descargado para enviarla manualmente.');
+        if (!opts.sinCompletar) marcarCierreParte();
+        if (!opts.sinAvisoParte) mostrarAvisoEstado('El navegador no permite compartir ni copiar la imagen desde aquí. Se ha descargado para enviarla manualmente.');
         if (window.SLApp && typeof window.SLApp.mostrarAviso === 'function') {
-          window.SLApp.mostrarAviso('Imagen descargada');
+          window.SLApp.mostrarAviso(opts.avisoDescargada || 'Imagen descargada');
         }
         return res;
+      });
+    }
+
+    function dibujarImagenFicha(ficha) {
+      var f = ficha || {};
+      var filas = Array.isArray(f.calibres) ? f.calibres : [];
+      var paginas = [];
+      for (var inicio = 0; inicio < filas.length; inicio += 8) paginas.push(filas.slice(inicio, inicio + 8));
+      if (paginas.length === 0) paginas.push([]);
+      return Promise.all(paginas.map(function (rows, idx) {
+        var canvas = document.createElement('canvas');
+        canvas.width = 900;
+        canvas.height = 650;
+        var ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#09090B'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#141417'; ctx.fillRect(32, 32, 836, 586);
+        ctx.strokeStyle = 'rgba(255,255,255,.08)'; ctx.strokeRect(32.5, 32.5, 835, 585);
+        ctx.fillStyle = '#A1A1AA'; ctx.font = '500 20px Geist, sans-serif'; ctx.fillText(String(f.actualizado || '').slice(0, 16).replace('T', ' · '), 64, 82);
+        ctx.fillStyle = '#E4E4E7'; ctx.font = '600 32px Geist, sans-serif'; ctx.fillText(String(f.nombre || f.grupo || ''), 64, 132);
+        ctx.font = '600 112px Geist, sans-serif'; ctx.fillText(fmt(f.total), 64, 270);
+        ctx.fillStyle = '#A1A1AA'; ctx.font = '400 20px Geist, sans-serif'; ctx.fillText('cajas · ' + String(f.envase_principal || ''), 70, 310);
+        ctx.fillStyle = Number(f.dias || 0) >= Number(f.umbral_dias || 4) ? '#FBBF24' : '#A1A1AA';
+        ctx.font = '600 18px Geist, sans-serif';
+        ctx.fillText(f.sale_primero ? 'Sale primero ' + String(f.sale_primero) + ' · hace ' + String(f.dias || 0) + ' días' : 'Sin partidas vivas', 64, 354);
+        if (paginas.length > 1) {
+          ctx.fillStyle = '#A1A1AA'; ctx.font = '400 14px Geist, sans-serif';
+          ctx.textAlign = 'right'; ctx.fillText((idx + 1) + ' / ' + paginas.length, 836, 82); ctx.textAlign = 'left';
+        }
+        ctx.strokeStyle = 'rgba(255,255,255,.08)'; ctx.beginPath(); ctx.moveTo(64, 382); ctx.lineTo(836, 382); ctx.stroke();
+        rows.forEach(function (item, i) {
+          var y = 422 + i * 42;
+          ctx.fillStyle = '#D4D4D8'; ctx.font = '500 18px Geist, sans-serif';
+          ctx.fillText(String(item.categoria || '') + ' · ' + String(item.calibre || ''), 64, y);
+          var oldest = (item.por_dia || []).slice().sort(function (a, b) { return String(a.fecha).localeCompare(String(b.fecha)); })[0];
+          ctx.fillStyle = '#A1A1AA'; ctx.font = '400 16px Geist, sans-serif';
+          ctx.fillText(oldest ? 'desde ' + String(oldest.fecha) : '', 440, y);
+          ctx.textAlign = 'right'; ctx.fillStyle = '#E4E4E7'; ctx.font = '600 18px Geist Mono, monospace';
+          ctx.fillText(fmt(item.cajas), 836, y); ctx.textAlign = 'left';
+        });
+        var sufijo = paginas.length > 1 ? '-' + (idx + 1) : '';
+        return canvasABlob(canvas).then(function (blob) { return { blob: blob, nombre: 'stock-variedad' + sufijo + '.png' }; });
+      }));
+    }
+
+    function compartirFicha(ficha) {
+      return dibujarImagenFicha(ficha).then(function (imagenes) {
+        var nombre = String(ficha && (ficha.nombre || ficha.grupo) || 'variedad');
+        var texto = nombre + ': ' + fmt(ficha && ficha.total) + ' cajas';
+        return compartirImagenesSecuencia(imagenes, 'Stock ' + nombre, texto, {
+          sinCompletar: true,
+          sinAvisoParte: true,
+          avisoCompartido: 'Ficha compartida',
+          avisoCopiada: 'Ficha copiada',
+          avisoDescargada: 'Ficha descargada'
+        });
       });
     }
 
@@ -991,6 +1031,8 @@
         cargar: cargar,
         render: render,
         compartir: compartirParte,
+        compartirFicha: compartirFicha,
+        dibujarImagenFicha: dibujarImagenFicha,
         descargarImagen: descargarImagen,
         dibujarImagenesParte: dibujarImagenesParte,
         copiarTexto: copiarTexto,

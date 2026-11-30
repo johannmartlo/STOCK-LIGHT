@@ -122,6 +122,7 @@ no las expone.
 | `apiObtenerCierre` | `src/Código.js` | LECTURA | Devuelve el estado de los pasos del cierre del día (incluyendo «Revisar descuadres» tras el cuadre cuando hay descuadres o confección), las tareas apuntadas y los avisos de orden; rol ENCARGADO (T-043, T-046). |
 | `apiMarcarPasoCierre` | `src/Código.js` | ESCRITURA | Marca a mano un paso del cierre (recepciones saltado, cambios hecho o parte hecho); usuario del servidor; rol ENCARGADO (T-043). |
 | `apiObtenerPartida` | `src/Código.js` | LECTURA | Devuelve origen, consumos y destinos de reproceso de una partida; rol CONSULTA (T-024). |
+| `apiObtenerFichaVariedad` | `src/Código.js` | LECTURA | Devuelve el total, calibres, matriz por fecha, partidas vivas, últimos días y movimientos de una variedad; rol CONSULTA (T-050). |
 | `apiListarExclusiones` | `src/Código.js` | LECTURA | Lista clientes excluidos y nombres comerciales fuera; rol CONSULTA (T-031). |
 | `apiListarEquivalencias` | `src/Código.js` | LECTURA | Lista las equivalencias de nombre de artículo para recepciones; rol CONSULTA (T-032). |
 | `apiConfirmarDocumentoRevisado` | `src/Código.js` | ESCRITURA | Confirma un documento revisado; usuario del servidor. |
@@ -134,7 +135,7 @@ no las expone.
 | `apiComprobarSesion` | `src/Código.js` | ENTRADA | Comprobación ligera de sesión (LECTURA sin rol mínimo): valida y renueva la sesión guardada; devuelve `{ ok, nombre, rol }` o `{ ok: false }` (T-042). |
 | `apiSalir` | `src/Código.js` | ENTRADA | Borra la sesión indicada. |
 | `adminConfigurarUrlApp` | `src/Código.js` | ADMIN | Configura la propiedad `URL_APP` (`https://script.google.com/macros/s/.../exec`) para generar enlaces sin `/dev` (T-042). |
-| `adminMedirVelocidad` | `src/Código.js` | ADMIN | Cronometra `obtenerInicio`, `obtenerCuadre`, `obtenerCierre`, `listarMovimientos` y `listarPendientes` con sus lecturas de hojas y lo saca en el registro (T-045). |
+| `adminMedirVelocidad` | `src/Código.js` | ADMIN | Cronometra `obtenerInicio`, `obtenerCuadre`, `obtenerCierre`, `listarMovimientos` y `listarPendientes`; con `grupoFicha` opcional mide también `obtenerFichaVariedad` con caché caliente (T-045, T-050). |
 | `adminConfigurarLecturaEnBloque` | `src/Código.js` | ADMIN | Activa o desactiva el interruptor `LECTURA_EN_BLOQUE` (`SI`/`NO`, apagado por defecto) que habilita `batchGet` en `preloadTables` (T-045). |
 | `adminCompararLecturas` | `src/Código.js` | ADMIN | Compara campo a campo la lectura normal (`getValues`) frente a `batchGet` en todas las hojas de `preloadTables` y registra diferencias o `IGUALES`, sin escribir nada (T-045). |
 | `crearUsuario` | `src/Código.js` | ADMIN | Crea un usuario desde el editor y devuelve su enlace personal una sola vez. |

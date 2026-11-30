@@ -1,0 +1,159 @@
+<section id="viewFichaVariedad" class="sl2-page sl-hidden" aria-label="Ficha de variedad">
+  <div class="sl2-shell">
+    <header class="sl2-topbar">
+      <button type="button" id="fichaVolver" class="sl2-icon-button" aria-label="Volver a existencias">←</button>
+      <div id="fichaActualizado" class="sl2-updated" aria-live="polite"></div>
+      <button type="button" id="fichaCompartirTop" class="sl2-icon-button sl2-desktop-share" aria-label="Compartir ficha">↥</button>
+    </header>
+
+    <div id="fichaCargando" class="sl2-grid" aria-busy="true">
+      <div class="sl2-column">
+        <div class="sl2-card sl2-skeleton-card">
+          <span class="sl2-skeleton sl2-skeleton-icon"></span><span class="sl2-skeleton sl2-skeleton-line"></span>
+          <span class="sl2-skeleton sl2-skeleton-hero"></span><span class="sl2-skeleton sl2-skeleton-chip"></span>
+        </div>
+        <div class="sl2-card sl2-skeleton-card"><span class="sl2-skeleton sl2-skeleton-line"></span><span class="sl2-skeleton sl2-skeleton-row"></span><span class="sl2-skeleton sl2-skeleton-row"></span></div>
+        <div class="sl2-card sl2-skeleton-card"><span class="sl2-skeleton sl2-skeleton-line"></span><span class="sl2-skeleton sl2-skeleton-table"></span></div>
+      </div>
+      <div class="sl2-column sl2-desktop-column"><div class="sl2-card sl2-skeleton-card"><span class="sl2-skeleton sl2-skeleton-line"></span><span class="sl2-skeleton sl2-skeleton-row"></span><span class="sl2-skeleton sl2-skeleton-row"></span></div></div>
+    </div>
+    <div id="fichaError" class="sl2-error sl-hidden" role="alert"></div>
+
+    <div id="fichaContenido" class="sl2-grid sl-hidden">
+      <main class="sl2-column">
+        <section class="sl2-card sl2-hero-card sl2-reveal" aria-labelledby="fichaNombre">
+          <div class="sl2-hero-head">
+            <span id="fichaIcono" class="sl2-variety-icon" aria-hidden="true"></span>
+            <div class="sl2-hero-name"><h1 id="fichaNombre"></h1><div id="fichaEnvase" class="sl2-muted"></div></div>
+            <div class="sl2-desktop-actions">
+              <button type="button" data-proxima-version="1" class="sl2-button sl2-button-quiet">Cambiar</button>
+              <button type="button" data-proxima-version="1" class="sl2-button sl2-button-quiet">Destrío</button>
+              <button type="button" id="fichaCompartirDesk" class="sl2-button sl2-button-primary">Compartir</button>
+            </div>
+          </div>
+          <div class="sl2-hero-number-wrap"><span id="fichaTotal" class="sl2-hero">0</span><span class="sl2-hero-unit">cajas</span></div>
+          <div id="fichaAntiguedad" class="sl2-age-chip"></div>
+        </section>
+
+        <section class="sl2-card sl2-section-card sl2-reveal" aria-labelledby="fichaCalibresTitulo">
+          <div class="sl2-section-heading"><div><div class="sl2-eyebrow">DESGLOSE</div><h2 id="fichaCalibresTitulo">Por calibre</h2></div></div>
+          <div id="fichaCalibres" class="sl2-calibre-list"></div>
+        </section>
+
+        <section class="sl2-card sl2-section-card sl2-reveal" aria-labelledby="fichaMatrizTitulo">
+          <div class="sl2-section-heading"><div><div class="sl2-eyebrow">ANTIGÜEDAD</div><h2 id="fichaMatrizTitulo">De cuándo es</h2></div><span id="fichaMatrizNota" class="sl2-muted"></span></div>
+          <div id="fichaMatriz" class="sl2-matrix-scroll" tabindex="0" aria-label="Existencias por calibre y fecha"></div>
+        </section>
+      </main>
+
+      <aside class="sl2-column">
+        <section class="sl2-card sl2-section-card sl2-reveal" aria-labelledby="fichaPartidasTitulo">
+          <div class="sl2-section-heading"><div><div class="sl2-eyebrow">FIFO</div><h2 id="fichaPartidasTitulo">Partidas</h2></div></div>
+          <div id="fichaPartidas" class="sl2-timeline"></div>
+        </section>
+        <section class="sl2-card sl2-section-card sl2-reveal" aria-labelledby="fichaDiasTitulo">
+          <div class="sl2-section-heading"><div><div class="sl2-eyebrow">EVOLUCIÓN</div><h2 id="fichaDiasTitulo">Últimos días</h2></div></div>
+          <div id="fichaSpark" class="sl2-sparkline" aria-hidden="true"></div>
+          <div id="fichaDias" class="sl2-days-table"></div>
+        </section>
+        <section class="sl2-card sl2-section-card sl2-reveal" aria-labelledby="fichaMovimientosTitulo">
+          <div class="sl2-section-heading"><div><div class="sl2-eyebrow">HISTORIAL</div><h2 id="fichaMovimientosTitulo">Últimos movimientos</h2></div></div>
+          <div id="fichaMovimientos" class="sl2-movement-list"></div>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <div class="sl2-glass sl2-mobile-actions" aria-label="Acciones de la variedad">
+    <button type="button" data-proxima-version="1" class="sl2-button sl2-button-quiet">Cambiar</button>
+    <button type="button" data-proxima-version="1" class="sl2-button sl2-button-quiet">Destrío</button>
+    <button type="button" id="fichaCompartirMob" class="sl2-button sl2-button-primary">Compartir</button>
+  </div>
+</section>
+<script>
+  (function () {
+    'use strict';
+    var fichaActual = null;
+    var peticionActual = 0;
+    function esc(v) { return String(v === null || v === undefined ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;'); }
+    function fmt(v) { return String(Math.round(Number(v) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g,'.'); }
+    function fechaCorta(v) { var m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3]+'/'+m[2] : '—'; }
+    function fijarVisible(id, visible) { var el=document.getElementById(id); if(el) el.classList.toggle('sl-hidden',!visible); }
+    function iconoInicial(nombre) { var s=String(nombre||'').trim(); return s ? s.charAt(0).toLocaleUpperCase('es') : '•'; }
+    function animarTotal(n) {
+      var el=document.getElementById('fichaTotal'); if(!el) return;
+      var final=Math.round(Number(n)||0);
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent=fmt(final); return; }
+      var start=performance.now();
+      function frame(now) { var t=Math.min(1,(now-start)/220); var eased=1-Math.pow(1-t,3); el.textContent=fmt(Math.round(final*eased)); if(t<1) requestAnimationFrame(frame); }
+      requestAnimationFrame(frame);
+    }
+    function pintarCalibres(data) {
+      var cont=document.getElementById('fichaCalibres');
+      var items=Array.isArray(data.calibres)?data.calibres:[];
+      if(!items.length) { cont.innerHTML='<div class="sl2-muted">No hay calibres con stock vivo.</div>'; return; }
+      cont.innerHTML=items.map(function(item) {
+        var dias=Array.isArray(item.por_dia)?item.por_dia.slice().sort(function(a,b){return a.fecha.localeCompare(b.fecha);}):[];
+        var total=Math.max(1,Number(item.cajas)||0);
+        var bar=dias.map(function(d){var old=Number(d.dias||0)>=Number(data.umbral_dias||4);return '<span style="flex:'+Math.max(1,Number(d.cajas)||0)+' 1 0;background:'+(old?'#FBBF24':'#71757E')+';opacity:'+(old?'.95':'.72')+'"></span>';}).join('');
+        var frase=dias.length===1?'Todo del '+fechaCorta(dias[0].fecha):dias.slice(-2).map(function(d){return fmt(d.cajas)+' del '+fechaCorta(d.fecha);}).join(' + ');
+        return '<div class="sl2-calibre-row"><div class="sl2-calibre-top"><span class="sl2-calibre-label">'+esc(item.categoria)+' · '+esc(item.calibre)+'</span><span class="sl2-calibre-number">'+fmt(item.cajas)+'</span></div><div class="sl2-age-bar" aria-hidden="true">'+bar+'</div><div class="sl2-calibre-caption">'+esc(frase)+'</div></div>';
+      }).join('');
+    }
+    function pintarMatriz(data) {
+      var wrap=document.getElementById('fichaMatriz');
+      var matriz=data.matriz||{}; var fechas=Array.isArray(matriz.fechas)?matriz.fechas:[]; var filas=Array.isArray(matriz.filas)?matriz.filas:[];
+      document.getElementById('fichaMatrizNota').textContent=fechas.length>3?'Desliza para ver todos los días':'';
+      if(!fechas.length||!filas.length){wrap.innerHTML='<div class="sl2-muted">No hay fechas de entrada con stock vivo.</div>';return;}
+      var referencia=String(data.fecha_referencia||'').slice(0,10);
+      var head='<thead><tr><th>Calibre</th>'+fechas.map(function(f){var days=referencia?Math.max(0,Math.round((Date.parse(referencia+'T12:00:00Z')-Date.parse(f+'T12:00:00Z'))/86400000)):0;var isOld=days>=Number(data.umbral_dias||4);return '<th class="'+(isOld?'is-old':'')+'">'+fechaCorta(f)+'</th>';}).join('')+'<th>Total</th></tr></thead>';
+      var body='<tbody>'+filas.map(function(row){return '<tr><td>'+esc(row.categoria)+' · '+esc(row.calibre)+'</td>'+(row.por_fecha||[]).map(function(n,i){var age=referencia?Math.max(0,Math.round((Date.parse(referencia+'T12:00:00Z')-Date.parse(fechas[i]+'T12:00:00Z'))/86400000)):0;return '<td class="'+(age>=Number(data.umbral_dias||4)?'is-old':'')+'">'+(Number(n)?fmt(n):'·')+'</td>';}).join('')+'<td>'+fmt(row.cajas)+'</td></tr>';}).join('')+'</tbody>';
+      var foot='<tfoot><tr><td>Total</td>'+(matriz.totales_por_fecha||[]).map(function(n){return '<td>'+fmt(n)+'</td>';}).join('')+'<td>'+fmt(data.total)+'</td></tr></tfoot>';
+      wrap.innerHTML='<table class="sl2-matrix">'+head+body+foot+'</table>';
+    }
+    function pintarPartidas(data) {
+      var cont=document.getElementById('fichaPartidas'); var rows=Array.isArray(data.partidas_por_dia)?data.partidas_por_dia:[];
+      if(!rows.length){cont.innerHTML='<div class="sl2-muted">No hay partidas con saldo.</div>';return;}
+      cont.innerHTML=rows.map(function(row,i){var old=Number(row.dias||0)>=Number(data.umbral_dias||4);var det=(row.calibres||[]).map(function(x){return x.calibre+' '+fmt(x.cajas);}).join(' · ');return '<button type="button" class="sl2-timeline-row" data-id-capa="'+esc(row.id_capa||'')+'"><span class="sl2-timeline-marker"><i></i><b></b></span><span class="sl2-timeline-copy"><span class="sl2-timeline-date">'+fechaCorta(row.fecha)+'</span><span class="sl2-timeline-meta">'+esc(row.origen||'')+' · '+esc(det)+'</span></span><span class="sl2-timeline-age '+(old?'is-old':'')+'">'+fmt(row.dias)+' días<br>'+fmt(row.cajas)+' cj</span></button>';}).join('');
+      cont.querySelectorAll('[data-id-capa]').forEach(function(btn){btn.addEventListener('click',function(){if(window.SLApp)window.SLApp.abrirPartida(btn.getAttribute('data-id-capa'));});});
+    }
+    function pintarDias(data) {
+      var cont=document.getElementById('fichaDias'); var rows=Array.isArray(data.ultimos_dias)?data.ultimos_dias:[];
+      cont.innerHTML=rows.map(function(d){var tag=(d.fecha_entrega||[]).length?' · entrega':'';return '<div class="sl2-day-col"><div class="sl2-day-date">'+fechaCorta(d.fecha)+esc(tag)+'</div><div class="sl2-day-value">'+fmt(d.quedan)+'</div><div class="sl2-day-change">+'+fmt(d.entran)+' / −'+fmt(d.salen)+'</div><div class="sl2-day-change">'+(Number(d.cambios)>0?'+':'')+fmt(d.cambios)+' cambio</div>'+(d.detalle_cambio?'<div class="sl2-day-change">'+esc(d.detalle_cambio)+'</div>':'')+'</div>';}).join('');
+      var max=Math.max(1,...rows.map(function(x){return Number(x.quedan)||0;}));
+      var points=rows.slice().reverse().map(function(x,i){var w=Math.max(0,Math.min(100,i*100/Math.max(1,rows.length-1)));var y=28-(Number(x.quedan||0)/max)*24;return (i?'L':'M')+w.toFixed(1)+' '+y.toFixed(1);}).join(' ');
+      document.getElementById('fichaSpark').innerHTML='<svg viewBox="0 0 100 32" preserveAspectRatio="none" width="100%" height="32"><path d="'+points+'" fill="none" stroke="var(--sl2-accent)" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>';
+    }
+    function pintarMovimientos(data) {
+      var cont=document.getElementById('fichaMovimientos'); var rows=Array.isArray(data.movimientos)?data.movimientos:[];
+      if(!rows.length){cont.innerHTML='<div class="sl2-muted">Todavía no hay movimientos.</div>';return;}
+      cont.innerHTML=rows.map(function(m){var negative=Number(m.cajas)<0;var signo=negative?'−':'+';return '<div class="sl2-movement-row"><span class="sl2-movement-icon">'+(negative?'↓':'↑')+'</span><span><span class="sl2-movement-title">'+esc(m.nombre||'Movimiento')+'</span><span class="sl2-movement-meta">'+esc(m.calibre||'')+' · '+fechaCorta(m.fecha)+(m.fecha_entrega?' · fecha de entrega '+fechaCorta(m.fecha_entrega):'')+'</span></span><span class="sl2-movement-amount">'+signo+fmt(Math.abs(Number(m.cajas)||0))+'</span></div>';}).join('');
+    }
+    function render(data) {
+      fichaActual=data;
+      var page=document.getElementById('viewFichaVariedad');
+      page.style.setProperty('--sl2-accent',data.color||'#60A5FA');
+      var icon=document.getElementById('fichaIcono');icon.textContent=iconoInicial(data.nombre||data.grupo);
+      document.getElementById('fichaNombre').textContent=data.nombre||data.grupo||'';
+      document.getElementById('fichaEnvase').textContent=data.envase_principal||'';
+      var updated=String(data.actualizado||'');var hm=updated.match(/T(\d{2}:\d{2})/);document.getElementById('fichaActualizado').textContent=hm?'Datos de las '+hm[1]:'';
+      var age=document.getElementById('fichaAntiguedad');var isOld=Number(data.dias||0)>=Number(data.umbral_dias||4);
+      age.classList.toggle('is-old',isOld);age.textContent=data.sale_primero?'Sale primero '+fechaCorta(data.sale_primero)+' · hace '+fmt(data.dias)+' días':'Sin partidas vivas';
+      pintarCalibres(data);pintarMatriz(data);pintarPartidas(data);pintarDias(data);pintarMovimientos(data);
+      fijarVisible('fichaCargando',false);fijarVisible('fichaError',false);fijarVisible('fichaContenido',true);animarTotal(data.total);
+    }
+    function abrir(grupo) {
+      var id=String(grupo||'').trim();if(!id)return Promise.resolve();
+      var req=++peticionActual;fijarVisible('viewFichaVariedad',true);fijarVisible('fichaContenido',false);fijarVisible('fichaError',false);fijarVisible('fichaCargando',true);
+      if(!window.SLBridge||typeof window.SLBridge.call!=='function'){fijarVisible('fichaCargando',false);return Promise.resolve();}
+      return window.SLBridge.call('apiObtenerFichaVariedad',id).then(function(data){if(req===peticionActual)render(data);return data;}).catch(function(err){if(req===peticionActual){fijarVisible('fichaCargando',false);var error=document.getElementById('fichaError');error.textContent=err&&err.message?err.message:'No se pudo cargar la ficha.';fijarVisible('fichaError',true);} });
+    }
+    function compartir() { if(fichaActual&&window.SLParte&&typeof window.SLParte.compartirFicha==='function') return window.SLParte.compartirFicha(fichaActual); if(window.SLApp)window.SLApp.mostrarAviso('No se pudo preparar la imagen','error'); }
+    function inicializar() {
+      var volver=document.getElementById('fichaVolver');if(volver)volver.addEventListener('click',function(){if(window.SLApp)window.SLApp.volverAExistencias();});
+      ['fichaCompartirTop','fichaCompartirDesk','fichaCompartirMob'].forEach(function(id){var b=document.getElementById(id);if(b)b.addEventListener('click',compartir);});
+    }
+    if(typeof window!=='undefined')window.SLFicha={abrir:abrir,render:render,setVisible:function(v){fijarVisible('viewFichaVariedad',Boolean(v));},get:function(){return fichaActual;}};
+    if(typeof document!=='undefined'){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',inicializar);else inicializar();}
+  })();
+</script>

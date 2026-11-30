@@ -255,6 +255,16 @@
           datos: v
         };
       });
+      anadir('calibres', 'Calibres', respuesta.calibres, function (c) {
+        return {
+          id: c.id,
+          titulo: [c.grupo, c.categoria, c.calibre].filter(Boolean).join(' · '),
+          detalle: [c.sale_primero ? etiquetaFecha(c.sale_primero) : '', 'Calibre'].filter(Boolean).join(' · '),
+          dato: fmt(c.cajas) + ' cj',
+          color: '#9B8AFB',
+          datos: c
+        };
+      });
       anadir('partidas', 'Partidas', respuesta.partidas, function (p) {
         return {
           id: p.id,
@@ -299,13 +309,37 @@
           return (
             '<button type="button" class="sl-buscar-item' + clase + '" data-buscar-idx="' + item.indice + '" role="option" aria-selected="' + (item.indice === activo ? 'true' : 'false') + '">' +
             '<span class="sl-buscar-item-punto" style="background:' + esc(item.color) + '"></span>' +
-            '<span class="sl-buscar-item-texto"><b>' + esc(item.titulo) + '</b><span>' + esc(item.detalle || '') + '</span></span>' +
+            '<span class="sl-buscar-item-texto"><b>' + resaltar(item.titulo, consulta) + '</b><span>' + esc(item.detalle || '') + '</span></span>' +
             '<span class="sl-buscar-item-dato">' + esc(item.dato || '') + '</span>' +
             '</button>'
           );
         }).join('');
         return '<div class="sl-buscar-grupo"><div class="sl-buscar-grupo-titulo">' + esc(grupo.titulo) + '</div>' + items + '</div>';
       }).join('');
+    }
+
+    function resaltar(texto, consulta) {
+      var raw = String(texto || '');
+      var query = normalizar(consulta);
+      if (!query) return esc(raw);
+      var normalizado = '';
+      var indices = [];
+      for (var i = 0; i < raw.length;) {
+        var cp = raw.codePointAt(i);
+        var unidad = String.fromCodePoint(cp);
+        var fin = i + unidad.length;
+        var partes = unidad.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        for (var j = 0; j < partes.length; j++) {
+          normalizado += partes.charAt(j);
+          indices.push({ inicio: i, fin: fin });
+        }
+        i = fin;
+      }
+      var inicio = normalizado.indexOf(query);
+      if (inicio < 0 || !indices[inicio] || !indices[inicio + query.length - 1]) return esc(raw);
+      var desde = indices[inicio].inicio;
+      var hasta = indices[inicio + query.length - 1].fin;
+      return esc(raw.slice(0, desde)) + '<u class="sl-buscar-coincidencia">' + esc(raw.slice(desde, hasta)) + '</u>' + esc(raw.slice(hasta));
     }
 
     function pintarResultados() {
@@ -352,6 +386,9 @@
 
     function seleccionar(indice) {
       var item = estado.items[indice];
+      if (window.innerWidth < 1024) {
+        item = estado.items.filter(function (x) { return x.tipo === 'variedades'; })[0] || item;
+      }
       if (!item) return;
       cerrar();
       irA(item);
@@ -361,16 +398,11 @@
       if (!window.SLBridge || typeof window.SLBridge.call !== 'function') return;
 
       if (item.tipo === 'variedades') {
-        if (window.SLApp && typeof window.SLApp.mostrarVista === 'function') window.SLApp.mostrarVista('existencias');
-        window.SLBridge.call('apiObtenerInicio').then(function (data) {
-          var buscado = normalizar(item.id);
-          var variedad = ((data && data.variedades) || []).filter(function (v) {
-            return normalizar(v && v.grupo) === buscado;
-          })[0];
-          if (!variedad) return;
-          if (window.SLApp && typeof window.SLApp.renderInicio === 'function') window.SLApp.renderInicio(data);
-          if (window.SLApp && typeof window.SLApp.abrirVariedad === 'function') window.SLApp.abrirVariedad(variedad);
-        }).catch(function () {});
+        if (window.SLApp && typeof window.SLApp.abrirFichaVariedad === 'function') window.SLApp.abrirFichaVariedad(item.id);
+        return;
+      }
+      if (item.tipo === 'calibres') {
+        if (window.SLApp && typeof window.SLApp.abrirFichaVariedad === 'function') window.SLApp.abrirFichaVariedad((item.datos || {}).grupo);
         return;
       }
       if (item.tipo === 'partidas') {
@@ -512,6 +544,13 @@
       }
       if (typeof document.addEventListener === 'function') {
         document.addEventListener('keydown', function (e) {
+          var foco = document.activeElement;
+          var esCampo = foco && (foco.matches && foco.matches('input,textarea,select,[contenteditable="true"]'));
+          if (e.key === '/' && window.innerWidth >= 1024 && !esCampo && !estado.abierto) {
+            e.preventDefault();
+            abrir('');
+            return;
+          }
           if (e.key === 'Escape' && estado.abierto) {
             e.preventDefault();
             cerrar();

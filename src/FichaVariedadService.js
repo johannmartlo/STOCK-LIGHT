@@ -1,0 +1,352 @@
+/**
+ * Servicio de lectura para la ficha de una variedad (T-050).
+ * La fuente de existencias son las capas vivas; los movimientos se usan para el histórico.
+ */
+const FICHA_FECHAS_NODE = typeof module !== 'undefined' && module.exports ? require('./Fechas') : null;
+const FICHA_ORDEN_NODE = typeof module !== 'undefined' && module.exports ? require('./OrdenExistencias') : null;
+const FICHA_CALIBRE_NODE = typeof module !== 'undefined' && module.exports ? require('./CalibreCategoria') : null;
+
+function _fichaNormalizar_(valor) {
+  return String(valor === null || valor === undefined ? '' : valor)
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
+function _fichaFecha_(valor) {
+  if (valor === null || valor === undefined || valor === '') return '';
+  try {
+    if (FICHA_FECHAS_NODE) return FICHA_FECHAS_NODE.normalizarFechaNegocio(valor);
+    if (typeof normalizarFechaNegocio === 'function') return normalizarFechaNegocio(valor);
+  } catch (e) {}
+  const match = String(valor).match(/^(\d{4}-\d{2}-\d{2})/);
+  return match ? match[1] : '';
+}
+
+function _fichaSumarDias_(iso, delta) {
+  const [y, m, d] = String(iso || '').split('-').map(Number);
+  if (![y, m, d].every(Number.isFinite)) return '';
+  const date = new Date(Date.UTC(y, m - 1, d + delta));
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`;
+}
+
+function _fichaDias_(desde, hasta) {
+  const a = String(desde || '').split('-').map(Number);
+  const b = String(hasta || '').split('-').map(Number);
+  if (a.length !== 3 || b.length !== 3 || a.concat(b).some(n => !Number.isFinite(n))) return 0;
+  return Math.max(0, Math.round((Date.UTC(b[0], b[1] - 1, b[2]) - Date.UTC(a[0], a[1] - 1, a[2])) / 86400000));
+}
+
+function _fichaCalibre_(articulo) {
+  const extractor = FICHA_CALIBRE_NODE
+    ? FICHA_CALIBRE_NODE.extraerCalibreYCategoria
+    : (typeof extraerCalibreYCategoria === 'function' ? extraerCalibreYCategoria : null);
+  if (extractor) return extractor(articulo);
+  return { categoria: '', calibre: 'S/C', calibreCategoria: '' };
+}
+
+function _fichaComparar_(a, b) {
+  const comparar = FICHA_ORDEN_NODE
+    ? FICHA_ORDEN_NODE.compararArticulos
+    : (typeof compararArticulos === 'function' ? compararArticulos : null);
+  return comparar ? comparar(a, b) : String(a.articulo || '').localeCompare(String(b.articulo || ''), 'es');
+}
+
+class FichaVariedadService {
+  constructor(options = {}) {
+    const RepoClass = typeof SheetsRepository !== 'undefined'
+      ? SheetsRepository
+      : (typeof require !== 'undefined' ? require('./Repository').SheetsRepository : null);
+    if (!RepoClass && !options.repository) throw new Error('SheetsRepository no está disponible en FichaVariedadService');
+    this.repo = options.repository || new RepoClass();
+    this.inicioService = options.inicioService || null;
+    this.operacionesService = options.operacionesService || null;
+    const CatalogoClass = typeof CatalogoService !== 'undefined'
+      ? CatalogoService
+      : (typeof require !== 'undefined' ? require('./CatalogoService').CatalogoService : null);
+    this.catalogoService = options.catalogoService || (CatalogoClass
+      ? new CatalogoClass({ repository: this.repo, config: options.configCatalogo || options.config || null })
+      : null);
+    this.cacheService = options.cacheService || null;
+    this.reloj = options.reloj || null;
+    this.umbralDias = options.umbralDias;
+  }
+
+  _hoy_() {
+    const fuente = FICHA_FECHAS_NODE
+      ? FICHA_FECHAS_NODE.hoyMadrid
+      : (typeof hoyMadrid === 'function' ? hoyMadrid : null);
+    if (fuente) return fuente(this.reloj);
+    return new Date().toISOString().slice(0, 10);
+  }
+
+  _inicio_() {
+    if (this.inicioService) return this.inicioService;
+    const InicioClass = typeof InicioService !== 'undefined'
+      ? InicioService
+      : (typeof require !== 'undefined' ? require('./InicioService').InicioService : null);
+    return InicioClass ? new InicioClass({ repository: this.repo, catalogoService: this.catalogoService, cacheService: this.cacheService, reloj: this.reloj }) : null;
+  }
+
+  _operaciones_() {
+    if (this.operacionesService) return this.operacionesService;
+    const OpsClass = typeof OperacionesService !== 'undefined'
+      ? OperacionesService
+      : (typeof require !== 'undefined' ? require('./OperacionesService').OperacionesService : null);
+    return OpsClass ? new OpsClass({ repository: this.repo, catalogoService: this.catalogoService }) : null;
+  }
+
+  _clasificar_(articulo, envase) {
+    if (this.catalogoService && typeof this.catalogoService.clasificar === 'function') {
+      const res = this.catalogoService.clasificar(articulo, envase);
+      const cajon = res && res.cajones && res.cajones.COMERCIAL;
+      return String(cajon && cajon.grupo || 'Sin agrupar').trim();
+    }
+    return 'Sin agrupar';
+  }
+
+  _cache_(clave) {
+    let cache = this.cacheService;
+    if (!cache && typeof CacheService !== 'undefined' && CacheService.getScriptCache) {
+      try { cache = CacheService.getScriptCache(); } catch (e) {}
+    }
+    if (!cache || typeof cache.get !== 'function') return null;
+    try {
+      const texto = cache.get(clave);
+      return texto ? JSON.parse(texto) : null;
+    } catch (e) { return null; }
+  }
+
+  _guardarCache_(clave, valor) {
+    let cache = this.cacheService;
+    if (!cache && typeof CacheService !== 'undefined' && CacheService.getScriptCache) {
+      try { cache = CacheService.getScriptCache(); } catch (e) {}
+    }
+    if (!cache || typeof cache.put !== 'function') return;
+    try { cache.put(clave, JSON.stringify(valor), 21600); } catch (e) {}
+  }
+
+  obtenerFichaVariedad(grupo, options = {}) {
+    const solicitado = String(grupo || '').trim();
+    if (!solicitado) throw new Error('apiObtenerFichaVariedad: Se requiere grupo.');
+    const hoy = options.hoy ? _fichaFecha_(options.hoy) : this._hoy_();
+    const umbral = Number.isFinite(Number(options.umbral_dias))
+      ? Math.max(0, Math.round(Number(options.umbral_dias)))
+      : (Number.isFinite(Number(this.umbralDias)) ? Math.max(0, Math.round(Number(this.umbralDias))) : this._leerUmbral_());
+    const version = this.repo && typeof this.repo.getDatosVersion === 'function' ? this.repo.getDatosVersion() : '0';
+    const cacheKey = `ficha:${version}:${hoy}:${umbral}:${_fichaNormalizar_(solicitado).slice(0, 100)}`;
+    if (!options.sinCache) {
+      const cached = this._cache_(cacheKey);
+      if (cached) return cached;
+    }
+
+    if (this.repo && typeof this.repo.preloadTables === 'function') {
+      this.repo.preloadTables(['MOVIMIENTOS', 'CAPAS_FIFO', 'REPROCESOS', 'REPROCESO_LINEAS', 'DOCUMENTOS', 'CONSUMOS_FIFO', 'CATALOGO', 'REGLAS_CLASIFICACION', 'AGRUPACIONES', 'CUADRE_LINEAS']);
+    }
+    const inicio = this._inicio_();
+    const resumen = inicio ? inicio.obtenerInicio({ hoy, incluirCierre: false }) : { variedades: [], total: 0, ultimo_movimiento_hora: '' };
+    const variedad = (resumen.variedades || []).find(v => _fichaNormalizar_(v.grupo) === _fichaNormalizar_(solicitado));
+    if (!variedad) throw new Error('No se encontró la variedad solicitada.');
+    const capas = (variedad.partidas || []).filter(p => Number(p.cajas || 0) > 0);
+    const capasRaw = this.repo.getCapasFifo ? this.repo.getCapasFifo() : [];
+    const capasRawPorId = new Map(capasRaw.map(c => [String(c.id_capa || ''), c]));
+    const movimientosRaw = this.repo.getMovimientos ? this.repo.getMovimientos() : [];
+    const movimientosRawPorId = new Map(movimientosRaw.map(m => [String(m.id_movimiento || ''), m]));
+    const categorias = new Map();
+    const porFecha = new Map();
+    const principalEnvase = new Map();
+    const capasPorFecha = new Map();
+    for (const capa of capas) {
+      const fecha = _fichaFecha_(capa.fecha);
+      const extraido = _fichaCalibre_(capa.articulo);
+      const categoria = String(extraido.categoria || '');
+      const calibre = String(extraido.calibre || 'S/C');
+      const key = `${categoria}\u0000${calibre}`;
+      let item = categorias.get(key);
+      if (!item) {
+        item = { categoria, calibre, cajas: 0, articulo: capa.articulo, envase: capa.envase, fechas: new Map() };
+        categorias.set(key, item);
+      }
+      item.cajas += Number(capa.cajas || 0);
+      if (fecha) item.fechas.set(fecha, (item.fechas.get(fecha) || 0) + Number(capa.cajas || 0));
+      if (fecha) porFecha.set(fecha, (porFecha.get(fecha) || 0) + Number(capa.cajas || 0));
+      principalEnvase.set(capa.envase, (principalEnvase.get(capa.envase) || 0) + Number(capa.cajas || 0));
+      if (!capasPorFecha.has(fecha)) capasPorFecha.set(fecha, []);
+      capasPorFecha.get(fecha).push({ capa, calibre, cajas: Number(capa.cajas || 0) });
+    }
+    const fechas = [...porFecha.keys()].filter(Boolean).sort();
+    const filas = [...categorias.values()].sort((a, b) => _fichaComparar_(a, b));
+    const calibres = filas.map(item => ({
+      categoria: item.categoria,
+      calibre: item.calibre,
+      cajas: item.cajas,
+      por_dia: [...item.fechas.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([fecha, cajas]) => ({ fecha, cajas, dias: _fichaDias_(fecha, hoy) }))
+    }));
+    const matrizFilas = filas.map(item => ({
+      categoria: item.categoria,
+      calibre: item.calibre,
+      cajas: item.cajas,
+      por_fecha: fechas.map(fecha => Number(item.fechas.get(fecha) || 0))
+    }));
+    const matriz = {
+      fechas,
+      filas: matrizFilas,
+      totales_por_fecha: fechas.map(fecha => Number(porFecha.get(fecha) || 0)),
+      totales_por_calibre: matrizFilas.map(fila => fila.cajas)
+    };
+    const partidasPorDia = fechas.map(fecha => {
+      const diaCapas = capasPorFecha.get(fecha) || [];
+      const agrupadas = new Map();
+      for (const { capa, calibre, cajas } of diaCapas) {
+        agrupadas.set(calibre, (agrupadas.get(calibre) || 0) + cajas);
+      }
+      const origenes = [...new Set(diaCapas.map(x => this._origenPartida_(
+        capasRawPorId.get(String(x.capa.id_capa || '')) || x.capa,
+        movimientosRawPorId
+      )))];
+      return {
+        fecha,
+        dias: _fichaDias_(fecha, hoy),
+        origen: origenes.length === 1 ? origenes[0] : 'Varios orígenes',
+        id_capa: diaCapas[0] && diaCapas[0].capa ? String(diaCapas[0].capa.id_capa || '') : '',
+        cajas: diaCapas.reduce((s, x) => s + x.cajas, 0),
+        calibres: [...agrupadas.entries()].map(([calibre, cajas]) => ({ calibre, cajas }))
+      };
+    });
+    const envasePrincipal = [...principalEnvase.entries()].sort((a, b) => b[1] - a[1])[0];
+    const salePrimero = fechas[0] || '';
+    const transacciones = this._transacciones_(solicitado);
+    const ultimosDias = this._ultimosDias_(movimientosRaw, transacciones, variedad, hoy);
+    const movs = transacciones
+      .filter(t => this._esDeVariedad_(t, solicitado))
+      .sort((a, b) => (String(b.fecha_negocio || '').localeCompare(String(a.fecha_negocio || '')) || String(b.fecha_hora || '').localeCompare(String(a.fecha_hora || ''))))
+      .slice(0, 5)
+      .map(t => this._movimientoVisible_(t, movimientosRawPorId));
+    const resultado = {
+      grupo: variedad.grupo,
+      nombre: variedad.grupo,
+      color: variedad.color || '',
+      envase_principal: envasePrincipal ? envasePrincipal[0] : '',
+      total: Number(variedad.cajas || capas.reduce((s, p) => s + Number(p.cajas || 0), 0)),
+      sale_primero: salePrimero,
+      dias: salePrimero ? _fichaDias_(salePrimero, hoy) : 0,
+      umbral_dias: umbral,
+      fecha_referencia: hoy,
+      actualizado: String(resumen.ultimo_movimiento_hora || ''),
+      calibres,
+      matriz,
+      partidas_por_dia: partidasPorDia,
+      ultimos_dias: ultimosDias,
+      movimientos: movs
+    };
+    if (!options.sinCache) this._guardarCache_(cacheKey, resultado);
+    return resultado;
+  }
+
+  _leerUmbral_() {
+    try {
+      const props = typeof PropertiesService !== 'undefined' ? PropertiesService.getScriptProperties() : null;
+      const raw = props && props.getProperty('PARTE_DIAS_AVISO');
+      const n = Number(raw);
+      return Number.isFinite(n) && raw !== null && raw !== '' && n >= 0 ? Math.round(n) : 4;
+    } catch (e) { return 4; }
+  }
+
+  _origenPartida_(capa, movsPorId) {
+    const movimiento = movsPorId.get(String(capa.id_movimiento_entrada || ''));
+    if (String(capa.origen_dato || '').toUpperCase() === 'REPROCESO' || String(capa.documento_ref || '').startsWith('REPROCESO:')) return 'Cambio de caja';
+    if (movimiento && String(movimiento.tipo_movimiento || '').toUpperCase() === 'AJUSTE') return 'Ajuste del cuadre';
+    return String(capa.proveedor || (movimiento && movimiento.entidad_nombre) || '');
+  }
+
+  _transacciones_(grupo) {
+    const ops = this._operaciones_();
+    if (!ops || typeof ops._cargarHistorial_ !== 'function' || typeof ops._construirTransacciones_ !== 'function') return [];
+    const datos = ops._cargarHistorial_();
+    if (typeof ops._cacheVariedad.clear === 'function') ops._cacheVariedad.clear();
+    return ops._construirTransacciones_(datos).filter(t => this._esDeVariedad_(t, grupo));
+  }
+
+  _esDeVariedad_(transaccion, grupo) {
+    const lista = Array.isArray(transaccion.variedades) ? transaccion.variedades : [transaccion.variedad];
+    return lista.some(nombre => _fichaNormalizar_(nombre) === _fichaNormalizar_(grupo));
+  }
+
+  _ultimosDias_(movimientos, transacciones, variedad, hoy) {
+    const dias = Array.from({ length: 7 }, (_, i) => _fichaSumarDias_(hoy, i - 6));
+    const buckets = new Map(dias.map(fecha => [fecha, { fecha, entran: 0, salen: 0, cambios: 0, quedan: 0, detalle_cambio: '', fecha_entrega: [] }]));
+    const ops = this._operaciones_();
+    const reprocesos = this.repo.getReprocesos ? this.repo.getReprocesos() : [];
+    const fechaPorRep = new Map(reprocesos.map(r => [String(r.id_reproceso || ''), _fichaFecha_(r.fecha || r.fecha_hora)]));
+    const movPorId = new Map(movimientos.map(m => [String(m.id_movimiento || ''), m]));
+    const fechaOperacion = mov => {
+      if (FICHA_FECHAS_NODE) return FICHA_FECHAS_NODE.diaOperacionMovimiento_(mov, fechaPorRep);
+      if (typeof diaOperacionMovimiento_ === 'function') return diaOperacionMovimiento_(mov, fechaPorRep);
+      return { fecha: _fichaFecha_(mov.fecha_negocio || mov.fecha_hora), fechaEntrega: '' };
+    };
+    for (const mov of movimientos) {
+      if (String(mov.estado || '').toUpperCase() !== 'CONFIRMADO') continue;
+      if (_fichaNormalizar_(this._clasificar_(mov.codigo_articulo, mov.codigo_envase)) !== _fichaNormalizar_(variedad.grupo)) continue;
+      const infoFecha = fechaOperacion(mov);
+      const fecha = infoFecha.fecha;
+      const b = buckets.get(fecha);
+      if (!b) continue;
+      if (infoFecha.fechaEntrega && !b.fecha_entrega.includes(infoFecha.fechaEntrega)) b.fecha_entrega.push(infoFecha.fechaEntrega);
+      const tipo = String(mov.tipo_movimiento || '').toUpperCase();
+      const motivo = String(mov.motivo_ajuste || '').toUpperCase();
+      const cajas = Math.abs(Number(mov.cajas || 0));
+      const signo = Number(mov.signo || 0);
+      const esStockInicial = motivo === 'STOCK_INICIAL' || String(mov.origen_dato || '').toUpperCase() === 'STOCK_INICIAL';
+      if (tipo === 'ENTRADA' && !esStockInicial) b.entran += cajas;
+      else if (tipo === 'SALIDA') b.salen += cajas;
+      else if (tipo === 'AJUSTE' && !esStockInicial) b.cambios += signo * cajas;
+      else if (tipo === 'ANULACION') {
+        const referencia = movPorId.get(String(mov.id_movimiento_ref || ''));
+        const tipoReferencia = String(referencia && referencia.tipo_movimiento || '').toUpperCase();
+        const stockInicialRef = referencia && (String(referencia.motivo_ajuste || '').toUpperCase() === 'STOCK_INICIAL'
+          || String(referencia.origen_dato || '').toUpperCase() === 'STOCK_INICIAL');
+        if (tipoReferencia === 'ENTRADA' && !stockInicialRef) b.entran -= cajas;
+        else if (tipoReferencia === 'SALIDA') b.salen -= cajas;
+        else if (tipoReferencia === 'AJUSTE' && !stockInicialRef) b.cambios += signo * cajas;
+      }
+    }
+    for (const t of transacciones) {
+      if (String(t.tipo || '').toLowerCase() !== 'cambio' || !this._esDeVariedad_(t, variedad.grupo)) continue;
+      const b = buckets.get(_fichaFecha_(t.fecha_negocio));
+      if (b && !b.detalle_cambio) b.detalle_cambio = this._textoCambio_(t.texto || t.detalle || '');
+    }
+    const total = Number(variedad.cajas || 0);
+    let saldo = total;
+    for (let i = dias.length - 1; i >= 0; i--) {
+      const b = buckets.get(dias[i]);
+      b.quedan = saldo;
+      saldo -= b.entran - b.salen + b.cambios;
+    }
+    return dias.slice().reverse().map(fecha => buckets.get(fecha));
+  }
+
+  _textoCambio_(texto) {
+    const raw = String(texto || '').replace(/\s+/g, ' ').trim();
+    const match = raw.match(/^\d+\s+(.+?)\s+(?:→|->)\s+\d+\s+(.+)$/);
+    if (!match) return raw.slice(0, 80);
+    const origen = _fichaCalibre_(match[1]).calibre;
+    const destino = _fichaCalibre_(match[2]).calibre;
+    return `${origen} → ${destino} ${raw.match(/^\d+/)[0]}`;
+  }
+
+  _movimientoVisible_(t, movsPorId) {
+    const relacionado = (t._mov_ids || []).map(id => movsPorId.get(String(id))).filter(Boolean)[0] || {};
+    const fechaEntrega = FICHA_FECHAS_NODE
+      ? FICHA_FECHAS_NODE.diaOperacionMovimiento_(relacionado).fechaEntrega
+      : '';
+    const calibre = _fichaCalibre_(relacionado.codigo_articulo).calibre || '';
+    return {
+      id: String(t.id || ''),
+      nombre: String(relacionado.entidad_nombre || t.texto || t.documento || '').trim(),
+      calibre,
+      cajas: Number(t.cajas || 0),
+      fecha: _fichaFecha_(t.fecha_negocio || t.fecha_hora),
+      fecha_entrega: fechaEntrega
+    };
+  }
+}
+
+if (typeof module !== 'undefined' && module.exports) module.exports = { FichaVariedadService };

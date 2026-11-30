@@ -533,6 +533,7 @@
     function mostrarVista(vista) {
       cerrarDetalleVariedadSilencioso();
       setVisibilidad('viewExistencias', vista === 'existencias');
+      setVisibilidad('viewFichaVariedad', vista === 'ficha');
       setVisibilidad('viewPartida', vista === 'partida');
       setVisibilidad('viewCambiar', vista === 'cambiar');
       setVisibilidad('viewImportar', vista === 'importar');
@@ -542,6 +543,7 @@
       if (window.SLDescuadres) window.SLDescuadres.setVisible(vista === 'descuadres');
       if (window.SLCierre) window.SLCierre.setVisible(vista === 'cierre');
       if (window.SLParte) window.SLParte.setVisible(vista === 'parte');
+      if (window.SLFicha) window.SLFicha.setVisible(vista === 'ficha');
       actualizarNavActivo(vista);
     }
 
@@ -2051,6 +2053,17 @@
       return base;
     }
 
+    function resumenCalibresInicio(v) {
+      const cantidades = new Map();
+      (Array.isArray(v && v.partidas) ? v.partidas : []).forEach(function (p) {
+        const etiqueta = etiquetaArticuloEnVariedad(p.articulo, v.grupo) || String(p.articulo || '').trim();
+        if (!etiqueta) return;
+        cantidades.set(etiqueta, (cantidades.get(etiqueta) || 0) + Number(p.cajas || 0));
+      });
+      return Array.from(cantidades.entries()).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 3)
+        .map(function (item) { return item[0] + ' ' + fmt(item[1]); }).join(' · ');
+    }
+
     function renderBarraPartidasHtml(v, maxCajas, alturaPx, rowIdx) {
       const wPct = Math.max(12, Math.min(100, (Number(v.cajas || 0) / Math.max(1, maxCajas)) * 100)).toFixed(1);
       const partidas = Array.isArray(v.partidas) ? v.partidas : [];
@@ -2107,6 +2120,18 @@
       if (mobSacar) {
         mobSacar.textContent = sacarCount > 0 ? (sacarCount + ' para sacar') : '';
       }
+      const recientes = document.getElementById('mobVariedadesRecientes');
+      if (recientes) {
+        let lista = [];
+        try { lista = JSON.parse(localStorage.getItem('sl_variedades_recientes_v1') || '[]'); } catch (e) {}
+        const existentes = Array.isArray(lista) ? lista.filter(function (grupo) { return vars.some(function (v) { return normalizarBusqueda(v.grupo) === normalizarBusqueda(grupo); }); }).slice(0, 3) : [];
+        recientes.innerHTML = existentes.map(function (grupo) {
+          const v = vars.find(function (item) { return normalizarBusqueda(item.grupo) === normalizarBusqueda(grupo); });
+          return '<button type="button" class="sl-mobile-recent" data-grupo-reciente="' + esc(v.grupo) + '">' + esc(nombreLegible(v.grupo)) + '</button>';
+        }).join('');
+        recientes.classList.toggle('sl-hidden', existentes.length === 0);
+        recientes.querySelectorAll('[data-grupo-reciente]').forEach(function (btn) { btn.addEventListener('click', function () { abrirFichaVariedad(btn.getAttribute('data-grupo-reciente')); }); });
+      }
 
       const filtradas = filtrarVariedades(vars);
       const maxCajas = Math.max(1, Math.max.apply(null, vars.map(v => Number(v.cajas || 0))));
@@ -2162,7 +2187,8 @@
               '<span style="width:14px;height:14px;border-radius:50%;background:' + esc(v.color) + '"></span></span>' +
               '<span style="min-width:0">' +
               '<span style="display:block;font-weight:500;font-size:15px">' + esc(nombreLegible(v.grupo)) + '</span>' +
-              '<span style="display:block;margin-top:6px">' + renderBarraPartidasHtml(v, maxCajas, 5, idx) + '</span>' +
+              '<span class="sl-mobile-calibres">' + esc(resumenCalibresInicio(v)) + '</span>' +
+              '<span class="sl-mobile-agebar" aria-label="Antigüedad de las partidas">' + (v.partidas || []).map(function (p) { return '<i class="' + (Number(p.dias || 0) >= Number(v.umbral_dias || v.dias_aviso || Number.MAX_SAFE_INTEGER) ? 'is-old' : '') + '" style="flex:' + Math.max(1, Number(p.cajas || 0)) + '"></i>'; }).join('') + '</span>' +
               '</span>' +
               '<span style="text-align:right">' +
               '<span class="sl-mono" style="display:block;font-weight:500">' + fmt(v.cajas) + '</span>' +
@@ -2312,6 +2338,7 @@
     }
 
     function abrirVariedad(v) {
+      if (v && v.grupo) return abrirFichaVariedad(v.grupo);
       SL.variedadAbierta = v;
       renderVariedades();
 
@@ -2352,6 +2379,27 @@
       }
     }
 
+    function abrirFichaVariedad(grupo) {
+      const clave = normalizarBusqueda(grupo);
+      const actual = (SL.inicio && Array.isArray(SL.inicio.variedades) ? SL.inicio.variedades : []).find(function (v) {
+        return normalizarBusqueda(v.grupo) === clave;
+      });
+      SL.variedadAbierta = actual || { grupo: String(grupo || '') };
+      guardarVariedadReciente(String(grupo || ''));
+      mostrarVista('ficha');
+      SL.variedadAbierta = actual || { grupo: String(grupo || '') };
+      if (window.SLFicha) window.SLFicha.abrir(String(grupo || ''));
+    }
+
+    function guardarVariedadReciente(grupo) {
+      if (!grupo || typeof localStorage === 'undefined') return;
+      try {
+        const prev = JSON.parse(localStorage.getItem('sl_variedades_recientes_v1') || '[]');
+        const lista = [grupo].concat(Array.isArray(prev) ? prev.filter(function (x) { return normalizarBusqueda(x) !== normalizarBusqueda(grupo); }) : []).slice(0, 3);
+        localStorage.setItem('sl_variedades_recientes_v1', JSON.stringify(lista));
+      } catch (e) {}
+    }
+
     function cerrarDetalleVariedad() {
       SL.variedadAbierta = null;
       setVisibilidad('panelBackdrop', false);
@@ -2367,6 +2415,8 @@
       setVisibilidad('panelVariedad', false);
       setVisibilidad('hojaVariedad', false);
       setVisibilidad('viewExistencias', false);
+      setVisibilidad('viewFichaVariedad', false);
+      if (window.SLFicha) window.SLFicha.setVisible(false);
       setVisibilidad('viewPartida', true);
 
       setVisibilidad('partidaCargando', true);
@@ -2705,8 +2755,9 @@
             if (!window.SLCambiar) return proximaVersion();
             const enPartida = Boolean(el.closest && el.closest('#viewPartida'));
             const enPanel = Boolean(el.closest && el.closest('#panelVariedad'));
+            const enFicha = Boolean(el.closest && el.closest('#viewFichaVariedad'));
             if (enPartida && SL.partidaActual) window.SLCambiar.abrir({ idCapa: SL.partidaActual });
-            else if (enPanel && SL.variedadAbierta) window.SLCambiar.abrir({ variedad: SL.variedadAbierta });
+            else if ((enPanel || enFicha) && SL.variedadAbierta) window.SLCambiar.abrir({ variedad: SL.variedadAbierta });
             else window.SLCambiar.abrir();
           });
           return;
@@ -2717,8 +2768,9 @@
             if (!window.SLDestrioAjuste) return proximaVersion();
             const enPartida = Boolean(el.closest && el.closest('#viewPartida'));
             const enPanel = Boolean(el.closest && el.closest('#panelVariedad'));
+            const enFicha = Boolean(el.closest && el.closest('#viewFichaVariedad'));
             if (enPartida && SL.partidaActual) window.SLDestrioAjuste.abrirDestrio({ idCapa: SL.partidaActual });
-            else if (enPanel && SL.variedadAbierta) window.SLDestrioAjuste.abrirDestrio({ variedad: SL.variedadAbierta });
+            else if ((enPanel || enFicha) && SL.variedadAbierta) window.SLDestrioAjuste.abrirDestrio({ variedad: SL.variedadAbierta });
             else window.SLDestrioAjuste.abrirDestrio();
           });
           return;
@@ -2918,12 +2970,11 @@
         });
       }
       if (inputBuscarMob) {
+        inputBuscarMob.addEventListener('click', function () {
+          if (window.SLBuscar) window.SLBuscar.abrir('');
+        });
         inputBuscarMob.addEventListener('input', function () {
-          SL.busqueda = inputBuscarMob.value;
-          if (inputBuscar && inputBuscar.value !== inputBuscarMob.value) {
-            inputBuscar.value = inputBuscarMob.value;
-          }
-          renderVariedades();
+          inputBuscarMob.value = '';
         });
       }
 
@@ -3001,6 +3052,7 @@
       renderInicio,
       abrirPartida,
       abrirVariedad,
+      abrirFichaVariedad,
       cerrarDetalleVariedad,
       volverAExistencias,
       aplicarEstadoPreview,

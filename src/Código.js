@@ -41,6 +41,8 @@ if (typeof require !== 'undefined') {
   try { operacionesMod = require('./OperacionesService'); } catch (e) {}
   let inicioMod = null;
   try { inicioMod = require('./InicioService'); } catch (e) {}
+  let fichaVariedadMod = null;
+  try { fichaVariedadMod = require('./FichaVariedadService'); } catch (e) {}
   let parteMod = null;
   try { parteMod = require('./ParteService'); } catch (e) {}
   let cuadreMod = null;
@@ -77,6 +79,7 @@ if (typeof require !== 'undefined') {
   if (stockInicialMod) global.StockInicialService = global.StockInicialService || stockInicialMod.StockInicialService;
   if (operacionesMod) global.OperacionesService = global.OperacionesService || operacionesMod.OperacionesService;
   if (inicioMod) global.InicioService = global.InicioService || inicioMod.InicioService;
+  if (fichaVariedadMod) global.FichaVariedadService = global.FichaVariedadService || fichaVariedadMod.FichaVariedadService;
   if (parteMod) {
     global.ParteService = global.ParteService || parteMod.ParteService;
     global.enviarParteDiario_ = global.enviarParteDiario_ || parteMod.enviarParteDiario_;
@@ -2531,6 +2534,37 @@ function _resolveInicioService_(options = {}) {
   });
 }
 
+function _resolveFichaVariedadService_(options = {}) {
+  if (options && options.fichaVariedadService) return options.fichaVariedadService;
+  const SvcClass = typeof FichaVariedadService !== 'undefined'
+    ? FichaVariedadService
+    : (typeof require !== 'undefined' ? require('./FichaVariedadService').FichaVariedadService : null);
+  if (!SvcClass) throw new Error('FichaVariedadService no está disponible en este entorno de ejecución.');
+  const repo = _obtenerRepoPeticion_(options);
+  return new SvcClass({
+    repository: repo,
+    inicioService: options.inicioService,
+    operacionesService: options.operacionesService,
+    catalogoService: options.catalogoService,
+    configCatalogo: options.configCatalogo,
+    cacheService: options.cacheService,
+    reloj: options.reloj,
+    umbralDias: options.umbralDias
+  });
+}
+
+/**
+ * Obtiene el desglose de existencias y antigüedad de una variedad (T-050).
+ * LECTURA, rol mínimo CONSULTA.
+ * @param {string} grupo
+ * @param {Object} [options]
+ * @returns {Object}
+ */
+function apiObtenerFichaVariedad(grupo, options = {}) {
+  exigirSesionApi_();
+  return _resolveFichaVariedadService_(options).obtenerFichaVariedad(grupo, options);
+}
+
 /**
  * Resuelve el servicio del parte de la noche (T-029).
  * Función interna: no se expone en docs/API_PUBLICA.md.
@@ -2646,6 +2680,16 @@ function adminMedirVelocidad(options = {}) {
     listarMovimientos: medir('listarMovimientos', (repo) => _resolveOperacionesService_(baseOpts(repo)).listarMovimientos(opts.filtrosMovimientos || { limite: 50 })),
     listarPendientes: medir('listarPendientes', (repo) => _resolvePendientesService_(baseOpts(repo)).listarPendientes({ estado: 'PENDIENTE' }))
   };
+
+  // T-050: medición opcional de la ficha sobre caché caliente, sin alterar las cinco métricas T-045 existentes.
+  if (opts.grupoFicha !== undefined && opts.grupoFicha !== null && String(opts.grupoFicha).trim()) {
+    const grupoFicha = String(opts.grupoFicha).trim();
+    const warmRepo = crearRepoOperacion();
+    _resolveFichaVariedadService_(baseOpts(warmRepo)).obtenerFichaVariedad(grupoFicha);
+    resultados.obtenerFichaVariedad = medir('obtenerFichaVariedad', (repo) =>
+      _resolveFichaVariedadService_(baseOpts(repo)).obtenerFichaVariedad(grupoFicha)
+    );
+  }
 
   const total_ms = Object.values(resultados).reduce((acc, r) => acc + r.ms, 0);
   const total_lecturas = Object.values(resultados).reduce((acc, r) => acc + r.lecturas, 0);
@@ -3419,6 +3463,7 @@ if (typeof module !== 'undefined' && module.exports) {
     apiObtenerCierre,
     apiMarcarPasoCierre,
     apiObtenerPartida,
+    apiObtenerFichaVariedad,
     apiListarExclusiones,
     apiListarEquivalencias,
     apiGetMaestroArticulos,

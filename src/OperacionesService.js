@@ -17,6 +17,9 @@ const OPERACIONES_NORMALIZACION_NODE = typeof module !== 'undefined' && module.e
 const OPERACIONES_FECHAS_NODE = typeof module !== 'undefined' && module.exports
   ? require('./Fechas')
   : null;
+const OPERACIONES_CALIBRE_NODE = typeof module !== 'undefined' && module.exports
+  ? require('./CalibreCategoria')
+  : null;
 
 const UMBRAL_RENDE_DISTINTO_PCT = 10;
 const OPERACIONES_LIMITE_BUSQUEDA = 20;
@@ -1273,25 +1276,30 @@ class OperacionesService {
     const { reprocesos, lineas } = this._cargarReprocesos_();
     this._cacheVariedad.clear();
 
-    const cajasPorVariedad = {};
+    const resumenPorVariedad = new Map();
     for (const fila of stock) {
       const variedad = this._variedad_(fila.codigo_articulo, fila.codigo_envase);
-      cajasPorVariedad[variedad] = (cajasPorVariedad[variedad] || 0) + Number(fila.cajas_actuales || 0);
-    }
-
-    for (const grupo of this._variedadesCatalogo_()) {
-      if (!this._sinAcentos_(grupo).includes(consulta)) continue;
-      respuesta.variedades.push({
-        id: grupo,
-        tipo: 'variedad',
-        grupo,
-        cajas: Number(cajasPorVariedad[grupo] || 0)
-      });
-      if (respuesta.variedades.length >= 5) break;
+      if (!resumenPorVariedad.has(variedad)) resumenPorVariedad.set(variedad, { grupo: variedad, cajas: 0, sale_primero: '', calibres: new Map() });
+      resumenPorVariedad.get(variedad).cajas += Number(fila.cajas_actuales || 0);
     }
 
     for (const capa of capas) {
       if (Number(capa.cajas_restantes || 0) <= 0) continue;
+      const grupo = this._variedad_(capa.codigo_articulo, capa.codigo_envase);
+      if (!resumenPorVariedad.has(grupo)) resumenPorVariedad.set(grupo, { grupo, cajas: 0, sale_primero: '', calibres: new Map() });
+      const resumen = resumenPorVariedad.get(grupo);
+      const fecha = this._fechaNegocio_(capa.fecha_capa);
+      if (fecha && (!resumen.sale_primero || fecha < resumen.sale_primero)) resumen.sale_primero = fecha;
+      const extract = OPERACIONES_CALIBRE_NODE
+        ? OPERACIONES_CALIBRE_NODE.extraerCalibreYCategoria(capa.codigo_articulo)
+        : (typeof extraerCalibreYCategoria === 'function' ? extraerCalibreYCategoria(capa.codigo_articulo) : { categoria: '', calibre: 'S/C' });
+      const claveCalibre = `${extract.categoria || ''}\u0000${extract.calibre || 'S/C'}`;
+      if (!resumen.calibres.has(claveCalibre)) resumen.calibres.set(claveCalibre, {
+        categoria: extract.categoria || '', calibre: extract.calibre || 'S/C', cajas: 0, sale_primero: '', articulo: capa.codigo_articulo, envase: capa.codigo_envase
+      });
+      const datoCalibre = resumen.calibres.get(claveCalibre);
+      datoCalibre.cajas += Number(capa.cajas_restantes || 0);
+      if (fecha && (!datoCalibre.sale_primero || fecha < datoCalibre.sale_primero)) datoCalibre.sale_primero = fecha;
       const haystack = this._sinAcentos_([
         capa.id_capa, capa.codigo_articulo, capa.codigo_envase, capa.proveedor,
         capa.fecha_capa, capa.partida
@@ -1307,6 +1315,32 @@ class OperacionesService {
         cajas: Number(capa.cajas_restantes || 0)
       });
       if (respuesta.partidas.length >= 8) break;
+    }
+
+    const hoyFicha = OPERACIONES_FECHAS_NODE ? OPERACIONES_FECHAS_NODE.hoyMadrid() : new Date().toISOString().slice(0, 10);
+    for (const [grupo, resumen] of resumenPorVariedad.entries()) {
+      const calibres = [...resumen.calibres.values()].sort((a, b) => {
+        const comparar = typeof compararArticulos === 'function' ? compararArticulos : null;
+        return comparar ? comparar(a, b) : a.calibre.localeCompare(b.calibre, 'es');
+      }).map(item => ({ categoria: item.categoria, calibre: item.calibre, cajas: item.cajas, sale_primero: item.sale_primero }));
+      const buscarEnVariedad = this._sinAcentos_([grupo, ...calibres.map(c => `${c.categoria} ${c.calibre}`)].join(' ')).includes(consulta);
+      if (!buscarEnVariedad) continue;
+      const dias = resumen.sale_primero && OPERACIONES_FECHAS_NODE
+        ? Math.max(0, Math.round((Date.parse(hoyFicha + 'T12:00:00Z') - Date.parse(resumen.sale_primero + 'T12:00:00Z')) / 86400000))
+        : 0;
+      respuesta.variedades.push({ id: grupo, tipo: 'variedad', grupo, cajas: Number(resumen.cajas || 0), sale_primero: resumen.sale_primero, dias, calibres });
+      if (!respuesta.calibres) respuesta.calibres = [];
+      const grupoCoincide = this._sinAcentos_(grupo).includes(consulta);
+      for (const item of calibres) {
+        if (grupoCoincide || this._sinAcentos_(`${item.categoria} ${item.calibre}`).includes(consulta)) {
+          respuesta.calibres.push({
+            id: `${grupo}|${item.categoria}|${item.calibre}`,
+            tipo: 'calibre', grupo, categoria: item.categoria, calibre: item.calibre,
+            cajas: item.cajas, sale_primero: item.sale_primero
+          });
+        }
+      }
+      if (respuesta.variedades.length >= 5) break;
     }
 
     for (const doc of documentos) {
@@ -1349,14 +1383,16 @@ class OperacionesService {
       if (respuesta.cambios.length >= 3) break;
     }
 
-    respuesta.total = respuesta.variedades.length + respuesta.partidas.length
+    respuesta.total = respuesta.variedades.length + (respuesta.calibres || []).length + respuesta.partidas.length
       + respuesta.albaranes.length + respuesta.cambios.length;
+    if (respuesta.total > 0 && !respuesta.calibres) respuesta.calibres = [];
     if (respuesta.total > OPERACIONES_LIMITE_BUSQUEDA) {
       const sobrante = respuesta.total - OPERACIONES_LIMITE_BUSQUEDA;
       for (let i = 0; i < sobrante; i++) {
         if (respuesta.cambios.length > 0) respuesta.cambios.pop();
         else if (respuesta.albaranes.length > 0) respuesta.albaranes.pop();
         else if (respuesta.partidas.length > 0) respuesta.partidas.pop();
+        else if (respuesta.calibres.length > 0) respuesta.calibres.pop();
         else respuesta.variedades.pop();
       }
       respuesta.total = OPERACIONES_LIMITE_BUSQUEDA;

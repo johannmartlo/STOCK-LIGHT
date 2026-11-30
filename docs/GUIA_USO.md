@@ -91,10 +91,10 @@ En **Pendientes** hay tres bloques:
 ## 8. Comerciales (móvil)
 
 1. Abre tu enlace y entra con el PIN.
-2. En **Existencias** ves el total de cajas y las variedades, con el aviso **Sacar** cuando una partida ya tiene días.
-3. Pulsa una variedad para ver el **desglose por artículo y envase** y las partidas ordenadas de la más antigua a la más nueva, con el agricultor y los días que tiene.
-4. Pulsa **Compartir** para enviarlo por WhatsApp o **Copiar** para pegar el resumen donde quieras.
-5. Para buscar algo concreto, usa la lupa del móvil o la barra **Buscar variedad o artículo**.
+2. En **Existencias** ves el total y las variedades. La fila muestra los calibres y una barra de antigüedad; el aviso **Sale primero** usa el umbral configurado.
+3. Pulsa una variedad para abrir su ficha. El total, el reparto por calibre, el cuadro de días y la línea de partidas explican cuánto hay y de cuándo es. Pulsa una partida para abrir su detalle.
+4. En el móvil, **Cambiar** y **Destrío** abren las operaciones para esa variedad. **Compartir** prepara una imagen y un texto breve.
+5. Para buscar, escribe en el campo de Inicio o usa la búsqueda. Los resultados separan variedades, calibres, partidas y albaranes; en el ordenador, `/` abre la búsqueda y las flechas, Intro y Esc permiten recorrerla.
 
 ![Detalle de una variedad en el móvil](guia/08-comerciales-390.png)
 

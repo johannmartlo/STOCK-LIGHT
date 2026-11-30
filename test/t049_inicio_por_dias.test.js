@@ -149,9 +149,28 @@ function randInt(rng, min, max) {
 let passed = 0;
 let failed = 0;
 
+function conRelojFijo(fechaIso, fn) {
+  const FechaNativa = global.Date;
+  const instante = `${fechaIso}T20:00:00+01:00`;
+  class FechaFija extends FechaNativa {
+    constructor(...args) {
+      super(...(args.length ? args : [instante]));
+    }
+    static now() {
+      return new FechaNativa(instante).getTime();
+    }
+  }
+  global.Date = FechaFija;
+  try {
+    return fn();
+  } finally {
+    global.Date = FechaNativa;
+  }
+}
+
 function test(nombre, fn) {
   try {
-    fn();
+    conRelojFijo('2026-11-29', fn);
     console.log(`  ✅ [PASS] ${nombre}`);
     passed++;
   } catch (err) {
