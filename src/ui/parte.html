@@ -840,7 +840,7 @@
         rows.forEach(function (item, i) {
           var y = 422 + i * 42;
           ctx.fillStyle = '#D4D4D8'; ctx.font = '500 18px Geist, sans-serif';
-          ctx.fillText(String(item.categoria || '') + ' · ' + String(item.calibre || ''), 64, y);
+          ctx.fillText(String(item.etiqueta || item.calibre || ''), 64, y);
           var oldest = (item.por_dia || []).slice().sort(function (a, b) { return String(a.fecha).localeCompare(String(b.fecha)); })[0];
           ctx.fillStyle = '#A1A1AA'; ctx.font = '400 16px Geist, sans-serif';
           ctx.fillText(oldest ? 'desde ' + fmtFechaDdMm(oldest.fecha) : '', 440, y);

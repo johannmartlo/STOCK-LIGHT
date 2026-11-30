@@ -5,6 +5,7 @@
 const FICHA_FECHAS_NODE = typeof module !== 'undefined' && module.exports ? require('./Fechas') : null;
 const FICHA_ORDEN_NODE = typeof module !== 'undefined' && module.exports ? require('./OrdenExistencias') : null;
 const FICHA_CALIBRE_NODE = typeof module !== 'undefined' && module.exports ? require('./CalibreCategoria') : null;
+const FICHA_NOMBRES_NODE = typeof module !== 'undefined' && module.exports ? require('./NombresLegibles') : null;
 
 function _fichaNormalizar_(valor) {
   return String(valor === null || valor === undefined ? '' : valor)
@@ -48,6 +49,12 @@ function _fichaComparar_(a, b) {
     ? FICHA_ORDEN_NODE.compararArticulos
     : (typeof compararArticulos === 'function' ? compararArticulos : null);
   return comparar ? comparar(a, b) : String(a.articulo || '').localeCompare(String(b.articulo || ''), 'es');
+}
+
+function _fichaEtiquetaCalibre_(categoria, calibre, variasCategorias) {
+  const cat = String(categoria || '').trim();
+  const etiqueta = /EXTRA/i.test(cat) ? 'Extra' : /(?:\bII\b|\(II\))/i.test(cat) ? 'II' : /(?:\bI\b|\(I\))/i.test(cat) ? 'I' : cat;
+  return (variasCategorias && etiqueta ? etiqueta + ' · ' : '') + String(calibre || 'S/C');
 }
 
 class FichaVariedadService {
@@ -110,7 +117,14 @@ class FichaVariedadService {
     }
     if (!cache || typeof cache.get !== 'function') return null;
     try {
-      const texto = cache.get(clave);
+      const meta = cache.get(clave);
+      if (meta && meta.startsWith('chunks:')) {
+        const n = Number(meta.slice(7));
+        let texto = '';
+        for (let i = 0; i < n; i++) texto += cache.get(clave + ':' + i) || '';
+        return texto ? JSON.parse(texto) : null;
+      }
+      const texto = meta;
       return texto ? JSON.parse(texto) : null;
     } catch (e) { return null; }
   }
@@ -121,7 +135,14 @@ class FichaVariedadService {
       try { cache = CacheService.getScriptCache(); } catch (e) {}
     }
     if (!cache || typeof cache.put !== 'function') return;
-    try { cache.put(clave, JSON.stringify(valor), 21600); } catch (e) {}
+    try {
+      const texto = JSON.stringify(valor);
+      if (texto.length <= 90000) { cache.put(clave, texto, 21600); return; }
+      const tamano = 80000;
+      const partes = Math.ceil(texto.length / tamano);
+      for (let i = 0; i < partes; i++) cache.put(clave + ':' + i, texto.slice(i * tamano, (i + 1) * tamano), 21600);
+      cache.put(clave, 'chunks:' + partes, 21600);
+    } catch (e) {}
   }
 
   obtenerFichaVariedad(grupo, options = {}) {
@@ -145,6 +166,7 @@ class FichaVariedadService {
     const resumen = inicio ? inicio.obtenerInicio({ hoy, incluirCierre: false }) : { variedades: [], total: 0, ultimo_movimiento_hora: '' };
     const variedad = (resumen.variedades || []).find(v => _fichaNormalizar_(v.grupo) === _fichaNormalizar_(solicitado));
     if (!variedad) throw new Error('No se encontró la variedad solicitada.');
+    variedad.fecha_inicio_datos = resumen.fecha_inicio_datos || '';
     const capas = (variedad.partidas || []).filter(p => Number(p.cajas || 0) > 0);
     const capasRaw = this.repo.getCapasFifo ? this.repo.getCapasFifo() : [];
     const capasRawPorId = new Map(capasRaw.map(c => [String(c.id_capa || ''), c]));
@@ -174,15 +196,18 @@ class FichaVariedadService {
     }
     const fechas = [...porFecha.keys()].filter(Boolean).sort();
     const filas = [...categorias.values()].sort((a, b) => _fichaComparar_(a, b));
+    const variasCategorias = new Set(filas.map(item => item.categoria)).size > 1;
     const calibres = filas.map(item => ({
       categoria: item.categoria,
       calibre: item.calibre,
+      etiqueta: _fichaEtiquetaCalibre_(item.categoria, item.calibre, variasCategorias),
       cajas: item.cajas,
       por_dia: [...item.fechas.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([fecha, cajas]) => ({ fecha, cajas, dias: _fichaDias_(fecha, hoy) }))
     }));
     const matrizFilas = filas.map(item => ({
       categoria: item.categoria,
-      calibre: item.calibre,
+        calibre: item.calibre,
+        etiqueta: _fichaEtiquetaCalibre_(item.categoria, item.calibre, variasCategorias),
       cajas: item.cajas,
       por_fecha: fechas.map(fecha => Number(item.fechas.get(fecha) || 0))
     }));
@@ -253,7 +278,10 @@ class FichaVariedadService {
   _origenPartida_(capa, movsPorId) {
     const movimiento = movsPorId.get(String(capa.id_movimiento_entrada || ''));
     if (String(capa.origen_dato || '').toUpperCase() === 'REPROCESO' || String(capa.documento_ref || '').startsWith('REPROCESO:')) return 'Cambio de caja';
-    if (movimiento && String(movimiento.tipo_movimiento || '').toUpperCase() === 'AJUSTE') return 'Ajuste del cuadre';
+    const motivo = String(movimiento && movimiento.motivo_ajuste || '').toUpperCase();
+    const stockInicial = String(capa.origen_dato || '').toUpperCase() === 'STOCK_INICIAL' || motivo === 'STOCK_INICIAL';
+    if (stockInicial) return String(capa.proveedor || movimiento.entidad_nombre || '');
+    if (movimiento && String(movimiento.tipo_movimiento || '').toUpperCase() === 'AJUSTE') return ['RECUENTO', 'CUADRE'].includes(motivo) ? 'Ajuste del cuadre' : 'Ajuste';
     return String(capa.proveedor || (movimiento && movimiento.entidad_nombre) || '');
   }
 
@@ -271,7 +299,8 @@ class FichaVariedadService {
   }
 
   _ultimosDias_(movimientos, transacciones, variedad, hoy) {
-    const dias = Array.from({ length: 7 }, (_, i) => _fichaSumarDias_(hoy, i - 6));
+    const fechaInicio = _fichaFecha_(variedad.fecha_inicio_datos || '');
+    const dias = Array.from({ length: 7 }, (_, i) => _fichaSumarDias_(hoy, i - 6)).filter(f => !fechaInicio || f >= fechaInicio);
     const buckets = new Map(dias.map(fecha => [fecha, { fecha, entran: 0, salen: 0, cambios: 0, quedan: 0, detalle_cambio: '', fecha_entrega: [] }]));
     const ops = this._operaciones_();
     const reprocesos = this.repo.getReprocesos ? this.repo.getReprocesos() : [];
@@ -338,10 +367,16 @@ class FichaVariedadService {
       ? FICHA_FECHAS_NODE.diaOperacionMovimiento_(relacionado).fechaEntrega
       : '';
     const calibre = _fichaCalibre_(relacionado.codigo_articulo).calibre || '';
+    const tipo = String(t.tipo || '').toLowerCase();
+    const nombreLegible = typeof nombreLegible_ === 'function' ? nombreLegible_ : (s => String(s || '').replace(/\s+/g, ' ').trim());
+    const nombre = tipo === 'cambio'
+      ? `Cambio ${this._textoCambio_(t.texto || t.detalle || '')}`
+      : (tipo === 'ajuste' ? (/RECUENTO/i.test(relacionado.motivo_ajuste || '') ? 'Recuento' : 'Ajuste') : (FICHA_NOMBRES_NODE ? FICHA_NOMBRES_NODE.nombreLegible_(relacionado.entidad_nombre || t.texto || t.documento || 'Movimiento') : String(relacionado.entidad_nombre || t.texto || t.documento || 'Movimiento').replace(/\s+/g, ' ').trim()));
     return {
       id: String(t.id || ''),
-      nombre: String(relacionado.entidad_nombre || t.texto || t.documento || '').trim(),
+      nombre,
       calibre,
+      tipo,
       cajas: Number(t.cajas || 0),
       fecha: _fichaFecha_(t.fecha_negocio || t.fecha_hora),
       fecha_entrega: fechaEntrega

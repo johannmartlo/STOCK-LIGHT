@@ -1319,10 +1319,12 @@ class OperacionesService {
 
     const hoyFicha = OPERACIONES_FECHAS_NODE ? OPERACIONES_FECHAS_NODE.hoyMadrid() : new Date().toISOString().slice(0, 10);
     for (const [grupo, resumen] of resumenPorVariedad.entries()) {
-      const calibres = [...resumen.calibres.values()].sort((a, b) => {
+      const calibresBase = [...resumen.calibres.values()].sort((a, b) => {
         const comparar = typeof compararArticulos === 'function' ? compararArticulos : null;
         return comparar ? comparar(a, b) : a.calibre.localeCompare(b.calibre, 'es');
-      }).map(item => ({ categoria: item.categoria, calibre: item.calibre, cajas: item.cajas, sale_primero: item.sale_primero }));
+      });
+      const variasCategorias = new Set(calibresBase.map(x => x.categoria)).size > 1;
+      const calibres = calibresBase.map(item => ({ categoria: item.categoria, calibre: item.calibre, etiqueta: (variasCategorias ? (/EXTRA/i.test(item.categoria) ? 'Extra' : /^II/i.test(item.categoria) ? 'II' : 'I') + ' · ' : '') + item.calibre, cajas: item.cajas, sale_primero: item.sale_primero }));
       const buscarEnVariedad = this._sinAcentos_([grupo, ...calibres.map(c => `${c.categoria} ${c.calibre}`)].join(' ')).includes(consulta);
       if (!buscarEnVariedad) continue;
       const dias = resumen.sale_primero && OPERACIONES_FECHAS_NODE

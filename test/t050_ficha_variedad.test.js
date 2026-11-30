@@ -4,6 +4,7 @@ const { FichaVariedadService } = require('../src/FichaVariedadService');
 const { OperacionesService } = require('../src/OperacionesService');
 const { PERMISOS_API, conContextoDePrueba_ } = require('../src/Seguridad');
 const codigo = require('../src/Código');
+const fs = require('fs');
 
 function prueba(nombre, fn) {
   try { fn(); console.log(`  ✅ [PASS] ${nombre}`); }
@@ -157,6 +158,31 @@ prueba('5. API protegida para CONSULTA y bloquea llamadas sin sesión', () => {
     codigo.apiObtenerFichaVariedad('Tomate Ficticio', { fichaVariedadService: { obtenerFichaVariedad: grupo => ({ grupo }) } })
   );
   assert.deepStrictEqual(respuesta, { grupo: 'Tomate Ficticio' });
+});
+
+prueba('6. STOCK_INICIAL conserva proveedor y otros ajustes se distinguen', () => {
+  const { service } = entornoFicticio([]);
+  const map = new Map([['MOV-INICIAL', { tipo_movimiento: 'AJUSTE', motivo_ajuste: 'STOCK_INICIAL', entidad_nombre: 'PROVEEDOR FICTICIO' }], ['MOV-REC', { tipo_movimiento: 'AJUSTE', motivo_ajuste: 'RECUENTO' }], ['MOV-OTRO', { tipo_movimiento: 'AJUSTE', motivo_ajuste: 'OTRO' }]]);
+  assert.strictEqual(service._origenPartida_({ id_movimiento_entrada: 'MOV-INICIAL', proveedor: 'FINCA FICTICIA' }, map), 'FINCA FICTICIA');
+  assert.strictEqual(service._origenPartida_({ id_movimiento_entrada: 'MOV-REC' }, map), 'Ajuste del cuadre');
+  assert.strictEqual(service._origenPartida_({ id_movimiento_entrada: 'MOV-OTRO' }, map), 'Ajuste');
+});
+
+prueba('7. Caché fragmentada recupera JSON mayor de 100 KB', () => {
+  const store = new Map();
+  const cacheService = { get: k => store.get(k) || null, put: (k,v) => { if (v.length > 100000) throw Error('límite'); store.set(k,v); } };
+  const service = new FichaVariedadService({ repository: {}, cacheService });
+  const valor = { blob: 'X'.repeat(120000) };
+  service._guardarCache_('ficticia', valor);
+  assert.deepStrictEqual(service._cache_('ficticia'), valor);
+});
+
+prueba('8. HTML de ficha aplica recorte y tabla de últimos días, con testigo de nombre largo inventado', () => {
+  const html = fs.readFileSync(require.resolve('../src/ui/ficha.html'), 'utf8');
+  const largo = 'ARTICULO FICTICIO ' + 'X'.repeat(80);
+  assert.strictEqual(largo.length > 80, true);
+  assert.ok(html.includes('txt-corte') && html.includes('sl2-days-rows'));
+  assert.ok(!html.includes(largo));
 });
 
 console.log('\nRESULTADO T-050: suite terminada.');

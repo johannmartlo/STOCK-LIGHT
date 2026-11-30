@@ -258,7 +258,7 @@
       anadir('calibres', 'Calibres', respuesta.calibres, function (c) {
         return {
           id: c.id,
-          titulo: [c.grupo, c.categoria, c.calibre].filter(Boolean).join(' · '),
+          titulo: [c.grupo, c.etiqueta || c.calibre].filter(Boolean).join(' · '),
           detalle: [c.sale_primero ? etiquetaFecha(c.sale_primero) : '', 'Calibre'].filter(Boolean).join(' · '),
           dato: fmt(c.cajas) + ' cj',
           color: '#9B8AFB',
