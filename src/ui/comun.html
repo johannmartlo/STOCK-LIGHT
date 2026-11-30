@@ -159,7 +159,10 @@
       }
 
       var importe;
-      if (cambio) {
+      var compensa = Number(item.cajas_compensa || 0);
+      if (anulacion && num === 0 && compensa !== 0) {
+        importe = fmtSigned(compensa);
+      } else if (cambio) {
         importe = cant > 0 ? fmt(cant) : '\u2014';
       } else if (num === 0) {
         importe = '\u2014';

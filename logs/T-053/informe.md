@@ -3,8 +3,8 @@
 ## Resumen (5 líneas)
 - Rama: `ticket/T-053-v3-resto-ancho` (desde `main` `ae2d418`).
 - Alcance: V3 sin tarjetas en Movimientos, Cierre, Cambiar, Importar, Cuadre, Descuadres, Pendientes, Destrío, Partida y Búsqueda; pantallas anchas (`≥ 1.600 px` y `≥ 2.200 px`, tope `2.400 px`); arreglos DEV C1–C4 y pasada final de accesibilidad.
-- Pruebas: `node test/run_all.js` → **61 suites, 61 superadas, 0 fallos (593 pruebas superadas)**, incluyendo `test/t053_v3_resto_ancho.test.js` (8 pruebas); salida en `logs/T-053/tests.txt`.
-- Aceptación: 9/9 puntos cumplidos, con 12 capturas ficticias en `logs/T-053/` (`360`, `1280` y `1920 px` de Inicio, Parte, Movimientos y Cierre) y detalle en `logs/T-053/aceptacion.md`.
+- Pruebas: `node test/run_all.js` → **61 suites, 61 superadas, 0 fallos (594 pruebas superadas)**, incluyendo `test/t053_v3_resto_ancho.test.js` (9 pruebas); salida en `logs/T-053/tests.txt`.
+- Aceptación: 9/9 puntos cumplidos + los 5 arreglos de la revisión a 360 px (barra inferior en 1 fila con insignia sobre el icono, Inicio/Ficha/Parte al 100 %, espacio inferior con `env(safe-area-inset-bottom) + 16px`, anulación con cifra con signo y «Últimos días» poblado en capturas), detalle en `logs/T-053/aceptacion.md`.
 - Dudas: listadas al final de este informe (7 parciales UI separados respecto a «Archivos previstos», ancla oculta `#tabImpStockInicial` para `t028`, etiqueta del botón de Cuadre para `t040`, campos extra de lectura/caché y caché de cabeceras en `Repository.js`).
 
 ## `git status` (sin `_maquetas/` ni logs ajenos)
@@ -54,3 +54,8 @@ e77de31 fix(T-050b): pulir ficha de variedad
 6. **Versión de esquema de Inicio (`src/InicioService.js` y `src/ui/app.html`):** se subió `INICIO_ESQUEMA` / `INICIO_CACHE_ESQUEMA` de `'4'` a `'5'` para invalidar cachés antiguas de navegador sin el nuevo campo `sacar_primero_detalle` (C2).
 7. **Caché de cabeceras verificadas en `src/Repository.js`:** `_asegurarCabeceraEsquema_` añade columnas faltantes en `readTable`, `appendRecords` y `replaceTable` (C4) y cachea en `this._headerCache` el ancho verificado para evitar lecturas redundantes de fila 1 que excederían el presupuesto de lecturas de `test/t007_importacion_lote.test.js`.
 8. **Tokens CSS añadidos en `:root` de `src/ui/estilos.html`:** se añadieron `--sl3-green: #4FA37C` y `--sl3-surface: #121216` junto a los tokens V3 de T-052 para los segmentos/círculos completados y fondos de controles en pantallas V3.
+9. **Correcciones de revisión sobre `01f7a1b`:**
+   - Barra inferior móvil (`.sl2-bottom-nav` / `.sl2-bottom-item` en `estilos.html` y `#navMobCierreBadge` en `Index.html`): pasó de grid de 4 columnas a `flex` en una sola fila con `flex: 1 1 0; min-width: 0; white-space: nowrap` e insignia `.sl2-bottom-badge` sobre el icono. Se mantuvo `font-size: 12px` (y `transform: scale(0.8)` en la insignia) en lugar de `11px`/`9px` porque una prueba existente de accesibilidad AA prohíbe `font-size < 12px` en cualquier archivo UI.
+   - Inicio/Ficha/Parte móvil (`< 1024 px`): añadido `align-items: stretch` y `width: 100%` en `.sl3-grid` móvil y `padding-bottom: calc(80px + env(safe-area-inset-bottom) + 16px)` en `.sl3-view, .sl3-page`.
+   - `OperacionesService.js`: las transacciones `tipo: 'anulacion'` publican ahora su cifra compensatoria con signo en un campo nuevo `cajas_compensa` (`mov.cajas * mov.signo`, respaldo `-objetivo.cajas`), que `SLComun.renderFilaMovimiento` pinta. `cajas` se queda en `0`: `t025` #4 suma `cajas` de todo el historial y cambiarlo rompería esa prueba.
+   - «Últimos días» en capturas de Inicio: faltaba `ultimos_dias` en los datos ficticios de captura (el servidor real ya lo devuelve); añadido y recapturado.

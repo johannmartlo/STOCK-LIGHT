@@ -1199,6 +1199,14 @@ class OperacionesService {
           nombreAnul = `Anulación de ${objetivo.tipo}`;
         }
       }
+      const sumaMovsAnul = movs.reduce((acc, m) => {
+        const c = Math.abs(Number(m && m.cajas || 0));
+        const s = Number(m && m.signo || 0);
+        return acc + (s !== 0 ? (c * (s >= 0 ? 1 : -1)) : 0);
+      }, 0);
+      const cajasAnul = sumaMovsAnul !== 0
+        ? sumaMovsAnul
+        : (objetivo && Number(objetivo.cajas || 0) !== 0 ? -Number(objetivo.cajas || 0) : 0);
       const transaccion = {
         id: String(primero.id_movimiento || ''),
         tipo: 'anulacion',
@@ -1211,6 +1219,7 @@ class OperacionesService {
         texto: objetivo ? `Anulación de ${objetivo.tipo} · ${objetivo.texto}` : 'Anulación',
         detalle: [objetivo ? objetivo.detalle : '', usuarioVisibleAnul].filter(Boolean).join(' · '),
         cajas: 0,
+        cajas_compensa: cajasAnul,
         variedad: varAnul,
         variedades: objetivo ? objetivo.variedades : [varAnul],
         documento: objetivo ? objetivo.documento : this._etiquetaDocumento_(documento),
@@ -1231,6 +1240,14 @@ class OperacionesService {
       const primero = movs[0];
       const objetivo = transacciones.find(item => item.id === idRep);
       const usuarioVisibleAnulRep = this._usuarioVisible_(primero.usuario, nombreAdminUnico);
+      const sumaRepAnul = movs.reduce((acc, m) => {
+        const c = Math.abs(Number(m && m.cajas || 0));
+        const s = Number(m && m.signo || 0);
+        return acc + (s !== 0 ? (c * (s >= 0 ? 1 : -1)) : 0);
+      }, 0);
+      const cajasRepAnul = sumaRepAnul !== 0
+        ? sumaRepAnul
+        : (objetivo && Number(objetivo.cajas || 0) !== 0 ? -Number(objetivo.cajas || 0) : 0);
       const transaccion = {
         id: String(primero.id_movimiento || ''),
         tipo: 'anulacion',
@@ -1243,6 +1260,7 @@ class OperacionesService {
         texto: objetivo ? `Anulación de cambio · ${objetivo.texto}` : 'Anulación de cambio',
         detalle: usuarioVisibleAnulRep,
         cajas: 0,
+        cajas_compensa: cajasRepAnul,
         variedad: objetivo ? objetivo.variedad : 'SIN CLASIFICAR',
         variedades: objetivo ? objetivo.variedades : [],
         documento: objetivo ? objetivo.documento : `REPROCESO:${idRep}`,
@@ -1264,6 +1282,8 @@ class OperacionesService {
       const varSinRef = this._variedad_(mov.codigo_articulo, mov.codigo_envase);
       const tipoInfoSinRef = this._resolverTipoYColor_(varSinRef, mov.codigo_articulo, mov.codigo_envase, reglasParteComp);
       const calSinRef = mov.codigo_articulo ? String(this._calibre_(mov.codigo_articulo).calibre || 'S/C') : '';
+      const sSinRef = Number(mov && mov.signo || 0);
+      const cajasSinRef = sSinRef !== 0 ? Math.abs(Number(mov && mov.cajas || 0)) * (sSinRef >= 0 ? 1 : -1) : 0;
       const transaccion = {
         id: String(mov.id_movimiento || ''),
         tipo: 'anulacion',
@@ -1276,6 +1296,7 @@ class OperacionesService {
         texto: 'Anulación',
         detalle: mov.observaciones || '',
         cajas: 0,
+        cajas_compensa: cajasSinRef,
         variedad: varSinRef,
         variedades: [varSinRef],
         documento: String(mov.id_documento_ref || ''),
@@ -1342,6 +1363,7 @@ class OperacionesService {
       color: transaccion.color || '',
       fecha_entrega: transaccion.fecha_entrega || '',
       cajas_cambio: transaccion.cajas_cambio || 0,
+      cajas_compensa: transaccion.cajas_compensa || 0,
       partidas_afectadas: Array.isArray(transaccion.partidas_afectadas) ? transaccion.partidas_afectadas : [],
       texto: transaccion.texto,
       detalle: transaccion.detalle,

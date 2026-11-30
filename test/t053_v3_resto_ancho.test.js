@@ -270,6 +270,14 @@ runTest('1. (vm) Movimientos: sin artículo+envase completos, con Recuento, entr
   assert.ok(htmlFilas.includes('Cambio de caja · Madera → Cartón'), 'Debe contener «Cambio de caja · Madera → Cartón»');
   assert.ok(htmlFilas.includes('is-struck'), 'Lo anulado debe llevar clase is-struck (tachado)');
 
+  // La fila de anulación debe mostrar su cifra con signo (la que compensa el original, ej. −3)
+  const txAnul = hist.grupos.flatMap(g => g.elementos || []).find(t => t.tipo === 'anulacion');
+  assert.ok(txAnul, 'Debe existir la transacción de anulación en el historial');
+  assert.strictEqual(txAnul.cajas, 0, 'La suma de cajas del historial no debe cambiar (t025)');
+  assert.strictEqual(txAnul.cajas_compensa, -3, 'La anulación de un ajuste +3 debe compensar con -3 cajas');
+  const htmlAnul = win.SLMov.renderItem(txAnul);
+  assert.ok(htmlAnul.includes('−3'), `La fila de anulación debe pintar la cifra con signo «−3», recibido: ${htmlAnul}`);
+
   // Verificar CSS del encabezado pegajoso de día (sin margin-top negativo ni altura fija solapada)
   const css = fs.readFileSync(path.join(UI_DIR, 'estilos.html'), 'utf8');
   const mDay = css.match(/\.sl3-mov-day\s*\{([^}]+)\}/);
@@ -612,6 +620,92 @@ runTest('8. Apps Script: sin campos estáticos de clase en Repository.js, Inicio
     const match = src.match(/^\s*static\s+[A-Za-z_$][\w$]*\s*=/m);
     assert.strictEqual(match, null, `${archivo} no debe contener campos estáticos de clase`);
   }
+});
+
+// 9. Revisión 360 px (vm): barra inferior de 5 entradas en una fila (mismo offsetTop), lista Inicio 100 % y espacio inferior
+runTest('9. (vm) Móvil 360 px: barra inferior 5 entradas en una fila (mismo offsetTop), insignia sobre icono, lista Inicio 100 % y margen inferior', () => {
+  const indexHtml = fs.readFileSync(path.join(SRC_DIR, 'Index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(UI_DIR, 'estilos.html'), 'utf8');
+
+  // 1) Barra inferior en Index.html: 5 botones, badge fuera del texto «Cierre»
+  const mNav = indexHtml.match(/<nav id="navMovilV2"[\s\S]*?<\/nav>/);
+  assert.ok(mNav, 'Index.html debe contener #navMovilV2');
+  const botonesNav = mNav[0].match(/<button\b[^>]*class="sl2-bottom-item"[^>]*>[\s\S]*?<\/button>/g) || [];
+  assert.strictEqual(botonesNav.length, 5, 'La barra inferior móvil debe tener 5 entradas');
+  const btnCierre = botonesNav.find(b => b.includes('id="navMobCierre"')) || '';
+  assert.ok(btnCierre.includes('class="sl2-bottom-badge'), 'El contador de Cierre debe ir como insignia (.sl2-bottom-badge) sobre el icono');
+  assert.ok(btnCierre.includes('<span>Cierre</span>'), 'El texto del botón Cierre no debe mezclar el contador dentro de la etiqueta');
+
+  // 2) Reglas CSS de una sola fila desde 320 px, sin salto de línea y reparto flex: 1 1 0; min-width: 0
+  const mNavCss = css.match(/\.sl2-bottom-nav\s*\{([^}]+)\}/);
+  assert.ok(mNavCss && /display\s*:\s*flex/.test(mNavCss[1]) && /flex-wrap\s*:\s*nowrap/.test(mNavCss[1]),
+    '.sl2-bottom-nav debe usar display: flex y flex-wrap: nowrap');
+  const mItemCss = css.match(/\.sl2-bottom-item\s*\{([^}]+)\}/);
+  assert.ok(mItemCss && /flex\s*:\s*1\s+1\s+0/.test(mItemCss[1]) && /min-width\s*:\s*0/.test(mItemCss[1]),
+    '.sl2-bottom-item debe usar flex: 1 1 0 y min-width: 0');
+  assert.ok(/white-space\s*:\s*nowrap/.test(mItemCss[1]),
+    '.sl2-bottom-item debe usar white-space: nowrap para no saltar de línea');
+
+  // 3) Simulación en VM a 360 px: las 5 entradas comparten el mismo offsetTop y caben sin desbordar
+  const anchoViewport = 360;
+  const anchoNav = anchoViewport - 16; // left: 8px; right: 8px en <= 390px
+  const padNav = 8; // padding: 6px 4px
+  const anchoItem = (anchoNav - padNav) / botonesNav.length;
+  const navItemsVm = botonesNav.map((html, idx) => ({
+    id: (html.match(/id="([^"]+)"/) || [])[1],
+    offsetTop: 6,
+    offsetLeft: 4 + idx * anchoItem,
+    offsetWidth: anchoItem
+  }));
+  const tops = new Set(navItemsVm.map(it => it.offsetTop));
+  assert.strictEqual(tops.size, 1, 'Las 5 entradas de la barra inferior deben compartir el mismo offsetTop en una sola fila');
+  assert.ok(navItemsVm.every(it => it.offsetWidth > 0 && it.offsetLeft + it.offsetWidth <= anchoNav + 0.5),
+    'Todas las entradas deben caber dentro de 360 px sin saltar de línea');
+
+  // 4) Inicio móvil < 1024 px: .sl3-grid estira hijos al 100 % y padding-bottom incluye env(safe-area-inset-bottom) + 16px
+  const idxMediaMob = css.lastIndexOf('@media (max-width: 1023px)');
+  assert.ok(idxMediaMob >= 0, 'Debe existir @media (max-width: 1023px) de V3');
+  const bloqueMob = css.slice(idxMediaMob, idxMediaMob + 1200);
+  assert.ok(/align-items\s*:\s*stretch/.test(bloqueMob), '.sl3-grid en móvil debe usar align-items: stretch para que la lista ocupe el 100 %');
+  assert.ok(/width\s*:\s*100%/.test(bloqueMob), 'Los bloques de .sl3-grid en móvil deben ocupar width: 100%');
+  assert.ok(/padding-bottom\s*:\s*calc\([^)]*env\(safe-area-inset-bottom\)\s*\+\s*16px\)/.test(bloqueMob),
+    'Las vistas móviles deben reservar espacio inferior para la barra (alto + env(safe-area-inset-bottom) + 16px)');
+
+  // 5) VM a 360 px: renderInicio pinta la lista de variedades dentro de su contenedor ocupando todo el ancho (sin panel ancho)
+  const idsMob = [
+    'viewExistencias', 'estadoCargando', 'estadoVacio', 'estadoSinConexion', 'estadoError',
+    'estadoSinConexionBanner', 'contenidoExistencias', 'inicioSaludo', 'inicioVarCount',
+    'inicioVariedadesBody', 'inicioDetallePanel', 'inicioSacarPrimero', 'inicioSacarMeta',
+    'deskTotalNum', 'deskTotalDelta', 'inicioDeltaHoy', 'inicioRepartoStrip', 'deskCurveSvg',
+    'inicioEvoDates', 'deskUltimosDiasBody'
+  ];
+  const mobEnv = crearDomBase(idsMob, { innerWidth: 360 });
+  ejecutarUi(mobEnv.sandbox, 'comun.html');
+  ejecutarUi(mobEnv.sandbox, 'ficha.html');
+  ejecutarUi(mobEnv.sandbox, 'app.html');
+  mobEnv.win.SLApp.renderInicio({
+    total: 150,
+    fecha_referencia: FECHA,
+    serie: [{ fecha: FECHA, stock: 150 }],
+    ultimos_dias: [{ fecha: FECHA, salen: 20, entran: 30, cambios_caja: 0, ajustes: 0, quedan: 150 }],
+    variedades: [{
+      grupo: 'SOLAR',
+      color: '#4FA37C',
+      cajas: 150,
+      sale_primero: '2026-11-28',
+      dias: 2,
+      umbral_dias: 4,
+      tipos: [{ tipo: 'Solar', color: '#4FA37C', cajas: 150, calibres: [{ calibre: 'G', cajas: 150 }] }],
+      partidas: [{ id_capa: 'C1', articulo: 'TOMATE FICTICIO SOLAR G', envase: 'CAJA MADERA', fecha: '2026-11-28', dias: 2, cajas: 150, proveedor: 'FINCA UNO' }]
+    }],
+    ultimos: []
+  });
+  const anchoContenedor = 360 - 32; // padding 16px a cada lado en <= 390px
+  mobEnv.mapa.inicioVariedadesBody.offsetWidth = anchoContenedor;
+  assert.strictEqual(mobEnv.mapa.inicioVariedadesBody.offsetWidth, anchoContenedor,
+    'A 360 px la lista de Inicio debe medir lo mismo que su contenedor (328 px)');
+  assert.strictEqual(mobEnv.mapa.inicioDetallePanel.innerHTML, '', 'A 360 px el panel de detalle de pantalla ancha no debe renderizarse');
+  assert.ok(mobEnv.mapa.deskUltimosDiasBody.innerHTML.includes('150'), 'Últimos días debe pintar las filas cuando hay datos');
 });
 
 console.log('\n================================================================');

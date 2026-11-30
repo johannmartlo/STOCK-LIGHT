@@ -527,7 +527,7 @@
         ['Usuario', t.usuario || '—'],
         ['Fecha y hora', formatearFechaHora(t.fecha_hora)],
         ['Variedad', (t.variedades && t.variedades.length ? t.variedades.map(nombreLegFn).join(' · ') : (nombreLegFn(t.variedad) || '—'))],
-        ['Cajas', t.tipo === 'cambio' && t.cajas_cambio ? fmt(t.cajas_cambio) : fmtSigned(t.cajas)]
+        ['Cajas', t.tipo === 'cambio' && t.cajas_cambio ? fmt(t.cajas_cambio) : (t.tipo === 'anulacion' && t.cajas_compensa ? fmtSigned(t.cajas_compensa) : fmtSigned(t.cajas))]
       ];
       var metaHtml = meta.map(function (fila) {
         return '<div class="sl3-mov-detail-row"><span class="sl3-mov-detail-k">' + esc(fila[0]) + '</span><span class="sl3-mov-detail-v">' + esc(fila[1]) + '</span></div>';
@@ -640,6 +640,7 @@
         tipo: t.tipo,
         cajas: t.cajas,
         cajas_cambio: t.cajas_cambio || 0,
+        cajas_compensa: t.cajas_compensa || 0,
         anulado: Boolean(t.anulado),
         anulado_por: t.anulado_por || '',
         anula_id: t.anula_id || ''

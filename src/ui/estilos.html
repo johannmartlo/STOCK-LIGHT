@@ -3119,10 +3119,11 @@
     font-size: 12px;
   }
 
-  /* Barra inferior móvil de cristal (Inicio · Parte · Movimientos · Más) */
+  /* Barra inferior móvil de cristal (Inicio · Parte · Movimientos · Cierre · Más) */
   .sl2-bottom-nav {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
     align-items: center;
     position: fixed;
     z-index: 50;
@@ -3130,10 +3131,12 @@
     right: 12px;
     bottom: max(12px, env(safe-area-inset-bottom));
     min-height: 64px;
-    padding: 6px 8px;
+    padding: 6px 4px;
     box-shadow: 0 18px 40px rgba(0, 0, 0, .5);
   }
   .sl2-bottom-item {
+    flex: 1 1 0;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -3147,9 +3150,36 @@
     color: var(--sl-text-secondary);
     font-size: 12px;
     font-weight: 500;
+    white-space: nowrap;
     cursor: pointer;
     position: relative;
     transition: color .14s ease, background .14s ease;
+  }
+  .sl2-bottom-item > span:not(.sl2-bottom-badge) {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+  .sl2-bottom-badge {
+    position: absolute;
+    top: 1px;
+    right: calc(50% - 22px);
+    min-width: 18px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: rgba(251, 191, 36, .22);
+    color: var(--sl-amber);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 16px;
+    text-align: center;
+    white-space: nowrap;
+    pointer-events: none;
+    transform: scale(0.8);
+    transform-origin: top right;
+    font-variant-numeric: tabular-nums;
   }
   .sl2-bottom-item[aria-current="page"],
   .sl2-bottom-item[aria-expanded="true"] {
@@ -4929,10 +4959,20 @@
     }
   }
   @media (max-width: 1023px) {
+    .sl3-view,
+    .sl3-page {
+      padding-bottom: calc(80px + env(safe-area-inset-bottom) + 16px);
+    }
     .sl3-grid {
       display: flex;
       flex-direction: column;
+      align-items: stretch;
       gap: 0;
+    }
+    .sl3-grid > *,
+    .sl3-inicio-grid > .sl3-col > * {
+      width: 100%;
+      max-width: 100%;
     }
     .sl3-inicio-grid > .sl3-col {
       display: contents;
@@ -4950,6 +4990,7 @@
     }
     .sl2-bottom-item {
       font-size: 12px;
+      white-space: nowrap;
       padding: 4px 2px;
     }
   }
