@@ -32,6 +32,14 @@ if (typeof require !== 'undefined') {
     const fechasMod = require('./Fechas');
     global.diaOperacionMovimiento_ = global.diaOperacionMovimiento_ || fechasMod.diaOperacionMovimiento_;
   } catch (e) {}
+  try {
+    const tiposMod = require('./Tipos');
+    global.compilarReglasParte_ = global.compilarReglasParte_ || tiposMod.compilarReglasParte_;
+    global.tipoDeArticulo_ = global.tipoDeArticulo_ || tiposMod.tipoDeArticulo_;
+    global.agruparTiposDePartidas_ = global.agruparTiposDePartidas_ || tiposMod.agruparTiposDePartidas_;
+    global.normalizarColorTipo_ = global.normalizarColorTipo_ || tiposMod.normalizarColorTipo_;
+    global.COLOR_OTROS_TIPO_ = global.COLOR_OTROS_TIPO_ || tiposMod.COLOR_OTROS_TIPO_;
+  } catch (e) {}
 }
 
 const PARTE_DESTINATARIOS_KEY = 'PARTE_DESTINATARIOS';
@@ -509,6 +517,12 @@ function normalizarLineasParte_(lista) {
       ? Number(item.orden)
       : (idx + 1);
     const orden = Number.isFinite(ordenRaw) ? ordenRaw : (idx + 1);
+    const colorRaw = String(item.color === undefined || item.color === null ? '' : item.color).trim();
+    const normColorFn = typeof normalizarColorTipo_ === 'function' ? normalizarColorTipo_ : null;
+    const colorNorm = colorRaw ? (normColorFn ? normColorFn(colorRaw) : colorRaw) : '';
+    if (colorRaw && !colorNorm) {
+      throw new Error(`Color inválido en la línea ${idx + 1} del parte (usa formato #RRGGBB).`);
+    }
     return {
       familia,
       orden,
@@ -517,7 +531,9 @@ function normalizarLineasParte_(lista) {
       articulo_contiene: String(item.articulo_contiene || '').trim(),
       envase_contiene: String(item.envase_contiene || '').trim(),
       categoria: String(item.categoria || '').trim(),
-      activo: _esActivoParte_(item.activo) ? 'SI' : 'NO'
+      activo: _esActivoParte_(item.activo) ? 'SI' : 'NO',
+      tipo: String(item.tipo === undefined || item.tipo === null ? '' : item.tipo).trim(),
+      color: colorNorm
     };
   });
 }
@@ -702,36 +718,12 @@ class ParteService {
       }
     }
 
-    const lineasActivas = rawLineas
-      .map((row, idx) => ({ row, idx }))
-      .filter(({ row }) => row && _esActivoParte_(row.activo) && String(row.familia || '').trim() && String(row.etiqueta || '').trim());
-
-    const hayConfiguracion = lineasActivas.length > 0;
-    const configPorFamilia = new Map();
-    const familiasConfigOrden = [];
-    if (hayConfiguracion) {
-      for (const { row, idx } of lineasActivas) {
-        const famRaw = String(row.familia || '').trim();
-        const famKey = _claveFamiliaParte_(famRaw);
-        if (!configPorFamilia.has(famKey)) {
-          configPorFamilia.set(famKey, { nombreRaw: famRaw, reglas: [] });
-          familiasConfigOrden.push(famKey);
-        }
-        const ordenNum = Number(row.orden);
-        configPorFamilia.get(famKey).reglas.push({
-          orden: Number.isFinite(ordenNum) ? ordenNum : (idx + 1),
-          idx,
-          etiqueta: String(row.etiqueta || '').trim(),
-          formato: String(row.formato || '').trim(),
-          articulo_contiene: _normTextoParte_(row.articulo_contiene),
-          envase_contiene: _normTextoParte_(row.envase_contiene),
-          categoria: String(row.categoria || '').trim()
-        });
-      }
-      for (const entry of configPorFamilia.values()) {
-        entry.reglas.sort((a, b) => (a.orden - b.orden) || (a.idx - b.idx));
-      }
-    }
+    const reglasComp = typeof compilarReglasParte_ === 'function'
+      ? compilarReglasParte_(rawLineas)
+      : { hayConfiguracion: false, porFamilia: new Map(), ordenFamilias: [] };
+    const hayConfiguracion = Boolean(reglasComp.hayConfiguracion);
+    const configPorFamilia = reglasComp.porFamilia;
+    const familiasConfigOrden = reglasComp.ordenFamilias;
 
     // 2. Construir familias en el orden de AGRUPACIONES (el mismo de inicio.variedades).
     const variedades = inicio && Array.isArray(inicio.variedades) ? inicio.variedades : [];
@@ -755,8 +747,11 @@ class ParteService {
         const art = String(p.articulo || '').trim();
         const env = String(p.envase || '').trim();
         const key = `${art}|${env}`;
-        if (!combosMap.has(key)) combosMap.set(key, { articulo: art, envase: env, cajas: 0 });
-        combosMap.get(key).cajas += c;
+        if (!combosMap.has(key)) combosMap.set(key, { articulo: art, envase: env, cajas: 0, maxDias: 0 });
+        const itemCombo = combosMap.get(key);
+        itemCombo.cajas += c;
+        const dP = Number(p.dias || 0);
+        if (dP > itemCombo.maxDias) itemCombo.maxDias = dP;
       }
       const combos = Array.from(combosMap.values());
 
@@ -767,25 +762,24 @@ class ParteService {
         lineasFamilia = reglas.map((r) => ({
           etiqueta: r.etiqueta,
           formato: r.formato,
-          cajas: 0
+          tipo: r.tipo,
+          color: r.color,
+          cajas: 0,
+          aviso_antiguedad: false
         }));
         let otrosCajas = 0;
+        let otrosAntiguo = false;
 
         for (const combo of combos) {
-          const artNorm = _normTextoParte_(combo.articulo);
-          const envNorm = _normTextoParte_(combo.envase);
-          let asignado = false;
-          for (let i = 0; i < reglas.length; i++) {
-            const regla = reglas[i];
-            if (regla.articulo_contiene && !artNorm.includes(regla.articulo_contiene)) continue;
-            if (regla.envase_contiene && !envNorm.includes(regla.envase_contiene)) continue;
-            if (regla.categoria && !_categoriaCoincideParte_(combo.articulo, regla.categoria)) continue;
-            lineasFamilia[i].cajas += combo.cajas;
-            asignado = true;
-            break;
-          }
-          if (!asignado) {
+          const match = typeof tipoDeArticulo_ === 'function'
+            ? tipoDeArticulo_(nombreGrupo, combo.articulo, combo.envase, reglasComp)
+            : { esOtros: true, reglaIndex: -1 };
+          if (!match.esOtros && match.reglaIndex >= 0 && lineasFamilia[match.reglaIndex]) {
+            lineasFamilia[match.reglaIndex].cajas += combo.cajas;
+            if (combo.maxDias >= diasAviso) lineasFamilia[match.reglaIndex].aviso_antiguedad = true;
+          } else {
             otrosCajas += combo.cajas;
+            if (combo.maxDias >= diasAviso) otrosAntiguo = true;
             const artLeg = typeof nombreLegible_ === 'function' ? nombreLegible_(combo.articulo) : combo.articulo;
             const envLeg = typeof nombreLegible_ === 'function' ? nombreLegible_(combo.envase) : combo.envase;
             const desc = envLeg ? `${artLeg} · ${envLeg}` : artLeg;
@@ -796,7 +790,10 @@ class ParteService {
           lineasFamilia.push({
             etiqueta: 'Otros',
             formato: 'Sin clasificar',
+            tipo: 'Otros',
+            color: typeof COLOR_OTROS_TIPO_ === 'string' ? COLOR_OTROS_TIPO_ : '#71757E',
             cajas: otrosCajas,
+            aviso_antiguedad: otrosAntiguo,
             es_otros: true
           });
         }
@@ -809,9 +806,11 @@ class ParteService {
           const formato = _etiquetaCategoriaParte_(catCod);
           const clave = `${_normTextoParte_(etiq)}|${catCod}`;
           if (!autoMap.has(clave)) {
-            autoMap.set(clave, { etiqueta: etiq, formato, cajas: 0 });
+            autoMap.set(clave, { etiqueta: etiq, formato, cajas: 0, aviso_antiguedad: false });
           }
-          autoMap.get(clave).cajas += combo.cajas;
+          const entryAuto = autoMap.get(clave);
+          entryAuto.cajas += combo.cajas;
+          if (combo.maxDias >= diasAviso) entryAuto.aviso_antiguedad = true;
         }
         lineasFamilia = Array.from(autoMap.values()).sort((a, b) => {
           if (b.cajas !== a.cajas) return b.cajas - a.cajas;
@@ -829,10 +828,14 @@ class ParteService {
         return;
       }
 
+      const tiposFamilia = typeof agruparTiposDePartidas_ === 'function'
+        ? agruparTiposDePartidas_(nombreGrupo, partidas, reglasComp)
+        : [];
       familias.push({
         nombre: nombreMostrar,
         grupo: String(nombreGrupo || '').trim(),
         total: totalFamilia,
+        tipos: tiposFamilia,
         lineas: lineasFamilia
       });
     };

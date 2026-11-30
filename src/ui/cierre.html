@@ -511,6 +511,13 @@
 
     function renderSello(data) {
       if (typeof document === 'undefined') return;
+      if (document.getElementById('inicioSaludo') || document.getElementById('inicioActualizado')) {
+        ['cierreSelloHoraDesk', 'cierreSelloHoraMob'].forEach(function (id) {
+          var s = document.getElementById(id);
+          if (s) { s.textContent = ''; s.classList.add('sl-hidden'); }
+        });
+        return;
+      }
       var iso = data && data.ultimo_movimiento_hora ? String(data.ultimo_movimiento_hora) : '';
       var info = textoSello(iso);
       var destinos = [];
@@ -532,11 +539,55 @@
       });
     }
 
+    function actualizarLineaCierreV3(cierre, consulta) {
+      if (typeof document === 'undefined') return;
+      var linea = document.getElementById('inicioCierreLinea');
+      var badgeMob = document.getElementById('navMobCierreBadge');
+      var totalPasos = cierre && Array.isArray(cierre.pasos) && cierre.pasos.length > 0
+        ? cierre.pasos.length
+        : Number(cierre && cierre.total_pasos || 6);
+      var hechos = Number(cierre && cierre.hechos || 0);
+      if (badgeMob) {
+        if (consulta || !cierre) {
+          badgeMob.classList.add('sl-hidden');
+        } else {
+          badgeMob.textContent = hechos + '/' + totalPasos;
+          badgeMob.classList.remove('sl-hidden');
+        }
+      }
+      if (!linea) return;
+      if (consulta || !cierre) {
+        linea.classList.add('sl-hidden');
+        return;
+      }
+      var tit = document.getElementById('inicioCierreTitulo');
+      var sub = document.getElementById('inicioCierreSub');
+      var segs = document.getElementById('inicioCierreSegs');
+      if (tit) tit.textContent = 'Cierre de hoy · ' + hechos + ' de ' + totalPasos + ' hechos';
+      if (sub) {
+        var sig = Number(cierre.siguiente || 0);
+        var paso = (cierre.pasos || []).find(function (item) { return Number(item.n) === sig; });
+        var tituloSig = paso ? paso.titulo : (cierre.siguiente_titulo || '');
+        sub.textContent = tituloSig ? ('Siguiente: ' + tituloSig) : 'Cierre completado';
+      }
+      if (segs) {
+        var pasos = Array.isArray(cierre.pasos) && cierre.pasos.length === totalPasos ? cierre.pasos : null;
+        var htmlSegs = '';
+        for (var i = 0; i < totalPasos; i++) {
+          var done = pasos ? String(pasos[i].estado || '').toUpperCase() === 'HECHO' : (i < hechos);
+          htmlSegs += '<span class="sl3-cierre-seg' + (done ? ' is-done' : '') + '"></span>';
+        }
+        segs.innerHTML = htmlSegs;
+      }
+      linea.classList.remove('sl-hidden');
+    }
+
     function actualizarTarjetas(cierre) {
       if (typeof document === 'undefined' || !cierre) return;
       var appEstado = window.SLApp && typeof window.SLApp.obtenerEstadoActual === 'function'
         ? window.SLApp.obtenerEstadoActual() : null;
       var consulta = Boolean(appEstado && String(appEstado.rol || '').toUpperCase() === 'CONSULTA');
+      actualizarLineaCierreV3(cierre, consulta);
       var contenedorDesk = document.querySelector('#contenidoExistencias .sl-desktop-container');
       var contenedorMob = document.querySelector('#contenidoExistencias .sl-mobile-container');
       pintarTarjeta(contenedorDesk, 'cierreCardInicioDesk', cierre, consulta);
@@ -548,6 +599,7 @@
       renderSello(data || {});
       var cierre = data && data.cierre ? data.cierre : null;
       if (!cierre) {
+        actualizarLineaCierreV3(null, false);
         ['cierreCardInicioDesk', 'cierreCardInicioMob'].forEach(function (id) {
           var tarjeta = document.getElementById(id);
           if (tarjeta) tarjeta.classList.add('sl-hidden');

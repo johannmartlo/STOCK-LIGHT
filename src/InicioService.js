@@ -27,6 +27,11 @@ if (typeof require !== 'undefined') {
     global.compararArticulos = global.compararArticulos || ordenMod.compararArticulos;
     global.construirDesgloseOrdenado = global.construirDesgloseOrdenado || ordenMod.construirDesgloseOrdenado;
   } catch (e) {}
+  try {
+    const tiposMod = require('./Tipos');
+    global.compilarReglasParte_ = global.compilarReglasParte_ || tiposMod.compilarReglasParte_;
+    global.agruparTiposDePartidas_ = global.agruparTiposDePartidas_ || tiposMod.agruparTiposDePartidas_;
+  } catch (e) {}
 }
 
 const PALETA_VARIEDADES_INICIO_ = [
@@ -45,7 +50,7 @@ const MOTIVOS_DESTRIO_INICIO_ = new Set([
   'DETERIORO'
 ]);
 
-const INICIO_ESQUEMA = '3';
+const INICIO_ESQUEMA = '4';
 const CACHE_INICIO_TTL_SEG_ = 21600; // 6 horas (máximo CacheService)
 const CACHE_INICIO_CHUNK_BYTES_ = 90000; // 90 KB por trozo (< límite 100 KB)
 
@@ -482,7 +487,8 @@ class InicioService {
         'ATRIBUTOS',
         'REGLAS_CLASIFICACION',
         'CATALOGO',
-        'AGRUPACIONES'
+        'AGRUPACIONES',
+        'PARTE_LINEAS'
       ]);
     }
     const movimientos = _leerTablaSeguraInicio_(() => (typeof this.repo.getMovimientos === 'function' ? this.repo.getMovimientos() : []));
@@ -491,6 +497,10 @@ class InicioService {
     const reprocesoLineas = _leerTablaSeguraInicio_(() => (typeof this.repo.getReprocesoLineas === 'function' ? this.repo.getReprocesoLineas() : []));
     const documentos = _leerTablaSeguraInicio_(() => (typeof this.repo.getDocumentos === 'function' ? this.repo.getDocumentos() : []));
     const importaciones = _leerTablaSeguraInicio_(() => (typeof this.repo.getImportaciones === 'function' ? this.repo.getImportaciones() : []));
+    const parteLineasRaw = Array.isArray(opts.lineasParte)
+      ? opts.lineasParte
+      : _leerTablaSeguraInicio_(() => (typeof this.repo.getParteLineas === 'function' ? this.repo.getParteLineas() : []));
+    const reglasParteComp = typeof compilarReglasParte_ === 'function' ? compilarReglasParte_(parteLineasRaw) : null;
 
     const pendSvc = this._resolverPendientesService_();
     const pendientesResumen = (pendSvc && typeof pendSvc.listarPendientes === 'function')
@@ -915,10 +925,15 @@ class InicioService {
 
       const tendencia7 = cajas - baseHace7;
 
+      const tiposVariedad = typeof agruparTiposDePartidas_ === 'function'
+        ? agruparTiposDePartidas_(def.grupo, partidas, reglasParteComp)
+        : [];
+
       return {
         grupo: def.grupo,
         color: def.color,
         cajas,
+        tipos: tiposVariedad,
         partidas,
         desglose: construirDesgloseOrdenado(partidas),
         sale_primero: salePrimero,

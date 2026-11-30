@@ -691,12 +691,9 @@ prueba('9-13. Últimos días móvil oculta Cambios o Ajustes vacíos y nunca Ent
   const htmlInicioDias = doc.getElementById('deskUltimosDiasBody').innerHTML;
   assert.ok(!htmlInicioDias.includes('sl2-day-in sl2-day-empty-mob'), 'Entran nunca lleva clase de ocultación');
 
-  // Punto 9: chip y etiqueta del gráfico separan cambios y ajustes
+  // Punto 9: resumen de hoy separa cambios y ajustes (en V3 no hay etiqueta flotante en el gráfico)
   const chipTexto = doc.getElementById('deskTotalDelta').textContent;
-  assert.ok(chipTexto.includes('cambios −6') && chipTexto.includes('ajustes +1'), `Chip debe separar cambios y ajustes (obtenido: ${chipTexto})`);
-  const overlaySlots = doc.getElementById('deskCurveOverlay').children;
-  const tipUltimo = overlaySlots[overlaySlots.length - 1] && overlaySlots[overlaySlots.length - 1].innerHTML || '';
-  assert.ok(tipUltimo.includes('cambios −6') && tipUltimo.includes('ajustes +1'), `Etiqueta del gráfico debe separar cambios y ajustes (obtenido: ${tipUltimo})`);
+  assert.ok(chipTexto.includes('cambios −6') && chipTexto.includes('ajustes +1'), `Resumen debe separar cambios y ajustes (obtenido: ${chipTexto})`);
 
   // Punto 12: Movimientos hoja de filtros móvil y contador de filtros activos
   win.SLMov.cargar({ variedad: 'Tomate Ficticio', fecha: '2026-11-30' });

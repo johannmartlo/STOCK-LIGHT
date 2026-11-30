@@ -250,12 +250,13 @@
       }
 
       anadir('variedades', 'Variedades', respuesta.variedades, function (v) {
+        var colVar = (Array.isArray(v.tipos) && v.tipos[0] && v.tipos[0].color) || v.color || '#71757E';
         return {
           id: v.id || v.grupo,
           titulo: v.grupo || v.id || 'Variedad',
           detalle: 'Variedad',
           dato: fmt(v.cajas) + ' cj',
-          color: '#F5A3B5',
+          color: colVar,
           datos: v
         };
       });
@@ -308,12 +309,22 @@
         return '<div class="sl-buscar-vacio">Sin resultados para «' + esc(consulta) + '».</div>';
       }
       return vista.grupos.map(function (grupo) {
+        var renderBarraFn = (typeof window !== 'undefined' && window.SLComun && typeof window.SLComun.renderBarra === 'function')
+          ? window.SLComun.renderBarra
+          : null;
         var items = grupo.items.map(function (item) {
           var clase = item.indice === activo ? ' sl-buscar-activo' : '';
+          var barraMini = '';
+          if (item.tipo === 'variedades' && renderBarraFn && item.datos && Array.isArray(item.datos.tipos) && item.datos.tipos.length > 0) {
+            var partes = item.datos.tipos.map(function (t) {
+              return { etiqueta: t.tipo, cajas: Number(t.cajas || 0), color: t.color || item.color, tono: 0 };
+            });
+            barraMini = renderBarraFn(partes, { tamano: 'sm', sinLeyenda: true });
+          }
           return (
             '<button type="button" class="sl-buscar-item' + clase + '" data-buscar-idx="' + item.indice + '" role="option" aria-selected="' + (item.indice === activo ? 'true' : 'false') + '">' +
-            '<span class="sl-buscar-item-punto" style="background:' + esc(item.color) + '"></span>' +
-            '<span class="sl-buscar-item-texto"><b class="txt-corte">' + resaltar(item.titulo, consulta) + '</b><span class="txt-corte">' + esc(item.detalle || '') + '</span></span>' +
+            '<span class="sl3-dot" style="background:' + esc(item.color) + '" aria-hidden="true"></span>' +
+            '<span class="sl-buscar-item-texto"><b class="txt-corte">' + resaltar(item.titulo, consulta) + '</b><span class="txt-corte">' + esc(item.detalle || '') + '</span>' + barraMini + '</span>' +
             '<span class="sl-buscar-item-dato">' + esc(item.dato || '') + '</span>' +
             '</button>'
           );

@@ -5,6 +5,10 @@
       ultimoOkAt: null,
       periodo: '7',
       filtroModo: 'todas',
+      ordenFamilias: 'excel',
+      desplegadas: {},
+      diaEvoIdx: null,
+      ultimoTotalPintado: null,
       busqueda: '',
       rol: '',
       usuarioNombre: '',
@@ -24,7 +28,7 @@
       if (datos.rol) SL.rol = String(datos.rol).trim().toUpperCase();
     }
 
-    const INICIO_CACHE_ESQUEMA = '3';
+    const INICIO_CACHE_ESQUEMA = '4';
 
     function claveCacheInicioLocal(esquema) {
       let nombre = SL.usuarioNombre;
@@ -102,33 +106,90 @@
       });
     }
 
-    function renderSelloUltimaImportacion(data) {
+    function horaMadridDeIso(iso) {
+      const s = String(iso || '').trim();
+      if (!s) return '';
+      const ms = Date.parse(s);
+      if (Number.isFinite(ms)) {
+        try {
+          const partes = new Intl.DateTimeFormat('en-GB', {
+            timeZone: 'Europe/Madrid',
+            hour: '2-digit',
+            minute: '2-digit',
+            hourCycle: 'h23'
+          }).formatToParts(new Date(ms));
+          const hh = (partes.find(function (p) { return p.type === 'hour'; }) || {}).value || '';
+          const mm = (partes.find(function (p) { return p.type === 'minute'; }) || {}).value || '';
+          if (hh && mm) return hh + ':' + mm;
+        } catch (e) {}
+      }
+      const hm = s.match(/T(\d{2}:\d{2})/);
+      return hm ? hm[1] : '';
+    }
+
+    function fechaHoraMadridCorta(iso) {
+      const s = String(iso || '').trim();
+      if (!s) return '';
+      const ms = Date.parse(s);
+      if (Number.isFinite(ms)) {
+        try {
+          const partes = new Intl.DateTimeFormat('en-GB', {
+            timeZone: 'Europe/Madrid',
+            day: '2-digit',
+            month: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            hourCycle: 'h23'
+          }).formatToParts(new Date(ms));
+          const val = function (t) { return (partes.find(function (p) { return p.type === t; }) || {}).value || ''; };
+          const dd = val('day');
+          const mo = val('month');
+          const hh = val('hour');
+          const mm = val('minute');
+          if (dd && mo && hh && mm) return dd + '/' + mo + ' ' + hh + ':' + mm;
+        } catch (e) {}
+      }
+      const m = s.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/);
+      return m ? (m[3] + '/' + m[2] + ' ' + m[4]) : '';
+    }
+
+    function horaMasRecienteInicio(data) {
+      if (!data || typeof data !== 'object') return '';
+      const isoMov = String(data.ultimo_movimiento_hora || '').trim();
+      const infoImp = data.ultima_importacion && typeof data.ultima_importacion === 'object' ? data.ultima_importacion : null;
+      const isoImp = infoImp ? String(infoImp.fecha_hora || '').trim() : '';
+      const msMov = isoMov ? Date.parse(isoMov) : NaN;
+      const msImp = isoImp ? Date.parse(isoImp) : NaN;
+      if (Number.isFinite(msMov) && Number.isFinite(msImp)) {
+        return msImp >= msMov ? (horaMadridDeIso(isoImp) || String(infoImp.hora || '')) : horaMadridDeIso(isoMov);
+      }
+      if (Number.isFinite(msMov)) return horaMadridDeIso(isoMov);
+      if (Number.isFinite(msImp)) return horaMadridDeIso(isoImp) || String(infoImp.hora || '');
+      if (isoMov) return horaMadridDeIso(isoMov);
+      return infoImp && infoImp.hora ? String(infoImp.hora) : '';
+    }
+
+    function renderSelloUltimaImportacion(data, ahoraMs) {
       if (typeof document === 'undefined') return;
       const info = data && data.ultima_importacion;
-      const destinos = [
-        { refId: 'deskTotalDelta', id: 'inicioSelloImportacionDesk' },
-        { refId: 'mobTotalDelta', id: 'inicioSelloImportacionMob' }
-      ];
-      destinos.forEach(function (dest) {
-        const ref = document.getElementById(dest.refId);
-        let sello = document.getElementById(dest.id);
-        if (!sello && ref && ref.parentNode && info && info.hora) {
-          sello = document.createElement('span');
-          sello.id = dest.id;
-          sello.className = 'sl-cierre-sello';
-          sello.setAttribute('role', 'status');
-          ref.parentNode.insertBefore(sello, ref.nextSibling);
-        }
-        if (!sello) return;
-        if (!info || !info.hora) {
-          sello.textContent = '';
-          sello.classList.add('sl-hidden');
-          return;
-        }
-        sello.textContent = 'Última importación a las ' + String(info.hora);
-        sello.classList.toggle('sl-cierre-sello-otro-dia', Boolean(info.otro_dia));
-        sello.classList.remove('sl-hidden');
-      });
+      const ahora = Number.isFinite(Number(ahoraMs)) ? Number(ahoraMs) : Date.now();
+      const impMs = info && info.fecha_hora ? Date.parse(String(info.fecha_hora)) : NaN;
+      const haceMasDe12h = Number.isFinite(impMs) && (ahora - impMs) > (12 * 3600 * 1000);
+      let textoAviso = '';
+      if (haceMasDe12h) {
+        const ddMmHhMm = fechaHoraMadridCorta(info.fecha_hora)
+          || ((info.fecha ? fmtFechaDdMm(info.fecha) : '') + (info.hora ? (' ' + String(info.hora)) : '')).trim();
+        if (ddMmHhMm) textoAviso = 'Última importación: ' + ddMmHhMm;
+      }
+      const sello = document.getElementById('inicioSelloImportacionDesk');
+      if (!sello) return;
+      if (!textoAviso) {
+        sello.textContent = '';
+        sello.classList.add('sl-hidden');
+        return;
+      }
+      sello.textContent = textoAviso;
+      sello.classList.remove('sl-hidden');
     }
 
     const SIGLAS_LEGIBLES = new Set([
@@ -563,10 +624,11 @@
         ficha: 'navMobInicio',
         partida: 'navMobInicio',
         parte: 'btnParteMob',
-        movimientos: 'navMobMovimientos'
+        movimientos: 'navMobMovimientos',
+        cierre: 'navMobCierre'
       };
       const activoMob = mapaMob[vista] || 'navMobMas';
-      ['navMobInicio', 'btnParteMob', 'navMobMovimientos', 'navMobMas'].forEach(function (id) {
+      ['navMobInicio', 'btnParteMob', 'navMobMovimientos', 'navMobCierre', 'navMobMas'].forEach(function (id) {
         const el = document.getElementById(id);
         if (!el) return;
         if (id === activoMob) el.setAttribute('aria-current', 'page');
@@ -1818,103 +1880,118 @@
       return segmentos;
     }
 
-    function renderGraficoOrdenador() {
-      const serie = obtenerSerieVisible();
-      const svg = document.getElementById('deskCurveSvg');
-      const overlay = document.getElementById('deskCurveOverlay');
-      const axisStart = document.getElementById('deskAxisStart');
-      const axisEnd = document.getElementById('deskAxisEnd');
-      if (!svg || !overlay || serie.length === 0) return;
+    function textoMovimientoDiaInicio(d) {
+      if (!d || typeof d !== 'object') return 'sin movimientos';
+      const ent = Number(d.entradas !== undefined ? d.entradas : d.entran || 0);
+      const sal = Number(d.salidas !== undefined ? d.salidas : d.salen || 0);
+      const tieneSep = d.cambios_caja !== undefined || d.ajustes !== undefined;
+      const cam = tieneSep ? Number(d.cambios_caja || 0) : Number(d.cambios || 0);
+      const aju = tieneSep ? Number(d.ajustes || 0) : 0;
+      const partes = [];
+      if (ent !== 0) partes.push('entran ' + fmt(ent));
+      if (sal !== 0) partes.push('salen ' + fmt(sal));
+      if (cam !== 0) partes.push('cambios ' + fmtSigned(cam));
+      if (aju !== 0) partes.push('ajustes ' + fmtSigned(aju));
+      return partes.length > 0 ? partes.join(' · ') : 'sin movimientos';
+    }
 
-      const W = 600;
-      const H = 126;
-      const validStocks = serie
-        .filter(d => d && d.stock !== null && d.stock !== undefined)
-        .map(d => Number(d.stock || 0));
-      const maxStock = Math.max(1, validStocks.length > 0 ? Math.max.apply(null, validStocks) : 1);
-      const pts = serie.map((d, i) => {
-        if (!d || d.stock === null || d.stock === undefined) return null;
-        return [
-          (i + 0.5) * W / serie.length,
-          H - 8 - (Number(d.stock || 0) / maxStock) * (H - 22)
-        ];
-      });
-      const segmentos = construirSegmentosCurva(pts);
-      const lineParts = [];
-      const areaParts = [];
-      const puntosSueltos = [];
-      segmentos.forEach(seg => {
-        if (seg.length >= 2) {
-          const segLine = seg.map((p, k) => (k ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
-          lineParts.push(segLine);
-          areaParts.push(segLine + ' L' + seg[seg.length - 1][0].toFixed(1) + ' ' + H + ' L' + seg[0][0].toFixed(1) + ' ' + H + ' Z');
-        } else if (seg.length === 1) {
-          puntosSueltos.push(seg[0]);
-        }
-      });
-      const lineD = lineParts.join(' ');
-      const areaD = areaParts.join(' ');
-
-      svg.innerHTML =
-        '<defs><linearGradient id="sl-area" x1="0" y1="0" x2="0" y2="1">' +
-        '<stop offset="0" stop-color="#F2553D" stop-opacity=".22"></stop>' +
-        '<stop offset="1" stop-color="#F2553D" stop-opacity="0"></stop>' +
-        '</linearGradient></defs>' +
-        (areaD ? '<path class="sl-fill" d="' + areaD + '" fill="url(#sl-area)"></path>' : '') +
-        (lineD ? '<path class="sl-draw" d="' + lineD + '" fill="none" stroke="#F2553D" stroke-width="1.75" vector-effect="non-scaling-stroke" stroke-linejoin="round"></path>' : '') +
-        puntosSueltos.map(p => '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="3.5" fill="#F2553D" stroke="#09090B" stroke-width="2"></circle>').join('');
-
-      if (SL.hoverIdx === null || SL.hoverIdx >= serie.length) {
-        let lastValid = serie.length - 1;
-        for (let i = serie.length - 1; i >= 0; i--) {
-          if (pts[i]) { lastValid = i; break; }
-        }
-        SL.hoverIdx = lastValid;
+    function renderResumenLineaInicio(diaSeleccionado) {
+      const lineaEl = document.getElementById('inicioResumenLinea');
+      const deltaHoyEl = document.getElementById('inicioDeltaHoy');
+      const deskDelta = document.getElementById('deskTotalDelta');
+      if (!SL.inicio) return;
+      if (diaSeleccionado) {
+        const esHoy = diaSeleccionado.fecha === SL.inicio.fecha_referencia;
+        const etq = esHoy ? 'Hoy' : fmtFechaDdMm(diaSeleccionado.fecha);
+        const stockStr = diaSeleccionado.stock !== null && diaSeleccionado.stock !== undefined
+          ? (fmt(diaSeleccionado.stock) + ' cj')
+          : 'Sin datos';
+        const movStr = textoMovimientoDiaInicio(diaSeleccionado);
+        if (deltaHoyEl) deltaHoyEl.textContent = etq + ' · ' + stockStr + ' · ';
+        if (deskDelta) deskDelta.textContent = movStr;
+        return;
       }
+      const resumen = SL.inicio.resumen_hoy;
+      const dias = Array.isArray(SL.inicio.ultimos_dias) ? SL.inicio.ultimos_dias : [];
+      const ayer = dias.length > 1 ? dias[1] : null;
+      if (resumen && typeof resumen === 'object') {
+        const hoyTxt = textoMovimientoDiaInicio(resumen);
+        if (deltaHoyEl) deltaHoyEl.textContent = 'Hoy ';
+        if (deskDelta) {
+          deskDelta.textContent = hoyTxt + (ayer ? (' · ayer ' + textoMovimientoDiaInicio(ayer)) : '');
+        }
+      } else if (lineaEl) {
+        if (deltaHoyEl) deltaHoyEl.textContent = calcularDeltaSemanal(SL.inicio.serie, SL.inicio.fecha_inicio_datos).texto;
+        if (deskDelta) deskDelta.textContent = '';
+      }
+    }
 
-      overlay.innerHTML = '';
-
-      serie.forEach((d, i) => {
-        const activo = i === SL.hoverIdx;
-        const slot = document.createElement('div');
-        slot.className = 'sl2-chart-slot';
-        slot.addEventListener('mouseenter', function () {
-          if (SL.hoverIdx !== i) {
-            SL.hoverIdx = i;
-            renderGraficoOrdenador();
+    function renderRepartoStrip() {
+      const strip = document.getElementById('inicioRepartoStrip');
+      if (!strip || !SL.inicio) return;
+      const vars = Array.isArray(SL.inicio.variedades) ? SL.inicio.variedades : [];
+      const segs = [];
+      vars.forEach(function (v) {
+        if (!v || Number(v.cajas || 0) <= 0) return;
+        const tipos = Array.isArray(v.tipos) && v.tipos.length > 0
+          ? v.tipos
+          : [{ tipo: nombreLegible(v.grupo), color: v.color || '#71757E', cajas: Number(v.cajas || 0) }];
+        tipos.forEach(function (t) {
+          if (Number(t.cajas || 0) > 0) {
+            const colSeg = t.color || v.color || '#71757E';
+            segs.push('<span class="sl3-reparto-seg" style="flex:' + Math.max(1, Math.round(Number(t.cajas))) + ' 1 0;background:' + esc(colSeg) + '"></span>');
           }
         });
+      });
+      strip.innerHTML = segs.join('');
+    }
 
-        if (activo) {
-          const tipX = i > serie.length - 4 ? '-94%' : (i < 2 ? '-6%' : '-50%');
-          const tieneDato = Boolean(pts[i]);
-          const yPx = tieneDato ? pts[i][1].toFixed(1) : null;
-          const ent = Number(d.entradas || 0);
-          const sal = Number(d.salidas || 0);
-          const tieneSep = d.cambios_caja !== undefined || d.ajustes !== undefined;
-          const cam = tieneSep ? Number(d.cambios_caja || 0) : Number(d.cambios || 0);
-          const aju = tieneSep ? Number(d.ajustes || 0) : 0;
-          const partesTip = [fmtFechaDdMm(d.fecha)];
-          if (tieneDato) {
-            partesTip.push(fmt(d.stock) + ' cj');
-            if (ent !== 0) partesTip.push('entran ' + fmt(ent));
-            if (sal !== 0) partesTip.push('salen ' + fmt(sal));
-            if (cam !== 0) partesTip.push('cambios ' + fmtSigned(cam));
-            if (aju !== 0) partesTip.push('ajustes ' + fmtSigned(aju));
-          } else {
-            partesTip.push('Sin datos');
-          }
-          slot.innerHTML =
-            '<div class="sl2-chart-guide"></div>' +
-            (tieneDato ? '<div class="sl2-chart-dot" style="top:' + yPx + 'px"></div>' : '') +
-            '<div class="sl2-chart-tip" style="transform:translate(' + tipX + ',-100%)">' +
-            esc(partesTip.join(' · ')) + '</div>';
-        }
-        overlay.appendChild(slot);
+    function renderGraficoOrdenador() {
+      const serieCompleta = (SL.inicio && Array.isArray(SL.inicio.serie)) ? SL.inicio.serie : [];
+      const serie = serieCompleta.slice(-7).filter(function (d) { return d && d.stock !== null && d.stock !== undefined; });
+      const svg = document.getElementById('deskCurveSvg');
+      const datesWrap = document.getElementById('inicioEvoDates');
+      if (!svg || serie.length === 0) return;
+
+      const W = 350;
+      const H = 56;
+      const maxStock = Math.max(1, Math.max.apply(null, serie.map(function (d) { return Number(d.stock || 0); })));
+      const minStock = Math.min.apply(null, serie.map(function (d) { return Number(d.stock || 0); }));
+      const rango = Math.max(1, maxStock - minStock);
+      const pts = serie.map(function (d, i) {
+        const x = serie.length === 1 ? W / 2 : (4 + (i * (W - 8) / (serie.length - 1)));
+        const normY = rango === 0 ? 0.5 : (Number(d.stock || 0) - minStock) / rango;
+        const y = 50 - normY * 42;
+        return [x, y];
       });
 
-      if (axisStart) axisStart.textContent = fmtFechaDdMm(serie[0].fecha);
-      if (axisEnd) axisEnd.textContent = fmtFechaDdMm(serie[serie.length - 1].fecha);
+      const activeIdx = (SL.diaEvoIdx !== null && SL.diaEvoIdx >= 0 && SL.diaEvoIdx < serie.length)
+        ? SL.diaEvoIdx
+        : (serie.length - 1);
+      const lineD = pts.map(function (p, i) { return (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1); }).join(' ');
+      const ptAct = pts[activeIdx];
+
+      svg.setAttribute('aria-label', 'Cajas en cámara de ' + fmtFechaDdMm(serie[0].fecha) + ' a hoy: de ' + fmt(serie[0].stock) + ' a ' + fmt(serie[serie.length - 1].stock));
+      svg.innerHTML =
+        (pts.length >= 2 ? '<path class="sl3-evo-path" d="' + lineD + '"></path>' : '') +
+        (ptAct ? '<circle class="sl3-evo-dot" cx="' + ptAct[0].toFixed(1) + '" cy="' + ptAct[1].toFixed(1) + '" r="3.5"></circle>' : '');
+
+      if (datesWrap) {
+        const fechaHoy = SL.inicio && SL.inicio.fecha_referencia ? SL.inicio.fecha_referencia : '';
+        datesWrap.innerHTML = serie.map(function (d, i) {
+          const etq = d.fecha === fechaHoy ? 'Hoy' : fmtFechaDdMm(d.fecha);
+          const activo = i === activeIdx;
+          return '<button type="button" class="sl3-evo-day-btn' + (activo ? ' is-active' : '') + '" data-evo-idx="' + i + '">' + esc(etq) + '</button>';
+        }).join('');
+        datesWrap.querySelectorAll('[data-evo-idx]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const idx = Number(btn.getAttribute('data-evo-idx'));
+            SL.diaEvoIdx = idx;
+            renderGraficoOrdenador();
+            renderResumenLineaInicio(idx === serie.length - 1 ? null : serie[idx]);
+          });
+        });
+      }
     }
 
     function renderUltimosDias() {
@@ -2108,28 +2185,39 @@
 
     function renderFilaSacarPrimero(v) {
       const nombre = nombreLegible(v.grupo || '');
-      const color = String(v.color || '#60A5FA');
+      const tipos = Array.isArray(v.tipos) ? v.tipos : [];
       const umbral = Number(v.umbral_dias || v.dias_aviso || 4);
-      const partidasAntiguas = (Array.isArray(v.partidas) ? v.partidas : [])
-        .filter(function (p) { return Number(p.dias || 0) >= umbral && Number(p.cajas || 0) > 0; });
-      const basePartidas = partidasAntiguas.length > 0 ? partidasAntiguas : (Array.isArray(v.partidas) ? v.partidas : []);
+      const todasPartidas = Array.isArray(v.partidas) ? v.partidas : [];
+      const partidasMismaFecha = v.sale_primero
+        ? todasPartidas.filter(function (p) { return p && p.fecha === v.sale_primero && Number(p.cajas || 0) !== 0; })
+        : [];
+      const partidasAntiguas = partidasMismaFecha.length > 0
+        ? partidasMismaFecha
+        : todasPartidas.filter(function (p) { return p && p.fecha && Number(p.dias || 0) >= umbral && Number(p.cajas || 0) !== 0; });
+      const basePartidas = partidasAntiguas.length > 0 ? partidasAntiguas : todasPartidas;
+      const tipoAnt = tipos.find(function (t) { return t && t.sale_primero === v.sale_primero; }) || tipos[0] || null;
+      const color = String((tipoAnt && tipoAnt.color) || v.color || '#71757E');
       const calResumen = resumenCalibresInicio({ grupo: v.grupo, partidas: basePartidas }).split(' · ')[0] || '';
       const fechaAnt = v.sale_primero ? ('del ' + fmtFechaDdMm(v.sale_primero)) : '';
-      const subtitulo = [calResumen, fechaAnt].filter(Boolean).join(' · ') || '—';
+      const prefTipo = (tipoAnt && tipos.length > 1 && tipoAnt.tipo) ? (tipoAnt.tipo + ' ') : '';
+      const subtitulo = [prefTipo + calResumen, fechaAnt].map(function (s) { return s.trim(); }).filter(Boolean).join(' · ') || '—';
       const diasNum = Math.round(Number(v.dias || 0));
       const diasTxt = diasNum === 0 ? '—' : fmtDias(diasNum);
-      const cajasNum = Math.round(Number(v.cajas || 0));
+      const cajasPartida = partidasAntiguas.length > 0
+        ? partidasAntiguas.reduce(function (acc, p) { return acc + Number(p.cajas || 0); }, 0)
+        : Number(v.cajas || 0);
+      const cajasNum = Math.round(cajasPartida);
       const cajasTxt = cajasNum === 0 ? '—' : (cajasNum < 0 ? fmtSigned(cajasNum) : fmt(cajasNum));
       return (
-        '<button type="button" class="sl2-var-row" data-sacar-grupo="' + esc(v.grupo || '') + '">' +
-        '<span class="sl2-var-icon" style="--sl2-accent:' + esc(color) + '" aria-hidden="true">' + esc(iconoInicialInicio(nombre)) + '</span>' +
-        '<span>' +
-        '<span class="sl2-var-name txt-corte">' + esc(nombre) + '</span>' +
-        '<span class="sl2-var-sub txt-corte">' + esc(subtitulo) + '</span>' +
+        '<button type="button" class="sl3-sacar-row" data-sacar-grupo="' + esc(v.grupo || '') + '">' +
+        '<span class="sl3-dot is-lg" style="background:' + esc(color) + '" aria-hidden="true"></span>' +
+        '<span class="sl3-sacar-copy">' +
+        '<span class="sl3-sacar-name txt-corte">' + esc(nombre) + '</span>' +
+        '<span class="sl3-sacar-sub txt-corte">' + esc(subtitulo) + '</span>' +
         '</span>' +
-        '<span class="sl2-var-right">' +
-        '<span class="sl2-var-age is-old">' + esc(diasTxt) + '</span>' +
-        '<span class="sl2-var-age">' + esc(cajasTxt) + '</span>' +
+        '<span class="sl3-sacar-right">' +
+        '<span class="sl3-sacar-days">' + esc(diasTxt) + '</span>' +
+        '<span class="sl3-sacar-cajas">' + esc(cajasTxt) + '</span>' +
         '</span>' +
         '</button>'
       );
@@ -2154,7 +2242,7 @@
         meta.textContent = conAviso.length > 0 ? (conAviso.length === 1 ? '1 variedad' : conAviso.length + ' variedades') : '';
       }
       if (conAviso.length === 0) {
-        cont.innerHTML = '<div class="sl2-muted">Todo al día</div>';
+        cont.innerHTML = '<div class="sl3-muted">Todo al día</div>';
         return;
       }
       cont.innerHTML = conAviso.map(renderFilaSacarPrimero).join('');
@@ -2165,23 +2253,105 @@
       });
     }
 
-    function renderVariedades() {
-      const vars = (SL.inicio && Array.isArray(SL.inicio.variedades)) ? SL.inicio.variedades : [];
+    function renderFamiliaV3(v, maxCajasFamilia) {
+      const nombre = nombreLegible(v.grupo);
+      const umbral = Number(v.umbral_dias || v.dias_aviso || 4);
+      const esAntigua = Boolean(v.aviso_antiguedad || Number(v.dias || 0) >= umbral);
+      const tipos = Array.isArray(v.tipos) && v.tipos.length > 0
+        ? v.tipos
+        : [{
+          tipo: nombre,
+          color: String(v.color || '#71757E'),
+          cajas: Number(v.cajas || 0),
+          calibres: calcularDesgloseArticulos(v).map(function (it) {
+            return { calibre: etiquetaArticuloEnVariedad(it.articulo, v.grupo) || 'S/C', cajas: Number(it.cajas || 0) };
+          })
+        }];
+      const variosTipos = tipos.length > 1;
+      const claveGrupo = String(v.grupo || '');
+      const abierta = Boolean(variosTipos && SL.desplegadas[claveGrupo]);
+      const cajasTxt = Number(v.cajas || 0) === 0 ? '—' : fmt(v.cajas);
+      const badgeAnt = esAntigua && v.sale_primero
+        ? '<span class="sl3-fam-old">' + esc(fmtFechaDdMm(v.sale_primero) + ' · ' + fmtDias(v.dias)) + '</span>'
+        : '';
 
-      const recientes = document.getElementById('mobVariedadesRecientes');
-      if (recientes) {
-        let lista = [];
-        try { lista = JSON.parse(localStorage.getItem('sl_variedades_recientes_v1') || '[]'); } catch (e) {}
-        const existentes = Array.isArray(lista) ? lista.filter(function (grupo) { return vars.some(function (v) { return normalizarBusqueda(v.grupo) === normalizarBusqueda(grupo); }); }).slice(0, 3) : [];
-        recientes.innerHTML = existentes.map(function (grupo) {
-          const v = vars.find(function (item) { return normalizarBusqueda(item.grupo) === normalizarBusqueda(grupo); });
-          return '<button type="button" class="sl2-recent-chip" data-grupo-reciente="' + esc(v.grupo) + '">' + esc(nombreLegible(v.grupo)) + '</button>';
-        }).join('');
-        recientes.classList.toggle('sl-hidden', existentes.length === 0);
-        recientes.querySelectorAll('[data-grupo-reciente]').forEach(function (btn) { btn.addEventListener('click', function () { abrirFichaVariedad(btn.getAttribute('data-grupo-reciente')); }); });
+      const renderBarraFn = (typeof window !== 'undefined' && window.SLComun && typeof window.SLComun.renderBarra === 'function')
+        ? window.SLComun.renderBarra
+        : function () { return ''; };
+
+      let barraHtml = '';
+      if (variosTipos) {
+        const partesTipos = tipos.map(function (t) {
+          return { etiqueta: t.tipo, cajas: Number(t.cajas || 0), color: t.color || '#71757E', tono: 0 };
+        });
+        barraHtml = renderBarraFn(partesTipos, { maxCajas: maxCajasFamilia });
+      } else {
+        const t0 = tipos[0];
+        const col0 = String(t0.color || v.color || '#71757E');
+        const cals = Array.isArray(t0.calibres) && t0.calibres.length > 0
+          ? t0.calibres
+          : [{ calibre: 'Total', cajas: Number(v.cajas || 0) }];
+        const partesCal = cals.map(function (c, idx) {
+          return { etiqueta: c.calibre, cajas: Number(c.cajas || 0), color: col0, tono: Math.min(idx, 3) };
+        });
+        barraHtml = renderBarraFn(partesCal, { maxCajas: maxCajasFamilia });
       }
 
-      const filtradas = filtrarVariedades(vars, { filtroModo: 'todas', busqueda: SL.busqueda });
+      const chevronHtml = variosTipos
+        ? '<span class="sl3-chevron" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"></path></svg></span>'
+        : '';
+
+      let subHtml = '';
+      if (variosTipos && abierta) {
+        const maxTipo = Math.max(1, Math.max.apply(null, tipos.map(function (t) { return Number(t.cajas || 0); })));
+        subHtml = '<div class="sl3-expand-body">' + tipos.map(function (t) {
+          const cals = Array.isArray(t.calibres) && t.calibres.length > 0
+            ? t.calibres
+            : [{ calibre: 'S/C', cajas: Number(t.cajas || 0) }];
+          const colTipoSub = t.color || '#71757E';
+          const partesSub = cals.map(function (c, idx) {
+            return { etiqueta: c.calibre, cajas: Number(c.cajas || 0), color: colTipoSub, tono: Math.min(idx, 3) };
+          });
+          return (
+            '<button type="button" class="sl3-tipo-btn" data-var-grupo="' + esc(claveGrupo) + '">' +
+            '<div class="sl3-tipo-head">' +
+            '<span class="sl3-tipo-name-wrap"><span class="sl3-dot" style="background:' + esc(colTipoSub) + '" aria-hidden="true"></span><span class="sl3-tipo-name txt-corte">' + esc(t.tipo) + '</span></span>' +
+            '<span class="sl3-tipo-num">' + esc(fmt(t.cajas)) + '</span>' +
+            '</div>' +
+            renderBarraFn(partesSub, { maxCajas: maxTipo, tamano: 'sm' }) +
+            '</button>'
+          );
+        }).join('') + '</div>';
+      }
+
+      const dataAttr = variosTipos
+        ? ('data-expand-grupo="' + esc(claveGrupo) + '" aria-expanded="' + (abierta ? 'true' : 'false') + '"')
+        : ('data-var-grupo="' + esc(claveGrupo) + '"');
+
+      return (
+        '<div class="sl3-fam-item' + (abierta ? ' is-open' : '') + '">' +
+        '<button type="button" class="sl3-fam-btn" ' + dataAttr + '>' +
+        '<div class="sl3-fam-head">' +
+        '<span class="sl3-fam-title-wrap"><span class="sl3-fam-name txt-corte">' + esc(nombre) + '</span>' + badgeAnt + '</span>' +
+        '<span class="sl3-fam-right"><span class="sl3-fam-total">' + esc(cajasTxt) + '</span>' + chevronHtml + '</span>' +
+        '</div>' +
+        barraHtml +
+        '</button>' +
+        subHtml +
+        '</div>'
+      );
+    }
+
+    function renderVariedades() {
+      const vars = (SL.inicio && Array.isArray(SL.inicio.variedades)) ? SL.inicio.variedades : [];
+      const filtradas = filtrarVariedades(vars, { filtroModo: 'todas', busqueda: SL.busqueda }).slice();
+      if (SL.ordenFamilias === 'antiguedad') {
+        filtradas.sort(function (a, b) {
+          if (Number(b.dias || 0) !== Number(a.dias || 0)) return Number(b.dias || 0) - Number(a.dias || 0);
+          return Number(b.cajas || 0) - Number(a.cajas || 0);
+        });
+      }
+
       const countEl = document.getElementById('inicioVarCount');
       if (countEl) {
         countEl.textContent = vars.length === 1 ? '1 con stock' : (vars.length + ' con stock');
@@ -2190,37 +2360,20 @@
       const body = document.getElementById('inicioVariedadesBody');
       if (body) {
         if (filtradas.length === 0) {
-          body.innerHTML = '<div class="sl2-muted">Ninguna variedad coincide con la búsqueda.</div>';
+          body.innerHTML = '<div class="sl3-muted">Ninguna variedad coincide con la búsqueda.</div>';
         } else {
-          body.innerHTML = filtradas.map(function (v) {
-            const nombre = nombreLegible(v.grupo);
-            const color = String(v.color || '#60A5FA');
-            const umbral = Number(v.umbral_dias || v.dias_aviso || 4);
-            const esAntigua = Boolean(v.aviso_antiguedad || Number(v.dias || 0) >= umbral);
-            const ageBar = (v.partidas || []).map(function (p) {
-              const old = Number(p.dias || 0) >= umbral;
-              return '<span class="' + (old ? 'is-old' : '') + '" style="flex:' + Math.max(1, Number(p.cajas || 0)) + ' 1 0"></span>';
-            }).join('');
-            const cajasTxt = Number(v.cajas || 0) === 0 ? '—' : fmt(v.cajas);
-            const ageTxt = v.sale_primero ? fmtFechaDdMm(v.sale_primero) : '—';
-            return (
-              '<button type="button" class="sl2-var-row" data-var-grupo="' + esc(v.grupo) + '">' +
-              '<span class="sl2-var-icon" style="--sl2-accent:' + esc(color) + '" aria-hidden="true">' + esc(iconoInicialInicio(nombre)) + '</span>' +
-              '<span>' +
-              '<span class="sl2-var-name txt-corte">' + esc(nombre) + '</span>' +
-              '<span class="sl2-var-sub txt-corte">' + esc(resumenCalibresInicio(v)) + '</span>' +
-              '<span class="sl2-age-bar" aria-hidden="true">' + ageBar + '</span>' +
-              '</span>' +
-              '<span class="sl2-var-right">' +
-              '<span class="sl2-var-total">' + esc(cajasTxt) + '</span>' +
-              '<span class="sl2-var-age' + (esAntigua ? ' is-old' : '') + '">' + esc(ageTxt) + '</span>' +
-              '</span>' +
-              '</button>'
-            );
-          }).join('');
+          const maxCajas = Math.max(1, Math.max.apply(null, filtradas.map(function (v) { return Number(v.cajas || 0); })));
+          body.innerHTML = filtradas.map(function (v) { return renderFamiliaV3(v, maxCajas); }).join('');
           body.querySelectorAll('[data-var-grupo]').forEach(function (btn) {
             btn.addEventListener('click', function () {
               abrirFichaVariedad(btn.getAttribute('data-var-grupo'));
+            });
+          });
+          body.querySelectorAll('[data-expand-grupo]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+              const g = btn.getAttribute('data-expand-grupo');
+              SL.desplegadas[g] = !SL.desplegadas[g];
+              renderVariedades();
             });
           });
         }
@@ -2631,9 +2784,11 @@
     }
 
     function renderInicio(data, opciones) {
+      const totalAnterior = SL.ultimoTotalPintado;
       SL.inicio = data;
       SL.ultimoOkAt = new Date();
       SL.hoverIdx = null;
+      SL.diaEvoIdx = null;
       if (window.SLCierre) window.SLCierre.renderInicio(data);
       const silencioso = Boolean(opciones && opciones.silencioso);
 
@@ -2646,59 +2801,36 @@
         mostrarEstadoExistencias('datos');
       }
 
+      const horaDato = horaMasRecienteInicio(data);
       const saludoEl = document.getElementById('inicioSaludo');
-      if (saludoEl) saludoEl.textContent = formatearFechaSaludo(data.fecha_referencia);
-
-      const actEl = document.getElementById('inicioActualizado');
-      if (actEl) {
-        const hmMov = String(data.ultimo_movimiento_hora || '').match(/T(\d{2}:\d{2})/);
-        const horaDato = (hmMov && hmMov[1]) || (data.ultima_importacion && data.ultima_importacion.hora) || '';
-        actEl.textContent = horaDato ? ('Datos de las ' + horaDato) : '';
+      if (saludoEl) {
+        const fechaTxt = formatearFechaSaludo(data.fecha_referencia);
+        saludoEl.textContent = horaDato ? (fechaTxt + ' · datos de las ' + horaDato) : fechaTxt;
       }
 
       const deskTotal = document.getElementById('deskTotalNum');
-      if (deskTotal) deskTotal.textContent = fmt(data.total);
-
-      const deltaHoyEl = document.getElementById('inicioDeltaHoy');
-      const resumen = data.resumen_hoy;
-      if (deltaHoyEl) {
-        if (resumen && typeof resumen === 'object') {
-          const tieneSepHoy = resumen.cambios_caja !== undefined || resumen.ajustes !== undefined;
-          const extraHoy = tieneSepHoy
-            ? (Number(resumen.cambios_caja || 0) + Number(resumen.ajustes || 0))
-            : Number(resumen.cambios || 0);
-          const neto = Math.round(Number(resumen.entran || 0) - Number(resumen.salen || 0) + extraHoy);
-          deltaHoyEl.textContent = neto === 0 ? 'Sin variación hoy' : (fmtSigned(neto) + ' hoy');
-          deltaHoyEl.classList.toggle('sl2-is-in', neto > 0);
+      if (deskTotal) {
+        if (window.SLAnim && typeof window.SLAnim.contar === 'function') {
+          window.SLAnim.contar(deskTotal, data.total, 'inicio');
         } else {
-          deltaHoyEl.textContent = calcularDeltaSemanal(data.serie, data.fecha_inicio_datos).texto;
+          deskTotal.textContent = fmt(data.total);
+        }
+        if (totalAnterior !== null && totalAnterior !== Number(data.total || 0) && window.SLAnim && typeof window.SLAnim.resaltar === 'function') {
+          window.SLAnim.resaltar(deskTotal);
         }
       }
+      SL.ultimoTotalPintado = Number(data.total || 0);
 
-      const deskDelta = document.getElementById('deskTotalDelta');
-      if (deskDelta) {
-        if (resumen && typeof resumen === 'object') {
-          const partes = [];
-          const ent = Number(resumen.entran || 0);
-          const sal = Number(resumen.salen || 0);
-          const tieneSepHoy = resumen.cambios_caja !== undefined || resumen.ajustes !== undefined;
-          const cam = tieneSepHoy ? Number(resumen.cambios_caja || 0) : Number(resumen.cambios || 0);
-          const aju = tieneSepHoy ? Number(resumen.ajustes || 0) : 0;
-          if (ent !== 0) partes.push('entran ' + fmt(ent));
-          if (sal !== 0) partes.push('salen ' + fmt(sal));
-          if (cam !== 0) partes.push('cambios ' + fmtSigned(cam));
-          if (aju !== 0) partes.push('ajustes ' + fmtSigned(aju));
-          deskDelta.textContent = partes.length > 0 ? partes.join(' · ') : 'Hoy sin movimientos';
-        } else {
-          deskDelta.textContent = '';
-        }
-      }
-      renderSelloUltimaImportacion(data);
-
+      renderResumenLineaInicio(null);
+      renderSelloUltimaImportacion(data, opciones && opciones.ahoraMs);
+      renderRepartoStrip();
       renderGraficoOrdenador();
       renderUltimosDias();
       renderIndicadores();
       renderVariedades();
+      if (window.SLAnim && typeof window.SLAnim.aparecer === 'function') {
+        window.SLAnim.aparecer(document.getElementById('contenidoExistencias'));
+      }
     }
 
     function cargarInicio(opciones) {
@@ -2847,13 +2979,31 @@
       const btnBuscarDesk = document.getElementById('btnBuscarGlobalDesk');
       if (btnBuscarDesk) btnBuscarDesk.addEventListener('click', function () { abrirBuscar(''); });
 
-      // Navegación móvil V2 y hoja «Más»
+      // Navegación móvil V3 y hoja «Más»
       const navMobInicio = document.getElementById('navMobInicio');
       if (navMobInicio) navMobInicio.addEventListener('click', volverAExistencias);
       const navMobMov = document.getElementById('navMobMovimientos');
       if (navMobMov) navMobMov.addEventListener('click', function () { abrirMovimientos(); });
+      const navMobCierre = document.getElementById('navMobCierre');
+      if (navMobCierre) navMobCierre.addEventListener('click', abrirCierre);
       const navMobMas = document.getElementById('navMobMas');
       if (navMobMas) navMobMas.addEventListener('click', abrirHojaMas);
+      const btnBuscarInicioMob = document.getElementById('btnBuscarInicioMob');
+      if (btnBuscarInicioMob) btnBuscarInicioMob.addEventListener('click', function () { abrirBuscar(''); });
+      const inicioCierreLinea = document.getElementById('inicioCierreLinea');
+      if (inicioCierreLinea) inicioCierreLinea.addEventListener('click', abrirCierre);
+      const ordenGroup = document.getElementById('inicioOrdenGroup');
+      if (ordenGroup) {
+        ordenGroup.querySelectorAll('[data-orden]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            SL.ordenFamilias = btn.getAttribute('data-orden') || 'excel';
+            ordenGroup.querySelectorAll('[data-orden]').forEach(function (b) {
+              b.setAttribute('aria-pressed', b.getAttribute('data-orden') === SL.ordenFamilias ? 'true' : 'false');
+            });
+            renderVariedades();
+          });
+        });
+      }
       const hojaMasBackdrop = document.getElementById('hojaMasBackdrop');
       if (hojaMasBackdrop) hojaMasBackdrop.addEventListener('click', cerrarHojaMas);
       const btnCerrarHojaMas = document.getElementById('btnCerrarHojaMas');
@@ -3158,6 +3308,7 @@
       abrirHojaMas,
       cerrarHojaMas,
       renderFilaSacarPrimero,
+      renderVariedades,
       renderUltimosDias,
       INICIO_CACHE_ESQUEMA,
       claveCacheInicioLocal,

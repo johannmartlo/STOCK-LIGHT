@@ -189,7 +189,7 @@ test('9. Interfaz presenta una confirmación única y conserva las señales de T
   assert.match(html, />Importar todo</);
   assert.match(app, /apiPrevisualizarLote/);
   assert.match(app, /apiConfirmarLote/);
-  assert.match(app, /Última importación a las/);
+  assert.match(app, /Última importación:/);
   assert.match(api, /apiPrevisualizarLote/);
   assert.match(api, /apiConfirmarLote/);
 });

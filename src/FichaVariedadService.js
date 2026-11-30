@@ -6,7 +6,8 @@ const FICHA_FECHAS_NODE = typeof module !== 'undefined' && module.exports ? requ
 const FICHA_ORDEN_NODE = typeof module !== 'undefined' && module.exports ? require('./OrdenExistencias') : null;
 const FICHA_CALIBRE_NODE = typeof module !== 'undefined' && module.exports ? require('./CalibreCategoria') : null;
 const FICHA_NOMBRES_NODE = typeof module !== 'undefined' && module.exports ? require('./NombresLegibles') : null;
-const FICHA_ESQUEMA = '4';
+const FICHA_TIPOS_NODE = typeof module !== 'undefined' && module.exports ? require('./Tipos') : null;
+const FICHA_ESQUEMA = '5';
 
 function _fichaNormalizar_(valor) {
   return String(valor === null || valor === undefined ? '' : valor)
@@ -162,8 +163,15 @@ class FichaVariedadService {
     }
 
     if (this.repo && typeof this.repo.preloadTables === 'function') {
-      this.repo.preloadTables(['MOVIMIENTOS', 'CAPAS_FIFO', 'REPROCESOS', 'REPROCESO_LINEAS', 'DOCUMENTOS', 'CONSUMOS_FIFO', 'CATALOGO', 'REGLAS_CLASIFICACION', 'AGRUPACIONES', 'CUADRE_LINEAS']);
+      this.repo.preloadTables(['MOVIMIENTOS', 'CAPAS_FIFO', 'REPROCESOS', 'REPROCESO_LINEAS', 'DOCUMENTOS', 'CONSUMOS_FIFO', 'CATALOGO', 'REGLAS_CLASIFICACION', 'AGRUPACIONES', 'CUADRE_LINEAS', 'PARTE_LINEAS']);
     }
+    const parteLineasRaw = Array.isArray(options.lineasParte)
+      ? options.lineasParte
+      : (this.repo && typeof this.repo.getParteLineas === 'function' ? (() => { try { return this.repo.getParteLineas() || []; } catch (e) { return []; } })() : []);
+    const compilarTiposFn = FICHA_TIPOS_NODE ? FICHA_TIPOS_NODE.compilarReglasParte_ : (typeof compilarReglasParte_ === 'function' ? compilarReglasParte_ : null);
+    const tipoArtFn = FICHA_TIPOS_NODE ? FICHA_TIPOS_NODE.tipoDeArticulo_ : (typeof tipoDeArticulo_ === 'function' ? tipoDeArticulo_ : null);
+    const agruparTiposFn = FICHA_TIPOS_NODE ? FICHA_TIPOS_NODE.agruparTiposDePartidas_ : (typeof agruparTiposDePartidas_ === 'function' ? agruparTiposDePartidas_ : null);
+    const reglasParteComp = compilarTiposFn ? compilarTiposFn(parteLineasRaw) : null;
     const inicio = this._inicio_();
     const resumen = inicio ? inicio.obtenerInicio({ hoy, incluirCierre: false }) : { variedades: [], total: 0, ultimo_movimiento_hora: '' };
     const variedad = (resumen.variedades || []).find(v => _fichaNormalizar_(v.grupo) === _fichaNormalizar_(solicitado));
@@ -178,19 +186,27 @@ class FichaVariedadService {
     const porFecha = new Map();
     const principalEnvase = new Map();
     const capasPorFecha = new Map();
+    const tiposVariedad = agruparTiposFn ? agruparTiposFn(variedad.grupo, capas, reglasParteComp) : [];
+    const variosTipos = tiposVariedad.length > 1;
     for (const capa of capas) {
       const fecha = _fichaFecha_(capa.fecha);
       const extraido = _fichaCalibre_(capa.articulo);
       const categoria = String(extraido.categoria || '');
       const calibre = String(extraido.calibre || 'S/C');
-      const key = `${categoria}\u0000${calibre}`;
+      const infoTipo = tipoArtFn ? tipoArtFn(variedad.grupo, capa.articulo, capa.envase, reglasParteComp) : { tipo: 'Otros', color: '#71757E' };
+      const key = variosTipos ? `${infoTipo.tipo}\u0000${categoria}\u0000${calibre}` : `${categoria}\u0000${calibre}`;
       let item = categorias.get(key);
       if (!item) {
-        item = { categoria, calibre, cajas: 0, articulo: capa.articulo, envase: capa.envase, fechas: new Map() };
+        item = { tipo: infoTipo.tipo, color: infoTipo.color, categoria, calibre, cajas: 0, articulo: capa.articulo, envase: capa.envase, fechas: new Map() };
         categorias.set(key, item);
       }
       item.cajas += Number(capa.cajas || 0);
-      if (fecha) item.fechas.set(fecha, (item.fechas.get(fecha) || 0) + Number(capa.cajas || 0));
+      if (fecha) {
+        const fKey = `${fecha}\u0000${infoTipo.tipo}`;
+        const prev = item.fechas.get(fKey) || { fecha, tipo: infoTipo.tipo, color: infoTipo.color, cajas: 0 };
+        prev.cajas += Number(capa.cajas || 0);
+        item.fechas.set(fKey, prev);
+      }
       if (fecha) porFecha.set(fecha, (porFecha.get(fecha) || 0) + Number(capa.cajas || 0));
       principalEnvase.set(capa.envase, (principalEnvase.get(capa.envase) || 0) + Number(capa.cajas || 0));
       if (!capasPorFecha.has(fecha)) capasPorFecha.set(fecha, []);
@@ -200,19 +216,31 @@ class FichaVariedadService {
     const filas = [...categorias.values()].sort((a, b) => _fichaComparar_(a, b));
     const variasCategorias = new Set(filas.map(item => item.categoria)).size > 1;
     const calibres = filas.map(item => ({
+      tipo: item.tipo,
+      color: item.color,
       categoria: item.categoria,
       calibre: item.calibre,
       etiqueta: _fichaEtiquetaCalibre_(item.categoria, item.calibre, variasCategorias),
       cajas: item.cajas,
-      por_dia: [...item.fechas.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([fecha, cajas]) => ({ fecha, cajas, dias: _fichaDias_(fecha, hoy) }))
+      por_dia: [...item.fechas.values()]
+        .sort((a, b) => a.fecha.localeCompare(b.fecha) || a.tipo.localeCompare(b.tipo, 'es'))
+        .map(entry => ({ fecha: entry.fecha, cajas: entry.cajas, dias: _fichaDias_(entry.fecha, hoy), tipo: entry.tipo, color: entry.color }))
     }));
-    const matrizFilas = filas.map(item => ({
-      categoria: item.categoria,
+    const matrizFilas = filas.map(item => {
+      const porFechaItem = new Map();
+      for (const entry of item.fechas.values()) {
+        porFechaItem.set(entry.fecha, (porFechaItem.get(entry.fecha) || 0) + entry.cajas);
+      }
+      return {
+        tipo: item.tipo,
+        color: item.color,
+        categoria: item.categoria,
         calibre: item.calibre,
         etiqueta: _fichaEtiquetaCalibre_(item.categoria, item.calibre, variasCategorias),
-      cajas: item.cajas,
-      por_fecha: fechas.map(fecha => Number(item.fechas.get(fecha) || 0))
-    }));
+        cajas: item.cajas,
+        por_fecha: fechas.map(fecha => Number(porFechaItem.get(fecha) || 0))
+      };
+    });
     const matriz = {
       fechas,
       filas: matrizFilas,
@@ -264,10 +292,12 @@ class FichaVariedadService {
     const resultado = {
       grupo: variedad.grupo,
       nombre: this._legible_(variedad.grupo),
-      color: variedad.color || '',
+      color: (tiposVariedad.length > 0 && tiposVariedad[0].color) ? tiposVariedad[0].color : (variedad.color || ''),
+      tipos: tiposVariedad,
       envase_principal: envasePrincipal ? this._legible_(envasePrincipal[0]) : '',
       total: Number(variedad.cajas || capas.reduce((s, p) => s + Number(p.cajas || 0), 0)),
       sale_primero: salePrimero,
+      cajas_sale_primero: salePrimero ? Number(porFecha.get(salePrimero) || 0) : 0,
       dias: salePrimero ? _fichaDias_(salePrimero, hoy) : 0,
       umbral_dias: umbral,
       fecha_referencia: hoy,

@@ -338,7 +338,7 @@ const SCHEMA_DEFINITIONS = {
     'hora',
     'nota'
   ],
-  // Líneas configurables del parte móvil (T-047).
+  // Líneas configurables del parte móvil (T-047, ampliado T-052 con tipo y color).
   PARTE_LINEAS: [
     'familia',
     'orden',
@@ -347,7 +347,9 @@ const SCHEMA_DEFINITIONS = {
     'articulo_contiene',
     'envase_contiene',
     'categoria',
-    'activo'
+    'activo',
+    'tipo',
+    'color'
   ],
   USUARIOS: [
     'id_usuario',

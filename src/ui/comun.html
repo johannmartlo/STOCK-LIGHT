@@ -151,6 +151,139 @@
       };
     }
 
+    var TONOS_BARRA_V3 = [1, 0.7, 0.5, 0.36];
+    var COLOR_OTROS_V3 = '#71757E';
+
+    function renderBarra(partes, opciones) {
+      var opts = opciones || {};
+      var validas = (Array.isArray(partes) ? partes : []).filter(function (p) {
+        return p && Number(p.cajas || 0) > 0;
+      });
+      if (validas.length === 0) return '';
+
+      var segmentos = validas;
+      if (validas.length > 4) {
+        var resto = validas.slice(3);
+        var sumaResto = resto.reduce(function (s, x) { return s + Number(x.cajas || 0); }, 0);
+        var antiguoResto = resto.some(function (x) { return Boolean(x.antiguo); });
+        segmentos = validas.slice(0, 3).concat([{
+          etiqueta: 'Otros',
+          cajas: sumaResto,
+          color: COLOR_OTROS_V3,
+          tono: 3,
+          antiguo: antiguoResto
+        }]);
+      }
+
+      var total = segmentos.reduce(function (s, x) { return s + Number(x.cajas || 0); }, 0);
+      var maxCajas = Math.max(total, Number(opts.maxCajas) || total, 1);
+      var pct = Math.max(8, Math.min(100, (total / maxCajas) * 100));
+      var esPequena = opts.tamano === 'sm' || Number(opts.alto) === 6;
+      var sinLeyenda = Boolean(opts.sinLeyenda);
+      var aria = segmentos.map(function (p) {
+        return String(p.etiqueta || '') + ' ' + fmt(p.cajas);
+      }).join(', ');
+
+      var trozosHtml = segmentos.map(function (p) {
+        var op = (p.tono !== undefined && p.tono !== null && TONOS_BARRA_V3[Number(p.tono)] !== undefined)
+          ? TONOS_BARRA_V3[Number(p.tono)]
+          : 1;
+        var col = String(p.color || COLOR_OTROS_V3);
+        return '<span class="sl3-bar-seg" style="flex:' + Math.max(1, Math.round(Number(p.cajas) || 1)) + ' 1 0;background:' + esc(col) + ';opacity:' + op + '"></span>';
+      }).join('');
+
+      var leyendaHtml = '';
+      if (!sinLeyenda) {
+        leyendaHtml = '<div class="sl3-bar-legend">' + segmentos.map(function (p) {
+          var op = (p.tono !== undefined && p.tono !== null && TONOS_BARRA_V3[Number(p.tono)] !== undefined)
+            ? TONOS_BARRA_V3[Number(p.tono)]
+            : 1;
+          var col = String(p.color || COLOR_OTROS_V3);
+          var clsItem = 'sl3-bar-leg-item' + (p.antiguo ? ' is-old' : '');
+          return (
+            '<span class="' + clsItem + '">' +
+            '<span class="sl3-bar-swatch" aria-hidden="true" style="background:' + esc(col) + ';opacity:' + op + '"></span>' +
+            esc(String(p.etiqueta || '')) + ' ' + esc(fmt(p.cajas)) +
+            '</span>'
+          );
+        }).join('') + '</div>';
+      }
+
+      var trackCls = 'sl3-bar-track' + (esPequena ? ' is-sm' : '');
+      return (
+        '<div class="sl3-bar" role="img" aria-label="' + esc(aria) + '">' +
+        '<div class="sl3-bar-wrap" style="width:' + pct.toFixed(1) + '%">' +
+        '<div class="' + trackCls + '">' + trozosHtml + '</div>' +
+        '</div>' +
+        leyendaHtml +
+        '</div>'
+      );
+    }
+
+    var contadosSesion = {};
+    function prefiereSinAnimacion() {
+      try {
+        return Boolean(typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function animContar(el, valor, claveSesion) {
+      if (!el) return;
+      var finalVal = Math.round(Number(valor) || 0);
+      var clave = claveSesion ? String(claveSesion) : '';
+      if (prefiereSinAnimacion() || (clave && contadosSesion[clave])) {
+        el.textContent = fmt(finalVal);
+        if (clave) contadosSesion[clave] = true;
+        return;
+      }
+      if (clave) contadosSesion[clave] = true;
+      var raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null;
+      var ahoraFn = (typeof performance !== 'undefined' && typeof performance.now === 'function')
+        ? function () { return performance.now(); }
+        : function () { return Date.now(); };
+      if (!raf) {
+        el.textContent = fmt(finalVal);
+        return;
+      }
+      var duracion = 700;
+      var inicio = ahoraFn();
+      var paso = function (now) {
+        var t = Math.max(0, Math.min(1, (now - inicio) / duracion));
+        var eased = 1 - Math.pow(1 - t, 3);
+        el.textContent = t >= 1 ? fmt(finalVal) : fmt(Math.round(finalVal * eased));
+        if (t < 1) raf(paso);
+      };
+      raf(paso);
+    }
+
+    function animAparecer(contenedor) {
+      if (!contenedor || prefiereSinAnimacion()) return;
+      if (typeof contenedor.querySelectorAll !== 'function') return;
+      var barras = contenedor.querySelectorAll('.sl3-bar-track');
+      for (var i = 0; i < barras.length; i++) {
+        var delay = Math.min(i, 7) * 70;
+        if (barras[i].style && typeof barras[i].style.setProperty === 'function') {
+          barras[i].style.setProperty('--sl3-delay', delay + 'ms');
+        }
+        if (barras[i].classList) barras[i].classList.add('is-anim');
+      }
+      var lineas = contenedor.querySelectorAll('.sl3-evo-path');
+      for (var j = 0; j < lineas.length; j++) {
+        if (lineas[j].classList) lineas[j].classList.add('is-anim');
+      }
+    }
+
+    function animResaltar(el) {
+      if (!el || prefiereSinAnimacion() || !el.classList) return;
+      el.classList.remove('sl3-flash');
+      el.classList.add('sl3-flash');
+      setTimeout(function () {
+        if (el && el.classList) el.classList.remove('sl3-flash');
+      }, 1200);
+    }
+
     if (typeof window !== 'undefined') {
       window.SLComun = {
         esc: esc,
@@ -162,7 +295,14 @@
         iconoInicial: iconoInicial,
         horaDeIso: horaDeIso,
         renderFilaMovimiento: renderFilaMovimiento,
-        visibilidadColumnasUltimosDias: visibilidadColumnasUltimosDias
+        visibilidadColumnasUltimosDias: visibilidadColumnasUltimosDias,
+        renderBarra: renderBarra
+      };
+      window.SLAnim = {
+        contar: animContar,
+        aparecer: animAparecer,
+        resaltar: animResaltar,
+        reiniciarSesion: function () { contadosSesion = {}; }
       };
     }
   })();

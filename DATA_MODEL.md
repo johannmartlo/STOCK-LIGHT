@@ -555,6 +555,8 @@ Líneas configurables del parte de la noche («VISTA MÓVIL»). Es una hoja de *
 | `envase_contiene` | `VARCHAR(100)` | SÍ | Igual, para el envase. |
 | `categoria` | `VARCHAR(20)` | SÍ | `I`, `II`, `EXTRA`… según `CalibreCategoria` (D-029). Vacío = cualquiera. |
 | `activo` | `BOOLEAN` | NO | `SI`/`NO`. Vacío = activo. |
+| `tipo` | `VARCHAR(100)` | SÍ | Nombre corto del tipo de producto para mostrar en V3 (T-052). Vacío = se deriva de `etiqueta` quitando la familia y «Tomate ». Varias líneas con el mismo `tipo` comparten color. |
+| `color` | `VARCHAR(7)` | SÍ | Color hexadecimal `#RRGGBB` del tipo (T-052). Vacío = color estable derivado del nombre del tipo; sin línea configurada = `#71757E` («Otros»). |
 
 Cada combinación artículo + caja con stock se asigna a **la primera línea activa** de su familia (por `orden`) cuyas condiciones cumple. Lo que no case con ninguna cae en una línea «Otros» de su familia y genera un aviso en la pantalla: nunca se pierde stock. Sin ninguna línea configurada, el parte agrupa por familia, artículo sin calibre y categoría.
 
