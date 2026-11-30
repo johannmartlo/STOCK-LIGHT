@@ -35,3 +35,8 @@ be02cea docs(T-048): añade ticket de importación automática
 - Añadí un reloj fijo a `test/t049_inicio_por_dias.test.js`, fuera de «Archivos previstos», porque la suite asumía una fecha del proceso que ya había pasado. Conservé todas las aserciones; el usuario autorizó corregirlo.
 - La suite visual no está completa: el navegador bloqueó la exportación de capturas de ficha y búsqueda. Solo quedó `compartir.png`; la vista se revisó con datos inventados a 390 y 1280 px, y se midió `scrollWidth` de 360 px a 360. Las capturas de las maquetas aún no se han recibido.
 - La medición de velocidad en DEV sigue pendiente porque este checkout no tiene `.clasp.json` con el proyecto DEV.
+
+## Corrección 1
+- Cambié las fechas de la imagen Canvas a formato dd/mm en la cabecera (`dd/mm · hh:mm`), «Sale primero …» y «desde …»; el texto corto que acompaña a la imagen sigue sin fechas ISO.
+- Añadí una prueba que verifica las fechas dibujadas y que ni el texto dibujado ni el valor devuelto por compartir contienen fechas `yyyy-mm-dd`.
+- No regeneré `compartir.png`: el navegador ya había bloqueado la exportación y, siguiendo la instrucción, no insistí. El PNG existente queda sin cambios.

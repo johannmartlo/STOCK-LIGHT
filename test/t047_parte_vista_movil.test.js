@@ -502,6 +502,7 @@ function cargarParteEnVm(opciones = {}) {
     };
     if (tag === 'canvas') {
       const ctx = crearCtx2d();
+      nodo._ctx = ctx;
       nodo.getContext = () => ctx;
       nodo.toBlob = (cb) => cb({ size: 1234, type: 'image/png', _canvas: nodo });
       nodo.toDataURL = () => 'data:image/png;base64,AAAA';
@@ -550,6 +551,19 @@ function parteParaVm() {
 }
 
 (async () => {
+  await runTestAsync('8d. Imagen de ficha y texto corto compartido no contienen fechas ISO', async () => {
+    const { SLParte, lienzos } = cargarParteEnVm();
+    const ficha = { nombre: 'Variedad Ficticia', total: 8, actualizado: '2026-11-30T10:42:00.000Z', sale_primero: '2026-11-23', dias: 7, calibres: [{ categoria: 'Ficticia', calibre: 'G', cajas: 8, por_dia: [{ fecha: '2026-11-23', cajas: 8 }] }] };
+    await SLParte.dibujarImagenFicha(ficha);
+    const textos = lienzos.flatMap(c => c._ctx._registro.filter(x => x[0] === 'fillText').map(x => String(x[1])));
+    assert.ok(textos.includes('30/11 · 10:42'));
+    assert.ok(textos.includes('Sale primero 23/11 · hace 7 días'));
+    assert.ok(textos.includes('desde 23/11'));
+    const imagenCompartida = await SLParte.compartirFicha(ficha);
+    assert.ok(!String(imagenCompartida).match(/\b\d{4}-\d{2}-\d{2}\b/));
+    assert.ok(!textos.join(' ').match(/\b\d{4}-\d{2}-\d{2}\b/));
+  });
+
   await runTestAsync('8. Compartir rama 1: navigator.share con la imagen PNG y el texto corto; marca el cierre', async () => {
     const compartidos = [];
     function FileSim(partes, nombre, o) { this.name = nombre; this.type = o.type; }

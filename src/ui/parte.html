@@ -823,13 +823,15 @@
         ctx.fillStyle = '#09090B'; ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.fillStyle = '#141417'; ctx.fillRect(32, 32, 836, 586);
         ctx.strokeStyle = 'rgba(255,255,255,.08)'; ctx.strokeRect(32.5, 32.5, 835, 585);
-        ctx.fillStyle = '#A1A1AA'; ctx.font = '500 20px Geist, sans-serif'; ctx.fillText(String(f.actualizado || '').slice(0, 16).replace('T', ' · '), 64, 82);
+        var actualizado = String(f.actualizado || '');
+        var fechaHora = actualizado ? fmtFechaDdMm(actualizado.slice(0, 10)) + ' · ' + ((actualizado.match(/T(\d{2}:\d{2})/) || [])[1] || '') : '';
+        ctx.fillStyle = '#A1A1AA'; ctx.font = '500 20px Geist, sans-serif'; ctx.fillText(fechaHora, 64, 82);
         ctx.fillStyle = '#E4E4E7'; ctx.font = '600 32px Geist, sans-serif'; ctx.fillText(String(f.nombre || f.grupo || ''), 64, 132);
         ctx.font = '600 112px Geist, sans-serif'; ctx.fillText(fmt(f.total), 64, 270);
         ctx.fillStyle = '#A1A1AA'; ctx.font = '400 20px Geist, sans-serif'; ctx.fillText('cajas · ' + String(f.envase_principal || ''), 70, 310);
         ctx.fillStyle = Number(f.dias || 0) >= Number(f.umbral_dias || 4) ? '#FBBF24' : '#A1A1AA';
         ctx.font = '600 18px Geist, sans-serif';
-        ctx.fillText(f.sale_primero ? 'Sale primero ' + String(f.sale_primero) + ' · hace ' + String(f.dias || 0) + ' días' : 'Sin partidas vivas', 64, 354);
+        ctx.fillText(f.sale_primero ? 'Sale primero ' + fmtFechaDdMm(f.sale_primero) + ' · hace ' + String(f.dias || 0) + ' días' : 'Sin partidas vivas', 64, 354);
         if (paginas.length > 1) {
           ctx.fillStyle = '#A1A1AA'; ctx.font = '400 14px Geist, sans-serif';
           ctx.textAlign = 'right'; ctx.fillText((idx + 1) + ' / ' + paginas.length, 836, 82); ctx.textAlign = 'left';
@@ -841,7 +843,7 @@
           ctx.fillText(String(item.categoria || '') + ' · ' + String(item.calibre || ''), 64, y);
           var oldest = (item.por_dia || []).slice().sort(function (a, b) { return String(a.fecha).localeCompare(String(b.fecha)); })[0];
           ctx.fillStyle = '#A1A1AA'; ctx.font = '400 16px Geist, sans-serif';
-          ctx.fillText(oldest ? 'desde ' + String(oldest.fecha) : '', 440, y);
+          ctx.fillText(oldest ? 'desde ' + fmtFechaDdMm(oldest.fecha) : '', 440, y);
           ctx.textAlign = 'right'; ctx.fillStyle = '#E4E4E7'; ctx.font = '600 18px Geist Mono, monospace';
           ctx.fillText(fmt(item.cajas), 836, y); ctx.textAlign = 'left';
         });
