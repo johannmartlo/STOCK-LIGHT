@@ -1,0 +1,37 @@
+Rama: `ticket/T-050-ficha-variedad`.
+Commit de funcionalidad: `e4a67b4`.
+Pruebas: 58 suites, 563 superadas, 0 fallos; salida completa en `tests.txt`.
+Aceptación: 1–5 y 8 cumplidas; 6 no medida en DEV; 7 parcial (PNG de compartir guardado).
+Dudas: amplié `InicioService.js` y estabilicé el reloj de la suite T-049 con autorización del usuario.
+
+## Medida de velocidad
+No pude medir en DEV desde este entorno. Añadí la medición opcional `adminMedirVelocidad({ grupoFicha })`, que usa el método existente con la caché caliente; falta ejecutarla allí.
+
+## `git status --short --branch`
+Salida tomada después del commit de funcionalidad:
+
+```text
+## ticket/T-050-ficha-variedad
+?? logs/T-008/fusion.md
+?? logs/T-009/fusion.md
+?? logs/T-024/fusion.md
+```
+
+`_maquetas/` está en `.git/info/exclude` y no aparece en `git status`.
+
+## `git log --oneline -5`
+Salida tomada después del commit de funcionalidad:
+
+```text
+e4a67b4 feat(T-050): ficha de variedad y búsqueda
+49400dd docs(T-050): añadir ticket ficha variedad
+5a0764c feat(T-048): importar recepciones y ventas en un paso
+eef2a17 docs(T-048): ticket sustituido por importar en un solo paso
+be02cea docs(T-048): añade ticket de importación automática
+```
+
+## Dudas
+- Añadí `umbral_dias` a la respuesta de `InicioService.js`, fuera de «Archivos previstos», para que Inicio pinte la antigüedad con el umbral configurable. El usuario lo autorizó.
+- Añadí un reloj fijo a `test/t049_inicio_por_dias.test.js`, fuera de «Archivos previstos», porque la suite asumía una fecha del proceso que ya había pasado. Conservé todas las aserciones; el usuario autorizó corregirlo.
+- La suite visual no está completa: el navegador bloqueó la exportación de capturas de ficha y búsqueda. Solo quedó `compartir.png`; la vista se revisó con datos inventados a 390 y 1280 px, y se midió `scrollWidth` de 360 px a 360. Las capturas de las maquetas aún no se han recibido.
+- La medición de velocidad en DEV sigue pendiente por falta de acceso a ese entorno.
