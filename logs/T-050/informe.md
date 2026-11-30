@@ -5,7 +5,7 @@ Aceptación: 1–5 y 8 cumplidas; 6 no medida en DEV; 7 parcial (PNG de comparti
 Dudas: amplié `InicioService.js` y estabilicé el reloj de la suite T-049 con autorización del usuario.
 
 ## Medida de velocidad
-No pude medir en DEV desde este entorno. Añadí la medición opcional `adminMedirVelocidad({ grupoFicha })`, que usa el método existente con la caché caliente; falta ejecutarla allí.
+No medí en DEV: falta `.clasp.json` local; solo está `.clasp.json.example` con `<DEV_SCRIPT_ID>` de marcador. Añadí `adminMedirVelocidad({ grupoFicha })`, que usa el método existente con la caché caliente; falta ejecutarla allí.
 
 ## `git status --short --branch`
 Salida tomada después del commit de funcionalidad:
@@ -34,4 +34,4 @@ be02cea docs(T-048): añade ticket de importación automática
 - Añadí `umbral_dias` a la respuesta de `InicioService.js`, fuera de «Archivos previstos», para que Inicio pinte la antigüedad con el umbral configurable. El usuario lo autorizó.
 - Añadí un reloj fijo a `test/t049_inicio_por_dias.test.js`, fuera de «Archivos previstos», porque la suite asumía una fecha del proceso que ya había pasado. Conservé todas las aserciones; el usuario autorizó corregirlo.
 - La suite visual no está completa: el navegador bloqueó la exportación de capturas de ficha y búsqueda. Solo quedó `compartir.png`; la vista se revisó con datos inventados a 390 y 1280 px, y se midió `scrollWidth` de 360 px a 360. Las capturas de las maquetas aún no se han recibido.
-- La medición de velocidad en DEV sigue pendiente por falta de acceso a ese entorno.
+- La medición de velocidad en DEV sigue pendiente porque este checkout no tiene `.clasp.json` con el proyecto DEV.
