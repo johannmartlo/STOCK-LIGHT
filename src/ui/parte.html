@@ -1,52 +1,69 @@
 <style>
-  /* T-047 · solo el contenedor de la pantalla; las clases .sl-parte-* viven en estilos.html */
-  #viewParte {
-    max-width: 720px;
-  }
+  /* T-051 · Parte V2: las clases .sl2-parte-* viven en estilos.html */
 </style>
 
-<section id="viewParte" class="sl-page-wrap sl-hidden" aria-label="Parte de la noche">
-  <header class="sl-page-header sl-parte-header">
-    <div class="sl-parte-titulo-wrap">
-      <button type="button" id="btnVolverParte" class="sl-icon-btn" aria-label="Volver a existencias">
-        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"></path></svg>
-      </button>
-      <div class="sl-parte-titulo-body">
-        <h1 class="sl-page-title">Parte de la noche</h1>
-        <p class="sl-page-sub">Vista móvil lista para compartir por WhatsApp como imagen o texto.</p>
+<section id="viewParte" class="sl2-view sl-hidden" aria-label="Parte de la noche">
+  <div class="sl2-shell">
+    <header class="sl2-screen-head sl2-reveal">
+      <div class="sl2-screen-head-copy">
+        <div class="sl2-eyebrow">PARTE</div>
+        <h1 id="parteCabeceraTitulo" class="sl2-screen-title">Parte de la noche</h1>
+      </div>
+      <div class="sl2-screen-head-right">
+        <span id="parteActualizado" class="sl2-updated-right" aria-live="polite"></span>
+        <button type="button" id="btnCompartirParte" class="sl2-button sl2-button-primary sl2-parte-desktop-only">Compartir</button>
+      </div>
+    </header>
+
+    <div id="parteError" class="sl2-error sl-hidden" role="alert"></div>
+
+    <div id="parteCargando" class="sl2-parte-list" aria-busy="true">
+      <div class="sl2-card sl2-skeleton-card">
+        <span class="sl2-skeleton sl2-skeleton-line"></span>
+        <span class="sl2-skeleton sl2-skeleton-row"></span>
+        <span class="sl2-skeleton sl2-skeleton-row"></span>
+      </div>
+      <div class="sl2-card sl2-skeleton-card">
+        <span class="sl2-skeleton sl2-skeleton-line"></span>
+        <span class="sl2-skeleton sl2-skeleton-row"></span>
+        <span class="sl2-skeleton sl2-skeleton-row"></span>
       </div>
     </div>
-  </header>
 
-  <div id="parteError" class="sl-parte-error sl-hidden" role="alert"></div>
-  <div id="parteCargando" class="sl-parte-vacio" aria-busy="true">Cargando el parte…</div>
-
-  <div id="parteContenido" class="sl-hidden">
-    <div class="sl-parte-acciones">
-      <button type="button" id="btnCompartirParte" class="sl-btn sl-parte-btn-principal">Compartir</button>
-      <button type="button" id="btnCopiarParte" class="sl-ghost sl-parte-btn-sec">Copiar texto</button>
-      <button type="button" id="btnDescargarParte" class="sl-ghost sl-parte-btn-sec">Descargar imagen</button>
-    </div>
-
-    <div id="parteAvisoCompartir" class="sl-parte-info-box sl-hidden" role="status"></div>
-    <div id="parteAvisos" class="sl-parte-aviso-box sl-hidden" role="status"></div>
-
-    <div id="parteHoja" class="sl-parte-tarjeta">
-      <div class="sl-parte-cabecera">
-        <div class="sl-parte-cab-izq">
-          <div id="parteCabeceraMeta" class="sl-parte-kicker">STOCK · — · —</div>
-          <h2 class="sl-parte-titulo-card">Gran total almacén</h2>
-        </div>
-        <div class="sl-parte-total">
-          <span id="parteTotal" class="sl-parte-total-num">0</span>
-          <span class="sl-parte-total-lbl">cajas</span>
-        </div>
+    <div id="parteContenido" class="sl-hidden">
+      <div class="sl2-parte-secondary-actions">
+        <button type="button" id="btnCopiarParte" class="sl2-button sl2-button-quiet">Copiar texto</button>
+        <button type="button" id="btnDescargarParte" class="sl2-button sl2-button-quiet">Descargar imagen</button>
       </div>
-      <div id="parteFamilias" class="sl-parte-familias"></div>
-      <div id="parteSacarPrimero" class="sl-parte-sacar sl-hidden"></div>
-      <div id="parteConfeccion" class="sl-parte-confeccion sl-hidden"></div>
-      <div id="partePie" class="sl-parte-pie"></div>
+
+      <div id="parteAvisoCompartir" class="sl-parte-info-box sl-hidden" role="status"></div>
+      <div id="parteAvisos" class="sl-parte-aviso-box sl-hidden" role="status"></div>
+
+      <div id="parteHoja" class="sl2-parte-list">
+        <div id="parteCabeceraMeta" class="sl-hidden"></div>
+        <div id="parteFamilias" class="sl2-parte-list"></div>
+
+        <section class="sl2-card sl2-parte-total-card sl2-reveal" aria-label="Gran total almacén">
+          <div>
+            <div class="sl2-eyebrow">TOTAL</div>
+            <h2 class="sl2-more-title">Gran total almacén</h2>
+          </div>
+          <div class="sl2-var-right">
+            <span id="parteTotal" class="sl2-parte-total-num">0</span>
+            <span class="sl2-hero-unit">cajas</span>
+          </div>
+        </section>
+
+        <div id="parteSacarPrimero" class="sl-parte-sacar sl-hidden"></div>
+        <div id="parteConfeccion" class="sl-parte-confeccion sl-hidden"></div>
+        <div id="partePie" class="sl-parte-pie"></div>
+      </div>
     </div>
+  </div>
+
+  <div class="sl2-glass sl2-parte-mobile-bar" aria-label="Acciones del parte">
+    <button type="button" id="btnVolverParte" class="sl2-button sl2-button-quiet">Volver</button>
+    <button type="button" id="btnCompartirParteMob" class="sl2-button sl2-button-primary">Compartir</button>
   </div>
 </section>
 
@@ -76,7 +93,34 @@
     }
 
     function fmt(valor) {
-      return String(Math.round(Number(valor) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+      if (window.SLComun && typeof window.SLComun.fmt === 'function') return window.SLComun.fmt(valor);
+      var n = Math.round(Number(valor) || 0);
+      var abs = String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+      return n < 0 ? ('\u2212' + abs) : abs;
+    }
+
+    function fmtCeldaParte(valor) {
+      var n = Math.round(Number(valor) || 0);
+      if (n === 0) return '\u2014';
+      return fmt(n);
+    }
+
+    function renderLineaParte(lin, opciones) {
+      var item = lin || {};
+      var opts = opciones || {};
+      var n = Math.round(Number(item.cajas) || 0);
+      var esCero = n === 0;
+      var esAntigua = Boolean(opts.esAntigua || item.aviso_antiguedad || (Number(item.dias || 0) >= Number(opts.umbral_dias || 4) && Number(item.dias || 0) > 0));
+      return (
+        '<div class="sl2-parte-row' + (esCero ? ' is-zero' : '') + '">' +
+        '<span class="sl2-parte-row-label">' +
+        (esAntigua && !esCero ? '<span class="sl2-dot-old" aria-label="Sacar primero"></span>' : '') +
+        '<span class="txt-corte">' + esc(item.etiqueta || '') + '</span>' +
+        '</span>' +
+        '<span class="sl2-parte-row-fmt">' + esc(item.formato || '') + '</span>' +
+        '<span class="sl2-parte-row-num">' + esc(fmtCeldaParte(n)) + '</span>' +
+        '</div>'
+      );
     }
 
     var SIGLAS_LEGIBLES = new Set([
@@ -255,6 +299,8 @@
       var avisos = Array.isArray(parte.avisos) ? parte.avisos : [];
 
       var cabMeta = document.getElementById('parteCabeceraMeta');
+      var cabTitulo = document.getElementById('parteCabeceraTitulo');
+      var actEl = document.getElementById('parteActualizado');
       var totalEl = document.getElementById('parteTotal');
       var listaEl = document.getElementById('parteFamilias');
       var sacarEl = document.getElementById('parteSacarPrimero');
@@ -263,7 +309,14 @@
       var avisosEl = document.getElementById('parteAvisos');
 
       if (cabMeta) cabMeta.textContent = 'STOCK · ' + fecha + (hora ? ' · ' + hora : '');
+      if (cabTitulo) cabTitulo.textContent = fecha && fecha !== '—' ? ('Parte · ' + fecha) : 'Parte de la noche';
+      if (actEl) actEl.textContent = hora ? ('Datos de las ' + hora) : '';
       if (totalEl) totalEl.textContent = fmt(total);
+
+      var familiasAntiguas = {};
+      sacar.forEach(function (item) {
+        if (item && item.familia) familiasAntiguas[String(item.familia).trim().toLowerCase()] = true;
+      });
 
       if (avisosEl) {
         if (avisos.length > 0) {
@@ -279,28 +332,22 @@
 
       if (listaEl) {
         if (familias.length === 0) {
-          listaEl.innerHTML = '<div class="sl-parte-vacio">No hay stock en cámara.</div>';
+          listaEl.innerHTML = '<div class="sl2-card sl2-section-card sl2-muted">No hay stock en cámara.</div>';
         } else {
           listaEl.innerHTML = familias.map(function (fam) {
             var famCero = Number(fam.total || 0) <= 0;
+            var famAntigua = Boolean(familiasAntiguas[String(fam.nombre || '').trim().toLowerCase()]);
             var lineas = Array.isArray(fam.lineas) ? fam.lineas : [];
             var lineasHtml = lineas.map(function (lin) {
-              var esCero = Number(lin.cajas || 0) <= 0;
-              return (
-                '<div class="sl-parte-linea' + (esCero ? ' sl-parte-linea-cero' : '') + '">' +
-                '<span class="sl-parte-lin-etiq txt-corte">' + esc(lin.etiqueta) + '</span>' +
-                '<span class="sl-parte-lin-fmt">' + esc(lin.formato || '') + '</span>' +
-                '<span class="sl-parte-lin-cajas">' + esc(fmt(lin.cajas)) + '</span>' +
-                '</div>'
-              );
+              return renderLineaParte(lin, { esAntigua: famAntigua });
             }).join('');
             return (
-              '<article class="sl-parte-familia' + (famCero ? ' sl-parte-familia-cero' : '') + '">' +
-              '<div class="sl-parte-fam-head">' +
-              '<span class="sl-parte-fam-nombre txt-corte">' + esc(fam.nombre) + '</span>' +
-              '<span class="sl-parte-fam-total">' + esc(fmt(fam.total)) + '</span>' +
+              '<article class="sl2-card sl2-parte-fam-card sl2-reveal' + (famCero ? ' is-zero' : '') + '">' +
+              '<div class="sl2-parte-fam-head">' +
+              '<span class="sl2-parte-fam-name txt-corte">' + esc(fam.nombre) + '</span>' +
+              '<span class="sl2-parte-fam-total">' + esc(fmtCeldaParte(fam.total)) + '</span>' +
               '</div>' +
-              (lineasHtml ? '<div class="sl-parte-lineas">' + lineasHtml + '</div>' : '') +
+              (lineasHtml ? '<div class="sl2-row-list">' + lineasHtml + '</div>' : '') +
               '</article>'
             );
           }).join('');
@@ -341,18 +388,18 @@
 
     function leerTokensColor() {
       var defaults = {
-        bg: '#0A0A0B',
-        panel: '#121214',
+        bg: '#09090B',
+        panel: '#141417',
         elevated: '#18181B',
-        line: '#1F1F23',
-        lineStrong: '#27272A',
-        text: '#EDEDEF',
-        secondary: '#8A8F98',
-        label: '#80858E',
+        line: 'rgba(255, 255, 255, 0.06)',
+        lineStrong: 'rgba(255, 255, 255, 0.10)',
+        text: '#E4E4E7',
+        secondary: '#A1A1AA',
+        label: '#858993',
         amber: '#FBBF24',
         amberBg: 'rgba(251, 191, 36, 0.10)',
-        font: 'system-ui, -apple-system, BlinkMacSystemFont, sans-serif',
-        mono: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
+        font: 'Geist, system-ui, -apple-system, BlinkMacSystemFont, sans-serif',
+        mono: 'Geist Mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
       };
       if (typeof window === 'undefined' || typeof document === 'undefined' || typeof window.getComputedStyle !== 'function') {
         return defaults;
@@ -364,13 +411,13 @@
           return v && v.trim() ? v.trim() : fb;
         };
         return {
-          bg: get('--sl-bg', defaults.bg),
+          bg: get('--sl2-bg', defaults.bg),
           panel: get('--sl-panel', defaults.panel),
           elevated: get('--sl-elevated', defaults.elevated),
-          line: get('--sl-line', defaults.line),
+          line: get('--sl2-border', defaults.line),
           lineStrong: get('--sl-line-strong', defaults.lineStrong),
-          text: get('--sl-text', defaults.text),
-          secondary: get('--sl-text-secondary', defaults.secondary),
+          text: get('--sl2-text', get('--sl-text', defaults.text)),
+          secondary: get('--sl2-muted', get('--sl-text-secondary', defaults.secondary)),
           label: get('--sl-text-label', defaults.label),
           amber: get('--sl-amber', defaults.amber),
           amberBg: defaults.amberBg,
@@ -558,7 +605,7 @@
             ctx.fillStyle = esCero ? tokens.label : tokens.text;
             ctx.font = (esCero ? '400 ' : '700 ') + '12.5px ' + tokens.mono;
             ctx.textAlign = 'right';
-            ctx.fillText(fmt(lin.cajas), xCajas, y + 13);
+            ctx.fillText(fmtCeldaParte(lin.cajas), xCajas, y + 13);
 
             if (idx < lineas.length - 1) {
               ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
@@ -831,7 +878,9 @@
         ctx.fillStyle = '#A1A1AA'; ctx.font = '400 20px Geist, sans-serif'; ctx.fillText('cajas · ' + String(f.envase_principal || ''), 70, 310);
         ctx.fillStyle = Number(f.dias || 0) >= Number(f.umbral_dias || 4) ? '#FBBF24' : '#A1A1AA';
         ctx.font = '600 18px Geist, sans-serif';
-        ctx.fillText(f.sale_primero ? 'Sale primero ' + fmtFechaDdMm(f.sale_primero) + ' · hace ' + String(f.dias || 0) + ' días' : 'Sin partidas vivas', 64, 354);
+        var diasFicha = Math.max(0, Math.round(Number(f.dias) || 0));
+        var fraseFicha = diasFicha === 0 ? 'hoy' : ('hace ' + diasFicha + (diasFicha === 1 ? ' día' : ' días'));
+        ctx.fillText(f.sale_primero ? 'Sale primero ' + fmtFechaDdMm(f.sale_primero) + ' · ' + fraseFicha : 'Sin partidas vivas', 64, 354);
         if (paginas.length > 1) {
           ctx.fillStyle = '#A1A1AA'; ctx.font = '400 14px Geist, sans-serif';
           ctx.textAlign = 'right'; ctx.fillText((idx + 1) + ' / ' + paginas.length, 836, 82); ctx.textAlign = 'left';
@@ -1006,6 +1055,12 @@
           compartirParte(estado.parte).catch(function () {});
         });
       }
+      var compartirMob = document.getElementById('btnCompartirParteMob');
+      if (compartirMob) {
+        compartirMob.addEventListener('click', function () {
+          compartirParte(estado.parte).catch(function () {});
+        });
+      }
       var copiar = document.getElementById('btnCopiarParte');
       if (copiar) {
         copiar.addEventListener('click', function () {
@@ -1032,6 +1087,7 @@
         setVisible: setVisible,
         cargar: cargar,
         render: render,
+        renderLineaParte: renderLineaParte,
         compartir: compartirParte,
         compartirFicha: compartirFicha,
         dibujarImagenFicha: dibujarImagenFicha,

@@ -1,0 +1,152 @@
+<script>
+  (function () {
+    'use strict';
+
+    function esc(v) {
+      if (v === null || v === undefined) return '';
+      return String(v)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function fmt(v) {
+      var n = Math.round(Number(v) || 0);
+      var abs = String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+      return n < 0 ? ('\u2212' + abs) : abs;
+    }
+
+    function fmtSigned(v) {
+      var n = Math.round(Number(v) || 0);
+      if (n > 0) return '+' + fmt(n);
+      if (n < 0) return '\u2212' + fmt(Math.abs(n));
+      return '0';
+    }
+
+    function fmtCelda(v, conSigno) {
+      var n = Math.round(Number(v) || 0);
+      if (n === 0) return '\u2014';
+      return conSigno ? fmtSigned(n) : fmt(n);
+    }
+
+    function fechaCorta(v) {
+      var m = String(v || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+      return m ? (m[3] + '/' + m[2]) : '\u2014';
+    }
+
+    function txtDias(n) {
+      var d = Math.max(0, Math.round(Number(n) || 0));
+      if (d === 0) return 'Hoy';
+      return fmt(d) + (d === 1 ? ' d\u00eda' : ' d\u00edas');
+    }
+
+    function iconoInicial(nombre) {
+      var s = String(nombre || '').trim();
+      return s ? s.charAt(0).toLocaleUpperCase('es') : '\u2022';
+    }
+
+    function horaDeIso(valor) {
+      var s = String(valor || '').trim();
+      var m = s.match(/T(\d{2}:\d{2})/);
+      if (m) return m[1];
+      m = s.match(/^(\d{2}:\d{2})/);
+      return m ? m[1] : '';
+    }
+
+    function renderFilaMovimiento(m, opciones) {
+      var item = m || {};
+      var opts = opciones || {};
+      var tipo = String(item.tipo || '').trim().toLowerCase();
+      var cambio = tipo === 'cambio';
+      var destrio = tipo === 'destrio' || tipo === 'destr\u00edo';
+      var anulacion = tipo === 'anulacion' || tipo === 'anulaci\u00f3n';
+      var num = Math.round(Number(item.cajas) || 0);
+      var cant = Math.abs(num);
+      var negative = !cambio && num < 0;
+      var positive = !cambio && num > 0;
+
+      var icon;
+      if (cambio) icon = '\u21c4';
+      else if (anulacion) icon = num < 0 ? '\u2193' : (num > 0 ? '\u2191' : '\u21ba');
+      else if (negative) icon = '\u2193';
+      else if (positive) icon = '\u2191';
+      else icon = '\u2022';
+
+      var iconClass = 'sl2-movement-icon';
+      var amountClass = 'sl2-movement-amount';
+      if (item.anulado) {
+        iconClass += ' is-muted';
+        amountClass += ' is-muted';
+      } else if (destrio) {
+        iconClass += ' is-danger';
+        amountClass += ' is-danger';
+      } else if (positive) {
+        iconClass += ' is-in';
+        amountClass += ' is-in';
+      } else if (num === 0) {
+        amountClass += ' is-muted';
+      }
+
+      var nombre = String(item.nombre || item.texto || item.tipo || '').trim();
+      var calibre = String(item.calibre || '').trim();
+      var titulo = cambio ? nombre : (calibre ? (nombre + ' \u00b7 ' + calibre) : nombre);
+      var titleClass = 'sl2-movement-title txt-corte' + (item.anulado ? ' is-struck' : '');
+
+      var metaFecha = '';
+      if (opts.meta !== undefined) {
+        metaFecha = String(opts.meta || '');
+      } else {
+        var metaPartes = [];
+        if (opts.hora) metaPartes.push(String(opts.hora));
+        if (item.fecha) metaPartes.push(fechaCorta(item.fecha));
+        if (item.fecha_entrega) metaPartes.push('entrega ' + fechaCorta(item.fecha_entrega));
+        if (!item.fecha && item.detalle) metaPartes.push(String(item.detalle));
+        else if (!item.fecha && item.documento) metaPartes.push(String(item.documento));
+        if (!item.fecha && item.usuario && String(item.detalle || '').indexOf(String(item.usuario)) < 0) {
+          metaPartes.push(String(item.usuario));
+        }
+        metaFecha = metaPartes.filter(Boolean).join(' \u00b7 ') || '\u2014';
+      }
+
+      var importe;
+      if (cambio) {
+        importe = cant > 0 ? fmt(cant) : '\u2014';
+      } else if (num === 0) {
+        importe = '\u2014';
+      } else {
+        importe = fmtSigned(num);
+      }
+
+      var interior =
+        '<span class="' + iconClass + '" aria-hidden="true">' + icon + '</span>' +
+        '<span class="sl2-movement-copy">' +
+        '<span class="' + titleClass + '">' + esc(titulo) + '</span>' +
+        '<span class="sl2-movement-meta txt-corte">' + esc(metaFecha) + '</span>' +
+        '</span>' +
+        '<span class="' + amountClass + '">' + esc(importe) + '</span>';
+
+      if (opts.interactivo) {
+        var clave = opts.clave !== undefined ? String(opts.clave) : String(item.id || '');
+        var aria = opts.ariaLabel || ('Abrir detalle de ' + titulo);
+        return '<button type="button" class="sl2-movement-row sl2-movement-btn" data-hist-clave="' + esc(clave) + '" aria-label="' + esc(aria) + '">' + interior + '</button>';
+      }
+      return '<div class="sl2-movement-row">' + interior + '</div>';
+    }
+
+    if (typeof window !== 'undefined') {
+      window.SLComun = {
+        esc: esc,
+        fmt: fmt,
+        fmtSigned: fmtSigned,
+        fmtCelda: fmtCelda,
+        fechaCorta: fechaCorta,
+        txtDias: txtDias,
+        iconoInicial: iconoInicial,
+        horaDeIso: horaDeIso,
+        renderFilaMovimiento: renderFilaMovimiento
+      };
+    }
+  })();
+</script>

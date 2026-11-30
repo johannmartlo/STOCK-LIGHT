@@ -103,7 +103,7 @@ prueba('1. Treinta semillas: totales, calibres, matriz, partidas y evolución di
     for (let i = 0; i < ficha.ultimos_dias.length - 1; i++) {
       const hoy = ficha.ultimos_dias[i];
       const ayer = ficha.ultimos_dias[i + 1];
-      assert.strictEqual(hoy.quedan, ayer.quedan + hoy.entran - hoy.salen + hoy.cambios);
+      assert.strictEqual(hoy.quedan, ayer.quedan + hoy.entran - hoy.salen + hoy.cambios + (hoy.ajustes || 0));
     }
     assert.strictEqual(ficha.ultimos_dias[0].quedan, ficha.total);
   }
@@ -306,7 +306,8 @@ prueba('8. Render real en vm de ficha.html: cambio 14 cajas, entrega, recorte, o
   assert.ok(!movHtml.includes(nombreLargoCompleto), 'no debe mostrar el nombre largo artículo+envase');
   assert.ok(!movHtml.includes('+0'), 'no debe contener +0');
   assert.ok(!movHtml.includes('· 0 cajas'), 'no debe contener · 0 cajas');
-  assert.ok(movHtml.includes('Cambio M → GG · 14 cajas'), 'debe mostrar Cambio M → GG · 14 cajas');
+  assert.ok(movHtml.includes('Cambio M → GG'), 'debe mostrar Cambio M → GG sin número repetido');
+  assert.ok(!movHtml.includes('· 14 cajas'), 'no debe repetir · 14 cajas en el título del cambio');
   assert.ok(movHtml.includes('<span class="sl2-movement-amount">14</span>'), 'debe mostrar 14 neutro a la derecha');
   assert.ok(movHtml.includes('29/11 · entrega 30/11'), 'debe mostrar fecha de entrega');
   assert.ok(!movHtml.includes('· 29/11'), 'no debe llevar punto delante de la fecha');

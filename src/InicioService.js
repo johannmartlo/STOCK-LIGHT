@@ -624,6 +624,8 @@ class InicioService {
     const entradas30 = new Array(30).fill(0);
     const salidas30 = new Array(30).fill(0);
     const cambios30 = new Array(30).fill(0);
+    const cambiosCaja30 = new Array(30).fill(0);
+    const ajustes30 = new Array(30).fill(0);
     const destrio30 = new Array(30).fill(0);
     const fechasEntregaPorDia = new Map();
     const registrarFechaEntrega = (dia, fechaEnt) => {
@@ -678,7 +680,17 @@ class InicioService {
       let dEntran = 0;
       let dSalen = 0;
       let dCambios = 0;
+      let dCambiosCaja = 0;
+      let dAjustes = 0;
       let dDestrio = 0;
+
+      const esReprocesoMov = (movObj) => {
+        if (!movObj) return false;
+        const mot = String(movObj.motivo_ajuste || '').trim().toUpperCase();
+        const orig = String(movObj.origen_dato || '').trim().toUpperCase();
+        const ref = String(movObj.id_documento_ref || '').trim().toUpperCase();
+        return mot === 'REPROCESO' || orig === 'REPROCESO' || ref.startsWith('REPROCESO:');
+      };
 
       if (tipo === 'ENTRADA') {
         if (!esStockInicial) dEntran += cajas;
@@ -687,6 +699,8 @@ class InicioService {
       } else if (tipo === 'AJUSTE') {
         if (!esStockInicial) {
           dCambios += delta;
+          if (esReprocesoMov(m)) dCambiosCaja += delta;
+          else dAjustes += delta;
           if (signo === -1 && MOTIVOS_DESTRIO_INICIO_.has(motivo)) {
             dDestrio += cajas;
           }
@@ -704,6 +718,8 @@ class InicioService {
           dSalen -= cajas;
         } else if ((refTipo === 'AJUSTE' && !refEsStockInicial) || (!refTipo && motivo && motivo !== 'STOCK_INICIAL')) {
           dCambios += delta;
+          if (esReprocesoMov(refMov || m)) dCambiosCaja += delta;
+          else dAjustes += delta;
         }
       }
 
@@ -727,6 +743,8 @@ class InicioService {
           entradas30[idx30] += dEntran;
           salidas30[idx30] += dSalen;
           cambios30[idx30] += dCambios;
+          cambiosCaja30[idx30] += dCambiosCaja;
+          ajustes30[idx30] += dAjustes;
           destrio30[idx30] += dDestrio;
         }
       }
@@ -777,6 +795,8 @@ class InicioService {
         entradas: entradas30[d],
         salidas: salidas30[d],
         cambios: cambios30[d],
+        cambios_caja: cambiosCaja30[d],
+        ajustes: ajustes30[d],
         destrio: destrio30[d],
         fecha_entrega: listaEntregaDe(fechaDia)
       });
@@ -1122,6 +1142,8 @@ class InicioService {
         entran: Number(p.entradas || 0),
         salen: Number(p.salidas || 0),
         cambios: Number(p.cambios || 0),
+        cambios_caja: Number(p.cambios_caja || 0),
+        ajustes: Number(p.ajustes || 0),
         destrio: Number(p.destrio || 0),
         quedan: p.stock === null ? total : Number(p.stock || 0),
         fecha_entrega: Array.isArray(p.fecha_entrega) ? p.fecha_entrega : []

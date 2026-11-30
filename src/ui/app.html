@@ -35,7 +35,7 @@
         }
       }
       if (!nombre) return '';
-      return 'sl_inicio_v1_' + normalizarBusqueda(nombre) + '_' + String(rol || 'GENERAL').toUpperCase();
+      return 'sl_inicio_v2_' + normalizarBusqueda(nombre) + '_' + String(rol || 'GENERAL').toUpperCase();
     }
 
     function leerCacheInicioLocal() {
@@ -494,7 +494,7 @@
 
     function actualizarBadgesPendientes(total) {
       const n = Math.max(0, Number(total || 0));
-      ['navPendientesBadge', 'navPendientesConsultaBadge', 'tabPendientesBadge'].forEach(function (id) {
+      ['navPendientesBadge', 'navPendientesConsultaBadge', 'tabPendientesBadge', 'masPendientesBadge'].forEach(function (id) {
         const el = document.getElementById(id);
         if (!el) return;
         if (n > 0) {
@@ -508,9 +508,35 @@
       if (pill) pill.textContent = String(n);
     }
 
+    function cerrarHojaMas() {
+      setVisibilidad('hojaMasBackdrop', false);
+      setVisibilidad('hojaMas', false);
+      const btnMas = document.getElementById('navMobMas');
+      if (btnMas) btnMas.setAttribute('aria-expanded', 'false');
+    }
+
+    function abrirHojaMas() {
+      const hoja = document.getElementById('hojaMas');
+      if (!hoja) return;
+      const yaAbierta = !hoja.classList.contains('sl-hidden');
+      if (yaAbierta) {
+        cerrarHojaMas();
+        return;
+      }
+      setVisibilidad('hojaMasBackdrop', true);
+      setVisibilidad('hojaMas', true);
+      const btnMas = document.getElementById('navMobMas');
+      if (btnMas) btnMas.setAttribute('aria-expanded', 'true');
+      const lblMob = document.getElementById('lblUsuarioMob');
+      if (lblMob && SL.usuarioNombre) {
+        lblMob.textContent = SL.usuarioNombre + (SL.rol ? (' · ' + SL.rol) : '');
+      }
+    }
+
     function actualizarNavActivo(vista) {
       const mapa = {
         existencias: 'navExistencias',
+        ficha: 'navExistencias',
         partida: 'navExistencias',
         cambiar: 'navCambios',
         importar: 'navImportar',
@@ -528,10 +554,30 @@
         if (id === activoId) el.setAttribute('aria-current', 'page');
         else el.removeAttribute('aria-current');
       });
+
+      const mapaMob = {
+        existencias: 'navMobInicio',
+        ficha: 'navMobInicio',
+        partida: 'navMobInicio',
+        parte: 'btnParteMob',
+        movimientos: 'navMobMovimientos'
+      };
+      const activoMob = mapaMob[vista] || 'navMobMas';
+      ['navMobInicio', 'btnParteMob', 'navMobMovimientos', 'navMobMas'].forEach(function (id) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (id === activoMob) el.setAttribute('aria-current', 'page');
+        else el.removeAttribute('aria-current');
+      });
     }
 
     function mostrarVista(vista) {
       cerrarDetalleVariedadSilencioso();
+      cerrarHojaMas();
+      if (typeof document !== 'undefined' && document.body && document.body.classList) {
+        document.body.classList.toggle('sl2-ficha-abierta', vista === 'ficha');
+        document.body.classList.toggle('sl2-parte-abierto', vista === 'parte');
+      }
       setVisibilidad('viewExistencias', vista === 'existencias');
       setVisibilidad('viewFichaVariedad', vista === 'ficha');
       setVisibilidad('viewPartida', vista === 'partida');
@@ -697,7 +743,7 @@
             '<div class="sl-file-icon-box" style="background:rgba(248,113,113,.14);color:var(--sl-red)">!</div>' +
             '<div style="min-width:0;flex:1">' +
             '<div class="txt-corte" style="font-weight:600">' + esc(archivo.nombre) + '</div>' +
-            '<div style="font-size:12px;color:var(--sl-red)">' + esc(archivo.error) + '</div>' +
+            '<div style="color:var(--sl-red)">' + esc(archivo.error) + '</div>' +
             '</div></div></div>'
           );
         }
@@ -818,7 +864,7 @@
             filasDetalle +=
               '<details class="sl-imp-details danger" open><summary>' +
               '<span class="sl-dot-ind" style="background:var(--sl-red)"></span>' +
-              '<span style="flex:1;color:#FCA5A5"><b>' + fmt(docsSinStock.length) + ' sin stock</b> · ' + (docsSinStock.length === 1 ? 'queda pendiente y se aplica solo cuando haya' : 'quedan pendientes y se aplican solos cuando haya') + '</span>' +
+              '<span style="flex:1;color:var(--sl-red)"><b>' + fmt(docsSinStock.length) + ' sin stock</b> · ' + (docsSinStock.length === 1 ? 'queda pendiente y se aplica solo cuando haya' : 'quedan pendientes y se aplican solos cuando haya') + '</span>' +
               '</summary><div class="sl-imp-details-body">' + renderDocItems(docsSinStock) + '</div></details>';
           }
         }
@@ -861,26 +907,26 @@
           filasDetalle +=
             '<details class="sl-imp-details danger"><summary>' +
             '<span class="sl-dot-ind" style="background:var(--sl-red)"></span>' +
-            '<span style="flex:1;color:#FCA5A5"><b>' + esc(pluraliza(porEstado.ERROR_DATOS, 'línea con error de datos', 'líneas con error de datos')) + '</b></span>' +
+            '<span style="flex:1;color:var(--sl-red)"><b>' + esc(pluraliza(porEstado.ERROR_DATOS, 'línea con error de datos', 'líneas con error de datos')) + '</b></span>' +
             '</summary><div class="sl-imp-details-body">Revisa que las cajas sean enteros positivos y las fechas válidas.</div></details>';
         }
 
         const estadoBadge = todoYaImportado
-          ? '<span style="font-size:12px;font-weight:600;color:var(--sl-text-secondary)">Ya importado' + (rango ? ' · ' + esc(rango) : '') + '</span>'
-          : '<span style="font-size:12px;font-weight:600;color:var(--sl-green)">#' + (idx + 1) + ' · Leído</span>';
+          ? '<span style="font-weight:600;color:var(--sl-text-secondary)">Ya importado' + (rango ? ' · ' + esc(rango) : '') + '</span>'
+          : '<span style="font-weight:600;color:var(--sl-green)">#' + (idx + 1) + ' · Leído</span>';
 
         const bannerYa = todoYaImportado
           ? '<div class="sl-imp-summary"><div class="sl-alert-box">Ya importado entero' + (rango ? ' (' + esc(rango) + ')' : '') + '. No se importará otra vez.</div></div>'
           : (
             '<div class="sl-imp-summary">' +
-            '<div style="font-size:12px;font-weight:600;letter-spacing:.06em;color:var(--sl-text-label)">QUÉ VA A PASAR</div>' +
+            '<div style="font-weight:600;letter-spacing:.06em;color:var(--sl-text-label)">QUÉ VA A PASAR</div>' +
             '<div style="display:flex;align-items:baseline;gap:8px;margin-top:6px;flex-wrap:wrap">' +
             '<span class="sl-imp-big-num">' + esc(signoStr) + '</span>' +
-            '<span style="font-size:14px;color:var(--sl-text-secondary)">' + esc(accionStock) + '</span>' +
+            '<span style="color:var(--sl-text-secondary)">' + esc(accionStock) + '</span>' +
             '</div>' +
             '<div class="sl-imp-segbar" aria-hidden="true">' +
             (nOk > 0 ? '<span style="flex:' + nOk + ';background:var(--sl-green)"></span>' : '') +
-            ((nYa + nDiferidos + nClienteExcluido + nAnteriorCorte) > 0 ? '<span style="flex:' + (nYa + nDiferidos + nClienteExcluido + nAnteriorCorte) + ';background:#71717A"></span>' : '') +
+            ((nYa + nDiferidos + nClienteExcluido + nAnteriorCorte) > 0 ? '<span style="flex:' + (nYa + nDiferidos + nClienteExcluido + nAnteriorCorte) + ';background:var(--sl-text-label)"></span>' : '') +
             (nIgn > 0 ? '<span style="flex:' + nIgn + ';background:var(--sl-amber)"></span>' : '') +
             (nProb > 0 ? '<span style="flex:' + nProb + ';background:var(--sl-red)"></span>' : '') +
             '</div></div>'
@@ -892,7 +938,7 @@
           '<div class="sl-file-icon-box" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg></div>' +
           '<div style="min-width:0;flex:1">' +
           '<div class="txt-corte" style="font-weight:600">' + esc(archivo.nombre) + '</div>' +
-          '<div style="font-size:12px;color:var(--sl-text-secondary)">' + esc(tipoLabel) + ' · ' + esc(pluraliza(totalLineas, 'línea', 'líneas')) + (rango ? ' · ' + esc(rango) : '') + ' · ' + esc(archivo.codificacion) + '</div>' +
+          '<div style="color:var(--sl-text-secondary)">' + esc(tipoLabel) + ' · ' + esc(pluraliza(totalLineas, 'línea', 'líneas')) + (rango ? ' · ' + esc(rango) : '') + ' · ' + esc(archivo.codificacion) + '</div>' +
           '</div>' +
           estadoBadge +
           '</div>' +
@@ -1078,13 +1124,13 @@
           if (resWrap) {
             resWrap.innerHTML =
               '<div class="sl-card-flat" style="border-color:rgba(74,222,128,.35)">' +
-              '<div style="font-weight:700;font-size:16px;color:' + (respuesta && respuesta.success === false ? 'var(--sl-amber)' : 'var(--sl-green)') + '">' + (respuesta && respuesta.success === false ? 'Lote importado parcialmente' : (respuesta && respuesta.status === 'SIN_CAMBIOS' ? 'Nada nuevo que importar' : 'Importación completada')) + '</div>' +
+              '<div style="font-weight:700;color:' + (respuesta && respuesta.success === false ? 'var(--sl-amber)' : 'var(--sl-green)') + '">' + (respuesta && respuesta.success === false ? 'Lote importado parcialmente' : (respuesta && respuesta.status === 'SIN_CAMBIOS' ? 'Nada nuevo que importar' : 'Importación completada')) + '</div>' +
               (respuesta && respuesta.success === false ? '<div class="sl-alert-box amber" style="margin-top:10px">Falló el archivo ' + esc(String(Number(respuesta.archivo) + 1)) + ': ' + esc(respuesta.error || 'error de importación') + '. Se confirmaron ' + fmt(confirmados.length) + ' archivo(s) antes del fallo.</div>' : '') +
               '<div class="sl-si-grid" style="margin-top:12px">' +
-              '<div class="sl-pend-item"><span style="font-size:12px;color:var(--sl-text-secondary)">Documentos aplicados</span><span class="sl-mono" style="font-size:22px;font-weight:700">' + fmt(totalesRes.documentosAplicados) + '</span></div>' +
-              '<div class="sl-pend-item"><span style="font-size:12px;color:var(--sl-text-secondary)">Cajas que entran</span><span class="sl-mono" style="font-size:22px;font-weight:700;color:var(--sl-green)">' + esc(fmtSigned(Math.abs(totalesRes.cajasEntran || 0))) + '</span></div>' +
-              '<div class="sl-pend-item"><span style="font-size:12px;color:var(--sl-text-secondary)">Cajas que salen</span><span class="sl-mono" style="font-size:22px;font-weight:700">' + esc(fmtSigned(-Math.abs(totalesRes.cajasSalen || 0))) + '</span></div>' +
-              '<div class="sl-pend-item"><span style="font-size:12px;color:var(--sl-text-secondary)">Ventas sin stock</span><span class="sl-mono" style="font-size:22px;font-weight:700;color:' + (totalesRes.ventasSinStock > 0 ? 'var(--sl-red)' : 'var(--sl-text-secondary)') + '">' + fmt(totalesRes.ventasSinStock) + '</span></div>' +
+              '<div class="sl-pend-item"><span style="color:var(--sl-text-secondary)">Documentos aplicados</span><span class="sl-mono" style="font-weight:700">' + fmt(totalesRes.documentosAplicados) + '</span></div>' +
+              '<div class="sl-pend-item"><span style="color:var(--sl-text-secondary)">Cajas que entran</span><span class="sl-mono" style="font-weight:700;color:var(--sl-green)">' + esc(fmtSigned(Math.abs(totalesRes.cajasEntran || 0))) + '</span></div>' +
+              '<div class="sl-pend-item"><span style="color:var(--sl-text-secondary)">Cajas que salen</span><span class="sl-mono" style="font-weight:700">' + esc(fmtSigned(-Math.abs(totalesRes.cajasSalen || 0))) + '</span></div>' +
+              '<div class="sl-pend-item"><span style="color:var(--sl-text-secondary)">Ventas sin stock</span><span class="sl-mono" style="font-weight:700;color:' + (totalesRes.ventasSinStock > 0 ? 'var(--sl-red)' : 'var(--sl-text-secondary)') + '">' + fmt(totalesRes.ventasSinStock) + '</span></div>' +
               '</div>' +
               (totalesRes.pendientesResueltas > 0
                 ? '<div class="sl-alert-box ok" style="margin-top:12px"><b>Pendientes resueltas solas:</b> ' + esc(pluraliza(totalesRes.pendientesResueltas, 'pendiente se ha aplicado automáticamente', 'pendientes se han aplicado automáticamente')) + ' al entrar el stock.</div>'
@@ -1185,20 +1231,20 @@
       body.innerHTML =
         '<div class="sl-card-flat">' +
         '<div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:10px">' +
-        '<div><div style="font-size:12px;color:var(--sl-text-secondary)">Total general a cargar</div>' +
-        '<div class="sl-imp-big-num">' + fmt(gen.cajas) + ' <span style="font-size:15px;font-weight:400;color:var(--sl-text-secondary)">' + (Math.round(Number(gen.cajas) || 0) === 1 ? 'caja' : 'cajas') + ' · ' + esc(pluraliza(gen.filas, 'fila OK', 'filas OK')) + '</span></div></div>' +
-        '<div style="display:flex;gap:8px;flex-wrap:wrap;font-size:12px">' +
+        '<div><div style="color:var(--sl-text-secondary)">Total general a cargar</div>' +
+        '<div class="sl-imp-big-num">' + fmt(gen.cajas) + ' <span style="font-weight:400;color:var(--sl-text-secondary)">' + (Math.round(Number(gen.cajas) || 0) === 1 ? 'caja' : 'cajas') + ' · ' + esc(pluraliza(gen.filas, 'fila OK', 'filas OK')) + '</span></div></div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
         '<span class="sl-count-pill" style="color:var(--sl-green)">OK: ' + fmt(conteoEstados.OK) + '</span>' +
         '<span class="sl-count-pill">No seguida: ' + fmt(conteoEstados.NO_SEGUIDA) + '</span>' +
         '<span class="sl-count-pill" style="color:var(--sl-red)">Bloqueos: ' + fmt(prev.bloqueos || 0) + '</span>' +
         '</div></div>' +
         '<div class="sl-si-grid">' +
-        '<div><div style="font-size:12px;font-weight:600;color:var(--sl-text-secondary)">Por artículo + envase</div>' +
+        '<div><div style="font-weight:600;color:var(--sl-text-secondary)">Por artículo + envase</div>' +
         '<table class="sl-si-table"><thead><tr><th>Combinación</th><th class="num">Cajas</th></tr></thead><tbody>' + artRows + '</tbody></table></div>' +
-        '<div><div style="font-size:12px;font-weight:600;color:var(--sl-text-secondary)">Por proveedor</div>' +
+        '<div><div style="font-weight:600;color:var(--sl-text-secondary)">Por proveedor</div>' +
         '<table class="sl-si-table"><thead><tr><th>Proveedor</th><th class="num">Cajas</th></tr></thead><tbody>' + provRows + '</tbody></table></div>' +
         '</div>' +
-        '<details style="margin-top:12px"><summary style="cursor:pointer;font-size:13px;color:var(--sl-text-secondary)">' + (filas.length === 1 ? 'Ver detalle de 1 fila' : ('Ver detalle de las ' + esc(pluraliza(filas.length, 'fila', 'filas')))) + '</summary>' +
+        '<details style="margin-top:12px"><summary style="cursor:pointer;color:var(--sl-text-secondary)">' + (filas.length === 1 ? 'Ver detalle de 1 fila' : ('Ver detalle de las ' + esc(pluraliza(filas.length, 'fila', 'filas')))) + '</summary>' +
         '<div style="overflow-x:auto"><table class="sl-si-table"><thead><tr><th class="num">#</th><th>Fecha</th><th>Artículo · Envase</th><th class="num">Cajas</th><th>Estado</th></tr></thead><tbody>' + filasRows + '</tbody></table></div>' +
         '</details></div>';
 
@@ -1260,9 +1306,9 @@
           if (wrap) {
             wrap.innerHTML =
               '<div class="sl-card-flat" style="border-color:rgba(74,222,128,.35)">' +
-              '<div style="font-weight:700;font-size:16px;color:var(--sl-green)">Stock inicial cargado</div>' +
-              '<p style="margin:6px 0 0;font-size:14px">Se han cargado <b>' + esc(pluraliza(res.cajasCargadas, 'caja', 'cajas')) + '</b> en ' + esc(pluraliza(res.filasCargadas, 'partida', 'partidas')) + '.</p>' +
-              (res.copia && res.copia.nombre ? '<p style="margin:4px 0 0;font-size:12px;color:var(--sl-text-secondary)">Copia previa creada: ' + esc(res.copia.nombre) + '</p>' : '') +
+              '<div style="font-weight:700;color:var(--sl-green)">Stock inicial cargado</div>' +
+              '<p style="margin:6px 0 0">Se han cargado <b>' + esc(pluraliza(res.cajasCargadas, 'caja', 'cajas')) + '</b> en ' + esc(pluraliza(res.filasCargadas, 'partida', 'partidas')) + '.</p>' +
+              (res.copia && res.copia.nombre ? '<p style="margin:4px 0 0;color:var(--sl-text-secondary)">Copia previa creada: ' + esc(res.copia.nombre) + '</p>' : '') +
               '</div>';
             setVisibilidad('siResultadoWrap', true);
           }
@@ -1306,7 +1352,7 @@
       if (listaStock) {
         const docs = Array.isArray(bloqueStock.documentos) ? bloqueStock.documentos : [];
         if (docs.length === 0) {
-          listaStock.innerHTML = '<div style="font-size:13px;color:var(--sl-text-secondary)">No hay ventas esperando stock.</div>';
+          listaStock.innerHTML = '<div style="color:var(--sl-text-secondary)">No hay ventas esperando stock.</div>';
         } else {
           listaStock.innerHTML = docs.map(function (doc) {
             const alb = [doc.serie, doc.numero].filter(Boolean).join('/');
@@ -1335,7 +1381,7 @@
       const listaSeg = document.getElementById('pendListaSeguimiento');
       if (listaSeg) {
         if (gruposSeg.length === 0) {
-          listaSeg.innerHTML = '<div style="font-size:13px;color:var(--sl-text-secondary)">No hay artículos nuevos sin decidir.</div>';
+          listaSeg.innerHTML = '<div style="color:var(--sl-text-secondary)">No hay artículos nuevos sin decidir.</div>';
         } else {
           listaSeg.innerHTML = gruposSeg.map(function (g) {
             const confirmandoEsta = SLImp.confirmarDecisionClave && SLImp.confirmarDecisionClave.clave === g.clave;
@@ -1346,7 +1392,7 @@
               }).join('');
               accionesHtml =
                 '<div class="sl-seguir-dialog" id="pendDialogoSeguir" data-solo-escritura="1">' +
-                '<div style="font-size:13px;font-weight:600">¿En qué variedad va ' + esc(nombreLegible(g.articulo)) + '?</div>' +
+                '<div style="font-weight:600">¿En qué variedad va ' + esc(nombreLegible(g.articulo)) + '?</div>' +
                 '<div class="sl-pend-actions">' +
                 '<select id="selGrupoSeguir" class="sl-select-inline" aria-label="Variedad destino">' +
                 gruposOpts +
@@ -1358,7 +1404,7 @@
             } else if (confirmandoEsta) {
               accionesHtml =
                 '<div class="sl-pend-actions" data-solo-escritura="1">' +
-                '<span style="font-size:13px;color:var(--sl-amber)">¿Confirmar <b>ignorarlo</b>?</span>' +
+                '<span style="color:var(--sl-amber)">¿Confirmar <b>ignorarlo</b>?</span>' +
                 '<button type="button" class="sl-btn" data-confirmar-decision="IGNORAR" data-art="' + esc(g.articulo) + '" data-env="' + esc(g.envase) + '" data-solo-escritura="1">Sí, confirmar</button>' +
                 '<button type="button" class="sl-ghost" data-cancelar-decision="1" data-solo-escritura="1">Cancelar</button>' +
                 '</div>';
@@ -1375,7 +1421,7 @@
               '<span class="txt-corte" style="font-weight:600">' + esc(nombreLegible(g.articulo)) + ' · ' + esc(nombreLegible(g.envase)) + '</span>' +
               '<span class="sl-mono">' + fmt(g.cajas) + ' cj</span>' +
               '</div>' +
-              '<div style="font-size:12px;color:var(--sl-text-secondary)">' + esc(pluraliza(g.lineas, 'línea esperando', 'líneas esperando')) + ' · ' + (g.documentos.length === 1 ? 'Albarán: ' : 'Albaranes: ') + esc(g.documentos.join(', ')) + '</div>' +
+              '<div style="color:var(--sl-text-secondary)">' + esc(pluraliza(g.lineas, 'línea esperando', 'líneas esperando')) + ' · ' + (g.documentos.length === 1 ? 'Albarán: ' : 'Albaranes: ') + esc(g.documentos.join(', ')) + '</div>' +
               accionesHtml +
               '</div>'
             );
@@ -1414,7 +1460,7 @@
       if (listaMod) {
         const docs = Array.isArray(bloqueMod.documentos) ? bloqueMod.documentos : [];
         if (docs.length === 0) {
-          listaMod.innerHTML = '<div style="font-size:13px;color:var(--sl-text-secondary)">No hay albaranes cambiados en Hispatec.</div>';
+          listaMod.innerHTML = '<div style="color:var(--sl-text-secondary)">No hay albaranes cambiados en Hispatec.</div>';
         } else {
           listaMod.innerHTML = docs.map(function (doc) {
             const alb = [doc.serie, doc.numero].filter(Boolean).join('/');
@@ -1777,8 +1823,8 @@
       const axisEnd = document.getElementById('deskAxisEnd');
       if (!svg || !overlay || serie.length === 0) return;
 
-      const W = 1120;
-      const H = 150;
+      const W = 600;
+      const H = 126;
       const validStocks = serie
         .filter(d => d && d.stock !== null && d.stock !== undefined)
         .map(d => Number(d.stock || 0));
@@ -1787,7 +1833,7 @@
         if (!d || d.stock === null || d.stock === undefined) return null;
         return [
           (i + 0.5) * W / serie.length,
-          H - 6 - (Number(d.stock || 0) / maxStock) * (H - 22)
+          H - 8 - (Number(d.stock || 0) / maxStock) * (H - 22)
         ];
       });
       const segmentos = construirSegmentosCurva(pts);
@@ -1811,10 +1857,9 @@
         '<stop offset="0" stop-color="#F2553D" stop-opacity=".22"></stop>' +
         '<stop offset="1" stop-color="#F2553D" stop-opacity="0"></stop>' +
         '</linearGradient></defs>' +
-        '<line x1="0" y1="149.5" x2="1120" y2="149.5" stroke="#1C1C20"></line>' +
         (areaD ? '<path class="sl-fill" d="' + areaD + '" fill="url(#sl-area)"></path>' : '') +
-        (lineD ? '<path class="sl-draw" d="' + lineD + '" fill="none" stroke="#F2553D" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"></path>' : '') +
-        puntosSueltos.map(p => '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="4" fill="#F2553D" stroke="#0A0A0B" stroke-width="2"></circle>').join('');
+        (lineD ? '<path class="sl-draw" d="' + lineD + '" fill="none" stroke="#F2553D" stroke-width="1.75" vector-effect="non-scaling-stroke" stroke-linejoin="round"></path>' : '') +
+        puntosSueltos.map(p => '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="3.5" fill="#F2553D" stroke="#09090B" stroke-width="2"></circle>').join('');
 
       if (SL.hoverIdx === null || SL.hoverIdx >= serie.length) {
         let lastValid = serie.length - 1;
@@ -1829,7 +1874,7 @@
       serie.forEach((d, i) => {
         const activo = i === SL.hoverIdx;
         const slot = document.createElement('div');
-        slot.style.cssText = 'flex:1;height:100%;position:relative';
+        slot.className = 'sl2-chart-slot';
         slot.addEventListener('mouseenter', function () {
           if (SL.hoverIdx !== i) {
             SL.hoverIdx = i;
@@ -1849,15 +1894,15 @@
             partesTip.push(fmt(d.stock) + ' cj');
             if (ent !== 0) partesTip.push('entran ' + fmt(ent));
             if (sal !== 0) partesTip.push('salen ' + fmt(sal));
-            if (cam !== 0) partesTip.push('cambios y cuadre ' + fmtSigned(cam));
+            if (cam !== 0) partesTip.push('cambios ' + fmtSigned(cam));
           } else {
             partesTip.push('Sin datos');
           }
           slot.innerHTML =
-            '<div style="position:absolute;left:50%;top:0;bottom:0;width:1px;background:#3F3F46"></div>' +
-            (tieneDato ? '<div style="position:absolute;left:50%;top:' + yPx + 'px;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:#F2553D;box-shadow:0 0 0 3px #0A0A0B"></div>' : '') +
-            '<div style="position:absolute;left:50%;top:-6px;transform:translate(' + tipX + ',-100%);white-space:nowrap;background:var(--sl-elevated);border:1px solid var(--sl-line-strong);border-radius:8px;padding:7px 10px;font-size:13px;z-index:3">' +
-            '<div class="sl-mono">' + esc(partesTip.join(' · ')) + '</div></div>';
+            '<div class="sl2-chart-guide"></div>' +
+            (tieneDato ? '<div class="sl2-chart-dot" style="top:' + yPx + 'px"></div>' : '') +
+            '<div class="sl2-chart-tip" style="transform:translate(' + tipX + ',-100%)">' +
+            esc(partesTip.join(' · ')) + '</div>';
         }
         overlay.appendChild(slot);
       });
@@ -1869,7 +1914,6 @@
     function renderUltimosDias() {
       const filas = (SL.inicio && Array.isArray(SL.inicio.ultimos_dias)) ? SL.inicio.ultimos_dias : [];
       const deskBody = document.getElementById('deskUltimosDiasBody');
-      const mobBody = document.getElementById('mobUltimosDiasBody');
       const fechaHoy = SL.inicio && SL.inicio.fecha_referencia ? SL.inicio.fecha_referencia : '';
 
       const fmtCelda = function (valor, esConSigno) {
@@ -1878,58 +1922,30 @@
         return esConSigno ? fmtSigned(n) : fmt(n);
       };
 
-      const etiquetaEntrega = function (fila) {
-        if (!fila || !Array.isArray(fila.fecha_entrega) || fila.fecha_entrega.length === 0) return '';
-        return '<span class="sl-dias-entrega">·fecha de entrega ' + esc(fila.fecha_entrega.map(fmtFechaDdMm).join(', ')) + '</span>';
-      };
-
       if (deskBody) {
         deskBody.innerHTML = filas.map(function (f) {
           const esHoy = f.fecha === fechaHoy;
+          const labelDia = esHoy ? 'Hoy' : fmtFechaDdMm(f.fecha);
+          const salen = Number(f.salen || 0);
+          const entran = Number(f.entran || 0);
+          const cambiosVal = f.cambios_caja !== undefined ? Number(f.cambios_caja || 0) : Number(f.cambios || 0);
+          const ajustesVal = f.ajustes !== undefined ? Number(f.ajustes || 0) : 0;
           const esDestrio = Number(f.destrio || 0) > 0;
-          const claseCambios = Number(f.cambios || 0) === 0
-            ? 'sl-dias-cero'
-            : (esDestrio ? 'sl-dias-destrio' : 'sl-dias-cambios');
+          const clsAjuste = ajustesVal === 0 ? 'is-muted' : (esDestrio ? 'is-danger' : '');
           return (
-            '<button type="button" class="sl-dias-row sl-dias-btn" data-dia-fecha="' + esc(f.fecha) + '">' +
-            '<span class="sl-dias-dia" role="cell"><b>' + esc(esHoy ? 'Hoy ' + fmtFechaDdMm(f.fecha) : fmtFechaDdMm(f.fecha)) + '</b>' + etiquetaEntrega(f) + '</span>' +
-            '<span class="sl-dias-num ' + (Number(f.entran || 0) !== 0 ? 'sl-dias-entran' : 'sl-dias-cero') + '" role="cell">' + esc(fmtCelda(f.entran, false)) + '</span>' +
-            '<span class="sl-dias-num ' + (Number(f.salen || 0) !== 0 ? 'sl-dias-salen' : 'sl-dias-cero') + '" role="cell">' + esc(fmtCelda(f.salen, false)) + '</span>' +
-            '<span class="sl-dias-num ' + claseCambios + '" role="cell">' + esc(fmtCelda(f.cambios, true)) + '</span>' +
-            '<span class="sl-dias-num sl-dias-quedan" role="cell">' + esc(fmt(f.quedan)) + '</span>' +
-            '</button>'
+            '<tr class="sl2-days-click" data-dia-fecha="' + esc(f.fecha) + '">' +
+            '<td>' + esc(labelDia) + '</td>' +
+            '<td class="' + (salen === 0 ? 'is-muted' : '') + '">' + esc(fmtCelda(salen, false)) + '</td>' +
+            '<td class="sl2-day-in ' + (entran > 0 ? 'is-in' : 'is-muted') + '">' + esc(fmtCelda(entran, false)) + '</td>' +
+            '<td class="' + (cambiosVal === 0 ? 'is-muted' : '') + '">' + esc(fmtCelda(cambiosVal, true)) + '</td>' +
+            '<td class="' + clsAjuste + '">' + esc(fmtCelda(ajustesVal, true)) + '</td>' +
+            '<td>' + esc(fmt(f.quedan)) + '</td>' +
+            '</tr>'
           );
         }).join('');
-        deskBody.querySelectorAll('[data-dia-fecha]').forEach(function (btn) {
-          btn.addEventListener('click', function () {
-            const fecha = btn.getAttribute('data-dia-fecha');
-            if (fecha) abrirMovimientos({ fecha: fecha });
-          });
-        });
-      }
-
-      if (mobBody) {
-        mobBody.innerHTML = filas.map(function (f) {
-          const esHoy = f.fecha === fechaHoy;
-          const cam = Math.round(Number(f.cambios || 0));
-          const esDestrio = Number(f.destrio || 0) > 0;
-          const subCambios = cam !== 0
-            ? '<div class="sl-dias-sub-mob ' + (esDestrio ? 'sl-dias-destrio' : 'sl-dias-cambios') + '">Cambios y cuadre ' + esc(fmtSigned(cam)) + '</div>'
-            : '';
-          return (
-            '<button type="button" class="sl-dias-btn-mob" data-dia-fecha="' + esc(f.fecha) + '">' +
-            '<div class="sl-dias-row-mob" role="row">' +
-            '<span class="sl-dias-dia" role="cell"><b>' + esc(esHoy ? 'Hoy ' + fmtFechaDdMm(f.fecha) : fmtFechaDdMm(f.fecha)) + '</b>' + etiquetaEntrega(f) + '</span>' +
-            '<span class="sl-dias-num ' + (Number(f.entran || 0) !== 0 ? 'sl-dias-entran' : 'sl-dias-cero') + '" role="cell">' + esc(fmtCelda(f.entran, false)) + '</span>' +
-            '<span class="sl-dias-num ' + (Number(f.salen || 0) !== 0 ? 'sl-dias-salen' : 'sl-dias-cero') + '" role="cell">' + esc(fmtCelda(f.salen, false)) + '</span>' +
-            '<span class="sl-dias-num sl-dias-quedan" role="cell">' + esc(fmt(f.quedan)) + '</span>' +
-            '</div>' + subCambios +
-            '</button>'
-          );
-        }).join('');
-        mobBody.querySelectorAll('[data-dia-fecha]').forEach(function (btn) {
-          btn.addEventListener('click', function () {
-            const fecha = btn.getAttribute('data-dia-fecha');
+        deskBody.querySelectorAll('[data-dia-fecha]').forEach(function (row) {
+          row.addEventListener('click', function () {
+            const fecha = row.getAttribute('data-dia-fecha');
             if (fecha) abrirMovimientos({ fecha: fecha });
           });
         });
@@ -1937,48 +1953,7 @@
     }
 
     function renderGraficoMovil() {
-      const serie = obtenerSerieVisible();
-      const svg = document.getElementById('mobCurveSvg');
-      if (!svg || serie.length === 0) return;
-
-      const W = 390;
-      const H = 110;
-      const validStocks = serie
-        .filter(d => d && d.stock !== null && d.stock !== undefined)
-        .map(d => Number(d.stock || 0));
-      const maxStock = Math.max(1, validStocks.length > 0 ? Math.max.apply(null, validStocks) : 1);
-      const denom = Math.max(1, serie.length - 1);
-      const pts = serie.map((d, i) => {
-        if (!d || d.stock === null || d.stock === undefined) return null;
-        return [
-          i * W / denom,
-          H - 6 - (Number(d.stock || 0) / maxStock) * (H - 14)
-        ];
-      });
-      const segmentos = construirSegmentosCurva(pts);
-      const lineParts = [];
-      const areaParts = [];
-      segmentos.forEach(seg => {
-        if (seg.length >= 2) {
-          const segLine = seg.map((p, k) => (k ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
-          lineParts.push(segLine);
-          areaParts.push(segLine + ' L' + seg[seg.length - 1][0].toFixed(1) + ' ' + H + ' L' + seg[0][0].toFixed(1) + ' ' + H + ' Z');
-        }
-      });
-      const lineD = lineParts.join(' ');
-      const areaD = areaParts.join(' ');
-      let fin = null;
-      for (let i = pts.length - 1; i >= 0; i--) {
-        if (pts[i]) { fin = pts[i]; break; }
-      }
-
-      svg.innerHTML =
-        '<defs><linearGradient id="sl-am" x1="0" y1="0" x2="0" y2="1">' +
-        '<stop offset="0" stop-color="#F2553D" stop-opacity=".25"></stop>' +
-        '<stop offset="1" stop-color="#F2553D" stop-opacity="0"></stop></linearGradient></defs>' +
-        (areaD ? '<path class="sl-fill" d="' + areaD + '" fill="url(#sl-am)"></path>' : '') +
-        (lineD ? '<path class="sl-draw" d="' + lineD + '" fill="none" stroke="#F2553D" stroke-width="2" stroke-linejoin="round"></path>' : '') +
-        (fin ? '<circle cx="' + Math.min(386, fin[0]).toFixed(1) + '" cy="' + fin[1].toFixed(1) + '" r="4" fill="#F2553D" stroke="#0A0A0B" stroke-width="3"></circle>' : '');
+      // Unificado en renderGraficoOrdenador (V2)
     }
 
     function renderIndicadores() {
@@ -2102,24 +2077,74 @@
       });
     }
 
+    function iconoInicialInicio(nombre) {
+      if (window.SLComun && typeof window.SLComun.iconoInicial === 'function') return window.SLComun.iconoInicial(nombre);
+      const s = String(nombre || '').trim();
+      return s ? s.charAt(0).toLocaleUpperCase('es') : '•';
+    }
+
+    function renderFilaSacarPrimero(v) {
+      const nombre = nombreLegible(v.grupo || '');
+      const color = String(v.color || '#60A5FA');
+      const umbral = Number(v.umbral_dias || v.dias_aviso || 4);
+      const partidasAntiguas = (Array.isArray(v.partidas) ? v.partidas : [])
+        .filter(function (p) { return Number(p.dias || 0) >= umbral && Number(p.cajas || 0) > 0; });
+      const basePartidas = partidasAntiguas.length > 0 ? partidasAntiguas : (Array.isArray(v.partidas) ? v.partidas : []);
+      const calResumen = resumenCalibresInicio({ grupo: v.grupo, partidas: basePartidas }).split(' · ')[0] || '';
+      const fechaAnt = v.sale_primero ? ('del ' + fmtFechaDdMm(v.sale_primero)) : '';
+      const subtitulo = [calResumen, fechaAnt].filter(Boolean).join(' · ') || '—';
+      const diasNum = Math.round(Number(v.dias || 0));
+      const diasTxt = diasNum === 0 ? '—' : fmtDias(diasNum);
+      const cajasNum = Math.round(Number(v.cajas || 0));
+      const cajasTxt = cajasNum === 0 ? '—' : (cajasNum < 0 ? fmtSigned(cajasNum) : fmt(cajasNum));
+      return (
+        '<button type="button" class="sl2-var-row" data-sacar-grupo="' + esc(v.grupo || '') + '">' +
+        '<span class="sl2-var-icon" style="--sl2-accent:' + esc(color) + '" aria-hidden="true">' + esc(iconoInicialInicio(nombre)) + '</span>' +
+        '<span>' +
+        '<span class="sl2-var-name txt-corte">' + esc(nombre) + '</span>' +
+        '<span class="sl2-var-sub txt-corte">' + esc(subtitulo) + '</span>' +
+        '</span>' +
+        '<span class="sl2-var-right">' +
+        '<span class="sl2-var-age is-old">' + esc(diasTxt) + '</span>' +
+        '<span class="sl2-var-age">' + esc(cajasTxt) + '</span>' +
+        '</span>' +
+        '</button>'
+      );
+    }
+
+    function renderSacarPrimero() {
+      const vars = (SL.inicio && Array.isArray(SL.inicio.variedades)) ? SL.inicio.variedades : [];
+      const cont = document.getElementById('inicioSacarPrimero');
+      const meta = document.getElementById('inicioSacarMeta');
+      if (!cont) return;
+      const conAviso = vars
+        .filter(function (v) {
+          const umbral = Number(v.umbral_dias || v.dias_aviso || 4);
+          return Number(v.cajas || 0) > 0 && (v.aviso_antiguedad || Number(v.dias || 0) >= umbral);
+        })
+        .sort(function (a, b) {
+          if (Number(b.dias || 0) !== Number(a.dias || 0)) return Number(b.dias || 0) - Number(a.dias || 0);
+          return String(a.sale_primero || '').localeCompare(String(b.sale_primero || ''));
+        })
+        .slice(0, 5);
+      if (meta) {
+        meta.textContent = conAviso.length > 0 ? (conAviso.length === 1 ? '1 variedad' : conAviso.length + ' variedades') : '';
+      }
+      if (conAviso.length === 0) {
+        cont.innerHTML = '<div class="sl2-muted">Todo al día</div>';
+        return;
+      }
+      cont.innerHTML = conAviso.map(renderFilaSacarPrimero).join('');
+      cont.querySelectorAll('[data-sacar-grupo]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          abrirFichaVariedad(btn.getAttribute('data-sacar-grupo'));
+        });
+      });
+    }
+
     function renderVariedades() {
       const vars = (SL.inicio && Array.isArray(SL.inicio.variedades)) ? SL.inicio.variedades : [];
-      const sacarCount = vars.filter(v => v.aviso_antiguedad).length;
 
-      const btnTodas = document.getElementById('btnFiltroTodas');
-      const btnSacar = document.getElementById('btnFiltroSacar');
-      const mobSacar = document.getElementById('mobParaSacar');
-      if (btnTodas) {
-        btnTodas.textContent = 'Todas · ' + vars.length;
-        btnTodas.setAttribute('aria-pressed', SL.filtroModo === 'todas' ? 'true' : 'false');
-      }
-      if (btnSacar) {
-        btnSacar.textContent = 'Para sacar · ' + sacarCount;
-        btnSacar.setAttribute('aria-pressed', SL.filtroModo === 'sacar' ? 'true' : 'false');
-      }
-      if (mobSacar) {
-        mobSacar.textContent = sacarCount > 0 ? (sacarCount + ' para sacar') : '';
-      }
       const recientes = document.getElementById('mobVariedadesRecientes');
       if (recientes) {
         let lista = [];
@@ -2127,80 +2152,57 @@
         const existentes = Array.isArray(lista) ? lista.filter(function (grupo) { return vars.some(function (v) { return normalizarBusqueda(v.grupo) === normalizarBusqueda(grupo); }); }).slice(0, 3) : [];
         recientes.innerHTML = existentes.map(function (grupo) {
           const v = vars.find(function (item) { return normalizarBusqueda(item.grupo) === normalizarBusqueda(grupo); });
-          return '<button type="button" class="sl-mobile-recent" data-grupo-reciente="' + esc(v.grupo) + '">' + esc(nombreLegible(v.grupo)) + '</button>';
+          return '<button type="button" class="sl2-recent-chip" data-grupo-reciente="' + esc(v.grupo) + '">' + esc(nombreLegible(v.grupo)) + '</button>';
         }).join('');
         recientes.classList.toggle('sl-hidden', existentes.length === 0);
         recientes.querySelectorAll('[data-grupo-reciente]').forEach(function (btn) { btn.addEventListener('click', function () { abrirFichaVariedad(btn.getAttribute('data-grupo-reciente')); }); });
       }
 
-      const filtradas = filtrarVariedades(vars);
-      const maxCajas = Math.max(1, Math.max.apply(null, vars.map(v => Number(v.cajas || 0))));
+      const filtradas = filtrarVariedades(vars, { filtroModo: 'todas', busqueda: SL.busqueda });
+      const countEl = document.getElementById('inicioVarCount');
+      if (countEl) {
+        countEl.textContent = vars.length === 1 ? '1 con stock' : (vars.length + ' con stock');
+      }
 
-      // Ordenador
-      const deskBody = document.getElementById('deskVariedadesBody');
-      if (deskBody) {
-        deskBody.innerHTML = '';
+      const body = document.getElementById('inicioVariedadesBody');
+      if (body) {
         if (filtradas.length === 0) {
-          deskBody.innerHTML = '<div style="padding:20px 16px;font-size:13px;color:var(--sl-text-secondary)">Ninguna variedad coincide con el filtro.</div>';
+          body.innerHTML = '<div class="sl2-muted">Ninguna variedad coincide con la búsqueda.</div>';
         } else {
-          filtradas.forEach((v, idx) => {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'sl-row' + (SL.variedadAbierta && SL.variedadAbierta.grupo === v.grupo ? ' selected' : '');
-            const edadCol = v.aviso_antiguedad ? '#FBBF24' : '#8A8F98';
-            const tint = hexAlpha(v.color, 0.14);
-            btn.innerHTML =
-              '<span style="display:flex;align-items:center;gap:12px;min-width:0">' +
-              '<span style="width:32px;height:32px;border-radius:8px;background:' + esc(tint) + ';display:flex;align-items:center;justify-content:center;flex:none">' +
-              '<span style="width:14px;height:14px;border-radius:50%;background:' + esc(v.color) + '"></span></span>' +
-              '<span style="min-width:0"><span class="txt-corte" style="font-weight:500">' + esc(nombreLegible(v.grupo)) + '</span>' +
-              '<span class="txt-corte" style="font-size:13px;color:var(--sl-text-secondary)">' + esc(resumenVariedad(v)) + '</span></span></span>' +
-              '<span class="sl-mono" style="text-align:right;font-size:15px;font-weight:500">' + fmt(v.cajas) + '</span>' +
-              renderBarraPartidasHtml(v, maxCajas, 10, idx) +
-              '<span style="font-size:13px;color:' + edadCol + ';display:inline-flex;align-items:center;gap:6px"><span style="width:6px;height:6px;border-radius:50%;background:' + edadCol + '"></span>' + esc(fmtFechaDdMm(v.sale_primero)) + ' · ' + esc(fmtDias(v.dias)) + '</span>' +
-              renderSparkSvg(v);
-            btn.addEventListener('click', function () {
-              abrirVariedad(v);
-            });
-            deskBody.appendChild(btn);
-          });
-        }
-      }
-
-      // Móvil (usa la misma lista filtrada por buscador)
-      const filtradasMob = filtrarVariedades(vars, { filtroModo: 'todas', busqueda: SL.busqueda });
-      const mobBody = document.getElementById('mobVariedadesBody');
-      if (mobBody) {
-        mobBody.innerHTML = '';
-        if (filtradasMob.length === 0) {
-          mobBody.innerHTML = '<div style="padding:16px;font-size:13px;color:var(--sl-text-secondary)">Ninguna variedad coincide con la búsqueda.</div>';
-        } else {
-          filtradasMob.forEach((v, idx) => {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'sl-mobile-var-row';
-            const edadCol = v.aviso_antiguedad ? '#FBBF24' : '#8A8F98';
-            const tint = hexAlpha(v.color, 0.16);
-            const primeroTxt = (v.aviso_antiguedad ? 'Sacar · ' : '') + fmtFechaDdMm(v.sale_primero);
-            btn.innerHTML =
-              '<span style="width:36px;height:36px;border-radius:50%;background:' + esc(tint) + ';display:flex;align-items:center;justify-content:center">' +
-              '<span style="width:14px;height:14px;border-radius:50%;background:' + esc(v.color) + '"></span></span>' +
-              '<span style="min-width:0">' +
-              '<span class="txt-corte" style="font-weight:500;font-size:15px">' + esc(nombreLegible(v.grupo)) + '</span>' +
-              '<span class="sl-mobile-calibres txt-corte">' + esc(resumenCalibresInicio(v)) + '</span>' +
-              '<span class="sl-mobile-agebar" aria-label="Antigüedad de las partidas">' + (v.partidas || []).map(function (p) { return '<i class="' + (Number(p.dias || 0) >= Number(v.umbral_dias || v.dias_aviso || Number.MAX_SAFE_INTEGER) ? 'is-old' : '') + '" style="flex:' + Math.max(1, Number(p.cajas || 0)) + '"></i>'; }).join('') + '</span>' +
+          body.innerHTML = filtradas.map(function (v) {
+            const nombre = nombreLegible(v.grupo);
+            const color = String(v.color || '#60A5FA');
+            const umbral = Number(v.umbral_dias || v.dias_aviso || 4);
+            const esAntigua = Boolean(v.aviso_antiguedad || Number(v.dias || 0) >= umbral);
+            const ageBar = (v.partidas || []).map(function (p) {
+              const old = Number(p.dias || 0) >= umbral;
+              return '<span class="' + (old ? 'is-old' : '') + '" style="flex:' + Math.max(1, Number(p.cajas || 0)) + ' 1 0"></span>';
+            }).join('');
+            const cajasTxt = Number(v.cajas || 0) === 0 ? '—' : fmt(v.cajas);
+            const ageTxt = v.sale_primero ? fmtFechaDdMm(v.sale_primero) : '—';
+            return (
+              '<button type="button" class="sl2-var-row" data-var-grupo="' + esc(v.grupo) + '">' +
+              '<span class="sl2-var-icon" style="--sl2-accent:' + esc(color) + '" aria-hidden="true">' + esc(iconoInicialInicio(nombre)) + '</span>' +
+              '<span>' +
+              '<span class="sl2-var-name txt-corte">' + esc(nombre) + '</span>' +
+              '<span class="sl2-var-sub txt-corte">' + esc(resumenCalibresInicio(v)) + '</span>' +
+              '<span class="sl2-age-bar" aria-hidden="true">' + ageBar + '</span>' +
               '</span>' +
-              '<span style="text-align:right;flex-shrink:0">' +
-              '<span class="sl-mono" style="display:block;font-weight:500">' + fmt(v.cajas) + '</span>' +
-              '<span style="display:block;font-size:13px;color:' + edadCol + '">' + esc(primeroTxt) + '</span>' +
-              '</span>';
+              '<span class="sl2-var-right">' +
+              '<span class="sl2-var-total">' + esc(cajasTxt) + '</span>' +
+              '<span class="sl2-var-age' + (esAntigua ? ' is-old' : '') + '">' + esc(ageTxt) + '</span>' +
+              '</span>' +
+              '</button>'
+            );
+          }).join('');
+          body.querySelectorAll('[data-var-grupo]').forEach(function (btn) {
             btn.addEventListener('click', function () {
-              abrirVariedad(v);
+              abrirFichaVariedad(btn.getAttribute('data-var-grupo'));
             });
-            mobBody.appendChild(btn);
           });
         }
       }
+      renderSacarPrimero();
     }
 
     function iconoMovimiento(m) {
@@ -2220,7 +2222,7 @@
       if (deskBody) {
         deskBody.innerHTML = '';
         if (ultimos.length === 0) {
-          deskBody.innerHTML = '<div style="padding:16px;font-size:13px;color:var(--sl-text-secondary)">Sin movimientos todavía.</div>';
+          deskBody.innerHTML = '<div style="padding:16px;color:var(--sl-text-secondary)">Sin movimientos todavía.</div>';
         } else {
           ultimos.forEach(m => {
             const ic = iconoMovimiento(m);
@@ -2233,7 +2235,7 @@
               '<span class="sl-mov-sym" style="color:' + ic.color + '">' + ic.sym + '</span>' +
               '<span style="min-width:0">' +
               '<span class="txt-corte" style="font-weight:500">' + esc(nombreLegible(m.texto)) + '</span>' +
-              '<span class="txt-corte" style="font-size:13px;color:var(--sl-text-secondary)">' + esc(detParts.join(' · ')) + '</span>' +
+              '<span class="txt-corte" style="color:var(--sl-text-secondary)">' + esc(detParts.join(' · ')) + '</span>' +
               '</span>' +
               '<span class="sl-mono" style="font-weight:500;color:' + ic.color + '">' + fmtSigned(m.cajas) + '</span>';
             deskBody.appendChild(row);
@@ -2254,8 +2256,8 @@
           row.innerHTML =
             '<span class="sl-mov-sym" style="width:36px;height:36px;border:0;color:' + ic.color + '">' + ic.sym + '</span>' +
             '<span style="min-width:0">' +
-            '<span class="txt-corte" style="font-weight:500;font-size:14px">' + esc(nombreLegible(m.texto)) + '</span>' +
-            '<span class="txt-corte" style="font-size:13px;color:var(--sl-text-secondary)">' + esc(detParts.join(' · ')) + '</span>' +
+            '<span class="txt-corte" style="font-weight:500">' + esc(nombreLegible(m.texto)) + '</span>' +
+            '<span class="txt-corte" style="color:var(--sl-text-secondary)">' + esc(detParts.join(' · ')) + '</span>' +
             '</span>' +
             '<span class="sl-mono" style="font-weight:500;color:' + ic.color + '">' + fmtSigned(m.cajas) + '</span>';
           mobBody.appendChild(row);
@@ -2321,14 +2323,14 @@
         let vieneHtml = '';
         if (p.viene_de && Array.isArray(p.viene_de.origenes) && p.viene_de.origenes.length > 0) {
           const origResumen = p.viene_de.origenes.map(o => nombreLegible(o.articulo) + ' · ' + fmtFechaDdMm(o.fecha_capa)).slice(0, 2).join(', ');
-          vieneHtml = '<span style="display:inline-block;margin-top:4px;font-size:13px;color:var(--sl-pink)">⇄ Viene de ' + esc(origResumen) + '</span>';
+          vieneHtml = '<span style="display:inline-block;margin-top:4px;color:var(--sl-pink)">⇄ Viene de ' + esc(origResumen) + '</span>';
         }
         return (
           '<button type="button" class="sl-partida-row" data-id-capa="' + esc(p.id_capa) + '"' + (esMovil ? ' style="padding:10px 0"' : '') + '>' +
           '<span style="align-self:stretch;border-radius:2px;background:' + esc(bg) + '"></span>' +
           '<span style="min-width:0">' +
-          '<span style="display:block;font-weight:500;font-size:14px">' + esc(nombreLegible(p.articulo)) + ' · ' + esc(nombreLegible(p.envase)) + '</span>' +
-          '<span style="display:block;font-size:13px;color:var(--sl-text-secondary)">' + esc(infoParts.join(' · ')) + '</span>' +
+          '<span style="display:block;font-weight:500">' + esc(nombreLegible(p.articulo)) + ' · ' + esc(nombreLegible(p.envase)) + '</span>' +
+          '<span style="display:block;color:var(--sl-text-secondary)">' + esc(infoParts.join(' · ')) + '</span>' +
           vieneHtml +
           '</span>' +
           '<span class="sl-mono" style="font-weight:500">' + fmt(p.cajas) + '</span>' +
@@ -2501,13 +2503,13 @@
           return (
             '<button type="button" data-origen-capa="' + esc(o.id_capa) + '" style="display:flex;gap:14px;width:100%;background:transparent;border:0;color:var(--sl-text);text-align:left;padding:0;cursor:pointer;margin-top:6px">' +
             '<div style="display:flex;flex-direction:column;align-items:center;width:14px;padding-top:4px">' +
-            '<span style="width:14px;height:14px;border-radius:50%;background:#F5A3B5"></span></div>' +
+            '<span style="width:14px;height:14px;border-radius:50%;background:var(--sl-pink)"></span></div>' +
             '<div style="flex:1;background:var(--sl-line);border:1px solid var(--sl-line-strong);border-radius:14px;padding:12px 14px">' +
             '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
-            '<span style="font-weight:700;font-size:15px">Viene de · ' + esc(nombreLegible(o.articulo)) + '</span>' +
+            '<span style="font-weight:700">Viene de · ' + esc(nombreLegible(o.articulo)) + '</span>' +
             '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#A4ACB9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"></path></svg></div>' +
-            '<div style="font-size:13px;color:#A4ACB9;margin-top:2px">' + esc(nombreLegible(o.envase)) + (o.proveedor ? ' · ' + esc(nombreLegible(o.proveedor)) : '') + ' · entrada ' + esc(fmtFechaDdMm(o.fecha_capa)) + '</div>' +
-            '<div style="font-size:13px;margin-top:6px">Se cogieron <b>' + fmt(o.cajas) + ' cj</b>' + esc(quedan) + '</div>' +
+            '<div style="color:var(--sl-text-secondary);margin-top:2px">' + esc(nombreLegible(o.envase)) + (o.proveedor ? ' · ' + esc(nombreLegible(o.proveedor)) : '') + ' · entrada ' + esc(fmtFechaDdMm(o.fecha_capa)) + '</div>' +
+            '<div style="margin-top:6px">Se cogieron <b>' + fmt(o.cajas) + ' cj</b>' + esc(quedan) + '</div>' +
             '</div></button>'
           );
         }).join('');
@@ -2516,11 +2518,11 @@
           '<div style="display:flex;gap:14px">' +
           '<div style="display:flex;flex-direction:column;align-items:center;width:14px">' +
           '<span style="width:14px;height:14px;border-radius:50%;background:' + esc(color) + ';box-shadow:0 0 0 4px ' + esc(hexAlpha(color, 0.22)) + '"></span>' +
-          '<span class="sl-draw" style="width:2px;flex:1;background:linear-gradient(' + esc(color) + ',#F5A3B5);margin:4px 0"></span></div>' +
+          '<span class="sl-draw" style="width:2px;flex:1;background:linear-gradient(' + esc(color) + ',var(--sl-pink));margin:4px 0"></span></div>' +
           '<div style="padding-bottom:16px">' +
-          '<div style="font-weight:700;font-size:15px">Esta partida · ' + esc(artLeg) + '</div>' +
-          '<div style="font-size:13px;color:#A4ACB9;margin-top:2px">Creada en el cambio del ' + esc(fmtFechaDdMm(vd.fecha)) + (vd.usuario ? ' · ' + esc(vd.usuario) : '') + '</div>' +
-          '<div style="display:inline-flex;gap:6px;margin-top:8px;font-size:12px;flex-wrap:wrap">' +
+          '<div style="font-weight:700">Esta partida · ' + esc(artLeg) + '</div>' +
+          '<div style="color:var(--sl-text-secondary);margin-top:2px">Creada en el cambio del ' + esc(fmtFechaDdMm(vd.fecha)) + (vd.usuario ? ' · ' + esc(vd.usuario) : '') + '</div>' +
+          '<div style="display:inline-flex;gap:6px;margin-top:8px;flex-wrap:wrap">' +
           '<span style="background:var(--sl-line);border-radius:8px;padding:4px 8px">' + fmt(p.cajas_iniciales) + ' cj salieron</span>' +
           (Number(vd.destrio_cajas || 0) > 0 ? '<span style="background:var(--sl-line);border-radius:8px;padding:4px 8px">destrío ' + fmt(vd.destrio_cajas) + ' cj</span>' : '') +
           '</div></div></div>' +
@@ -2540,7 +2542,7 @@
             ? (String(orig.motivo || '').toUpperCase() === 'CONFECCION' ? 'Confeccionado para pedido' : 'Ajuste positivo')
             : 'Compra');
         timeline.innerHTML =
-          '<div style="font-size:14px;line-height:1.5">' +
+          '<div style="line-height:1.5">' +
           '<b>' + esc(etiquetaOrig) + '</b>' +
           ' del ' + esc(fmtFechaDdMm(orig.fecha || p.fecha_capa)) +
           (orig.documento_ref ? ' · Albarán ' + esc(orig.documento_ref) : '') +
@@ -2554,7 +2556,7 @@
       const consumos = Array.isArray(p.consumos) ? p.consumos : [];
       const destinos = Array.isArray(p.se_convirtio_en) ? p.se_convirtio_en : [];
       if (consumos.length === 0 && destinos.length === 0) {
-        despues.innerHTML = '<div style="font-size:14px;color:var(--sl-text-secondary)">Todavía no ha salido nada de esta partida.</div>';
+        despues.innerHTML = '<div style="color:var(--sl-text-secondary)">Todavía no ha salido nada de esta partida.</div>';
       } else {
         const etiquetasConsumo = {
           REPROCESO: 'Cambio (reproceso)',
@@ -2569,14 +2571,14 @@
           const claveTipo = String(c.tipo || '').toUpperCase();
           const titulo = etiquetasConsumo[claveTipo] || ('Ajuste · ' + c.tipo);
           html +=
-            '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-radius:10px;background:var(--sl-elevated);font-size:13px">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-radius:10px;background:var(--sl-elevated)">' +
             '<span><b>' + esc(titulo) + '</b> · ' + esc(fmtFechaDdMm(c.fecha)) + (c.entidad ? ' · ' + esc(nombreLegible(c.entidad)) : (c.documento_ref ? ' · ' + esc(c.documento_ref) : '')) + '</span>' +
             '<span class="sl-mono">' + esc(fmtSigned(-Math.abs(Number(c.cajas || 0)))) + ' cj</span>' +
             '</div>';
         });
         destinos.forEach(d => {
           html +=
-            '<button type="button" data-dest-capa="' + esc(d.id_capa) + '" style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:10px;background:rgba(230,75,155,.10);border:1px solid rgba(230,75,155,.25);color:var(--sl-text);font-size:13px;cursor:pointer;width:100%;text-align:left">' +
+            '<button type="button" data-dest-capa="' + esc(d.id_capa) + '" style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:10px;background:rgba(230,75,155,.10);border:1px solid rgba(230,75,155,.25);color:var(--sl-text);cursor:pointer;width:100%;text-align:left">' +
             '<span><span style="color:var(--sl-pink);font-weight:600">⇄ Se convirtió en ' + esc(nombreLegible(d.articulo)) + '</span> · ' + esc(nombreLegible(d.envase)) + ' (' + esc(fmtFechaDdMm(d.fecha)) + ')</span>' +
             '<span class="sl-mono" style="color:var(--sl-pink)">' + esc(fmtSigned(Math.abs(Number(d.cajas || 0)))) + ' cj</span>' +
             '</button>';
@@ -2596,6 +2598,15 @@
       mostrarVista('existencias');
     }
 
+    function formatearFechaSaludo(iso) {
+      const m = String(iso || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (!m) return 'Hoy';
+      const dias = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+      const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+      if (isNaN(dt.getTime())) return m[3] + '/' + m[2];
+      return dias[dt.getUTCDay()] + ' ' + m[3] + '/' + m[2];
+    }
+
     function renderInicio(data, opciones) {
       SL.inicio = data;
       SL.ultimoOkAt = new Date();
@@ -2612,52 +2623,52 @@
         mostrarEstadoExistencias('datos');
       }
 
-      const deskTotal = document.getElementById('deskTotalNum');
-      const mobTotal = document.getElementById('mobTotalNum');
-      if (deskTotal) deskTotal.textContent = fmt(data.total);
-      if (mobTotal) mobTotal.textContent = fmt(data.total);
+      const saludoEl = document.getElementById('inicioSaludo');
+      if (saludoEl) saludoEl.textContent = formatearFechaSaludo(data.fecha_referencia);
 
-      const deskFecha = document.getElementById('deskFechaSub');
-      const mobFecha = document.getElementById('mobFechaSub');
-      const tituloHoy = 'Cajas en cámara · hoy ' + fmtFechaDdMm(data.fecha_referencia);
-      if (deskFecha) deskFecha.textContent = tituloHoy;
-      if (mobFecha) mobFecha.textContent = tituloHoy;
-
-      const construirResumenHoyHtml = function (resumen) {
-        if (!resumen || typeof resumen !== 'object') {
-          return esc(calcularDeltaSemanal(data.serie, data.fecha_inicio_datos).texto);
-        }
-        const partes = [];
-        const ent = Number(resumen.entran || 0);
-        const sal = Number(resumen.salen || 0);
-        const cam = Number(resumen.cambios || 0);
-        const tieneDestrio = Number(resumen.destrio || 0) > 0;
-        if (ent !== 0) partes.push('entran ' + esc(fmt(ent)));
-        if (sal !== 0) partes.push('salen ' + esc(fmt(sal)));
-        if (cam !== 0) {
-          partes.push('<span class="' + (tieneDestrio ? 'sl-dias-destrio' : 'sl-dias-cambios') + '">cambios y cuadre ' + esc(fmtSigned(cam)) + '</span>');
-        }
-        return partes.length > 0 ? ('Hoy: ' + partes.join(' · ')) : 'Hoy sin movimientos';
-      };
-      const resumenHtml = construirResumenHoyHtml(data.resumen_hoy);
-      const deskDelta = document.getElementById('deskTotalDelta');
-      const mobDelta = document.getElementById('mobTotalDelta');
-      if (deskDelta) {
-        deskDelta.innerHTML = resumenHtml;
-        deskDelta.style.color = 'var(--sl-text-secondary)';
+      const actEl = document.getElementById('inicioActualizado');
+      if (actEl) {
+        const hmMov = String(data.ultimo_movimiento_hora || '').match(/T(\d{2}:\d{2})/);
+        const horaDato = (hmMov && hmMov[1]) || (data.ultima_importacion && data.ultima_importacion.hora) || '';
+        actEl.textContent = horaDato ? ('Datos de las ' + horaDato) : '';
       }
-      if (mobDelta) {
-        mobDelta.innerHTML = resumenHtml;
-        mobDelta.style.color = 'var(--sl-text-secondary)';
+
+      const deskTotal = document.getElementById('deskTotalNum');
+      if (deskTotal) deskTotal.textContent = fmt(data.total);
+
+      const deltaHoyEl = document.getElementById('inicioDeltaHoy');
+      const resumen = data.resumen_hoy;
+      if (deltaHoyEl) {
+        if (resumen && typeof resumen === 'object') {
+          const neto = Math.round(Number(resumen.entran || 0) - Number(resumen.salen || 0) + Number(resumen.cambios || 0));
+          deltaHoyEl.textContent = neto === 0 ? 'Sin variación hoy' : (fmtSigned(neto) + ' hoy');
+          deltaHoyEl.classList.toggle('sl2-is-in', neto > 0);
+        } else {
+          deltaHoyEl.textContent = calcularDeltaSemanal(data.serie, data.fecha_inicio_datos).texto;
+        }
+      }
+
+      const deskDelta = document.getElementById('deskTotalDelta');
+      if (deskDelta) {
+        if (resumen && typeof resumen === 'object') {
+          const partes = [];
+          const ent = Number(resumen.entran || 0);
+          const sal = Number(resumen.salen || 0);
+          const cam = Number(resumen.cambios || 0);
+          if (ent !== 0) partes.push('entran ' + fmt(ent));
+          if (sal !== 0) partes.push('salen ' + fmt(sal));
+          if (cam !== 0) partes.push('cambios ' + fmtSigned(cam));
+          deskDelta.textContent = partes.length > 0 ? partes.join(' · ') : 'Hoy sin movimientos';
+        } else {
+          deskDelta.textContent = '';
+        }
       }
       renderSelloUltimaImportacion(data);
 
       renderGraficoOrdenador();
-      renderGraficoMovil();
       renderUltimosDias();
       renderIndicadores();
       renderVariedades();
-      renderMovimientos();
     }
 
     function cargarInicio(opciones) {
@@ -2781,6 +2792,8 @@
         });
       });
 
+      const brandInicio = document.getElementById('brandInicio');
+      if (brandInicio) brandInicio.addEventListener('click', volverAExistencias);
       const navExist = document.getElementById('navExistencias');
       if (navExist) navExist.addEventListener('click', volverAExistencias);
       const navCamb = document.getElementById('navCambios');
@@ -2801,6 +2814,35 @@
       if (navDescuadres) navDescuadres.addEventListener('click', function () { abrirDescuadres(); });
       const navCierre = document.getElementById('navCierre');
       if (navCierre) navCierre.addEventListener('click', abrirCierre);
+      const btnBuscarDesk = document.getElementById('btnBuscarGlobalDesk');
+      if (btnBuscarDesk) btnBuscarDesk.addEventListener('click', function () { abrirBuscar(''); });
+
+      // Navegación móvil V2 y hoja «Más»
+      const navMobInicio = document.getElementById('navMobInicio');
+      if (navMobInicio) navMobInicio.addEventListener('click', volverAExistencias);
+      const navMobMov = document.getElementById('navMobMovimientos');
+      if (navMobMov) navMobMov.addEventListener('click', function () { abrirMovimientos(); });
+      const navMobMas = document.getElementById('navMobMas');
+      if (navMobMas) navMobMas.addEventListener('click', abrirHojaMas);
+      const hojaMasBackdrop = document.getElementById('hojaMasBackdrop');
+      if (hojaMasBackdrop) hojaMasBackdrop.addEventListener('click', cerrarHojaMas);
+      const btnCerrarHojaMas = document.getElementById('btnCerrarHojaMas');
+      if (btnCerrarHojaMas) btnCerrarHojaMas.addEventListener('click', cerrarHojaMas);
+
+      const masImportar = document.getElementById('masImportar');
+      if (masImportar) masImportar.addEventListener('click', function () { cerrarHojaMas(); abrirImportar('csv'); });
+      const masCierre = document.getElementById('masCierre');
+      if (masCierre) masCierre.addEventListener('click', function () { cerrarHojaMas(); abrirCierre(); });
+      const masCuadre = document.getElementById('masCuadre');
+      if (masCuadre) masCuadre.addEventListener('click', function () { cerrarHojaMas(); abrirCuadre(); });
+      const masDescuadres = document.getElementById('masDescuadres');
+      if (masDescuadres) masDescuadres.addEventListener('click', function () { cerrarHojaMas(); abrirDescuadres(); });
+      const masCambiar = document.getElementById('masCambiar');
+      if (masCambiar) masCambiar.addEventListener('click', function () { cerrarHojaMas(); if (window.SLCambiar) window.SLCambiar.abrir(); });
+      const masDestrio = document.getElementById('masDestrio');
+      if (masDestrio) masDestrio.addEventListener('click', function () { cerrarHojaMas(); if (window.SLDestrioAjuste) window.SLDestrioAjuste.abrirDestrio(); });
+      const masPendientes = document.getElementById('masPendientes');
+      if (masPendientes) masPendientes.addEventListener('click', function () { cerrarHojaMas(); abrirPendientes(); });
       inyectarAccionCuadreMovil();
 
       document.addEventListener('keydown', function (e) {
@@ -3083,6 +3125,9 @@
       abrirDescuadres,
       abrirCierre,
       abrirBuscar,
+      abrirHojaMas,
+      cerrarHojaMas,
+      renderFilaSacarPrimero,
       mostrarVista,
       obtenerEstadoActual: function () {
         return {

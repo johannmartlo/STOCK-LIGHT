@@ -1,261 +1,5 @@
 <style>
-  /* T-034 · Historial de movimientos (todo el CSS de la pantalla vive aquí) */
-  #viewMovimientos {
-    max-width: 1120px;
-  }
-  .sl-hist-header {
-    align-items: flex-start;
-  }
-  .sl-hist-title-wrap {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-    min-width: 0;
-  }
-  .sl-hist-chips {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .sl-hist-chip {
-    height: 34px;
-    padding: 0 13px;
-    border-radius: 999px;
-    border: 1px solid var(--sl-line-strong);
-    background: transparent;
-    color: var(--sl-text-secondary);
-    font: 600 12.5px var(--sl-font);
-    cursor: pointer;
-  }
-  .sl-hist-chip[aria-pressed="true"] {
-    background: var(--sl-text);
-    border-color: var(--sl-text);
-    color: var(--sl-bg);
-  }
-  .sl-hist-filtros {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    background: var(--sl-panel);
-    border: 1px solid var(--sl-line);
-    border-radius: 16px;
-    padding: 12px;
-  }
-  .sl-hist-avanzados {
-    display: grid;
-    grid-template-columns: minmax(160px, 240px) minmax(0, 340px) minmax(0, 1fr);
-    gap: 8px;
-    align-items: end;
-  }
-  .sl-hist-campo {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    min-width: 0;
-  }
-  .sl-hist-campo > span {
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: .04em;
-    color: var(--sl-text-label);
-    text-transform: uppercase;
-  }
-  .sl-hist-fechas {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-    min-width: 0;
-  }
-  .sl-hist-input,
-  .sl-hist-select {
-    width: 100%;
-    max-width: 100%;
-    min-width: 0;
-    height: 38px;
-    padding: 0 10px;
-    border-radius: 10px;
-    border: 1px solid var(--sl-line-strong);
-    background: var(--sl-bg);
-    color: var(--sl-text);
-    font: 500 13px var(--sl-font);
-    outline: none;
-  }
-  .sl-hist-input:focus,
-  .sl-hist-select:focus {
-    border-color: var(--sl-text-secondary);
-  }
-  .sl-hist-lista {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-  .sl-hist-dia {
-    background: var(--sl-panel);
-    border: 1px solid var(--sl-line);
-    border-radius: 14px;
-    overflow: hidden;
-  }
-  .sl-hist-dia-head {
-    display: flex;
-    justify-content: space-between;
-    gap: 10px;
-    align-items: center;
-    padding: 12px 18px;
-    border-bottom: 1px solid var(--sl-line);
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: .07em;
-    color: var(--sl-text-label);
-  }
-  .sl-hist-dia-total {
-    font-family: var(--sl-mono);
-    font-size: 12px;
-    letter-spacing: 0;
-    flex-shrink: 0;
-    font-variant-numeric: tabular-nums;
-  }
-  .sl-hist-items {
-    display: flex;
-    flex-direction: column;
-  }
-  .sl-hist-item-wrap {
-    border-bottom: 1px solid rgba(255, 255, 255, .05);
-    min-width: 0;
-  }
-  .sl-hist-item-wrap:last-child {
-    border-bottom: 0;
-  }
-  .sl-hist-item {
-    width: 100%;
-    min-width: 0;
-    display: grid;
-    grid-template-columns: 48px 36px minmax(0, 1fr) auto 14px;
-    gap: 12px;
-    align-items: center;
-    padding: 12px 18px;
-    border: 0;
-    background: transparent;
-    color: var(--sl-text);
-    text-align: left;
-    cursor: pointer;
-  }
-  .sl-hist-item:hover {
-    background: rgba(255, 255, 255, .03);
-  }
-  .sl-hist-hora {
-    font-size: 12px;
-    color: var(--sl-text-secondary);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-  .sl-hist-icon {
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 15px;
-    font-weight: 700;
-  }
-  .sl-hist-texto {
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .sl-hist-titulo {
-    display: block;
-    font-size: 13.5px;
-    font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .sl-hist-titulo.sl-hist-tachado {
-    text-decoration: line-through;
-    color: var(--sl-text-secondary);
-  }
-  .sl-hist-detalle {
-    display: block;
-    font-size: 13px;
-    color: var(--sl-text-secondary);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .sl-hist-delta {
-    font-family: var(--sl-mono);
-    font-size: 14px;
-    font-weight: 700;
-    white-space: nowrap;
-    flex-shrink: 0;
-    font-variant-numeric: tabular-nums;
-  }
-  .sl-hist-flecha {
-    color: var(--sl-text-label);
-    font-size: 16px;
-    line-height: 1;
-  }
-  .sl-hist-enlace {
-    padding: 0 18px 10px 114px;
-  }
-  .sl-hist-enlace button {
-    border: 0;
-    background: transparent;
-    color: var(--sl-text-secondary);
-    font: 600 12px var(--sl-font);
-    padding: 0;
-    cursor: pointer;
-    text-decoration: underline;
-    text-underline-offset: 2px;
-  }
-  .sl-hist-enlace button:hover {
-    color: var(--sl-text);
-  }
-  .sl-hist-vacio,
-  .sl-hist-cargando {
-    padding: 26px 18px;
-    text-align: center;
-    color: var(--sl-text-secondary);
-    font-size: 13px;
-  }
-  .sl-hist-cargando {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-  }
-  .sl-hist-mas {
-    display: flex;
-    justify-content: center;
-  }
-  .sl-hist-mas button {
-    height: 38px;
-    padding: 0 16px;
-    border-radius: 10px;
-    border: 1px solid var(--sl-line-strong);
-    background: transparent;
-    color: var(--sl-text);
-    font: 600 13px var(--sl-font);
-    cursor: pointer;
-  }
-  .sl-hist-alert {
-    border-radius: 12px;
-    border: 1px solid var(--sl-line-strong);
-    padding: 11px 13px;
-    font-size: 13px;
-    line-height: 1.45;
-    color: var(--sl-text-secondary);
-  }
-  .sl-hist-alert.error {
-    border-color: rgba(248, 113, 113, .35);
-    background: rgba(248, 113, 113, .08);
-    color: var(--sl-red);
-  }
-  .sl-hist-alert.muted {
-    background: var(--sl-elevated);
-  }
+  /* T-051 · Movimientos V2: las clases compartidas .sl2-* viven en estilos.html */
   .sl-hist-backdrop {
     position: fixed;
     inset: 0;
@@ -269,32 +13,32 @@
     right: 0;
     width: min(460px, 100%);
     height: 100%;
-    background: var(--sl-panel);
-    border-left: 1px solid var(--sl-line-strong);
+    background: linear-gradient(180deg, #141417, #0F0F12);
+    border-left: 1px solid rgba(255, 255, 255, .08);
     z-index: 901;
     display: flex;
     flex-direction: column;
-    box-shadow: -30px 0 80px rgba(0, 0, 0, .45);
+    box-shadow: -30px 0 80px rgba(0, 0, 0, .55);
   }
   .sl-hist-panel-head {
     display: flex;
     align-items: center;
     gap: 12px;
     justify-content: space-between;
-    padding: 14px 16px;
-    border-bottom: 1px solid var(--sl-line);
+    padding: 16px 18px;
+    border-bottom: 1px solid rgba(255, 255, 255, .06);
   }
   .sl-hist-panel-head h2 {
     margin: 0;
     font-size: 16px;
-    font-weight: 700;
+    font-weight: 600;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .sl-hist-panel-cuerpo {
-    padding: 16px;
+    padding: 16px 18px;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
   }
@@ -304,15 +48,13 @@
     gap: 10px 14px;
     margin-bottom: 16px;
   }
-  .sl-hist-meta > div {
-    min-width: 0;
-  }
+  .sl-hist-meta > div { min-width: 0; }
   .sl-hist-meta span {
     display: block;
     font-size: 12px;
     font-weight: 700;
-    letter-spacing: .05em;
-    color: var(--sl-text-label);
+    letter-spacing: .06em;
+    color: var(--sl2-muted);
     text-transform: uppercase;
   }
   .sl-hist-meta b {
@@ -322,32 +64,22 @@
     font-weight: 600;
     overflow-wrap: anywhere;
   }
-  .sl-hist-meta .sl-hist-ancho {
-    grid-column: 1 / -1;
-  }
-  .sl-hist-preview {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    margin-top: 4px;
-  }
-  .sl-hist-preview-titulo {
-    margin: 0;
-    font-size: 13px;
-    font-weight: 700;
-  }
+  .sl-hist-meta .sl-hist-ancho { grid-column: 1 / -1; }
+  .sl-hist-preview { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; }
+  .sl-hist-preview-titulo { margin: 0; font-size: 13px; font-weight: 600; }
   .sl-hist-preview-bloque {
-    background: var(--sl-bg);
-    border: 1px solid var(--sl-line);
-    border-radius: 12px;
-    padding: 11px 12px;
+    background: rgba(255, 255, 255, .03);
+    border: 1px solid rgba(255, 255, 255, .06);
+    border-radius: 14px;
+    padding: 12px 14px;
+    margin-bottom: 12px;
   }
   .sl-hist-preview-bloque h4 {
     margin: 0 0 7px;
     font-size: 12px;
     font-weight: 700;
-    letter-spacing: .05em;
-    color: var(--sl-text-label);
+    letter-spacing: .06em;
+    color: var(--sl2-muted);
     text-transform: uppercase;
   }
   .sl-hist-preview-bloque ul {
@@ -356,195 +88,150 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    font-size: 12.5px;
-    color: var(--sl-text-secondary);
+    font-size: 13px;
+    color: var(--sl2-muted);
   }
-  .sl-hist-preview-bloque li b {
-    color: var(--sl-text);
-  }
-  .sl-hist-motivo {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .sl-hist-motivo label {
-    font-size: 12px;
-    font-weight: 600;
-  }
+  .sl-hist-preview-bloque li b { color: var(--sl2-text); }
+  .sl-hist-motivo { display: flex; flex-direction: column; gap: 8px; }
+  .sl-hist-motivo label { font-size: 12px; font-weight: 600; }
   .sl-hist-motivo input {
     width: 100%;
-    height: 40px;
-    padding: 0 11px;
-    border-radius: 10px;
-    border: 1px solid var(--sl-line-strong);
-    background: var(--sl-bg);
-    color: var(--sl-text);
+    height: 42px;
+    padding: 0 12px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, .10);
+    background: rgba(255, 255, 255, .04);
+    color: var(--sl2-text);
     font: 500 13px var(--sl-font);
   }
   .sl-hist-boton-peligro {
-    height: 42px;
+    min-height: 44px;
     width: 100%;
     border: 0;
-    border-radius: 11px;
+    border-radius: 12px;
     background: #EF4444;
     color: #fff;
-    font: 700 13.5px var(--sl-font);
+    font: 600 13.5px var(--sl-font);
     cursor: pointer;
   }
-  .sl-hist-boton-peligro:disabled {
-    opacity: .45;
-    cursor: not-allowed;
-  }
-  .sl-hist-preview-pendiente {
-    font-size: 13px;
-    color: var(--sl-text-secondary);
-    padding: 8px 0;
-  }
+  .sl-hist-boton-peligro:disabled { opacity: .45; cursor: not-allowed; }
+  .sl-hist-preview-pendiente { font-size: 13px; color: var(--sl2-muted); padding: 8px 0; }
   .sl-hist-enlace-detalle {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    height: 34px;
+    min-height: 36px;
     padding: 0 12px;
-    border-radius: 9px;
-    border: 1px solid var(--sl-line-strong);
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, .10);
     background: transparent;
-    color: var(--sl-text);
+    color: var(--sl2-text);
     font: 600 12px var(--sl-font);
     cursor: pointer;
   }
+  .sl-hist-alert {
+    border-radius: 14px;
+    border: 1px solid rgba(255, 255, 255, .08);
+    padding: 12px 14px;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--sl2-muted);
+    margin-bottom: 12px;
+  }
+  .sl-hist-alert.error {
+    border-color: rgba(248, 113, 113, .35);
+    background: rgba(248, 113, 113, .08);
+    color: var(--sl-red);
+  }
+  .sl-hist-alert.muted { background: rgba(255, 255, 255, .04); }
+  .sl-hist-mas { display: flex; justify-content: center; margin-top: 12px; }
+  .sl-hist-centinela { height: 1px; }
   @media (max-width: 760px) {
-    .sl-hist-avanzados {
-      grid-template-columns: 1fr;
-      align-items: stretch;
-    }
-    .sl-hist-item {
-      grid-template-columns: 38px 32px minmax(0, 1fr) auto;
-      gap: 10px;
-      padding: 11px 14px;
-    }
-    .sl-hist-flecha {
-      display: none;
-    }
-    .sl-hist-detalle {
-      max-width: 100%;
-    }
-    .sl-hist-enlace {
-      padding: 0 14px 9px 94px;
-    }
-    .sl-hist-dia-head {
-      padding: 10px 14px;
-    }
     .sl-hist-panel {
       top: auto;
       bottom: 0;
       width: 100%;
       height: auto;
-      max-height: 92vh;
+      max-height: 90vh;
       border-left: 0;
-      border-top: 1px solid var(--sl-line-strong);
-      border-radius: 18px 18px 0 0;
+      border-top: 1px solid rgba(255, 255, 255, .10);
+      border-radius: 22px 22px 0 0;
     }
   }
   @media (max-width: 420px) {
-    .sl-hist-fechas {
-      grid-template-columns: 1fr;
-    }
-    .sl-hist-item {
-      grid-template-columns: 34px 30px minmax(0, 1fr) auto;
-      gap: 8px;
-      padding: 10px 12px;
-    }
-    .sl-hist-icon {
-      width: 30px;
-      height: 30px;
-      border-radius: 9px;
-      font-size: 13px;
-    }
-    .sl-hist-enlace {
-      padding-left: 84px;
-    }
-    .sl-hist-meta {
-      grid-template-columns: 1fr;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .sl-hist-item,
-    .sl-hist-panel {
-      transition: none !important;
-    }
+    .sl-hist-meta { grid-template-columns: 1fr; }
   }
 </style>
 
-<section id="viewMovimientos" class="sl-page-wrap sl-hidden" aria-label="Movimientos">
-  <header class="sl-page-header sl-hist-header">
-    <div class="sl-hist-title-wrap">
-      <button type="button" id="btnVolverMovimientos" class="sl-icon-btn" aria-label="Volver a existencias">
-        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"></path></svg>
-      </button>
-      <div style="min-width:0">
-        <h1 class="sl-page-title">Historial</h1>
-        <p class="sl-page-sub">Todo lo que ha cambiado el stock. Nada se borra: anular deja su propia línea.</p>
+<section id="viewMovimientos" class="sl2-view sl-hidden" aria-label="Movimientos">
+  <div class="sl2-shell">
+    <header class="sl2-screen-head sl2-reveal">
+      <div class="sl2-screen-head-copy">
+        <div class="sl2-eyebrow">HISTORIAL</div>
+        <h1 class="sl2-screen-title">Movimientos</h1>
+      </div>
+      <div class="sl2-screen-head-right">
+        <span id="histActualizado" class="sl2-updated-right" aria-live="polite"></span>
+      </div>
+    </header>
+
+    <div class="sl2-card sl2-filter-card sl2-reveal">
+      <div id="histChips" class="sl2-chips" role="group" aria-label="Filtrar por tipo"></div>
+      <div class="sl2-filter-grid">
+        <label class="sl2-field">
+          <span class="sl2-field-label">Buscar</span>
+          <input id="histTexto" class="sl2-input" type="search" placeholder="Artículo, albarán, persona…" aria-label="Buscar en movimientos">
+        </label>
+        <label class="sl2-field">
+          <span class="sl2-field-label">Variedad</span>
+          <select id="histVariedad" class="sl2-select" aria-label="Filtrar por variedad">
+            <option value="">Todas las variedades</option>
+          </select>
+        </label>
+        <div class="sl2-field">
+          <span class="sl2-field-label">Día</span>
+          <div class="sl-hist-dia-controles">
+            <button type="button" id="btnHistHoy" class="sl2-chip" data-hist-dia-preset="hoy" aria-pressed="false">Hoy</button>
+            <button type="button" id="btnHistAyer" class="sl2-chip" data-hist-dia-preset="ayer" aria-pressed="false">Ayer</button>
+            <input id="histDia" class="sl2-input" type="date" aria-label="Filtrar por día">
+            <button type="button" id="btnHistDiaLimpiar" class="sl2-chip sl-hidden" aria-label="Quitar filtro de día">Todos</button>
+          </div>
+        </div>
+        <label class="sl2-field">
+          <span class="sl2-field-label">Desde</span>
+          <input id="histDesde" class="sl2-input" type="date" aria-label="Desde">
+        </label>
+        <label class="sl2-field">
+          <span class="sl2-field-label">Hasta</span>
+          <input id="histHasta" class="sl2-input" type="date" aria-label="Hasta">
+        </label>
       </div>
     </div>
-  </header>
 
-  <div class="sl-hist-filtros">
-    <div id="histChips" class="sl-hist-chips" role="group" aria-label="Filtrar por tipo"></div>
-    <div class="sl-hist-avanzados">
-      <label class="sl-hist-campo">
-        <span>Variedad</span>
-        <select id="histVariedad" class="sl-hist-select" aria-label="Filtrar por variedad">
-          <option value="">Todas las variedades</option>
-        </select>
-      </label>
-      <div class="sl-hist-campo">
-        <span>Día</span>
-        <div class="sl-hist-dia-controles">
-          <button type="button" id="btnHistHoy" class="sl-hist-chip" data-hist-dia-preset="hoy" aria-pressed="false">Hoy</button>
-          <button type="button" id="btnHistAyer" class="sl-hist-chip" data-hist-dia-preset="ayer" aria-pressed="false">Ayer</button>
-          <input id="histDia" class="sl-hist-input" type="date" aria-label="Filtrar por día">
-          <button type="button" id="btnHistDiaLimpiar" class="sl-hist-chip sl-hidden" aria-label="Quitar filtro de día">Todos</button>
-        </div>
-      </div>
-      <div class="sl-hist-campo">
-        <span>Fechas</span>
-        <div class="sl-hist-fechas">
-          <label class="sl-hist-campo">
-            <span>Desde</span>
-            <input id="histDesde" class="sl-hist-input" type="date" aria-label="Desde">
-          </label>
-          <label class="sl-hist-campo">
-            <span>Hasta</span>
-            <input id="histHasta" class="sl-hist-input" type="date" aria-label="Hasta">
-          </label>
-        </div>
-      </div>
-      <label class="sl-hist-campo">
-        <span>Texto</span>
-        <input id="histTexto" class="sl-hist-input" type="search" placeholder="Artículo, albarán, persona…" aria-label="Buscar en movimientos">
-      </label>
+    <div id="histResumenDia" class="sl-hist-resumen-dia sl-hidden" role="status" aria-live="polite"></div>
+    <div id="histError" class="sl-hist-alert error sl-hidden" role="alert"></div>
+
+    <div id="histCargando" class="sl2-card sl2-skeleton-card sl-hidden" aria-busy="true">
+      <span class="sl2-skeleton sl2-skeleton-line"></span>
+      <span class="sl2-skeleton sl2-skeleton-row"></span>
+      <span class="sl2-skeleton sl2-skeleton-row"></span>
+      <span class="sl2-skeleton sl2-skeleton-row"></span>
     </div>
-  </div>
 
-  <div id="histResumenDia" class="sl-hist-resumen-dia sl-hidden" role="status" aria-live="polite"></div>
-  <div id="histError" class="sl-hist-alert error sl-hidden" role="alert"></div>
-  <div id="histCargando" class="sl-hist-cargando sl-hidden" aria-busy="true">Cargando movimientos…</div>
-  <div id="histLista" class="sl-hist-lista"></div>
-  <div id="histVacio" class="sl-hist-vacio sl-hidden">No hay movimientos con estos filtros.</div>
-  <div id="histMasWrap" class="sl-hist-mas sl-hidden">
-    <button type="button" id="histCargarMas">Cargar más movimientos</button>
+    <div id="histLista"></div>
+    <div id="histVacio" class="sl2-card sl2-section-card sl2-muted sl-hidden">No hay movimientos con estos filtros.</div>
+    <div id="histMasWrap" class="sl-hist-mas sl-hidden">
+      <button type="button" id="histCargarMas" class="sl2-button sl2-button-quiet">Cargar más movimientos</button>
+    </div>
+    <div id="histCentinela" class="sl-hist-centinela" aria-hidden="true"></div>
   </div>
-  <div id="histCentinela" aria-hidden="true" style="height:1px"></div>
 </section>
 
 <div id="histBackdrop" class="sl-hist-backdrop sl-hidden"></div>
 <aside id="histPanel" class="sl-hist-panel sl-hidden" role="dialog" aria-modal="true" aria-labelledby="histPanelTitulo">
   <div class="sl-hist-panel-head">
     <h2 id="histPanelTitulo">Detalle</h2>
-    <button type="button" id="histCerrarPanel" class="sl-icon-btn" aria-label="Cerrar detalle" style="width:36px;height:36px;border-radius:10px">
-      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg>
-    </button>
+    <button type="button" id="histCerrarPanel" class="sl2-icon-button" aria-label="Cerrar detalle">✕</button>
   </div>
   <div id="histPanelCuerpo" class="sl-hist-panel-cuerpo"></div>
 </aside>
@@ -554,12 +241,11 @@
     'use strict';
 
     var CATEGORIAS = [
-      { id: 'todo', nombre: 'Todo', tipos: null },
+      { id: 'todo', nombre: 'Todos', tipos: null },
       { id: 'entradas', nombre: 'Entradas', tipos: ['entrada', 'stock inicial'] },
       { id: 'salidas', nombre: 'Salidas', tipos: ['salida'] },
-      { id: 'cambios', nombre: 'Cambios', tipos: ['cambio', 'anulacion'] },
-      { id: 'destrio', nombre: 'Destrío', tipos: ['destrio'] },
-      { id: 'ajustes', nombre: 'Ajustes', tipos: ['ajuste'] }
+      { id: 'cambios', nombre: 'Cambios', tipos: ['cambio'] },
+      { id: 'ajustes', nombre: 'Ajustes', tipos: ['ajuste', 'destrio', 'anulacion'] }
     ];
 
     var ICONOS = {
@@ -821,12 +507,12 @@
 
       var cuerpo = '<div class="sl-hist-meta">' + metaHtml + '</div>';
       if (t.detalle) {
-        cuerpo += '<div class="sl-hist-preview-bloque" style="margin-bottom:14px"><h4>Detalle</h4><div style="font-size:12.5px;color:var(--sl-text-secondary)">' + esc(t.detalle) + '</div></div>';
+        cuerpo += '<div class="sl-hist-preview-bloque"><h4>Detalle</h4><div class="sl2-muted">' + esc(t.detalle) + '</div></div>';
       }
       if (t.tipo === 'anulacion' && t.anula_id) {
         cuerpo += '<button type="button" class="sl-hist-enlace-detalle" data-abrir-original="' + esc(t.anula_id) + '">Ver el movimiento anulado</button>';
       } else if (t.anulado) {
-        cuerpo += '<div class="sl-hist-alert muted" style="margin-bottom:14px">Este movimiento está anulado.' +
+        cuerpo += '<div class="sl-hist-alert muted">Este movimiento está anulado.' +
           (t.anulado_por ? ' <button type="button" class="sl-hist-enlace-detalle" data-abrir-anulacion="' + esc(t.anulado_por) + '">Ver la anulación</button>' : '') +
           '</div>';
       }
@@ -840,36 +526,68 @@
       return cuerpo;
     }
 
+    function etiquetaDiaPegajoso(fecha, hoy) {
+      var texto = String(fecha || '').trim();
+      var m = texto.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (!m) return texto || 'Sin fecha';
+      if (String(hoy || '') === texto) return 'Hoy';
+      var dtHoy = hoy ? new Date(hoy + 'T12:00:00Z') : null;
+      var dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12));
+      if (dtHoy && !isNaN(dtHoy.getTime()) && !isNaN(dt.getTime())) {
+        var diff = Math.round((dtHoy.getTime() - dt.getTime()) / 86400000);
+        if (diff === 1) return 'Ayer';
+      }
+      var diasCortos = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+      return diasCortos[dt.getUTCDay()] + ' ' + m[3] + '/' + m[2];
+    }
+
+    function renderFilaMovimientoComun(m, opciones) {
+      if (window.SLComun && typeof window.SLComun.renderFilaMovimiento === 'function') {
+        return window.SLComun.renderFilaMovimiento(m, opciones);
+      }
+      var item = m || {};
+      var opts = opciones || {};
+      var num = Math.round(Number(item.cajas) || 0);
+      var importe = num === 0 ? '—' : fmtSigned(num);
+      var icon = item.tipo === 'cambio' ? '⇄' : (num < 0 ? '↓' : (num > 0 ? '↑' : '•'));
+      var titulo = String(item.nombre || item.texto || item.tipo || '');
+      var meta = opts.meta !== undefined ? String(opts.meta) : '—';
+      var interior = '<span class="sl2-movement-icon">' + icon + '</span><span class="sl2-movement-copy"><span class="sl2-movement-title txt-corte">' + esc(titulo) + '</span><span class="sl2-movement-meta txt-corte">' + esc(meta) + '</span></span><span class="sl2-movement-amount">' + esc(importe) + '</span>';
+      if (opts.interactivo) return '<button type="button" class="sl2-movement-row sl2-movement-btn" data-hist-clave="' + esc(opts.clave || '') + '">' + interior + '</button>';
+      return '<div class="sl2-movement-row">' + interior + '</div>';
+    }
+
     function renderItem(t) {
-      var ic = icono(t.tipo);
-      var deltaColor = ic.color;
-      if (t.anulado || t.tipo === 'anulacion') deltaColor = 'var(--sl-text-secondary)';
-      var tituloClase = t.anulado ? 'sl-hist-titulo sl-hist-tachado' : 'sl-hist-titulo';
       var detalle = String(t.detalle || '');
       if (t.usuario && detalle.indexOf(String(t.usuario)) < 0) {
         detalle = [detalle, t.usuario].filter(Boolean).join(' · ');
       }
+      var hora = formatearHora(t.fecha_hora);
+      var metaPartes = [];
+      if (hora && hora !== '—') metaPartes.push(hora);
+      if (t.fecha_entrega) metaPartes.push('entrega ' + String(t.fecha_entrega).slice(8, 10) + '/' + String(t.fecha_entrega).slice(5, 7));
+      if (detalle || t.documento) metaPartes.push(detalle || t.documento);
       var clave = claveElemento(t);
+      var filaHtml = renderFilaMovimientoComun({
+        id: t.id,
+        nombre: t.nombre || t.texto || t.tipo,
+        calibre: t.calibre || '',
+        tipo: t.tipo,
+        cajas: t.cajas,
+        anulado: Boolean(t.anulado)
+      }, {
+        interactivo: true,
+        clave: clave,
+        meta: metaPartes.join(' · ') || '—',
+        ariaLabel: 'Abrir detalle de ' + (t.texto || t.tipo)
+      });
       var enlace = '';
       if (t.tipo !== 'anulacion' && t.anulado && t.anulado_por) {
-        enlace = '<div class="sl-hist-enlace"><button type="button" data-hist-abrir="' + esc(t.anulado_por) + '">Ver la anulación</button></div>';
+        enlace = '<div class="sl2-day-link"><button type="button" data-hist-abrir="' + esc(t.anulado_por) + '">Ver la anulación</button></div>';
       } else if (t.tipo === 'anulacion' && t.anula_id) {
-        enlace = '<div class="sl-hist-enlace"><button type="button" data-hist-abrir="' + esc(t.anula_id) + '">Ver el movimiento original</button></div>';
+        enlace = '<div class="sl2-day-link"><button type="button" data-hist-abrir="' + esc(t.anula_id) + '">Ver el movimiento original</button></div>';
       }
-      return (
-        '<div class="sl-hist-item-wrap">' +
-        '<button type="button" class="sl-hist-item" data-hist-clave="' + esc(clave) + '" aria-label="Abrir detalle de ' + esc(t.texto || t.tipo) + '">' +
-        '<span class="sl-hist-hora">' + esc(formatearHora(t.fecha_hora)) + '</span>' +
-        '<span class="sl-hist-icon" style="background:' + esc(ic.bg) + ';color:' + esc(ic.fg) + '">' + esc(ic.sym) + '</span>' +
-        '<span class="sl-hist-texto">' +
-        '<span class="' + tituloClase + ' txt-corte">' + esc(t.texto || t.tipo) + '</span>' +
-        '<span class="sl-hist-detalle txt-corte">' + esc(detalle || t.documento || '') + '</span>' +
-        '</span>' +
-        '<span class="sl-hist-delta" style="color:' + deltaColor + '">' + esc(fmtSigned(t.cajas)) + '</span>' +
-        '<span class="sl-hist-flecha" aria-hidden="true">›</span>' +
-        '</button>' + enlace +
-        '</div>'
-      );
+      return filaHtml + enlace;
     }
 
     function renderLista() {
@@ -879,12 +597,13 @@
       cont.innerHTML = (estado.grupos || []).map(function (grupo) {
         var elementos = (grupo.elementos || []).map(renderItem).join('');
         var total = totalDia(grupo.elementos);
-        var color = total > 0 ? 'var(--sl-green)' : (total < 0 ? 'var(--sl-text-secondary)' : 'var(--sl-text-label)');
+        var clsTotal = total > 0 ? 'sl2-is-in' : 'sl2-is-muted';
+        var totalTxt = total === 0 ? '—' : (fmtSigned(total) + ' cj');
         return (
-          '<section class="sl-hist-dia">' +
-          '<header class="sl-hist-dia-head"><span>' + esc(formatearDia(grupo.fecha, hoy)) + '</span>' +
-          '<span class="sl-hist-dia-total" style="color:' + color + '">' + esc(fmtSigned(total)) + ' cj</span></header>' +
-          '<div class="sl-hist-items">' + elementos + '</div>' +
+          '<section class="sl2-card sl2-day-group sl2-reveal">' +
+          '<header class="sl2-day-sticky"><span class="sl2-day-sticky-label">' + esc(etiquetaDiaPegajoso(grupo.fecha, hoy)) + '</span>' +
+          '<span class="sl2-day-sticky-total ' + clsTotal + '">' + esc(totalTxt) + '</span></header>' +
+          '<div class="sl2-day-items">' + elementos + '</div>' +
           '</section>'
         );
       }).join('');
@@ -910,7 +629,7 @@
       if (!cont) return;
       cont.innerHTML = CATEGORIAS.map(function (cat) {
         var activo = estado.categoria === cat.id;
-        return '<button type="button" class="sl-hist-chip" data-hist-categoria="' + esc(cat.id) + '" aria-pressed="' + (activo ? 'true' : 'false') + '">' + esc(cat.nombre) + '</button>';
+        return '<button type="button" class="sl2-chip" data-hist-categoria="' + esc(cat.id) + '" aria-pressed="' + (activo ? 'true' : 'false') + '">' + esc(cat.nombre) + '</button>';
       }).join('');
     }
 
@@ -1029,6 +748,11 @@
           estado.resumenDia = res && res.resumen_dia ? res.resumen_dia : null;
           estado.iniciado = true;
           estado.cursor = estado.siguiente;
+          var actEl = typeof document !== 'undefined' ? document.getElementById('histActualizado') : null;
+          if (actEl) {
+            var ahora = new Date();
+            actEl.textContent = 'Datos de las ' + String(ahora.getHours()).padStart(2, '0') + ':' + String(ahora.getMinutes()).padStart(2, '0');
+          }
           renderResumenDia();
           renderLista();
           pintarEstado();
@@ -1344,6 +1068,8 @@
         cerrarDetalle: cerrarDetalle,
         renderPreviewAnulacion: renderPreviewAnulacion,
         renderDetalleHtml: renderDetalleHtml,
+        renderItem: renderItem,
+        renderFilaMovimiento: window.SLComun ? window.SLComun.renderFilaMovimiento : renderFilaMovimientoComun,
         motivoLegible: motivoLegible,
         validarMotivo: validarMotivo,
         puedeConfirmarAnulacion: puedeConfirmarAnulacion,

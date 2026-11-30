@@ -6,6 +6,7 @@ const FICHA_FECHAS_NODE = typeof module !== 'undefined' && module.exports ? requ
 const FICHA_ORDEN_NODE = typeof module !== 'undefined' && module.exports ? require('./OrdenExistencias') : null;
 const FICHA_CALIBRE_NODE = typeof module !== 'undefined' && module.exports ? require('./CalibreCategoria') : null;
 const FICHA_NOMBRES_NODE = typeof module !== 'undefined' && module.exports ? require('./NombresLegibles') : null;
+const FICHA_ESQUEMA = '3';
 
 function _fichaNormalizar_(valor) {
   return String(valor === null || valor === undefined ? '' : valor)
@@ -153,7 +154,8 @@ class FichaVariedadService {
       ? Math.max(0, Math.round(Number(options.umbral_dias)))
       : (Number.isFinite(Number(this.umbralDias)) ? Math.max(0, Math.round(Number(this.umbralDias))) : this._leerUmbral_());
     const version = this.repo && typeof this.repo.getDatosVersion === 'function' ? this.repo.getDatosVersion() : '0';
-    const cacheKey = `ficha:${version}:${hoy}:${umbral}:${_fichaNormalizar_(solicitado).slice(0, 100)}`;
+    const esquema = String(options.esquema !== undefined ? options.esquema : FICHA_ESQUEMA);
+    const cacheKey = `${esquema}:ficha:${version}:${hoy}:${umbral}:${_fichaNormalizar_(solicitado).slice(0, 100)}`;
     if (!options.sinCache) {
       const cached = this._cache_(cacheKey);
       if (cached) return cached;
@@ -223,10 +225,14 @@ class FichaVariedadService {
       for (const { capa, calibre, cajas } of diaCapas) {
         agrupadas.set(calibre, (agrupadas.get(calibre) || 0) + cajas);
       }
-      const origenes = [...new Set(diaCapas.map(x => this._origenPartida_(
-        capasRawPorId.get(String(x.capa.id_capa || '')) || x.capa,
-        movimientosRawPorId
-      )))];
+      const origenes = [...new Set(diaCapas.map(x => {
+        const raw = this._origenPartida_(
+          capasRawPorId.get(String(x.capa.id_capa || '')) || x.capa,
+          movimientosRawPorId
+        );
+        if (!raw || raw === 'Cambio de caja' || raw === 'Ajuste del cuadre' || raw === 'Ajuste') return raw;
+        return this._legible_(raw);
+      }))];
       return {
         fecha,
         dias: _fichaDias_(fecha, hoy),
@@ -310,10 +316,24 @@ class FichaVariedadService {
     return lista.some(nombre => _fichaNormalizar_(nombre) === _fichaNormalizar_(grupo));
   }
 
+  _legible_(s) {
+    if (FICHA_NOMBRES_NODE && typeof FICHA_NOMBRES_NODE.nombreLegible_ === 'function') return FICHA_NOMBRES_NODE.nombreLegible_(s);
+    if (typeof nombreLegible_ === 'function') return nombreLegible_(s);
+    return String(s || '').replace(/\s+/g, ' ').trim();
+  }
+
+  _esReprocesoMov_(mov) {
+    if (!mov) return false;
+    const mot = String(mov.motivo_ajuste || '').trim().toUpperCase();
+    const orig = String(mov.origen_dato || '').trim().toUpperCase();
+    const docRef = String(mov.id_documento_ref || '').trim().toUpperCase();
+    return mot === 'REPROCESO' || orig === 'REPROCESO' || docRef.startsWith('REPROCESO:');
+  }
+
   _ultimosDias_(movimientos, transacciones, variedad, hoy) {
     const fechaInicio = _fichaFecha_(variedad.fecha_inicio_datos || '');
     const dias = Array.from({ length: 7 }, (_, i) => _fichaSumarDias_(hoy, i - 6)).filter(f => !fechaInicio || f >= fechaInicio);
-    const buckets = new Map(dias.map(fecha => [fecha, { fecha, entran: 0, salen: 0, cambios: 0, quedan: 0, detalle_cambio: '', fecha_entrega: [] }]));
+    const buckets = new Map(dias.map(fecha => [fecha, { fecha, entran: 0, salen: 0, cambios: 0, ajustes: 0, quedan: 0, detalle_cambio: '', fecha_entrega: [] }]));
     const ops = this._operaciones_();
     const reprocesos = this.repo.getReprocesos ? this.repo.getReprocesos() : [];
     const fechaPorRep = new Map(reprocesos.map(r => [String(r.id_reproceso || ''), _fichaFecha_(r.fecha || r.fecha_hora)]));
@@ -338,15 +358,23 @@ class FichaVariedadService {
       const esStockInicial = motivo === 'STOCK_INICIAL' || String(mov.origen_dato || '').toUpperCase() === 'STOCK_INICIAL';
       if (tipo === 'ENTRADA' && !esStockInicial) b.entran += cajas;
       else if (tipo === 'SALIDA') b.salen += cajas;
-      else if (tipo === 'AJUSTE' && !esStockInicial) b.cambios += signo * cajas;
-      else if (tipo === 'ANULACION') {
+      else if (tipo === 'AJUSTE' && !esStockInicial) {
+        if (this._esReprocesoMov_(mov)) b.cambios += signo * cajas;
+        else b.ajustes += signo * cajas;
+      } else if (tipo === 'ANULACION') {
         const referencia = movPorId.get(String(mov.id_movimiento_ref || ''));
         const tipoReferencia = String(referencia && referencia.tipo_movimiento || '').toUpperCase();
         const stockInicialRef = referencia && (String(referencia.motivo_ajuste || '').toUpperCase() === 'STOCK_INICIAL'
           || String(referencia.origen_dato || '').toUpperCase() === 'STOCK_INICIAL');
         if (tipoReferencia === 'ENTRADA' && !stockInicialRef) b.entran -= cajas;
         else if (tipoReferencia === 'SALIDA') b.salen -= cajas;
-        else if (tipoReferencia === 'AJUSTE' && !stockInicialRef) b.cambios += signo * cajas;
+        else if (tipoReferencia === 'AJUSTE' && !stockInicialRef) {
+          if (this._esReprocesoMov_(referencia)) b.cambios += signo * cajas;
+          else b.ajustes += signo * cajas;
+        } else if (!tipoReferencia && motivo !== 'STOCK_INICIAL') {
+          if (this._esReprocesoMov_(mov)) b.cambios += signo * cajas;
+          else b.ajustes += signo * cajas;
+        }
       }
     }
     for (const t of transacciones) {
@@ -359,7 +387,7 @@ class FichaVariedadService {
     for (let i = dias.length - 1; i >= 0; i--) {
       const b = buckets.get(dias[i]);
       b.quedan = saldo;
-      saldo -= b.entran - b.salen + b.cambios;
+      saldo -= b.entran - b.salen + b.cambios + b.ajustes;
     }
     return dias.slice().reverse().map(fecha => buckets.get(fecha));
   }
@@ -374,20 +402,20 @@ class FichaVariedadService {
   }
 
   _movimientoVisible_(t, movsPorId, reprocesoCtx = {}) {
-    const relacionado = (t._mov_ids || []).map(id => (movsPorId && typeof movsPorId.get === 'function' ? movsPorId.get(String(id)) : null)).filter(Boolean)[0] || {};
+    const movsRel = (t._mov_ids || []).map(id => (movsPorId && typeof movsPorId.get === 'function' ? movsPorId.get(String(id)) : null)).filter(Boolean);
+    const relacionado = movsRel[0] || {};
     const infoFecha = FICHA_FECHAS_NODE
       ? FICHA_FECHAS_NODE.diaOperacionMovimiento_(relacionado)
       : (typeof diaOperacionMovimiento_ === 'function' ? diaOperacionMovimiento_(relacionado) : { fechaEntrega: '' });
     const fechaEntrega = (infoFecha && infoFecha.fechaEntrega) || _fichaFecha_(t.fecha_entrega) || '';
     const tipo = String(t.tipo || '').toLowerCase();
+    const refMov = (tipo === 'anulacion' && movsPorId && typeof movsPorId.get === 'function')
+      ? (movsPorId.get(String(relacionado.id_movimiento_ref || t.anula_id || '')) || null)
+      : null;
+    const articuloCalibre = relacionado.codigo_articulo || (refMov && refMov.codigo_articulo) || '';
     const calibre = tipo === 'cambio'
       ? ''
-      : (relacionado.codigo_articulo ? (_fichaCalibre_(relacionado.codigo_articulo).calibre || '') : '');
-    const legible = s => {
-      if (FICHA_NOMBRES_NODE && typeof FICHA_NOMBRES_NODE.nombreLegible_ === 'function') return FICHA_NOMBRES_NODE.nombreLegible_(s);
-      if (typeof nombreLegible_ === 'function') return nombreLegible_(s);
-      return String(s || '').replace(/\s+/g, ' ').trim();
-    };
+      : (articuloCalibre ? (_fichaCalibre_(articuloCalibre).calibre || '') : '');
     let nombre;
     let cajas = Number(t.cajas || 0);
     if (tipo === 'cambio') {
@@ -410,8 +438,28 @@ class FichaVariedadService {
       }
     } else if (tipo === 'ajuste') {
       nombre = /RECUENTO/i.test(relacionado.motivo_ajuste || '') ? 'Recuento' : 'Ajuste';
+    } else if (tipo === 'anulacion') {
+      if (movsRel.length > 0) {
+        cajas = movsRel.reduce((s, m) => s + (Number(m.signo || 0) * Math.abs(Number(m.cajas || 0))), 0);
+      }
+      const refMotivo = String((refMov && refMov.motivo_ajuste) || relacionado.motivo_ajuste || '').toUpperCase();
+      const refTipo = String((refMov && refMov.tipo_movimiento) || '').toUpperCase();
+      const textoRef = String(t.texto || '') + ' ' + String(t.detalle || '');
+      if (refTipo === 'AJUSTE' || /ajuste|recuento|destr[ií]o/i.test(textoRef)) {
+        if (/RECUENTO/i.test(refMotivo) || /recuento/i.test(textoRef)) nombre = 'Anulación de recuento';
+        else if (/DESTR[IÍ]O/i.test(refMotivo) || /destr[ií]o/i.test(textoRef)) nombre = 'Anulación de destrío';
+        else nombre = 'Anulación de ajuste';
+      } else if (refTipo === 'SALIDA' || /salida/i.test(textoRef)) {
+        nombre = 'Anulación de salida';
+      } else if (refTipo === 'ENTRADA' || /entrada/i.test(textoRef)) {
+        nombre = 'Anulación de entrada';
+      } else if (/cambio/i.test(textoRef)) {
+        nombre = 'Anulación de cambio';
+      } else {
+        nombre = 'Anulación';
+      }
     } else {
-      nombre = legible(relacionado.entidad_nombre || t.texto || t.documento || 'Movimiento');
+      nombre = this._legible_(relacionado.entidad_nombre || t.texto || t.documento || 'Movimiento');
     }
     return {
       id: String(t.id || ''),
@@ -425,4 +473,4 @@ class FichaVariedadService {
   }
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { FichaVariedadService };
+if (typeof module !== 'undefined' && module.exports) module.exports = { FichaVariedadService, FICHA_ESQUEMA };
