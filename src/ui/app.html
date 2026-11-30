@@ -24,7 +24,9 @@
       if (datos.rol) SL.rol = String(datos.rol).trim().toUpperCase();
     }
 
-    function claveCacheInicioLocal() {
+    const INICIO_CACHE_ESQUEMA = '3';
+
+    function claveCacheInicioLocal(esquema) {
       let nombre = SL.usuarioNombre;
       let rol = SL.rol;
       if (!nombre && typeof window !== 'undefined' && window.SLAlmacen && typeof window.SLAlmacen.usuarioActual === 'function') {
@@ -35,7 +37,8 @@
         }
       }
       if (!nombre) return '';
-      return 'sl_inicio_v2_' + normalizarBusqueda(nombre) + '_' + String(rol || 'GENERAL').toUpperCase();
+      const v = String(esquema !== undefined ? esquema : INICIO_CACHE_ESQUEMA);
+      return 'sl_inicio_' + v + '_' + normalizarBusqueda(nombre) + '_' + String(rol || 'GENERAL').toUpperCase();
     }
 
     function leerCacheInicioLocal() {
@@ -1888,13 +1891,16 @@
           const yPx = tieneDato ? pts[i][1].toFixed(1) : null;
           const ent = Number(d.entradas || 0);
           const sal = Number(d.salidas || 0);
-          const cam = Number(d.cambios || 0);
+          const tieneSep = d.cambios_caja !== undefined || d.ajustes !== undefined;
+          const cam = tieneSep ? Number(d.cambios_caja || 0) : Number(d.cambios || 0);
+          const aju = tieneSep ? Number(d.ajustes || 0) : 0;
           const partesTip = [fmtFechaDdMm(d.fecha)];
           if (tieneDato) {
             partesTip.push(fmt(d.stock) + ' cj');
             if (ent !== 0) partesTip.push('entran ' + fmt(ent));
             if (sal !== 0) partesTip.push('salen ' + fmt(sal));
             if (cam !== 0) partesTip.push('cambios ' + fmtSigned(cam));
+            if (aju !== 0) partesTip.push('ajustes ' + fmtSigned(aju));
           } else {
             partesTip.push('Sin datos');
           }
@@ -1922,22 +1928,39 @@
         return esConSigno ? fmtSigned(n) : fmt(n);
       };
 
+      const cambiosDeFila = function (f) {
+        return f && f.cambios_caja !== undefined ? Number(f.cambios_caja || 0) : Number(f && f.cambios || 0);
+      };
+      const vis = (typeof window !== 'undefined' && window.SLComun && typeof window.SLComun.visibilidadColumnasUltimosDias === 'function')
+        ? window.SLComun.visibilidadColumnasUltimosDias(filas, cambiosDeFila)
+        : {
+          mostrarEntran: true,
+          ocultarCambiosMovil: !filas.some(function (f) { return Math.round(cambiosDeFila(f)) !== 0; }),
+          ocultarAjustesMovil: !filas.some(function (f) { return Math.round(Number(f && f.ajustes) || 0) !== 0; })
+        };
+
+      const headCam = document.getElementById('deskUltimosDiasHeadCambios');
+      const headAju = document.getElementById('deskUltimosDiasHeadAjustes');
+      if (headCam && headCam.classList) headCam.classList.toggle('sl2-day-empty-mob', vis.ocultarCambiosMovil);
+      if (headAju && headAju.classList) headAju.classList.toggle('sl2-day-empty-mob', vis.ocultarAjustesMovil);
+
       if (deskBody) {
         deskBody.innerHTML = filas.map(function (f) {
           const esHoy = f.fecha === fechaHoy;
           const labelDia = esHoy ? 'Hoy' : fmtFechaDdMm(f.fecha);
           const salen = Number(f.salen || 0);
           const entran = Number(f.entran || 0);
-          const cambiosVal = f.cambios_caja !== undefined ? Number(f.cambios_caja || 0) : Number(f.cambios || 0);
+          const cambiosVal = cambiosDeFila(f);
           const ajustesVal = f.ajustes !== undefined ? Number(f.ajustes || 0) : 0;
           const esDestrio = Number(f.destrio || 0) > 0;
-          const clsAjuste = ajustesVal === 0 ? 'is-muted' : (esDestrio ? 'is-danger' : '');
+          const clsCam = [cambiosVal === 0 ? 'is-muted' : '', vis.ocultarCambiosMovil ? 'sl2-day-empty-mob' : ''].filter(Boolean).join(' ');
+          const clsAjuste = [ajustesVal === 0 ? 'is-muted' : (esDestrio ? 'is-danger' : ''), vis.ocultarAjustesMovil ? 'sl2-day-empty-mob' : ''].filter(Boolean).join(' ');
           return (
             '<tr class="sl2-days-click" data-dia-fecha="' + esc(f.fecha) + '">' +
             '<td>' + esc(labelDia) + '</td>' +
             '<td class="' + (salen === 0 ? 'is-muted' : '') + '">' + esc(fmtCelda(salen, false)) + '</td>' +
             '<td class="sl2-day-in ' + (entran > 0 ? 'is-in' : 'is-muted') + '">' + esc(fmtCelda(entran, false)) + '</td>' +
-            '<td class="' + (cambiosVal === 0 ? 'is-muted' : '') + '">' + esc(fmtCelda(cambiosVal, true)) + '</td>' +
+            '<td class="' + clsCam + '">' + esc(fmtCelda(cambiosVal, true)) + '</td>' +
             '<td class="' + clsAjuste + '">' + esc(fmtCelda(ajustesVal, true)) + '</td>' +
             '<td>' + esc(fmt(f.quedan)) + '</td>' +
             '</tr>'
@@ -2640,7 +2663,11 @@
       const resumen = data.resumen_hoy;
       if (deltaHoyEl) {
         if (resumen && typeof resumen === 'object') {
-          const neto = Math.round(Number(resumen.entran || 0) - Number(resumen.salen || 0) + Number(resumen.cambios || 0));
+          const tieneSepHoy = resumen.cambios_caja !== undefined || resumen.ajustes !== undefined;
+          const extraHoy = tieneSepHoy
+            ? (Number(resumen.cambios_caja || 0) + Number(resumen.ajustes || 0))
+            : Number(resumen.cambios || 0);
+          const neto = Math.round(Number(resumen.entran || 0) - Number(resumen.salen || 0) + extraHoy);
           deltaHoyEl.textContent = neto === 0 ? 'Sin variación hoy' : (fmtSigned(neto) + ' hoy');
           deltaHoyEl.classList.toggle('sl2-is-in', neto > 0);
         } else {
@@ -2654,10 +2681,13 @@
           const partes = [];
           const ent = Number(resumen.entran || 0);
           const sal = Number(resumen.salen || 0);
-          const cam = Number(resumen.cambios || 0);
+          const tieneSepHoy = resumen.cambios_caja !== undefined || resumen.ajustes !== undefined;
+          const cam = tieneSepHoy ? Number(resumen.cambios_caja || 0) : Number(resumen.cambios || 0);
+          const aju = tieneSepHoy ? Number(resumen.ajustes || 0) : 0;
           if (ent !== 0) partes.push('entran ' + fmt(ent));
           if (sal !== 0) partes.push('salen ' + fmt(sal));
           if (cam !== 0) partes.push('cambios ' + fmtSigned(cam));
+          if (aju !== 0) partes.push('ajustes ' + fmtSigned(aju));
           deskDelta.textContent = partes.length > 0 ? partes.join(' · ') : 'Hoy sin movimientos';
         } else {
           deskDelta.textContent = '';
@@ -3128,6 +3158,9 @@
       abrirHojaMas,
       cerrarHojaMas,
       renderFilaSacarPrimero,
+      renderUltimosDias,
+      INICIO_CACHE_ESQUEMA,
+      claveCacheInicioLocal,
       mostrarVista,
       obtenerEstadoActual: function () {
         return {

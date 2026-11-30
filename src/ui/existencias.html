@@ -80,9 +80,9 @@
         </div>
       </header>
 
-      <div class="sl2-grid">
+      <div class="sl2-grid sl2-inicio-grid">
         <!-- Columna izquierda: Total + línea + búsqueda + variedades -->
-        <div class="sl2-column">
+        <div class="sl2-column sl2-inicio-col-left">
           <section class="sl2-card sl2-inicio-hero sl2-reveal" aria-label="Stock total">
             <div class="sl2-inicio-hero-top">
               <span id="deskFechaSub" class="sl2-eyebrow">EN CÁMARA</span>
@@ -113,13 +113,13 @@
             </div>
           </section>
 
-          <div class="sl2-search-card sl2-reveal">
+          <div class="sl2-search-card sl2-inicio-busqueda sl2-reveal">
             <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
             <input id="inputBuscarMob" type="search" class="sl2-search-input" placeholder="Buscar variedad, calibre o albarán…" aria-label="Buscar variedad o artículo" readonly>
           </div>
-          <div id="mobVariedadesRecientes" class="sl2-recents sl-hidden" aria-label="Variedades recientes"></div>
+          <div id="mobVariedadesRecientes" class="sl2-recents sl2-inicio-recientes sl-hidden" aria-label="Variedades recientes"></div>
 
-          <section class="sl2-card sl2-section-card sl2-reveal" aria-labelledby="lblVarInicio">
+          <section class="sl2-card sl2-section-card sl2-inicio-variedades sl2-reveal" aria-labelledby="lblVarInicio">
             <div class="sl2-section-heading">
               <div>
                 <div class="sl2-eyebrow">CÁMARA</div>
@@ -132,8 +132,8 @@
         </div>
 
         <!-- Columna derecha: Sacar primero + Últimos días -->
-        <div class="sl2-column">
-          <section class="sl2-card sl2-section-card sl2-reveal" aria-labelledby="lblSacarInicio">
+        <div class="sl2-column sl2-inicio-col-right">
+          <section class="sl2-card sl2-section-card sl2-inicio-sacar sl2-reveal" aria-labelledby="lblSacarInicio">
             <div class="sl2-section-heading">
               <div>
                 <div class="sl2-eyebrow">PRIORIDAD</div>
@@ -144,7 +144,7 @@
             <div id="inicioSacarPrimero" class="sl2-row-list"></div>
           </section>
 
-          <section id="deskUltimosDiasWrap" class="sl2-card sl2-section-card sl2-reveal" aria-labelledby="lblDiasDesk">
+          <section id="deskUltimosDiasWrap" class="sl2-card sl2-section-card sl2-inicio-dias sl2-reveal" aria-labelledby="lblDiasDesk">
             <div class="sl2-section-heading">
               <div>
                 <div class="sl2-eyebrow">EVOLUCIÓN</div>
@@ -159,8 +159,8 @@
                     <th>Día</th>
                     <th>Salen</th>
                     <th class="sl2-day-in">Entran</th>
-                    <th>Cambios</th>
-                    <th>Ajustes</th>
+                    <th id="deskUltimosDiasHeadCambios">Cambios</th>
+                    <th id="deskUltimosDiasHeadAjustes">Ajustes</th>
                     <th>Quedan</th>
                   </tr>
                 </thead>

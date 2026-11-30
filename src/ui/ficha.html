@@ -122,7 +122,12 @@
     }
     function pintarDias(data) {
       var cont=document.getElementById('fichaDias'); var rows=Array.isArray(data.ultimos_dias)?data.ultimos_dias:[];
-      cont.innerHTML='<table class="sl2-days-rows"><thead><tr><th>Día</th><th>Salen</th><th class="sl2-day-in">Entran</th><th>Cambios</th><th>Ajustes</th><th>Quedan</th></tr></thead><tbody>'+rows.map(function(d){return '<tr><td>'+fechaCorta(d.fecha)+'</td><td>'+fmtCelda(d.salen,false)+'</td><td class="sl2-day-in">'+fmtCelda(d.entran,false)+'</td><td>'+fmtCelda(d.cambios,true)+'</td><td>'+fmtCelda(d.ajustes,true)+'</td><td>'+fmt(d.quedan)+'</td></tr>';}).join('')+'</tbody></table>';
+      var vis=(window.SLComun&&typeof window.SLComun.visibilidadColumnasUltimosDias==='function')
+        ?window.SLComun.visibilidadColumnasUltimosDias(rows)
+        :{mostrarEntran:true,ocultarCambiosMovil:!rows.some(function(d){return Math.round(Number(d&&d.cambios)||0)!==0;}),ocultarAjustesMovil:!rows.some(function(d){return Math.round(Number(d&&d.ajustes)||0)!==0;})};
+      var clsCam=vis.ocultarCambiosMovil?' class="sl2-day-empty-mob"':'';
+      var clsAju=vis.ocultarAjustesMovil?' class="sl2-day-empty-mob"':'';
+      cont.innerHTML='<table class="sl2-days-rows"><thead><tr><th>Día</th><th>Salen</th><th class="sl2-day-in">Entran</th><th'+clsCam+'>Cambios</th><th'+clsAju+'>Ajustes</th><th>Quedan</th></tr></thead><tbody>'+rows.map(function(d){return '<tr><td>'+fechaCorta(d.fecha)+'</td><td>'+fmtCelda(d.salen,false)+'</td><td class="sl2-day-in">'+fmtCelda(d.entran,false)+'</td><td'+clsCam+'>'+fmtCelda(d.cambios,true)+'</td><td'+clsAju+'>'+fmtCelda(d.ajustes,true)+'</td><td>'+fmt(d.quedan)+'</td></tr>';}).join('')+'</tbody></table>';
       var max=Math.max(1,...rows.map(function(x){return Number(x.quedan)||0;}));
       var points=rows.slice().reverse().map(function(x,i){var w=Math.max(0,Math.min(100,i*100/Math.max(1,rows.length-1)));var y=28-(Number(x.quedan||0)/max)*24;return (i?'L':'M')+w.toFixed(1)+' '+y.toFixed(1);}).join(' ');
       var spark=document.getElementById('fichaSpark');

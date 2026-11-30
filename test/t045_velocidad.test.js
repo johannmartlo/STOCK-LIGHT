@@ -20,7 +20,7 @@ const vm = require('vm');
 
 const { crearEntorno, MockSpreadsheet } = require('./helpers/mockSheets');
 const { SheetsRepository } = require('../src/Repository');
-const { InicioService } = require('../src/InicioService');
+const { InicioService, INICIO_ESQUEMA } = require('../src/InicioService');
 const { CierreService } = require('../src/CierreService');
 const { CuadreService } = require('../src/CuadreService');
 const codigo = require('../src/Código');
@@ -410,7 +410,7 @@ function cargarIndexEnDom({ tokenInicial = 'tok-ficticio', tienePin = true, loca
     const sinCacheC = svc.obtenerInicio({ hoy: FECHA, rol: 'CONSULTA', sinCache: true });
     assert.ok(JSON.stringify(sinCacheC).length > 90000, 'El escenario C debe superar 90 KB para ejercitar troceado');
     svc.obtenerInicio({ hoy: FECHA, rol: 'CONSULTA' });
-    const claveIndice = `inicio:${repo.getDatosVersion()}:${FECHA}:CONSULTA`;
+    const claveIndice = `${INICIO_ESQUEMA}:inicio:${repo.getDatosVersion()}:${FECHA}:CONSULTA`;
     const metaIndice = JSON.parse(cache.get(claveIndice));
     assert.ok(metaIndice && metaIndice.__chunks > 1, 'Debe haber guardado en varios trozos');
 

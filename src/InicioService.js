@@ -45,6 +45,7 @@ const MOTIVOS_DESTRIO_INICIO_ = new Set([
   'DETERIORO'
 ]);
 
+const INICIO_ESQUEMA = '3';
 const CACHE_INICIO_TTL_SEG_ = 21600; // 6 horas (máximo CacheService)
 const CACHE_INICIO_CHUNK_BYTES_ = 90000; // 90 KB por trozo (< límite 100 KB)
 
@@ -458,7 +459,8 @@ class InicioService {
     const datosVersion = (this.repo && typeof this.repo.getDatosVersion === 'function')
       ? this.repo.getDatosVersion()
       : '0';
-    const claveCacheInicio = `inicio:${datosVersion}:${fechaClave}:${rolClave}`;
+    const esquema = String(opts.esquema !== undefined ? opts.esquema : INICIO_ESQUEMA);
+    const claveCacheInicio = `${esquema}:inicio:${datosVersion}:${fechaClave}:${rolClave}`;
 
     if (!opts.sinCache && cache) {
       const enCache = _leerCacheTroceadaInicio_(cache, claveCacheInicio);
@@ -639,7 +641,7 @@ class InicioService {
     const porDiaTodos = new Map();
     const asegurarDiaTodos = (f) => {
       if (!porDiaTodos.has(f)) {
-        porDiaTodos.set(f, { delta: 0, entran: 0, salen: 0, cambios: 0, destrio: 0, stock_inicial: 0 });
+        porDiaTodos.set(f, { delta: 0, entran: 0, salen: 0, cambios: 0, cambios_caja: 0, ajustes: 0, destrio: 0, stock_inicial: 0 });
       }
       return porDiaTodos.get(f);
     };
@@ -730,6 +732,8 @@ class InicioService {
       bucket.entran += dEntran;
       bucket.salen += dSalen;
       bucket.cambios += dCambios;
+      bucket.cambios_caja += dCambiosCaja;
+      bucket.ajustes += dAjustes;
       bucket.destrio += dDestrio;
       if (esStockInicial) bucket.stock_inicial += delta;
 
@@ -814,7 +818,7 @@ class InicioService {
     const diasCampanaTotal = Math.max(0, _diferenciaDiasIsoInicio_(primeraFechaCampana, fechaFin));
     for (let d = 0; d <= diasCampanaTotal; d++) {
       const f = _sumarDiasIsoInicio_(primeraFechaCampana, d);
-      const b = porDiaTodos.get(f) || { delta: 0, entran: 0, salen: 0, cambios: 0, destrio: 0 };
+      const b = porDiaTodos.get(f) || { delta: 0, entran: 0, salen: 0, cambios: 0, cambios_caja: 0, ajustes: 0, destrio: 0 };
       stockCampana += b.delta;
       serieCampana.push({
         fecha: f,
@@ -822,6 +826,8 @@ class InicioService {
         entradas: b.entran,
         salidas: b.salen,
         cambios: b.cambios,
+        cambios_caja: b.cambios_caja,
+        ajustes: b.ajustes,
         destrio: b.destrio,
         fecha_entrega: listaEntregaDe(f)
       });
@@ -1126,6 +1132,8 @@ class InicioService {
       entran: Number(puntoHoy.entradas || 0),
       salen: Number(puntoHoy.salidas || 0),
       cambios: Number(puntoHoy.cambios || 0),
+      cambios_caja: Number(puntoHoy.cambios_caja || 0),
+      ajustes: Number(puntoHoy.ajustes || 0),
       destrio: Number(puntoHoy.destrio || 0),
       quedan: total,
       fecha_entrega: Array.isArray(puntoHoy.fecha_entrega) ? puntoHoy.fecha_entrega : listaEntregaDe(fechaFin),
@@ -1377,6 +1385,7 @@ class InicioService {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     InicioService,
+    INICIO_ESQUEMA,
     PALETA_VARIEDADES_INICIO_,
     MOTIVOS_DESTRIO_INICIO_
   };

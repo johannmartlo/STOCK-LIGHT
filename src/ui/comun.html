@@ -135,6 +135,22 @@
       return '<div class="sl2-movement-row">' + interior + '</div>';
     }
 
+    function visibilidadColumnasUltimosDias(rows, obtenerCambios) {
+      var lista = Array.isArray(rows) ? rows : [];
+      var hayCambios = lista.some(function (d) {
+        var v = typeof obtenerCambios === 'function' ? obtenerCambios(d) : (d && d.cambios);
+        return Math.round(Number(v) || 0) !== 0;
+      });
+      var hayAjustes = lista.some(function (d) {
+        return Math.round(Number(d && d.ajustes) || 0) !== 0;
+      });
+      return {
+        mostrarEntran: true,
+        ocultarCambiosMovil: !hayCambios,
+        ocultarAjustesMovil: !hayAjustes
+      };
+    }
+
     if (typeof window !== 'undefined') {
       window.SLComun = {
         esc: esc,
@@ -145,7 +161,8 @@
         txtDias: txtDias,
         iconoInicial: iconoInicial,
         horaDeIso: horaDeIso,
-        renderFilaMovimiento: renderFilaMovimiento
+        renderFilaMovimiento: renderFilaMovimiento,
+        visibilidadColumnasUltimosDias: visibilidadColumnasUltimosDias
       };
     }
   })();

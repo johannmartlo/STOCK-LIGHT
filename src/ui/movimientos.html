@@ -175,36 +175,54 @@
       </div>
     </header>
 
-    <div class="sl2-card sl2-filter-card sl2-reveal">
-      <div id="histChips" class="sl2-chips" role="group" aria-label="Filtrar por tipo"></div>
-      <div class="sl2-filter-grid">
-        <label class="sl2-field">
-          <span class="sl2-field-label">Buscar</span>
-          <input id="histTexto" class="sl2-input" type="search" placeholder="Artículo, albarán, persona…" aria-label="Buscar en movimientos">
-        </label>
-        <label class="sl2-field">
-          <span class="sl2-field-label">Variedad</span>
-          <select id="histVariedad" class="sl2-select" aria-label="Filtrar por variedad">
-            <option value="">Todas las variedades</option>
-          </select>
-        </label>
-        <div class="sl2-field">
-          <span class="sl2-field-label">Día</span>
-          <div class="sl-hist-dia-controles">
-            <button type="button" id="btnHistHoy" class="sl2-chip" data-hist-dia-preset="hoy" aria-pressed="false">Hoy</button>
-            <button type="button" id="btnHistAyer" class="sl2-chip" data-hist-dia-preset="ayer" aria-pressed="false">Ayer</button>
-            <input id="histDia" class="sl2-input" type="date" aria-label="Filtrar por día">
-            <button type="button" id="btnHistDiaLimpiar" class="sl2-chip sl-hidden" aria-label="Quitar filtro de día">Todos</button>
+    <div class="sl2-card sl2-filter-card sl2-mov-filter-card sl2-reveal">
+      <div class="sl2-mov-search-row">
+        <input id="histTexto" class="sl2-input sl2-mov-search-input" type="search" placeholder="Buscar artículo, albarán, persona…" aria-label="Buscar en movimientos">
+        <button type="button" id="btnHistFiltros" class="sl2-button sl2-button-quiet sl2-mov-filters-btn" aria-expanded="false" aria-controls="histFiltrosSheet">
+          Filtros
+          <span id="histFiltrosBadge" class="sl2-badge sl-hidden"></span>
+        </button>
+      </div>
+      <div id="histChips" class="sl2-chips sl2-mov-chips" role="group" aria-label="Filtrar por tipo"></div>
+
+      <div id="histFiltrosBackdrop" class="sl2-sheet-backdrop sl-hidden" aria-hidden="true"></div>
+      <div id="histFiltrosSheet" class="sl2-mov-filters-sheet" role="dialog" aria-modal="true" aria-labelledby="histFiltrosTitulo">
+        <div class="sl2-mov-sheet-chrome">
+          <div class="sl2-sheet-handle" aria-hidden="true"></div>
+          <div class="sl2-more-head">
+            <h2 id="histFiltrosTitulo" class="sl2-more-title">Filtros</h2>
+            <button type="button" id="btnHistFiltrosX" class="sl2-icon-button" aria-label="Cerrar filtros">✕</button>
           </div>
         </div>
-        <label class="sl2-field">
-          <span class="sl2-field-label">Desde</span>
-          <input id="histDesde" class="sl2-input" type="date" aria-label="Desde">
-        </label>
-        <label class="sl2-field">
-          <span class="sl2-field-label">Hasta</span>
-          <input id="histHasta" class="sl2-input" type="date" aria-label="Hasta">
-        </label>
+        <div class="sl2-filter-grid">
+          <label class="sl2-field">
+            <span class="sl2-field-label">Variedad</span>
+            <select id="histVariedad" class="sl2-select" aria-label="Filtrar por variedad">
+              <option value="">Todas las variedades</option>
+            </select>
+          </label>
+          <div class="sl2-field">
+            <span class="sl2-field-label">Día</span>
+            <div class="sl-hist-dia-controles">
+              <button type="button" id="btnHistHoy" class="sl2-chip" data-hist-dia-preset="hoy" aria-pressed="false">Hoy</button>
+              <button type="button" id="btnHistAyer" class="sl2-chip" data-hist-dia-preset="ayer" aria-pressed="false">Ayer</button>
+              <input id="histDia" class="sl2-input" type="date" aria-label="Filtrar por día">
+              <button type="button" id="btnHistDiaLimpiar" class="sl2-chip sl-hidden" aria-label="Quitar filtro de día">Todos</button>
+            </div>
+          </div>
+          <label class="sl2-field">
+            <span class="sl2-field-label">Desde</span>
+            <input id="histDesde" class="sl2-input" type="date" aria-label="Desde">
+          </label>
+          <label class="sl2-field">
+            <span class="sl2-field-label">Hasta</span>
+            <input id="histHasta" class="sl2-input" type="date" aria-label="Hasta">
+          </label>
+        </div>
+        <div class="sl2-mov-sheet-foot">
+          <button type="button" id="btnHistFiltrosLimpiar" class="sl2-button sl2-button-quiet">Limpiar</button>
+          <button type="button" id="btnHistFiltrosCerrar" class="sl2-button sl2-button-primary">Ver resultados</button>
+        </div>
       </div>
     </div>
 
@@ -775,6 +793,68 @@
       cargarPagina();
     }
 
+    function contarFiltrosExtra() {
+      var n = 0;
+      if (estado.filtros.variedad) n++;
+      if (estado.filtros.fecha) n++;
+      else {
+        if (estado.filtros.desde) n++;
+        if (estado.filtros.hasta) n++;
+      }
+      return n;
+    }
+
+    function actualizarBadgeFiltros() {
+      if (typeof document === 'undefined') return;
+      var n = contarFiltrosExtra();
+      var badge = document.getElementById('histFiltrosBadge');
+      var btn = document.getElementById('btnHistFiltros');
+      if (badge) {
+        if (n > 0) {
+          badge.textContent = String(n);
+          badge.classList.remove('sl-hidden');
+        } else {
+          badge.textContent = '';
+          badge.classList.add('sl-hidden');
+        }
+      }
+      if (btn && btn.classList) btn.classList.toggle('is-active', n > 0);
+    }
+
+    function abrirHojaFiltros() {
+      if (typeof document === 'undefined') return;
+      var sheet = document.getElementById('histFiltrosSheet');
+      var backdrop = document.getElementById('histFiltrosBackdrop');
+      var btn = document.getElementById('btnHistFiltros');
+      if (sheet && sheet.classList) sheet.classList.add('is-open');
+      if (backdrop && backdrop.classList) backdrop.classList.remove('sl-hidden');
+      if (btn) btn.setAttribute('aria-expanded', 'true');
+    }
+
+    function cerrarHojaFiltros() {
+      if (typeof document === 'undefined') return;
+      var sheet = document.getElementById('histFiltrosSheet');
+      var backdrop = document.getElementById('histFiltrosBackdrop');
+      var btn = document.getElementById('btnHistFiltros');
+      if (sheet && sheet.classList) sheet.classList.remove('is-open');
+      if (backdrop && backdrop.classList) backdrop.classList.add('sl-hidden');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+    }
+
+    function limpiarFiltrosExtra() {
+      if (typeof document !== 'undefined') {
+        var select = document.getElementById('histVariedad');
+        var dia = document.getElementById('histDia');
+        var desde = document.getElementById('histDesde');
+        var hasta = document.getElementById('histHasta');
+        if (select) select.value = '';
+        if (dia) dia.value = '';
+        if (desde) desde.value = '';
+        if (hasta) hasta.value = '';
+      }
+      aplicarFiltrosUI();
+    }
+
     function aplicarFiltrosUI() {
       var select = typeof document !== 'undefined' ? document.getElementById('histVariedad') : null;
       var dia = typeof document !== 'undefined' ? document.getElementById('histDia') : null;
@@ -789,6 +869,7 @@
       var cat = CATEGORIAS.filter(function (c) { return c.id === estado.categoria; })[0] || CATEGORIAS[0];
       estado.filtros.tipo = cat.tipos;
       actualizarControlesDia();
+      actualizarBadgeFiltros();
       recargar();
     }
 
@@ -819,6 +900,7 @@
         if (texto) texto.value = estado.filtros.texto;
       }
       actualizarControlesDia();
+      actualizarBadgeFiltros();
       renderResumenDia();
       renderChips();
       cargarVariedades();
@@ -944,7 +1026,10 @@
     function setVisible(visible) {
       var seccion = typeof document !== 'undefined' ? document.getElementById('viewMovimientos') : null;
       if (seccion) seccion.classList.toggle('sl-hidden', !visible);
-      if (!visible) cerrarDetalle();
+      if (!visible) {
+        cerrarDetalle();
+        cerrarHojaFiltros();
+      }
     }
 
     function inicializar() {
@@ -1031,6 +1116,16 @@
           if (boton) boton.disabled = !validarMotivo(e.target.value);
         });
       }
+      var btnFiltros = document.getElementById('btnHistFiltros');
+      if (btnFiltros) btnFiltros.addEventListener('click', abrirHojaFiltros);
+      var btnFiltrosX = document.getElementById('btnHistFiltrosX');
+      if (btnFiltrosX) btnFiltrosX.addEventListener('click', cerrarHojaFiltros);
+      var btnFiltrosCerrar = document.getElementById('btnHistFiltrosCerrar');
+      if (btnFiltrosCerrar) btnFiltrosCerrar.addEventListener('click', cerrarHojaFiltros);
+      var btnFiltrosLimpiar = document.getElementById('btnHistFiltrosLimpiar');
+      if (btnFiltrosLimpiar) btnFiltrosLimpiar.addEventListener('click', limpiarFiltrosExtra);
+      var filtrosBackdrop = document.getElementById('histFiltrosBackdrop');
+      if (filtrosBackdrop) filtrosBackdrop.addEventListener('click', cerrarHojaFiltros);
       var cerrar = document.getElementById('histCerrarPanel');
       if (cerrar) cerrar.addEventListener('click', cerrarDetalle);
       var backdrop = document.getElementById('histBackdrop');
@@ -1066,6 +1161,9 @@
         recargar: recargar,
         abrirDetalle: abrirDetalle,
         cerrarDetalle: cerrarDetalle,
+        abrirHojaFiltros: abrirHojaFiltros,
+        cerrarHojaFiltros: cerrarHojaFiltros,
+        contarFiltrosExtra: contarFiltrosExtra,
         renderPreviewAnulacion: renderPreviewAnulacion,
         renderDetalleHtml: renderDetalleHtml,
         renderItem: renderItem,

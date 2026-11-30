@@ -11,6 +11,7 @@ const path = require('path');
 const vm = require('vm');
 
 const { FichaVariedadService, FICHA_ESQUEMA } = require('../src/FichaVariedadService');
+const { InicioService, INICIO_ESQUEMA } = require('../src/InicioService');
 
 const SRC_DIR = path.resolve(__dirname, '../src');
 const UI_DIR = path.join(SRC_DIR, 'ui');
@@ -529,6 +530,193 @@ prueba('7. Sin campos estáticos de clase en FichaVariedadService/InicioService,
   assert.ok(indexHtml.includes('id="navMovilV2"') && indexHtml.includes('id="hojaMas"'), 'Index.html debe tener barra móvil V2 y hoja Más');
   const guia = fs.readFileSync(path.join(__dirname, '..', 'docs', 'GUIA_USO.md'), 'utf8');
   assert.ok(guia.includes('Inicio · Parte · Movimientos · Más'), 'GUIA_USO.md debe documentar la navegación nueva');
+});
+
+// ---------------------------------------------------------------------------
+// T-051b punto 8: Caché de Inicio versionada con INICIO_ESQUEMA (CacheService + localStorage)
+// ---------------------------------------------------------------------------
+prueba('8. Caché de Inicio: empieza por INICIO_ESQUEMA y otra versión de esquema no reutiliza la entrada (servidor y localStorage)', () => {
+  assert.ok(typeof INICIO_ESQUEMA === 'string' && INICIO_ESQUEMA.length > 0, 'INICIO_ESQUEMA debe ser una constante no vacía');
+  const store = new Map();
+  const clavesEscritas = [];
+  const cacheService = {
+    get: k => (store.has(k) ? store.get(k) : null),
+    put: (k, v) => { clavesEscritas.push(k); store.set(k, v); }
+  };
+
+  let lecturasMov = 0;
+  const repo = {
+    getDatosVersion: () => 'v51b',
+    preloadTables() {},
+    getMovimientos: () => { lecturasMov++; return []; },
+    getCapasFifo: () => [],
+    getReprocesos: () => [],
+    getReprocesoLineas: () => [],
+    getDocumentos: () => [],
+    getImportaciones: () => []
+  };
+  const svc = new InicioService({
+    repository: repo,
+    catalogoService: { obtenerConfiguracion: () => ({ atributos: [], reglas: [], catalogo: [], agrupaciones: [] }) },
+    pendientesService: { listarPendientes: () => ({ totalFilas: 0, totalDocumentos: 0, porMotivo: {} }) },
+    operacionesService: { listarMovimientos: () => ({ grupos: [] }) },
+    cacheService,
+    reloj: () => '2026-11-30T09:54:00.000Z'
+  });
+
+  svc.obtenerInicio({ hoy: '2026-11-30', rol: 'ENCARGADO', incluirCierre: false });
+  assert.strictEqual(lecturasMov, 1);
+  assert.ok(clavesEscritas.length >= 1, 'Debe haber guardado en CacheService');
+  assert.ok(clavesEscritas[0].startsWith(`${INICIO_ESQUEMA}:inicio:`), `Clave debe empezar por ${INICIO_ESQUEMA}:inicio: (obtenido: ${clavesEscritas[0]})`);
+
+  // Mismo esquema reutiliza caché
+  svc.obtenerInicio({ hoy: '2026-11-30', rol: 'ENCARGADO', incluirCierre: false });
+  assert.strictEqual(lecturasMov, 1, 'Con el mismo INICIO_ESQUEMA debe reutilizar caché');
+
+  // Otra versión de esquema NO reutiliza la caché vieja
+  svc.obtenerInicio({ hoy: '2026-11-30', rol: 'ENCARGADO', incluirCierre: false, esquema: `${INICIO_ESQUEMA}_nuevo` });
+  assert.strictEqual(lecturasMov, 2, 'Con otro esquema no debe reutilizar la caché de Inicio');
+  assert.ok(clavesEscritas[clavesEscritas.length - 1].startsWith(`${INICIO_ESQUEMA}_nuevo:inicio:`));
+
+  // Cliente (localStorage): la clave incluye INICIO_CACHE_ESQUEMA y cambia con otra versión
+  const nodos = new Map();
+  const crearNodo = id => ({ id, innerHTML: '', textContent: '', style: { setProperty() {} }, classList: { toggle() {}, add() {}, remove() {}, contains() { return false; } }, setAttribute() {}, removeAttribute() {}, addEventListener() {}, querySelectorAll: () => [] });
+  const sandbox = {
+    window: { innerWidth: 390, matchMedia: () => ({ matches: true }), performance: { now: () => 0 }, requestAnimationFrame: fn => fn(999), addEventListener() {} },
+    document: { readyState: 'loading', body: { classList: { toggle() {}, contains() { return false; } } }, getElementById: id => { if (!nodos.has(id)) nodos.set(id, crearNodo(id)); return nodos.get(id); }, querySelector: () => null, querySelectorAll: () => [], addEventListener() {} },
+    navigator: { onLine: true },
+    setTimeout, clearTimeout, Date, Math, Number, String, Object, Array, Set, Map, JSON, Promise, console
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(extraerScript('app.html'), sandbox);
+  sandbox.window.SLApp.establecerUsuario({ nombre: 'Ana Ficticia', rol: 'ENCARGADO' });
+  const kActual = sandbox.window.SLApp.claveCacheInicioLocal();
+  const kOtra = sandbox.window.SLApp.claveCacheInicioLocal('999');
+  assert.ok(kActual.includes(`sl_inicio_${sandbox.window.SLApp.INICIO_CACHE_ESQUEMA}_`), `Clave local debe llevar esquema: ${kActual}`);
+  assert.notStrictEqual(kActual, kOtra, 'Otra versión de esquema debe producir otra clave en localStorage');
+});
+
+// ---------------------------------------------------------------------------
+// T-051b puntos 9, 10, 11, 12 y 13: Últimos días en móvil (Entran siempre,
+// columna vacía oculta), chip/gráfico separados, Sacar primero, Filtros móvil y cabecera legible
+// ---------------------------------------------------------------------------
+prueba('9-13. Últimos días móvil oculta Cambios o Ajustes vacíos y nunca Entran; chip/gráfico separan cambios y ajustes; Movimientos filtros móvil; Ficha cabecera legible', () => {
+  const estilos = fs.readFileSync(path.join(UI_DIR, 'estilos.html'), 'utf8');
+  assert.ok(!/\.sl2-day-in\s*\{\s*display\s*:\s*none/i.test(estilos), 'Entran (.sl2-day-in) no debe ocultarse en móvil');
+  assert.ok(estilos.includes('.sl2-day-empty-mob{display:none}') || /\.sl2-day-empty-mob\s*\{\s*display\s*:\s*none/.test(estilos), 'Debe ocultar columnas vacías en móvil con .sl2-day-empty-mob');
+  assert.ok(estilos.includes('.sl2-inicio-sacar { order: 4; }') && estilos.includes('.sl2-inicio-variedades { order: 5; }'), 'En móvil Sacar primero debe ir antes de Variedades');
+
+  const nodos = new Map();
+  const crearNodo = id => {
+    const clases = new Set();
+    return {
+      id,
+      value: '',
+      innerHTML: '',
+      textContent: '',
+      children: [],
+      style: { setProperty() {} },
+      classList: {
+        toggle(c, f) { if (f === undefined) { if (clases.has(c)) clases.delete(c); else clases.add(c); } else if (f) clases.add(c); else clases.delete(c); },
+        add(c) { clases.add(c); },
+        remove(c) { clases.delete(c); },
+        contains(c) { return clases.has(c); }
+      },
+      setAttribute() {},
+      removeAttribute() {},
+      addEventListener() {},
+      appendChild(ch) { this.children.push(ch); },
+      querySelectorAll: () => []
+    };
+  };
+  const doc = {
+    readyState: 'loading',
+    body: { classList: { toggle() {}, contains() { return false; } } },
+    documentElement: { scrollHeight: 0 },
+    createElement: tag => crearNodo(tag),
+    getElementById(id) {
+      if (!nodos.has(id)) nodos.set(id, crearNodo(id));
+      return nodos.get(id);
+    },
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    addEventListener() {}
+  };
+  const win = {
+    innerWidth: 390,
+    matchMedia: () => ({ matches: true }),
+    performance: { now: () => 0 },
+    requestAnimationFrame: fn => fn(999),
+    addEventListener() {}
+  };
+  const sandbox = {
+    window: win, document: doc, navigator: { onLine: true },
+    performance: win.performance, requestAnimationFrame: win.requestAnimationFrame,
+    setTimeout, clearTimeout, Date, Math, Number, String, Object, Array, Set, Map, JSON, Promise, console
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(extraerScript('comun.html'), sandbox);
+  vm.runInContext(extraerScript('ficha.html'), sandbox);
+  vm.runInContext(extraerScript('movimientos.html'), sandbox);
+  vm.runInContext(extraerScript('app.html'), sandbox);
+
+  // Punto 11 en Ficha: Ajustes vacío -> se oculta Ajustes, NO Entran ni Cambios
+  win.SLFicha.pintarDias({
+    ultimos_dias: [
+      { fecha: '2026-11-30', entran: 20, salen: 10, cambios: -6, ajustes: 0, quedan: 104 },
+      { fecha: '2026-11-29', entran: 0, salen: 5, cambios: 0, ajustes: 0, quedan: 100 }
+    ]
+  });
+  const htmlFichaDias1 = doc.getElementById('fichaDias').innerHTML;
+  assert.ok(htmlFichaDias1.includes('<th class="sl2-day-in">Entran</th>'), 'Ficha debe mantener Entran visible');
+  assert.ok(htmlFichaDias1.includes('<th>Cambios</th>'), 'Ficha no debe ocultar Cambios si tiene datos');
+  assert.ok(htmlFichaDias1.includes('<th class="sl2-day-empty-mob">Ajustes</th>'), 'Ficha debe ocultar Ajustes en móvil si está vacío');
+
+  // Punto 11 en Inicio: Cambios vacío y Ajustes con dato -> se oculta Cambios, NO Entran ni Ajustes
+  win.SLApp.renderInicio({
+    total: 101,
+    fecha_referencia: '2026-11-30',
+    resumen_hoy: { entran: 10, salen: 4, cambios: -5, cambios_caja: -6, ajustes: 1 },
+    serie: [
+      { fecha: '2026-11-29', stock: 100, entradas: 0, salidas: 0, cambios: 0, cambios_caja: 0, ajustes: 0 },
+      { fecha: '2026-11-30', stock: 101, entradas: 10, salidas: 4, cambios: -5, cambios_caja: -6, ajustes: 1 }
+    ],
+    ultimos_dias: [
+      { fecha: '2026-11-30', entran: 10, salen: 4, cambios: 1, cambios_caja: 0, ajustes: 1, quedan: 101 }
+    ],
+    variedades: [{ grupo: 'Tomate Ficticio', cajas: 101, color: '#60A5FA', dias: 1, partidas: [] }]
+  });
+  assert.strictEqual(doc.getElementById('deskUltimosDiasHeadCambios').classList.contains('sl2-day-empty-mob'), true, 'Inicio debe ocultar Cambios en móvil si está vacío');
+  assert.strictEqual(doc.getElementById('deskUltimosDiasHeadAjustes').classList.contains('sl2-day-empty-mob'), false, 'Inicio no debe ocultar Ajustes si tiene datos');
+  const htmlInicioDias = doc.getElementById('deskUltimosDiasBody').innerHTML;
+  assert.ok(!htmlInicioDias.includes('sl2-day-in sl2-day-empty-mob'), 'Entran nunca lleva clase de ocultación');
+
+  // Punto 9: chip y etiqueta del gráfico separan cambios y ajustes
+  const chipTexto = doc.getElementById('deskTotalDelta').textContent;
+  assert.ok(chipTexto.includes('cambios −6') && chipTexto.includes('ajustes +1'), `Chip debe separar cambios y ajustes (obtenido: ${chipTexto})`);
+  const overlaySlots = doc.getElementById('deskCurveOverlay').children;
+  const tipUltimo = overlaySlots[overlaySlots.length - 1] && overlaySlots[overlaySlots.length - 1].innerHTML || '';
+  assert.ok(tipUltimo.includes('cambios −6') && tipUltimo.includes('ajustes +1'), `Etiqueta del gráfico debe separar cambios y ajustes (obtenido: ${tipUltimo})`);
+
+  // Punto 12: Movimientos hoja de filtros móvil y contador de filtros activos
+  win.SLMov.cargar({ variedad: 'Tomate Ficticio', fecha: '2026-11-30' });
+  assert.strictEqual(win.SLMov.contarFiltrosExtra(), 2, 'Debe contar 2 filtros activos (variedad y día)');
+  assert.strictEqual(doc.getElementById('histFiltrosBadge').textContent, '2', 'El botón Filtros debe mostrar el número 2');
+  win.SLMov.abrirHojaFiltros();
+  assert.strictEqual(doc.getElementById('histFiltrosSheet').classList.contains('is-open'), true, 'La hoja de filtros debe abrirse');
+  win.SLMov.cerrarHojaFiltros();
+  assert.strictEqual(doc.getElementById('histFiltrosSheet').classList.contains('is-open'), false, 'La hoja de filtros debe cerrarse');
+
+  // Punto 13: Ficha cabecera con nombreLegible_ (variedad y envase)
+  const { service } = crearEntornoFicha(
+    [{ fecha: '2026-11-30', cajas: 12, envase: 'CAJA CARTON 40X30' }],
+    [],
+    [],
+    { grupo: 'HUEVO DE TORO' }
+  );
+  const fichaLeg = service.obtenerFichaVariedad('HUEVO DE TORO', { hoy: '2026-11-30', sinCache: true });
+  assert.strictEqual(fichaLeg.nombre, 'Huevo de Toro', 'Nombre de la cabecera de ficha debe usar nombreLegible_');
+  assert.strictEqual(fichaLeg.envase_principal, 'Caja Cartón 40x30', 'Envase de la cabecera de ficha debe usar nombreLegible_');
 });
 
 console.log('\n================================================================');

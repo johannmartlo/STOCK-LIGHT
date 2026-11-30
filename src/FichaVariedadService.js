@@ -6,7 +6,7 @@ const FICHA_FECHAS_NODE = typeof module !== 'undefined' && module.exports ? requ
 const FICHA_ORDEN_NODE = typeof module !== 'undefined' && module.exports ? require('./OrdenExistencias') : null;
 const FICHA_CALIBRE_NODE = typeof module !== 'undefined' && module.exports ? require('./CalibreCategoria') : null;
 const FICHA_NOMBRES_NODE = typeof module !== 'undefined' && module.exports ? require('./NombresLegibles') : null;
-const FICHA_ESQUEMA = '3';
+const FICHA_ESQUEMA = '4';
 
 function _fichaNormalizar_(valor) {
   return String(valor === null || valor === undefined ? '' : valor)
@@ -263,9 +263,9 @@ class FichaVariedadService {
       .map(t => this._movimientoVisible_(t, movimientosRawPorId, { reprocesosPorId, lineasPorReproceso }));
     const resultado = {
       grupo: variedad.grupo,
-      nombre: variedad.grupo,
+      nombre: this._legible_(variedad.grupo),
       color: variedad.color || '',
-      envase_principal: envasePrincipal ? envasePrincipal[0] : '',
+      envase_principal: envasePrincipal ? this._legible_(envasePrincipal[0]) : '',
       total: Number(variedad.cajas || capas.reduce((s, p) => s + Number(p.cajas || 0), 0)),
       sale_primero: salePrimero,
       dias: salePrimero ? _fichaDias_(salePrimero, hoy) : 0,
