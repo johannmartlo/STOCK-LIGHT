@@ -76,6 +76,7 @@ const PERMISOS_API = {
   apiObtenerCierre: 'ENCARGADO',
   apiAnalizarDescuadres: 'ENCARGADO',
   apiListarConfeccionesPendientes: 'ENCARGADO',
+  apiSugerirAltaProducto: 'ENCARGADO',
   apiObtenerPartida: 'CONSULTA',
   apiObtenerFichaVariedad: 'CONSULTA',
   apiListarVersionesPendientes: 'CONSULTA',
@@ -137,6 +138,8 @@ const PERMISOS_API = {
   apiListarRecetas: 'ADMIN',
   apiGuardarReceta: 'ADMIN',
   apiDesactivarReceta: 'ADMIN',
+  apiObtenerProductosAjustes: 'ADMIN',
+  apiGuardarProductoAjustes: 'ADMIN',
 
   // ENTRADA — cualquier sesión válida
   apiComprobarSesion: 'CONSULTA',

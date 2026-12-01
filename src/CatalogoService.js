@@ -209,10 +209,679 @@ class CatalogoService {
     }
     return [];
   }
+
+  /**
+   * Sugiere familia, tipo, color y si el producto nunca entró (para ofrecer receta o bajo pedido)
+   * en el alta guiada de Pendientes (T-055 D1).
+   *
+   * @param {string} articulo
+   * @param {string} envase
+   * @returns {Object}
+   */
+  sugerirAltaProducto(articulo, envase) {
+    const repo = this._obtenerRepositorio();
+    const artRaw = String(articulo === null || articulo === undefined ? '' : articulo).trim();
+    const envRaw = String(envase === null || envase === undefined ? '' : envase).trim();
+    const artNorm = _normCatTexto_(artRaw);
+    const envNorm = _normCatTexto_(envRaw);
+    const artSinTilde = _normSinTildeCat_(artRaw);
+    const envSinTilde = _normSinTildeCat_(envRaw);
+
+    const agrupaciones = (repo && typeof repo.getAgrupaciones === 'function') ? (repo.getAgrupaciones() || []) : [];
+    const parteLineas = (repo && typeof repo.getParteLineas === 'function') ? (repo.getParteLineas() || []) : [];
+    const movimientos = (repo && typeof repo.getMovimientos === 'function') ? (repo.getMovimientos() || []) : [];
+    const pendientes = (repo && typeof repo.getPendientes === 'function') ? (repo.getPendientes() || []) : [];
+    const recetas = (repo && typeof repo.getRecetas === 'function') ? (repo.getRecetas() || []) : [];
+
+    // Mapa de familias activas y sus tipos
+    const familiasMap = new Map();
+    const agrupCom = agrupaciones
+      .filter(a => a && _esActivoCat_(a.activo !== undefined ? a.activo : a.activa) && _normCatTexto_(a.agrupacion) === 'COMERCIAL')
+      .sort((a, b) => (Number(a.orden) || 999) - (Number(b.orden) || 999));
+
+    for (const a of agrupCom) {
+      const nombre = String(a.grupo || '').trim();
+      if (!nombre) continue;
+      const clave = _claveFamiliaCat_(nombre);
+      if (!familiasMap.has(clave)) {
+        familiasMap.set(clave, {
+          nombre,
+          orden: Number(a.orden) || 999,
+          color: _normalizarHexCat_(a.color) || '',
+          tiposMap: new Map()
+        });
+      }
+    }
+
+    const reglasActivas = parteLineas.filter(r => r && _esActivoCat_(r.activo) && String(r.familia || '').trim());
+    for (const r of reglasActivas) {
+      const fam = String(r.familia || '').trim();
+      const claveFam = _claveFamiliaCat_(fam);
+      if (!familiasMap.has(claveFam)) {
+        familiasMap.set(claveFam, {
+          nombre: fam,
+          orden: 999,
+          color: '',
+          tiposMap: new Map()
+        });
+      }
+      const famObj = familiasMap.get(claveFam);
+      const tipo = String(r.tipo || '').trim() || String(r.etiqueta || '').trim();
+      const color = _normalizarHexCat_(r.color) || '';
+      if (tipo) {
+        const claveTipo = _normSinTildeCat_(tipo);
+        if (!famObj.tiposMap.has(claveTipo)) {
+          famObj.tiposMap.set(claveTipo, { tipo, color: color || PALETA_COLORES_V3_CATALOGO_[famObj.tiposMap.size % PALETA_COLORES_V3_CATALOGO_.length] });
+        } else if (color && !famObj.tiposMap.get(claveTipo).color) {
+          famObj.tiposMap.get(claveTipo).color = color;
+        }
+      }
+    }
+
+    // Buscar mejor coincidencia en PARTE_LINEAS por texto
+    let mejor = null;
+    let mejorScore = 0;
+    for (const r of reglasActivas) {
+      const artCont = _normSinTildeCat_(r.articulo_contiene);
+      const envCont = _normSinTildeCat_(r.envase_contiene);
+      const etq = _normSinTildeCat_(r.etiqueta);
+      const tipo = _normSinTildeCat_(r.tipo);
+      const fam = _normSinTildeCat_(r.familia);
+
+      let score = 0;
+      if (artCont && artSinTilde.includes(artCont)) {
+        score += 100 + artCont.length;
+        if (envCont && envSinTilde.includes(envCont)) score += 40;
+      } else {
+        const palabrasClave = [etq, tipo, fam].join(' ').split(/\s+/).filter(w => w.length >= 3 && !PALABRAS_GENERICAS_CAT_.has(w));
+        for (const w of palabrasClave) {
+          if (artSinTilde.includes(w)) score += 10 + w.length;
+        }
+      }
+
+      if (score > mejorScore) {
+        mejorScore = score;
+        mejor = r;
+      }
+    }
+
+    // Si no hubo coincidencia en PARTE_LINEAS, buscar por nombre de familia en AGRUPACIONES
+    let familiaSugerida = mejor ? String(mejor.familia || '').trim() : '';
+    let tipoSugerido = mejor ? (String(mejor.tipo || '').trim() || String(mejor.etiqueta || '').trim()) : '';
+    let colorSugerido = mejor ? (_normalizarHexCat_(mejor.color) || '') : '';
+
+    if (!familiaSugerida) {
+      for (const famObj of familiasMap.values()) {
+        const palabras = _normSinTildeCat_(famObj.nombre).split(/\s+/).filter(w => w.length >= 3 && !PALABRAS_GENERICAS_CAT_.has(w));
+        if (palabras.some(w => artSinTilde.includes(w))) {
+          familiaSugerida = famObj.nombre;
+          break;
+        }
+      }
+    }
+
+    // Comprobar si la combinación nunca entró (se vende sin haber entrado nunca)
+    const tieneEntrada = movimientos.some(m => (
+      m
+      && String(m.estado || '').trim().toUpperCase() === 'CONFIRMADO'
+      && String(m.tipo_movimiento || '').trim().toUpperCase() === 'ENTRADA'
+      && _normCatTexto_(m.codigo_articulo) === artNorm
+      && _normCatTexto_(m.codigo_envase) === envNorm
+    ));
+    const tieneVentaMov = movimientos.some(m => (
+      m
+      && String(m.estado || '').trim().toUpperCase() === 'CONFIRMADO'
+      && String(m.tipo_movimiento || '').trim().toUpperCase() === 'SALIDA'
+      && _normCatTexto_(m.codigo_articulo) === artNorm
+      && _normCatTexto_(m.codigo_envase) === envNorm
+    ));
+    const tieneVentaPend = pendientes.some(p => (
+      p
+      && String(p.estado || '').trim().toUpperCase() === 'PENDIENTE'
+      && String(p.tipo_doc || '').trim().toUpperCase() === 'SALIDA'
+      && _normCatTexto_(p.articulo) === artNorm
+      && _normCatTexto_(p.envase) === envNorm
+    ));
+    const nuncaEntro = !tieneEntrada && (tieneVentaMov || tieneVentaPend);
+
+    const tieneReceta = recetas.some(r => (
+      r
+      && _esActivoCat_(r.activa)
+      && _normCatTexto_(r.destino_articulo) === artNorm
+      && _normCatTexto_(r.destino_envase) === envNorm
+    ));
+
+    const familias = Array.from(familiasMap.values())
+      .sort((a, b) => (a.orden - b.orden) || a.nombre.localeCompare(b.nombre, 'es'))
+      .map(f => ({
+        nombre: f.nombre,
+        orden: f.orden,
+        color: f.color,
+        tipos: Array.from(f.tiposMap.values())
+      }));
+
+    return {
+      articulo: artRaw,
+      envase: envRaw,
+      familias,
+      familia_sugerida: familiaSugerida,
+      tipo_sugerido: tipoSugerido,
+      color_sugerido: colorSugerido,
+      paleta_colores: PALETA_COLORES_V3_CATALOGO_.slice(),
+      nunca_entro: nuncaEntro,
+      tiene_receta: tieneReceta
+    };
+  }
+
+  /**
+   * Garantiza que existe una familia en AGRUPACIONES (agrupación COMERCIAL).
+   * Si no existe, la crea con `VARIEDAD=<FAMILIA_NORM>` y asegura el atributo VARIEDAD.
+   *
+   * @param {string} nombreFamilia
+   * @param {Object} [opciones={}]
+   * @returns {Object}
+   */
+  asegurarFamiliaComercial(nombreFamilia, opciones = {}) {
+    const repo = this._obtenerRepositorio();
+    if (!repo) throw new Error('Repositorio no disponible.');
+    const nombre = String(nombreFamilia === null || nombreFamilia === undefined ? '' : nombreFamilia).trim();
+    if (!nombre) throw new Error('El nombre de la familia es obligatorio.');
+
+    const normNombre = _normCatTexto_(nombre);
+    const existentes = typeof repo.getAgrupaciones === 'function' ? (repo.getAgrupaciones() || []) : [];
+    const ya = existentes.find(a => (
+      a
+      && _esActivoCat_(a.activo !== undefined ? a.activo : a.activa)
+      && _normCatTexto_(a.agrupacion) === 'COMERCIAL'
+      && _normCatTexto_(a.grupo) === normNombre
+    ));
+    if (ya) return ya;
+
+    // Asegurar atributo VARIEDAD activo en ATRIBUTOS
+    const atributos = typeof repo.getAtributos === 'function' ? (repo.getAtributos() || []) : [];
+    const existeVar = atributos.some(a => _normCatTexto_(a && a.nombre) === 'VARIEDAD' && _esActivoCat_(a.activo));
+    if (!existeVar && typeof repo.upsertAtributo === 'function') {
+      repo.upsertAtributo({
+        nombre: 'VARIEDAD',
+        descripcion: 'Variedad o familia comercial del producto',
+        activo: true
+      });
+    }
+
+    const coms = existentes.filter(a => a && _normCatTexto_(a.agrupacion) === 'COMERCIAL');
+    const maxOrden = coms.reduce((acc, a) => {
+      const n = Number(a.orden);
+      return Number.isFinite(n) && n > acc ? n : acc;
+    }, 0);
+    const orden = Number.isFinite(Number(opciones.orden)) && Number(opciones.orden) > 0
+      ? Number(opciones.orden)
+      : maxOrden + 1;
+    const valorFiltro = _normSinTildeCat_(nombre).replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '') || normNombre;
+    const color = _normalizarHexCat_(opciones.color) || '';
+
+    const nueva = {
+      agrupacion: 'COMERCIAL',
+      orden,
+      grupo: nombre,
+      subgrupo: '',
+      filtro: `VARIEDAD=${valorFiltro}`,
+      activo: true,
+      color,
+      dias_aviso: opciones.dias_aviso !== undefined ? opciones.dias_aviso : '',
+      stock_bajo: opciones.stock_bajo !== undefined ? opciones.stock_bajo : ''
+    };
+    existentes.push(nueva);
+    repo.saveAgrupaciones(existentes);
+    this.invalidarCache();
+    return nueva;
+  }
+
+  /**
+   * Registra los metadatos del alta guiada de un producto desde Pendientes (T-055 D1):
+   * familia (si es nueva), regla de PARTE_LINEAS con tipo y color, y marca opcional bajo pedido.
+   *
+   * @param {Object} datos
+   * @param {string} [usuario='SISTEMA']
+   * @returns {Object}
+   */
+  registrarAltaGuiada(datos, usuario = 'SISTEMA') {
+    const repo = this._obtenerRepositorio();
+    if (!repo) throw new Error('Repositorio no disponible.');
+    const d = datos && typeof datos === 'object' ? datos : {};
+    const art = String(d.articulo || '').trim();
+    const env = String(d.envase || '').trim();
+    const familia = String(d.familia || d.grupo || '').trim();
+    const tipo = String(d.tipo || '').trim();
+    const etiqueta = String(d.etiqueta || tipo || art).trim();
+    const formato = String(d.formato || env).trim();
+    const incluirEnvase = Boolean(d.incluir_envase || d.envase_contiene);
+    const envaseContiene = d.envase_contiene !== undefined && String(d.envase_contiene).trim() !== ''
+      ? String(d.envase_contiene).trim()
+      : (incluirEnvase ? env : '');
+
+    let color = _normalizarHexCat_(d.color);
+    if (d.color && !color) {
+      throw new Error(`Color no válido: '${d.color}'. Use un código hexadecimal (#RRGGBB).`);
+    }
+
+    let familiaCreada = null;
+    if (familia && _normCatTexto_(familia) !== 'SIN AGRUPAR') {
+      familiaCreada = this.asegurarFamiliaComercial(familia, { color: color || '' });
+    }
+
+    let reglaParteGuardada = null;
+    if (familia && _normCatTexto_(familia) !== 'SIN AGRUPAR' && (tipo || etiqueta)) {
+      const lineas = typeof repo.getParteLineas === 'function' ? (repo.getParteLineas() || []) : [];
+      const claveFam = _claveFamiliaCat_(familia);
+      const artExacto = _normCatTexto_(art);
+      const envExacto = _normCatTexto_(envaseContiene);
+
+      // Si no se especificó color, heredar el del mismo tipo si existe o asignar uno de la paleta segura V3
+      if (!color) {
+        const tipoKey = _normSinTildeCat_(tipo || etiqueta);
+        const mismaTipo = lineas.find(l => l && _esActivoCat_(l.activo) && _normSinTildeCat_(l.tipo || l.etiqueta) === tipoKey && _normalizarHexCat_(l.color));
+        color = mismaTipo
+          ? _normalizarHexCat_(mismaTipo.color)
+          : PALETA_COLORES_V3_CATALOGO_[lineas.length % PALETA_COLORES_V3_CATALOGO_.length];
+      }
+
+      const existenteIdx = lineas.findIndex(l => (
+        l
+        && _claveFamiliaCat_(l.familia) === claveFam
+        && _normCatTexto_(l.articulo_contiene) === artExacto
+        && _normCatTexto_(l.envase_contiene) === envExacto
+      ));
+
+      const maxOrdenFam = lineas
+        .filter(l => l && _claveFamiliaCat_(l.familia) === claveFam)
+        .reduce((acc, l) => {
+          const n = Number(l.orden);
+          return Number.isFinite(n) && n > acc ? n : acc;
+        }, 0);
+
+      const registro = {
+        familia,
+        orden: existenteIdx >= 0 ? (Number(lineas[existenteIdx].orden) || maxOrdenFam + 1) : (maxOrdenFam + 1),
+        etiqueta,
+        formato,
+        articulo_contiene: artExacto,
+        envase_contiene: envExacto,
+        categoria: '',
+        activo: true,
+        tipo: tipo || etiqueta,
+        color
+      };
+      if (existenteIdx >= 0) {
+        lineas[existenteIdx] = registro;
+      } else {
+        lineas.push(registro);
+      }
+      if (typeof repo.saveParteLineas === 'function') {
+        repo.saveParteLineas(lineas);
+      }
+      reglaParteGuardada = registro;
+    }
+
+    let reglaBajoPedido = null;
+    if (d.es_bajo_pedido && art) {
+      const atributos = typeof repo.getAtributos === 'function' ? (repo.getAtributos() || []) : [];
+      const existeConf = atributos.some(a => _normCatTexto_(a && a.nombre) === 'CONFECCION' && _esActivoCat_(a.activo));
+      if (!existeConf && typeof repo.upsertAtributo === 'function') {
+        repo.upsertAtributo({
+          nombre: 'CONFECCION',
+          descripcion: 'Modo de confección del artículo (BAJO_PEDIDO para confeccionados bajo pedido)',
+          activo: true
+        });
+      }
+      if (typeof repo.upsertReglaClasificacion === 'function') {
+        const artNorm = _normCatTexto_(art);
+        const envNorm = _normCatTexto_(env);
+        const reglas = typeof repo.getReglasClasificacion === 'function' ? (repo.getReglasClasificacion() || []) : [];
+        const existe = reglas.find(r => (
+          r
+          && _normCatTexto_(r.atributo) === 'CONFECCION'
+          && _normCatTexto_(r.valor) === 'BAJO_PEDIDO'
+          && _normCatTexto_(r.articulo_contiene) === artNorm
+          && _normCatTexto_(r.envase_contiene) === envNorm
+        ));
+        reglaBajoPedido = repo.upsertReglaClasificacion({
+          id: existe ? existe.id : undefined,
+          atributo: 'CONFECCION',
+          valor: 'BAJO_PEDIDO',
+          prioridad: envNorm ? 10 : 20,
+          articulo_contiene: artNorm,
+          articulo_excluye: '',
+          envase_contiene: envNorm,
+          envase_excluye: '',
+          activo: true,
+          observaciones: JSON.stringify({ origenes: [] })
+        });
+      }
+    }
+
+    this.invalidarCache();
+    return {
+      ok: true,
+      familia: familiaCreada,
+      regla_parte: reglaParteGuardada,
+      regla_bajo_pedido: reglaBajoPedido
+    };
+  }
+
+  /**
+   * Devuelve todos los datos para la pestaña Ajustes · «Productos y recetas» (T-055 E):
+   * familias, tipos y colores, reglas de PARTE_LINEAS, paleta V3 segura, y artículos/envases
+   * existentes en stock y documentos (para los selectores de recetas sin texto libre).
+   *
+   * @returns {Object}
+   */
+  obtenerProductosAjustes() {
+    const repo = this._obtenerRepositorio();
+    const agrupaciones = (repo && typeof repo.getAgrupaciones === 'function') ? (repo.getAgrupaciones() || []) : [];
+    const parteLineas = (repo && typeof repo.getParteLineas === 'function') ? (repo.getParteLineas() || []) : [];
+    const stockActual = (repo && typeof repo.getStockActual === 'function') ? (repo.getStockActual() || []) : [];
+    const capas = (repo && typeof repo.getCapasFifo === 'function') ? (repo.getCapasFifo() || []) : [];
+    const movimientos = (repo && typeof repo.getMovimientos === 'function') ? (repo.getMovimientos() || []) : [];
+    const pendientes = (repo && typeof repo.getPendientes === 'function') ? (repo.getPendientes() || []) : [];
+
+    const familias = [];
+    for (let i = 0; i < agrupaciones.length; i++) {
+      const a = agrupaciones[i];
+      if (!a || _normCatTexto_(a.agrupacion) !== 'COMERCIAL') continue;
+      familias.push({
+        index: i,
+        grupo: String(a.grupo || '').trim(),
+        orden: Number(a.orden) || (i + 1),
+        filtro: String(a.filtro || '').trim(),
+        color: _normalizarHexCat_(a.color) || '',
+        activo: _esActivoCat_(a.activo !== undefined ? a.activo : a.activa)
+      });
+    }
+    familias.sort((a, b) => (a.orden - b.orden) || a.grupo.localeCompare(b.grupo, 'es'));
+
+    const reglasParte = parteLineas.map((r, idx) => ({
+      index: idx,
+      familia: String((r && r.familia) || '').trim(),
+      orden: Number(r && r.orden) || (idx + 1),
+      etiqueta: String((r && r.etiqueta) || '').trim(),
+      formato: String((r && r.formato) || '').trim(),
+      articulo_contiene: String((r && r.articulo_contiene) || '').trim(),
+      envase_contiene: String((r && r.envase_contiene) || '').trim(),
+      categoria: String((r && r.categoria) || '').trim(),
+      tipo: String((r && r.tipo) || '').trim() || String((r && r.etiqueta) || '').trim(),
+      color: _normalizarHexCat_(r && r.color) || '',
+      activo: _esActivoCat_(r && r.activo)
+    }));
+
+    // Tipos agregados por familia
+    const tiposMap = new Map();
+    for (const r of reglasParte) {
+      if (!r.familia || !r.tipo) continue;
+      const clave = `${_claveFamiliaCat_(r.familia)}|${_normSinTildeCat_(r.tipo)}`;
+      if (!tiposMap.has(clave)) {
+        tiposMap.set(clave, {
+          familia: r.familia,
+          tipo: r.tipo,
+          color: r.color || PALETA_COLORES_V3_CATALOGO_[tiposMap.size % PALETA_COLORES_V3_CATALOGO_.length],
+          orden: r.orden,
+          activo: r.activo,
+          reglas_count: 0
+        });
+      }
+      const entry = tiposMap.get(clave);
+      entry.reglas_count += 1;
+      if (r.activo) entry.activo = true;
+      if (r.color && !entry.color) entry.color = r.color;
+      if (r.orden < entry.orden) entry.orden = r.orden;
+    }
+
+    // Artículos y envases existentes en stock y documentos (movimientos + capas + stock + pendientes)
+    const artsSet = new Set();
+    const envsSet = new Set();
+    const combosMap = new Map();
+    const registrarCombo = (artRaw, envRaw) => {
+      const a = _normCatTexto_(artRaw);
+      const e = _normCatTexto_(envRaw);
+      if (a) artsSet.add(a);
+      if (e) envsSet.add(e);
+      if (a && e) {
+        const k = `${a}|${e}`;
+        if (!combosMap.has(k)) combosMap.set(k, { articulo: a, envase: e });
+      }
+    };
+    for (const s of stockActual) if (s) registrarCombo(s.codigo_articulo, s.codigo_envase);
+    for (const c of capas) if (c) registrarCombo(c.codigo_articulo, c.codigo_envase);
+    for (const m of movimientos) if (m) registrarCombo(m.codigo_articulo, m.codigo_envase);
+    for (const p of pendientes) if (p) registrarCombo(p.articulo, p.envase);
+
+    return {
+      familias,
+      tipos: Array.from(tiposMap.values()).sort((a, b) => (a.familia.localeCompare(b.familia, 'es')) || (a.orden - b.orden)),
+      reglas_parte: reglasParte,
+      paleta_colores: PALETA_COLORES_V3_CATALOGO_.slice(),
+      articulos_existentes: Array.from(artsSet).sort((a, b) => a.localeCompare(b, 'es')),
+      envases_existentes: Array.from(envsSet).sort((a, b) => a.localeCompare(b, 'es')),
+      combinaciones_existentes: Array.from(combosMap.values()).sort((a, b) => (a.articulo.localeCompare(b.articulo, 'es')) || (a.envase.localeCompare(b.envase, 'es')))
+    };
+  }
+
+  /**
+   * Ejecuta ediciones de familias, tipos y reglas de PARTE_LINEAS desde Ajustes · Productos (T-055 E1).
+   *
+   * @param {string} accion - GUARDAR_FAMILIA | DESACTIVAR_FAMILIA | GUARDAR_TIPO | GUARDAR_REGLA_PARTE | DESACTIVAR_REGLA_PARTE
+   * @param {Object} payload
+   * @param {string} [usuario='ADMIN']
+   * @returns {Object}
+   */
+  guardarProductoAjustes(accion, payload, usuario = 'ADMIN') {
+    const repo = this._obtenerRepositorio();
+    if (!repo) throw new Error('Repositorio no disponible.');
+    const act = String(accion || '').trim().toUpperCase();
+    const p = payload && typeof payload === 'object' ? payload : {};
+
+    if (act === 'GUARDAR_FAMILIA') {
+      const nombre = String(p.grupo || p.nombre || '').trim();
+      if (!nombre) throw new Error('El nombre de la familia es obligatorio.');
+      const color = p.color ? _normalizarHexCat_(p.color) : '';
+      if (p.color && !color) throw new Error(`Color no válido: '${p.color}'.`);
+      const ordenNum = Number(p.orden);
+
+      const lista = typeof repo.getAgrupaciones === 'function' ? (repo.getAgrupaciones() || []) : [];
+      if (p.index !== undefined && p.index !== null && Number.isInteger(Number(p.index)) && lista[Number(p.index)]) {
+        const fila = lista[Number(p.index)];
+        const nombreAnterior = String(fila.grupo || '').trim();
+        fila.grupo = nombre;
+        if (Number.isFinite(ordenNum) && ordenNum > 0) fila.orden = ordenNum;
+        if (p.color !== undefined) fila.color = color;
+        if (p.activo !== undefined) fila.activo = Boolean(p.activo);
+        repo.saveAgrupaciones(lista);
+
+        // Si cambió el nombre de la familia, actualizar también las referencias en PARTE_LINEAS
+        if (nombreAnterior && _claveFamiliaCat_(nombreAnterior) !== _claveFamiliaCat_(nombre) && typeof repo.getParteLineas === 'function' && typeof repo.saveParteLineas === 'function') {
+          const lineas = repo.getParteLineas() || [];
+          let cambio = false;
+          for (const l of lineas) {
+            if (l && _claveFamiliaCat_(l.familia) === _claveFamiliaCat_(nombreAnterior)) {
+              l.familia = nombre;
+              cambio = true;
+            }
+          }
+          if (cambio) repo.saveParteLineas(lineas);
+        }
+        this.invalidarCache();
+        return { ok: true, accion: act, familia: fila };
+      }
+
+      const creada = this.asegurarFamiliaComercial(nombre, { orden: ordenNum, color });
+      return { ok: true, accion: act, familia: creada };
+    }
+
+    if (act === 'DESACTIVAR_FAMILIA') {
+      const lista = typeof repo.getAgrupaciones === 'function' ? (repo.getAgrupaciones() || []) : [];
+      let fila = null;
+      if (p.index !== undefined && p.index !== null && lista[Number(p.index)]) {
+        fila = lista[Number(p.index)];
+      } else if (p.grupo || p.nombre) {
+        const norm = _normCatTexto_(p.grupo || p.nombre);
+        fila = lista.find(a => a && _normCatTexto_(a.agrupacion) === 'COMERCIAL' && _normCatTexto_(a.grupo) === norm);
+      }
+      if (!fila) throw new Error('No se encontró la familia indicada.');
+      fila.activo = false;
+      repo.saveAgrupaciones(lista);
+      this.invalidarCache();
+      return { ok: true, accion: act, familia: fila };
+    }
+
+    if (act === 'GUARDAR_TIPO') {
+      const familia = String(p.familia || '').trim();
+      const tipoNuevo = String(p.tipo || '').trim();
+      const tipoAnterior = String(p.tipo_anterior || tipoNuevo).trim();
+      if (!familia || !tipoNuevo) throw new Error('Se requieren familia y nombre del tipo.');
+      const color = p.color ? _normalizarHexCat_(p.color) : '';
+      if (p.color && !color) throw new Error(`Color no válido: '${p.color}'.`);
+      const ordenNum = Number(p.orden);
+
+      const lineas = typeof repo.getParteLineas === 'function' ? (repo.getParteLineas() || []) : [];
+      const claveFam = _claveFamiliaCat_(familia);
+      const claveTipoAnt = _normSinTildeCat_(tipoAnterior);
+      let actualizadas = 0;
+
+      for (const l of lineas) {
+        if (!l) continue;
+        if (_claveFamiliaCat_(l.familia) !== claveFam) continue;
+        const tipoFila = _normSinTildeCat_(l.tipo || l.etiqueta);
+        if (tipoFila === claveTipoAnt) {
+          l.tipo = tipoNuevo;
+          if (color) l.color = color;
+          if (Number.isFinite(ordenNum) && ordenNum > 0) l.orden = ordenNum;
+          if (p.activo !== undefined) l.activo = Boolean(p.activo);
+          actualizadas++;
+        }
+      }
+
+      if (actualizadas === 0) {
+        lineas.push({
+          familia,
+          orden: Number.isFinite(ordenNum) && ordenNum > 0 ? ordenNum : (lineas.length + 1),
+          etiqueta: String(p.etiqueta || tipoNuevo).trim(),
+          formato: String(p.formato || '').trim(),
+          articulo_contiene: _normCatTexto_(p.articulo_contiene || ''),
+          envase_contiene: _normCatTexto_(p.envase_contiene || ''),
+          categoria: String(p.categoria || '').trim(),
+          activo: p.activo !== undefined ? Boolean(p.activo) : true,
+          tipo: tipoNuevo,
+          color: color || PALETA_COLORES_V3_CATALOGO_[lineas.length % PALETA_COLORES_V3_CATALOGO_.length]
+        });
+      }
+
+      repo.saveParteLineas(lineas);
+      this.invalidarCache();
+      return { ok: true, accion: act, actualizadas };
+    }
+
+    if (act === 'GUARDAR_REGLA_PARTE') {
+      const familia = String(p.familia || '').trim();
+      const etiqueta = String(p.etiqueta || p.tipo || '').trim();
+      if (!familia || !etiqueta) throw new Error('La regla de producto requiere familia y etiqueta.');
+      const color = p.color ? _normalizarHexCat_(p.color) : '';
+      if (p.color && !color) throw new Error(`Color no válido: '${p.color}'.`);
+      const lineas = typeof repo.getParteLineas === 'function' ? (repo.getParteLineas() || []) : [];
+      const ordenNum = Number(p.orden);
+
+      const registro = {
+        familia,
+        orden: Number.isFinite(ordenNum) && ordenNum > 0 ? ordenNum : (lineas.length + 1),
+        etiqueta,
+        formato: String(p.formato || '').trim(),
+        articulo_contiene: _normCatTexto_(p.articulo_contiene || ''),
+        envase_contiene: _normCatTexto_(p.envase_contiene || ''),
+        categoria: String(p.categoria || '').trim(),
+        activo: p.activo !== undefined ? Boolean(p.activo) : true,
+        tipo: String(p.tipo || etiqueta).trim(),
+        color: color || PALETA_COLORES_V3_CATALOGO_[lineas.length % PALETA_COLORES_V3_CATALOGO_.length]
+      };
+
+      if (p.index !== undefined && p.index !== null && Number.isInteger(Number(p.index)) && lineas[Number(p.index)]) {
+        lineas[Number(p.index)] = registro;
+      } else {
+        lineas.push(registro);
+      }
+      repo.saveParteLineas(lineas);
+      this.invalidarCache();
+      return { ok: true, accion: act, regla: registro };
+    }
+
+    if (act === 'DESACTIVAR_REGLA_PARTE') {
+      const lineas = typeof repo.getParteLineas === 'function' ? (repo.getParteLineas() || []) : [];
+      const idx = Number(p.index);
+      if (!Number.isInteger(idx) || !lineas[idx]) {
+        throw new Error('No se encontró la regla de producto indicada.');
+      }
+      lineas[idx].activo = false;
+      repo.saveParteLineas(lineas);
+      this.invalidarCache();
+      return { ok: true, accion: act, regla: lineas[idx] };
+    }
+
+    throw new Error(`Acción de ajustes de productos no reconocida: '${accion || ''}'.`);
+  }
+}
+
+// Paleta de tokens V3 para tipos de producto SIN ámbar ni rojo (T-055 D1 / E1)
+const PALETA_COLORES_V3_CATALOGO_ = [
+  '#4FA37C',
+  '#3F9A62',
+  '#2BBFAE',
+  '#5B7FD6',
+  '#60A5FA',
+  '#9B8AFB',
+  '#D9668E',
+  '#E58FA8',
+  '#71757E'
+];
+
+const PALABRAS_GENERICAS_CAT_ = new Set([
+  'EXTRA', 'CAT', 'CON', 'SIN', 'DEL', 'LAS', 'LOS', 'PARA', 'POR', 'UNA', 'UNO'
+]);
+
+function _normCatTexto_(valor) {
+  if (valor === null || valor === undefined) return '';
+  return String(valor).trim().replace(/\s+/g, ' ').toUpperCase();
+}
+
+function _normSinTildeCat_(valor) {
+  return _normCatTexto_(valor)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+function _claveFamiliaCat_(valor) {
+  return _normSinTildeCat_(valor).trim();
+}
+
+function _esActivoCat_(valor) {
+  if (valor === undefined || valor === null || valor === '') return true;
+  if (typeof valor === 'boolean') return valor;
+  const s = _normCatTexto_(valor);
+  return s !== 'FALSE' && s !== 'NO' && s !== '0' && s !== 'INACTIVO';
+}
+
+function _normalizarHexCat_(color) {
+  const raw = String(color === null || color === undefined ? '' : color).trim();
+  if (!raw) return '';
+  const m6 = raw.match(/^#([0-9a-fA-F]{6})$/);
+  if (m6) return '#' + m6[1].toUpperCase();
+  const m3 = raw.match(/^#([0-9a-fA-F]{3})$/);
+  if (m3) {
+    const c = m3[1].toUpperCase();
+    return '#' + c[0] + c[0] + c[1] + c[1] + c[2] + c[2];
+  }
+  return '';
 }
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
-    CatalogoService
+    CatalogoService,
+    PALETA_COLORES_V3_CATALOGO_
   };
 }

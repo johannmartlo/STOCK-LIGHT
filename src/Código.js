@@ -1188,26 +1188,147 @@ function apiUpsertExcepcionCatalogo(excepcion, options = {}) {
 function apiDecidirSeguimiento(articulo, envase, decision, grupo = '', options = {}) {
   exigirSesionApi_();
   let grupoNombre = grupo;
-  let opts = options;
+  let opts = options && typeof options === 'object' ? options : {};
+  let alta = null;
   if (grupoNombre && typeof grupoNombre === 'object') {
-    opts = grupoNombre;
-    grupoNombre = '';
+    const objGrupo = grupoNombre;
+    opts = Object.assign({}, objGrupo, opts);
+    grupoNombre = String(objGrupo.familia !== undefined ? objGrupo.familia : (objGrupo.grupo !== undefined ? objGrupo.grupo : '')).trim();
+    if (objGrupo.alta && typeof objGrupo.alta === 'object') {
+      alta = objGrupo.alta;
+    } else if (objGrupo.tipo || objGrupo.color || objGrupo.etiqueta || objGrupo.es_bajo_pedido || objGrupo.incluir_envase || objGrupo.envase_contiene || objGrupo.familia) {
+      alta = objGrupo;
+    }
+  } else if (opts && opts.alta && typeof opts.alta === 'object') {
+    alta = opts.alta;
+    if (!grupoNombre && alta.familia) grupoNombre = String(alta.familia).trim();
   }
+
   const user = usuarioActual_(opts && opts.session);
   const SvcClass = (typeof SeguimientoService !== 'undefined')
     ? SeguimientoService
     : (typeof require !== 'undefined' ? require('./SeguimientoService').SeguimientoService : null);
   if (!SvcClass) throw new Error('SeguimientoService no está disponible en este entorno de ejecución.');
   const repo = (opts && opts.repository) || new SheetsRepository();
+
+  let catalogoSvc = opts && opts.catalogoService ? opts.catalogoService : null;
+  if (!catalogoSvc) {
+    const CatClass = (typeof CatalogoService !== 'undefined')
+      ? CatalogoService
+      : (typeof require !== 'undefined' ? require('./CatalogoService').CatalogoService : null);
+    if (CatClass) {
+      catalogoSvc = new CatClass({ repository: repo, config: opts && opts.configCatalogo });
+    }
+  }
+
+  let altaGuiadaRes = null;
+  const decisionNorm = String(decision === null || decision === undefined ? '' : decision).trim().toUpperCase();
+  if (decisionNorm === 'SEGUIR' && alta && catalogoSvc && typeof catalogoSvc.registrarAltaGuiada === 'function') {
+    altaGuiadaRes = catalogoSvc.registrarAltaGuiada({
+      articulo,
+      envase,
+      familia: grupoNombre || alta.familia || alta.grupo || '',
+      tipo: alta.tipo || '',
+      color: alta.color || '',
+      etiqueta: alta.etiqueta || '',
+      formato: alta.formato || '',
+      envase_contiene: alta.envase_contiene || '',
+      incluir_envase: Boolean(alta.incluir_envase),
+      es_bajo_pedido: Boolean(alta.es_bajo_pedido)
+    }, user);
+  }
+
   const service = new SvcClass({
     repository: repo,
     movementService: opts && opts.movementService,
-    catalogoService: opts && opts.catalogoService,
+    catalogoService: catalogoSvc,
     pendientesService: opts && opts.pendientesService,
     lockService: opts && opts.lockService,
     configCatalogo: opts && opts.configCatalogo
   });
-  return service.decidirSeguimiento(articulo, envase, decision, grupoNombre, user);
+  const res = service.decidirSeguimiento(articulo, envase, decision, grupoNombre, user);
+  if (altaGuiadaRes) {
+    res.alta_guiada = altaGuiadaRes;
+  }
+  return res;
+}
+
+/**
+ * Sugiere familia, tipo, color y detección de artículo vendido sin haber entrado nunca
+ * para el alta guiada en Pendientes (T-055 D1).
+ * Categoría: LECTURA (rol mínimo ENCARGADO).
+ *
+ * @param {string} articulo
+ * @param {string} envase
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function apiSugerirAltaProducto(articulo, envase, options = {}) {
+  exigirSesionApi_();
+  let art = articulo;
+  let env = envase;
+  let opts = options || {};
+  if (art && typeof art === 'object') {
+    opts = Object.assign({}, art, env && typeof env === 'object' ? env : opts);
+    env = art.envase || art.codigo_envase || '';
+    art = art.articulo || art.codigo_articulo || '';
+  } else if (env && typeof env === 'object') {
+    opts = env;
+    env = '';
+  }
+  const repo = _obtenerRepoPeticion_(opts);
+  const CatClass = (typeof CatalogoService !== 'undefined')
+    ? CatalogoService
+    : (typeof require !== 'undefined' ? require('./CatalogoService').CatalogoService : null);
+  if (!CatClass) throw new Error('CatalogoService no está disponible en este entorno de ejecución.');
+  const catSvc = opts.catalogoService || new CatClass({ repository: repo, config: opts.configCatalogo });
+  return catSvc.sugerirAltaProducto(art, env);
+}
+
+/**
+ * Devuelve familias, tipos, colores, reglas de PARTE_LINEAS y combinaciones existentes
+ * para la pantalla Ajustes · «Productos y recetas» (T-055 E).
+ * Categoría: LECTURA (rol mínimo ADMIN).
+ *
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function apiObtenerProductosAjustes(options = {}) {
+  exigirSesionApi_();
+  if (rolActual_() !== 'ADMIN') {
+    throw new Error('Operación reservada al administrador');
+  }
+  const repo = _obtenerRepoPeticion_(options);
+  const CatClass = (typeof CatalogoService !== 'undefined')
+    ? CatalogoService
+    : (typeof require !== 'undefined' ? require('./CatalogoService').CatalogoService : null);
+  if (!CatClass) throw new Error('CatalogoService no está disponible en este entorno de ejecución.');
+  const catSvc = options.catalogoService || new CatClass({ repository: repo, config: options.configCatalogo });
+  return catSvc.obtenerProductosAjustes();
+}
+
+/**
+ * Edita, añade o desactiva familias, tipos o reglas de PARTE_LINEAS desde Ajustes · «Productos y recetas» (T-055 E1).
+ * Categoría: ESCRITURA (rol mínimo ADMIN).
+ *
+ * @param {string} accion
+ * @param {Object} payload
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function apiGuardarProductoAjustes(accion, payload, options = {}) {
+  exigirSesionApi_();
+  if (rolActual_() !== 'ADMIN') {
+    throw new Error('Operación reservada al administrador');
+  }
+  const user = usuarioActual_(options && options.session);
+  const repo = _obtenerRepoPeticion_(options);
+  const CatClass = (typeof CatalogoService !== 'undefined')
+    ? CatalogoService
+    : (typeof require !== 'undefined' ? require('./CatalogoService').CatalogoService : null);
+  if (!CatClass) throw new Error('CatalogoService no está disponible en este entorno de ejecución.');
+  const catSvc = options.catalogoService || new CatClass({ repository: repo, config: options.configCatalogo });
+  return catSvc.guardarProductoAjustes(accion, payload, user);
 }
 
 function _resolveOperationalSafetyService(options = {}) {
@@ -3755,6 +3876,9 @@ if (typeof module !== 'undefined' && module.exports) {
     apiUpsertReglaClasificacion,
     apiUpsertExcepcionCatalogo,
     apiDecidirSeguimiento,
+    apiSugerirAltaProducto,
+    apiObtenerProductosAjustes,
+    apiGuardarProductoAjustes,
     apiValidarDocumento,
     apiPrevisualizarDocumento,
     apiProcesarEntradaDocumento,

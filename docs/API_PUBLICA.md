@@ -121,6 +121,9 @@ no las expone.
 | `apiListarConfeccionesPendientes` | `src/Código.js` | LECTURA | Lista las confecciones pendientes de origen (opcionalmente por fecha) con propuesta FIFO por prioridad; rol ENCARGADO (T-055). |
 | `apiResolverConfeccion` | `src/Código.js` | ESCRITURA | Descuenta los orígenes de una confección pendiente (`AJUSTE −1 A_CONFECCION`) y la marca `RESUELTA` de forma idempotente; usuario del servidor; rol ENCARGADO (T-055). |
 | `apiDescartarConfeccion` | `src/Código.js` | ESCRITURA | Descarta una confección pendiente sin movimientos con nota obligatoria; usuario del servidor; rol ENCARGADO (T-055). |
+| `apiSugerirAltaProducto` | `src/Código.js` | LECTURA | Sugiere familia, tipo, color y si el artículo se vende sin haber entrado nunca para el alta guiada en Pendientes; rol ENCARGADO (T-055). |
+| `apiObtenerProductosAjustes` | `src/Código.js` | LECTURA | Devuelve familias, tipos, colores, reglas de `PARTE_LINEAS` y artículos/envases existentes para Ajustes · «Productos y recetas»; rol ADMIN (T-055). |
+| `apiGuardarProductoAjustes` | `src/Código.js` | ESCRITURA | Añade, edita o desactiva familias, tipos o reglas de `PARTE_LINEAS` desde Ajustes · «Productos y recetas»; usuario del servidor; rol ADMIN (T-055). |
 | `adminConfigurarClientesFechaEntrega` | `src/Código.js` | ADMIN | Guarda la lista de clientes cuyas ventas traen fecha de entrega (día siguiente) en la propiedad `CLIENTES_FECHA_ENTREGA` (JSON); editor de Apps Script (T-049). |
 | `apiAnalizarDescuadres` | `src/Código.js` | LECTURA | Analiza los descuadres del cuadre y la confección del día y devuelve propuestas agrupadas (`confeccion`, `avisos`, `sin_explicacion`); rol ENCARGADO (T-046). |
 | `apiConfirmarDescuadre` | `src/Código.js` | ESCRITURA | Confirma una propuesta de revisión de descuadres (`A_CONFECCION`, `DESTRIO`, `RECUENTO` o `CAJA_MAL_PUESTA`), evitando ajustes dobles con el cuadre; usuario del servidor; rol ENCARGADO (T-046). |

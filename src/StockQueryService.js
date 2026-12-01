@@ -45,6 +45,9 @@ function _normNombre_(texto) {
   return String(texto === null || texto === undefined ? '' : texto).trim().replace(/\s+/g, ' ').toUpperCase();
 }
 
+// HEREDADO (revisión T-055 D3): ninguna pantalla V3 ni servicio activo de operación diaria
+// llama a StockQueryService ni a DEFAULT_GRUPOS_ENVASE. Se mantiene únicamente por compatibilidad
+// con los endpoints heredados (apiObtenerStock*) y pruebas históricas de fases 1-5.
 const DEFAULT_GRUPOS_ENVASE = [
   { codigo_envase: 'EPS104', descripcion_envase: 'EPS 104', grupo_envase: 'EPS', activo: true },
   { codigo_envase: 'EPS106', descripcion_envase: 'EPS 106 9x500', grupo_envase: 'EPS', activo: true },
@@ -332,6 +335,8 @@ class StockQueryService {
       baseGroups = this.commercialResolver.getGroups();
     }
     if (!baseGroups || baseGroups.length === 0) {
+      // HEREDADO (revisión T-055 D3): respaldo histórico usado solo si la configuración está vacía;
+      // ninguna pantalla V3 llama a este método.
       baseGroups = [
         { id: 'EPS', name: 'TOMATE EN CAJA EPS', order: 1, subgroups: [] },
         { id: 'HUEVO_TORO', name: 'TOMATE HUEVO DE TORO', order: 2, subgroups: [] },

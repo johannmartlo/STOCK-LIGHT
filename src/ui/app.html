@@ -1521,17 +1521,83 @@
             const confirmandoEsta = SLImp.confirmarDecisionClave && SLImp.confirmarDecisionClave.clave === g.clave;
             let accionesHtml = '';
             if (confirmandoEsta && SLImp.confirmarDecisionClave.decision === 'SEGUIR') {
-              const gruposOpts = (SLImp.gruposComerciales || []).map(function (grp) {
-                return '<option value="' + esc(grp) + '">' + esc(nombreLegible(grp)) + '</option>';
+              const sug = SLImp.confirmarDecisionClave.sugerencia || null;
+              const cargSug = Boolean(SLImp.confirmarDecisionClave.cargandoSug);
+              const familiasSug = (sug && Array.isArray(sug.familias) && sug.familias.length > 0)
+                ? sug.familias
+                : (SLImp.gruposComerciales || []).map(function (grp) { return { nombre: grp, tipos: [] }; });
+              const famSel = SLImp.confirmarDecisionClave.familiaSel !== undefined
+                ? SLImp.confirmarDecisionClave.familiaSel
+                : ((sug && sug.familia_sugerida) || (familiasSug[0] ? familiasSug[0].nombre : ''));
+              const famObj = familiasSug.find(function (f) { return f.nombre === famSel; }) || null;
+              const tiposFam = famObj && Array.isArray(famObj.tipos) ? famObj.tipos : [];
+              const tipoSel = SLImp.confirmarDecisionClave.tipoSel !== undefined
+                ? SLImp.confirmarDecisionClave.tipoSel
+                : ((sug && sug.tipo_sugerido) || (tiposFam[0] ? tiposFam[0].tipo : '__NUEVO__'));
+              const paleta = (sug && Array.isArray(sug.paleta_colores) && sug.paleta_colores.length > 0)
+                ? sug.paleta_colores
+                : ['#4FA37C', '#3F9A62', '#2BBFAE', '#5B7FD6', '#60A5FA', '#9B8AFB', '#D9668E', '#E58FA8', '#71757E'];
+              const colorSel = SLImp.confirmarDecisionClave.colorSel || (sug && sug.color_sugerido) || paleta[0];
+
+              const gruposOpts = familiasSug.map(function (f) {
+                const selected = f.nombre === famSel ? ' selected' : '';
+                return '<option value="' + esc(f.nombre) + '"' + selected + '>' + esc(nombreLegible(f.nombre)) + '</option>';
               }).join('');
+              const tiposOpts = tiposFam.map(function (t) {
+                const selected = t.tipo === tipoSel ? ' selected' : '';
+                return '<option value="' + esc(t.tipo) + '"' + selected + '>' + esc(t.tipo) + '</option>';
+              }).join('');
+              const swatchesHtml = paleta.map(function (hex) {
+                const active = String(hex).toUpperCase() === String(colorSel).toUpperCase() ? ' is-selected' : '';
+                return '<button type="button" class="sl3-swatch' + active + '" data-alta-color="' + esc(hex) + '" aria-label="Color ' + esc(hex) + '" style="background:' + esc(hex) + '"></button>';
+              }).join('');
+              const nuncaEntroHtml = (sug && sug.nunca_entro)
+                ? (
+                  '<div class="sl3-alta-receta">' +
+                    '<div style="font-weight:600">Se vende sin haber entrado nunca · ¿Se hace con algo?</div>' +
+                    '<label class="sl3-alta-check">' +
+                      '<input type="checkbox" id="chkBajoPedidoSeguir">' +
+                      '<span>Marcar como bajo pedido sin origen (preguntará en el cierre)</span>' +
+                    '</label>' +
+                    '<div class="sl-pend-actions">' +
+                      '<button type="button" class="sl-ghost" data-ir-receta-alta="1" data-art="' + esc(g.articulo) + '" data-env="' + esc(g.envase) + '" data-solo-admin="1">Crear receta</button>' +
+                    '</div>' +
+                  '</div>'
+                )
+                : '';
+
               accionesHtml =
                 '<div class="sl-seguir-dialog" id="pendDialogoSeguir" data-solo-escritura="1">' +
-                '<div style="font-weight:600">¿En qué variedad va ' + esc(nombreLegible(g.articulo)) + '?</div>' +
+                '<div style="font-weight:600">Alta guiada: ' + esc(nombreLegible(g.articulo)) + '</div>' +
+                (cargSug ? '<div class="sl3-muted">Buscando sugerencia de familia y tipo…</div>' : '') +
+                '<div class="sl3-alta-grid">' +
+                  '<label class="sl3-alta-field"><span>Familia</span>' +
+                    '<select id="selGrupoSeguir" class="sl-select-inline" aria-label="Familia destino">' +
+                      gruposOpts +
+                      '<option value="__NUEVA__"' + (famSel === '__NUEVA__' ? ' selected' : '') + '>+ Nueva familia…</option>' +
+                      '<option value=""' + (famSel === '' ? ' selected' : '') + '>Sin agrupar</option>' +
+                    '</select>' +
+                  '</label>' +
+                  '<div id="wrapFamiliaNuevaSeguir" class="' + (famSel === '__NUEVA__' ? '' : 'sl-hidden') + '">' +
+                    '<input type="text" id="inpFamiliaNuevaSeguir" class="sl3-conf-note" placeholder="Nombre de la familia nueva" aria-label="Nombre de la familia nueva" value="' + esc(SLImp.confirmarDecisionClave.familiaNueva || '') + '">' +
+                  '</div>' +
+                  '<label class="sl3-alta-field"><span>Tipo</span>' +
+                    '<select id="selTipoSeguir" class="sl-select-inline" aria-label="Tipo de producto">' +
+                      tiposOpts +
+                      '<option value="__NUEVO__"' + (tipoSel === '__NUEVO__' ? ' selected' : '') + '>+ Tipo nuevo…</option>' +
+                    '</select>' +
+                  '</label>' +
+                  '<div id="wrapTipoNuevoSeguir" class="' + (tipoSel === '__NUEVO__' ? '' : 'sl-hidden') + '">' +
+                    '<input type="text" id="inpTipoNuevoSeguir" class="sl3-conf-note" placeholder="Nombre del tipo nuevo" aria-label="Nombre del tipo nuevo" value="' + esc(SLImp.confirmarDecisionClave.tipoNuevo || nombreLegible(g.articulo)) + '">' +
+                    '<div class="sl3-swatches" role="radiogroup" aria-label="Color del tipo">' + swatchesHtml + '</div>' +
+                  '</div>' +
+                  '<label class="sl3-alta-check">' +
+                    '<input type="checkbox" id="chkEnvaseSeguir">' +
+                    '<span>Distinguir también por envase (' + esc(nombreLegible(g.envase)) + ')</span>' +
+                  '</label>' +
+                  nuncaEntroHtml +
+                '</div>' +
                 '<div class="sl-pend-actions">' +
-                '<select id="selGrupoSeguir" class="sl-select-inline" aria-label="Variedad destino">' +
-                gruposOpts +
-                '<option value="">Sin agrupar</option>' +
-                '</select>' +
                 '<button type="button" class="sl-btn" data-confirmar-decision="SEGUIR" data-art="' + esc(g.articulo) + '" data-env="' + esc(g.envase) + '" data-solo-escritura="1">Sí, seguir</button>' +
                 '<button type="button" class="sl-ghost" data-cancelar-decision="1" data-solo-escritura="1">Cancelar</button>' +
                 '</div></div>';
@@ -1563,11 +1629,70 @@
 
           listaSeg.querySelectorAll('[data-pedir-decision]').forEach(function (btn) {
             btn.addEventListener('click', function () {
+              const clave = btn.getAttribute('data-clave');
+              const dec = btn.getAttribute('data-pedir-decision');
+              const gItem = gruposSeg.find(function (x) { return x.clave === clave; });
               SLImp.confirmarDecisionClave = {
-                clave: btn.getAttribute('data-clave'),
-                decision: btn.getAttribute('data-pedir-decision')
+                clave: clave,
+                decision: dec,
+                articulo: gItem ? gItem.articulo : '',
+                envase: gItem ? gItem.envase : '',
+                sugerencia: null,
+                cargandoSug: dec === 'SEGUIR'
               };
               renderPendientes(SLImp.pendientesData);
+              if (dec === 'SEGUIR' && gItem && window.SLBridge && typeof window.SLBridge.call === 'function') {
+                window.SLBridge.call('apiSugerirAltaProducto', gItem.articulo, gItem.envase)
+                  .then(function (sug) {
+                    if (SLImp.confirmarDecisionClave && SLImp.confirmarDecisionClave.clave === clave) {
+                      SLImp.confirmarDecisionClave.sugerencia = sug || null;
+                      SLImp.confirmarDecisionClave.cargandoSug = false;
+                      renderPendientes(SLImp.pendientesData);
+                    }
+                  })
+                  .catch(function () {
+                    if (SLImp.confirmarDecisionClave && SLImp.confirmarDecisionClave.clave === clave) {
+                      SLImp.confirmarDecisionClave.cargandoSug = false;
+                      renderPendientes(SLImp.pendientesData);
+                    }
+                  });
+              }
+            });
+          });
+          const selGrpSeg = document.getElementById('selGrupoSeguir');
+          if (selGrpSeg) {
+            selGrpSeg.addEventListener('change', function () {
+              if (!SLImp.confirmarDecisionClave) return;
+              SLImp.confirmarDecisionClave.familiaSel = String(selGrpSeg.value || '');
+              delete SLImp.confirmarDecisionClave.tipoSel;
+              renderPendientes(SLImp.pendientesData);
+            });
+          }
+          const selTipSeg = document.getElementById('selTipoSeguir');
+          if (selTipSeg) {
+            selTipSeg.addEventListener('change', function () {
+              if (!SLImp.confirmarDecisionClave) return;
+              SLImp.confirmarDecisionClave.tipoSel = String(selTipSeg.value || '');
+              const wrap = document.getElementById('wrapTipoNuevoSeguir');
+              if (wrap) wrap.classList.toggle('sl-hidden', selTipSeg.value !== '__NUEVO__');
+            });
+          }
+          listaSeg.querySelectorAll('[data-alta-color]').forEach(function (sw) {
+            sw.addEventListener('click', function () {
+              if (!SLImp.confirmarDecisionClave) return;
+              SLImp.confirmarDecisionClave.colorSel = sw.getAttribute('data-alta-color') || '';
+              listaSeg.querySelectorAll('[data-alta-color]').forEach(function (other) {
+                other.classList.toggle('is-selected', other === sw);
+              });
+            });
+          });
+          listaSeg.querySelectorAll('[data-ir-receta-alta]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+              const art = btn.getAttribute('data-art') || '';
+              const env = btn.getAttribute('data-env') || '';
+              if (window.SLApp && typeof window.SLApp.abrirProductosYRecetas === 'function') {
+                window.SLApp.abrirProductosYRecetas({ tab: 'recetas', destino_articulo: art, destino_envase: env });
+              }
             });
           });
           listaSeg.querySelectorAll('[data-cancelar-decision]').forEach(function (btn) {
@@ -1581,9 +1706,33 @@
               const dec = btn.getAttribute('data-confirmar-decision');
               const art = btn.getAttribute('data-art');
               const env = btn.getAttribute('data-env');
+              if (dec !== 'SEGUIR') {
+                ejecutarDecisionSeguimiento(art, env, dec, '');
+                return;
+              }
               const sel = document.getElementById('selGrupoSeguir');
-              const grupo = (dec === 'SEGUIR' && sel) ? String(sel.value || '') : '';
-              ejecutarDecisionSeguimiento(art, env, dec, grupo);
+              const inpFamNueva = document.getElementById('inpFamiliaNuevaSeguir');
+              const selTip = document.getElementById('selTipoSeguir');
+              const inpTipNuevo = document.getElementById('inpTipoNuevoSeguir');
+              const chkEnv = document.getElementById('chkEnvaseSeguir');
+              const chkBp = document.getElementById('chkBajoPedidoSeguir');
+              const famVal = sel ? String(sel.value || '') : '';
+              const familia = famVal === '__NUEVA__'
+                ? String((inpFamNueva && inpFamNueva.value) || '').trim()
+                : famVal;
+              const tipVal = selTip ? String(selTip.value || '') : '';
+              const tipo = tipVal === '__NUEVO__'
+                ? String((inpTipNuevo && inpTipNuevo.value) || '').trim()
+                : tipVal;
+              const color = (SLImp.confirmarDecisionClave && SLImp.confirmarDecisionClave.colorSel) || '';
+              const payload = {
+                familia: familia,
+                tipo: tipo,
+                color: tipVal === '__NUEVO__' ? color : '',
+                incluir_envase: Boolean(chkEnv && chkEnv.checked),
+                es_bajo_pedido: Boolean(chkBp && chkBp.checked)
+              };
+              ejecutarDecisionSeguimiento(art, env, dec, payload);
             });
           });
         }
@@ -1734,13 +1883,14 @@
     function ejecutarDecisionSeguimiento(articulo, envase, decision, grupo) {
       SLImp.confirmarDecisionClave = null;
       setVisibilidad('pendErrorBox', false);
+      const grupoNombre = (grupo && typeof grupo === 'object') ? (grupo.familia || grupo.grupo || '') : String(grupo || '');
       return window.SLBridge.call('apiDecidirSeguimiento', articulo, envase, decision, grupo || '')
         .then(function (res) {
           const box = document.getElementById('pendFeedbackBox');
           if (box) {
             if (decision === 'SEGUIR') {
               const ap = Number((res && res.aplicados && res.aplicados.total) || 0);
-              const grpTxt = grupo ? (' en ' + nombreLegible(grupo)) : ' en Sin agrupar';
+              const grpTxt = grupoNombre ? (' en ' + nombreLegible(grupoNombre)) : ' en Sin agrupar';
               box.textContent = nombreLegible(articulo) + ' · ' + nombreLegible(envase) + ' marcado como seguido' + grpTxt + '. Líneas aplicadas: ' + fmt(ap) + '.';
             } else {
               const ig = Number((res && res.ignorados && res.ignorados.total) || 0);
