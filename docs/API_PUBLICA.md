@@ -114,6 +114,10 @@ no las expone.
 | `apiObtenerCuadre` | `src/Código.js` | LECTURA | Devuelve `{ generado_en, id_cuadre, familias }` del cuadre de la noche, con las cajas que debería haber y el último cuadre de cada familia; rol ENCARGADO (T-040). |
 | `apiConfirmarCuadreFamilia` | `src/Código.js` | ESCRITURA | Confirma el recuento de una familia, guarda las líneas contadas en `CUADRE_LINEAS` y la fila de `CUADRES`, y crea o difiere los ajustes `RECUENTO` según el flujo de revisión de descuadres; usuario del servidor; rol ENCARGADO (T-040, T-046). |
 | `adminConfigurarBajoPedido` | `src/Código.js` | ADMIN | Configura artículos confeccionados bajo pedido (`CONFECCION = BAJO_PEDIDO`) y sus orígenes de granel en `REGLAS_CLASIFICACION`, y reintenta pendientes en espera; editor de Apps Script (T-046). |
+| `adminConfigurarRecetas` | `src/Código.js` | ADMIN | Carga recetas de confección y envases equivalentes en bloque en la hoja `RECETAS` de forma idempotente; editor de Apps Script (T-055). |
+| `apiListarRecetas` | `src/Código.js` | LECTURA | Lista las recetas de confección configuradas; rol ADMIN (T-055). |
+| `apiGuardarReceta` | `src/Código.js` | ESCRITURA | Crea una receta o una nueva versión con fecha `desde` nueva sin reescribir versiones anteriores; usuario del servidor; rol ADMIN (T-055). |
+| `apiDesactivarReceta` | `src/Código.js` | ESCRITURA | Desactiva una receta existente por su identificador sin borrarla; usuario del servidor; rol ADMIN (T-055). |
 | `adminConfigurarClientesFechaEntrega` | `src/Código.js` | ADMIN | Guarda la lista de clientes cuyas ventas traen fecha de entrega (día siguiente) en la propiedad `CLIENTES_FECHA_ENTREGA` (JSON); editor de Apps Script (T-049). |
 | `apiAnalizarDescuadres` | `src/Código.js` | LECTURA | Analiza los descuadres del cuadre y la confección del día y devuelve propuestas agrupadas (`confeccion`, `avisos`, `sin_explicacion`); rol ENCARGADO (T-046). |
 | `apiConfirmarDescuadre` | `src/Código.js` | ESCRITURA | Confirma una propuesta de revisión de descuadres (`A_CONFECCION`, `DESTRIO`, `RECUENTO` o `CAJA_MAL_PUESTA`), evitando ajustes dobles con el cuadre; usuario del servidor; rol ENCARGADO (T-046). |

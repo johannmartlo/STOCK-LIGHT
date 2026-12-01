@@ -131,6 +131,9 @@ const PERMISOS_API = {
   apiDesactivarUsuario: 'ADMIN',
   apiCambiarDiaCarga: 'ADMIN',
   apiCorregirFechaPartida: 'ADMIN',
+  apiListarRecetas: 'ADMIN',
+  apiGuardarReceta: 'ADMIN',
+  apiDesactivarReceta: 'ADMIN',
 
   // ENTRADA — cualquier sesión válida
   apiComprobarSesion: 'CONSULTA',

@@ -59,6 +59,8 @@ if (typeof require !== 'undefined') {
   try { fechaCorteMod = require('./FechaCorte'); } catch (e) {}
   let seguimientoMod = null;
   try { seguimientoMod = require('./SeguimientoService'); } catch (e) {}
+  let recetasMod = null;
+  try { recetasMod = require('./Recetas'); } catch (e) {}
   let descuadreMod = null;
   try { descuadreMod = require('./DescuadreService'); } catch (e) {}
 
@@ -109,6 +111,7 @@ if (typeof require !== 'undefined') {
     global.adminConfigurarFechaCorte = global.adminConfigurarFechaCorte || fechaCorteMod.adminConfigurarFechaCorte;
   }
   if (seguimientoMod) global.SeguimientoService = global.SeguimientoService || seguimientoMod.SeguimientoService;
+  if (recetasMod) global.RecetasService = global.RecetasService || recetasMod.RecetasService;
   if (descuadreMod) global.DescuadreService = global.DescuadreService || descuadreMod.DescuadreService;
   global.processMovement = engMod.processMovement;
   global.buildStockKey = engMod.buildStockKey;
@@ -3576,6 +3579,94 @@ function apiCorregirFechaPartida(id_capa, fecha, motivo, options = {}) {
   }
 }
 
+/**
+ * Resuelve el servicio de recetas de confección y envases equivalentes (T-055).
+ * Función interna: no se expone en docs/API_PUBLICA.md.
+ * @param {Object} [options]
+ * @returns {RecetasService}
+ */
+function _resolveRecetasService_(options = {}) {
+  if (options && options.recetasService) return options.recetasService;
+  const SvcClass = (typeof RecetasService !== 'undefined')
+    ? RecetasService
+    : (typeof require !== 'undefined' ? require('./Recetas').RecetasService : null);
+  if (!SvcClass) throw new Error('RecetasService no está disponible en este entorno de ejecución.');
+  const repo = _obtenerRepoPeticion_(options);
+  return new SvcClass({
+    repository: repo,
+    catalogoService: options.catalogoService,
+    movementService: options.movementService,
+    configCatalogo: options.configCatalogo,
+    lockService: options.lockService,
+    reloj: options.reloj !== undefined ? options.reloj : options.clock
+  });
+}
+
+/**
+ * Configura recetas de confección y envases equivalentes en bloque desde el editor (T-055 A4).
+ * Categoría: ADMIN (propietario del script).
+ *
+ * @param {Array<Object>} lista
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function adminConfigurarRecetas(lista, options = {}) {
+  exigirPropietario_(options && options.session);
+  const user = usuarioActual_(options && options.session);
+  return _resolveRecetasService_(options).configurarEnBloque(lista, user);
+}
+
+/**
+ * Lista las recetas configuradas (T-055).
+ * Categoría: LECTURA (rol mínimo ADMIN).
+ *
+ * @param {Object} [filtros={}]
+ * @param {Object} [options={}]
+ * @returns {Array<Object>}
+ */
+function apiListarRecetas(filtros = {}, options = {}) {
+  exigirSesionApi_();
+  if (rolActual_() !== 'ADMIN') {
+    throw new Error('Operación reservada al administrador');
+  }
+  const opts = options && typeof options === 'object' ? Object.assign({}, filtros, options) : (filtros || {});
+  return _resolveRecetasService_(opts).listar(filtros || {});
+}
+
+/**
+ * Guarda una receta o crea una nueva versión con fecha `desde` nueva (T-055).
+ * Categoría: ESCRITURA (rol mínimo ADMIN).
+ *
+ * @param {Object} receta
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function apiGuardarReceta(receta, options = {}) {
+  exigirSesionApi_();
+  if (rolActual_() !== 'ADMIN') {
+    throw new Error('Operación reservada al administrador');
+  }
+  const user = usuarioActual_(options && options.session);
+  return _resolveRecetasService_(options).guardar(receta, user);
+}
+
+/**
+ * Desactiva una receta existente por su id sin borrarla (T-055).
+ * Categoría: ESCRITURA (rol mínimo ADMIN).
+ *
+ * @param {string} idReceta
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function apiDesactivarReceta(idReceta, options = {}) {
+  exigirSesionApi_();
+  if (rolActual_() !== 'ADMIN') {
+    throw new Error('Operación reservada al administrador');
+  }
+  const user = usuarioActual_(options && options.session);
+  return _resolveRecetasService_(options).desactivar(idReceta, user);
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     initDatabase,
@@ -3705,6 +3796,10 @@ if (typeof module !== 'undefined' && module.exports) {
     apiObtenerCuadre,
     apiConfirmarCuadreFamilia,
     adminConfigurarBajoPedido,
+    adminConfigurarRecetas,
+    apiListarRecetas,
+    apiGuardarReceta,
+    apiDesactivarReceta,
     adminConfigurarClientesFechaEntrega,
     apiAnalizarDescuadres,
     apiConfirmarDescuadre,

@@ -352,6 +352,20 @@ const SCHEMA_DEFINITIONS = {
     'tipo',
     'color'
   ],
+  // Recetas de confección y envases equivalentes (T-055).
+  RECETAS: [
+    'id_receta',
+    'destino_articulo',
+    'destino_envase',
+    'modo',
+    'origenes',
+    'rendimiento',
+    'activa',
+    'desde',
+    'notas',
+    'actualizado_por',
+    'actualizado_en'
+  ],
   USUARIOS: [
     'id_usuario',
     'nombre',
@@ -570,7 +584,7 @@ class SheetsRepository {
     if (headers.length === 0) return [];
 
     const records = [];
-    const DATE_COLUMNS = new Set(['fecha_negocio', 'fecha_capa', 'fecha_documento', 'dia_carga']);
+    const DATE_COLUMNS = new Set(['fecha_negocio', 'fecha_capa', 'fecha_documento', 'dia_carga', 'desde']);
     const DATETIME_COLUMNS = new Set(['fecha_hora']);
     const normFn = typeof normalizarFechaNegocio === 'function'
       ? normalizarFechaNegocio
@@ -938,7 +952,7 @@ class SheetsRepository {
 
     const headers = this._asegurarCabeceraEsquema_(sheet, sheetName);
 
-    const DATE_COLUMNS = new Set(['fecha_negocio', 'fecha_capa', 'fecha_documento', 'dia_carga']);
+    const DATE_COLUMNS = new Set(['fecha_negocio', 'fecha_capa', 'fecha_documento', 'dia_carga', 'desde']);
     const normFn = typeof normalizarFechaNegocio === 'function' ? normalizarFechaNegocio : (global.normalizarFechaNegocio || (d => d));
 
     const matrix = records.map(rec => {
@@ -999,7 +1013,7 @@ class SheetsRepository {
       return 0;
     }
 
-    const DATE_COLUMNS = new Set(['fecha_negocio', 'fecha_capa', 'fecha_documento', 'dia_carga']);
+    const DATE_COLUMNS = new Set(['fecha_negocio', 'fecha_capa', 'fecha_documento', 'dia_carga', 'desde']);
     const normFn = typeof normalizarFechaNegocio === 'function' ? normalizarFechaNegocio : (global.normalizarFechaNegocio || (d => d));
 
     const matrix = records.map(rec => {
@@ -1893,6 +1907,47 @@ class SheetsRepository {
       this.provisionDatabase();
     }
     return this.replaceTable('PARTE_LINEAS', registros);
+  }
+
+  /**
+   * Lee la tabla RECETAS (T-055). Si la hoja no existe, devuelve [].
+   *
+   * @returns {Array<Object>}
+   */
+  getRecetas() {
+    const ss = this.getSpreadsheet();
+    if (!ss.getSheetByName('RECETAS')) return [];
+    return this.readTable('RECETAS');
+  }
+
+  /**
+   * Añade filas a RECETAS (T-055). Crea la hoja si no existe.
+   *
+   * @param {Array<Object>|Object} registros
+   * @returns {number}
+   */
+  appendRecetas(registros = []) {
+    const lista = Array.isArray(registros) ? registros : [registros];
+    if (lista.length === 0) return 0;
+    const ss = this.getSpreadsheet();
+    if (!ss.getSheetByName('RECETAS')) {
+      this.provisionDatabase();
+    }
+    return this.appendRecords('RECETAS', lista);
+  }
+
+  /**
+   * Reemplaza la tabla RECETAS (T-055). Crea la hoja si no existe.
+   *
+   * @param {Array<Object>} registros
+   * @returns {number}
+   */
+  saveRecetas(registros = []) {
+    const ss = this.getSpreadsheet();
+    if (!ss.getSheetByName('RECETAS')) {
+      this.provisionDatabase();
+    }
+    return this.replaceTable('RECETAS', registros);
   }
 
   /**
