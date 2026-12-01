@@ -50,6 +50,10 @@ if (typeof require !== 'undefined') {
     const corrMod = require('./CorreccionService');
     global.CorreccionService = global.CorreccionService || corrMod.CorreccionService;
   } catch (e) {}
+  try {
+    const recMod = require('./Recetas');
+    global.RecetasService = global.RecetasService || recMod.RecetasService;
+  } catch (e) {}
 }
 
 function _normDescuadre_(texto) {
@@ -165,9 +169,23 @@ function _repartirEnterosProporcional_(total, pesos) {
 
 function _parsearMetaObservaciones_(observaciones) {
   const texto = String(observaciones || '');
-  const meta = { idConfirmacion: '', destinoArticulo: '', destinoEnvase: '', confeccionCajas: 0 };
+  const meta = {
+    idConfirmacion: '',
+    idReceta: '',
+    docRef: '',
+    idConfeccionPendiente: '',
+    destinoArticulo: '',
+    destinoEnvase: '',
+    confeccionCajas: 0
+  };
   const mDesc = texto.match(/DESCUADRE:([^;\s]+)/);
   if (mDesc) meta.idConfirmacion = mDesc[1];
+  const mRec = texto.match(/RECETA:([^;\s]+)/);
+  if (mRec) meta.idReceta = mRec[1];
+  const mDoc = texto.match(/DOC:([^;\s]+)/);
+  if (mDoc) meta.docRef = mDoc[1];
+  const mPend = texto.match(/CONFECCION_PENDIENTE:([^;\s]+)/);
+  if (mPend) meta.idConfeccionPendiente = mPend[1];
   const mDest = texto.match(/DESTINO:([^;|]+)\|([^;]*)/);
   if (mDest) {
     meta.destinoArticulo = _normDescuadre_(mDest[1]);
@@ -203,9 +221,13 @@ function analizarDescuadresPuro_(datos) {
   const movimientos = Array.isArray(datos && datos.movimientos) ? datos.movimientos : [];
   const capas = Array.isArray(datos && datos.capas) ? datos.capas : [];
   const cuadreLineasTodas = Array.isArray(datos && datos.cuadreLineas) ? datos.cuadreLineas : [];
+  const confeccionesPendientes = Array.isArray(datos && datos.confeccionesPendientes) ? datos.confeccionesPendientes : [];
   const obtenerConfigBajoPedido = typeof (datos && datos.obtenerConfigBajoPedido) === 'function'
     ? datos.obtenerConfigBajoPedido
     : (() => ({ bajoPedido: false, origenes: [] }));
+  const obtenerReceta = typeof (datos && datos.obtenerReceta) === 'function'
+    ? datos.obtenerReceta
+    : (() => null);
 
   const anulados = _anuladosDescuadre_(movimientos);
   const movById = new Map();
@@ -257,12 +279,19 @@ function analizarDescuadresPuro_(datos) {
     const clave = `${art}|${env}`;
     if (!confeccionMap.has(clave)) {
       const cfg = obtenerConfigBajoPedido(art, env) || { bajoPedido: false, origenes: [] };
+      let origenesCfg = Array.isArray(cfg.origenes) ? cfg.origenes : [];
+      if (origenesCfg.length === 0) {
+        const rec = obtenerReceta(art, env, fecha);
+        if (rec && Array.isArray(rec.origenes) && rec.origenes.length > 0) {
+          origenesCfg = rec.origenes;
+        }
+      }
       confeccionMap.set(clave, {
         clave,
         articulo: art,
         envase: env,
         cajas: 0,
-        origenesConfig: Array.isArray(cfg.origenes) ? cfg.origenes : [],
+        origenesConfig: origenesCfg,
         movimientos: []
       });
     }
@@ -271,9 +300,24 @@ function analizarDescuadresPuro_(datos) {
     item.movimientos.push(idMov);
   }
 
-  // Ajustes A_CONFECCION ya confirmados hoy (por destino)
+  // Ajustes A_CONFECCION ya confirmados hoy (por destino) y cobertura por receta / pendiente resuelta (T-055 C6)
   const aConfeccionConfirmadosPorDestino = new Map();
   const aConfeccionActivosHoy = [];
+  const pendientesSinCubrirPorDestDoc = new Map();
+  for (const p of confeccionesPendientes) {
+    if (!p) continue;
+    if (String(p.estado || 'PENDIENTE').trim().toUpperCase() !== 'PENDIENTE') continue;
+    const fP = _fechaDescuadre_(p.fecha);
+    if (fecha && fP && fP !== fecha) continue;
+    const dArt = _normDescuadre_(p.destino_articulo);
+    const dEnv = _normDescuadre_(p.destino_envase);
+    const docRef = String(p.documento_ref || '').trim();
+    if (!dArt || !docRef) continue;
+    const k = `${dArt}|${dEnv}|${docRef}`;
+    pendientesSinCubrirPorDestDoc.set(k, (pendientesSinCubrirPorDestDoc.get(k) || 0) + Math.abs(Number(p.cajas || 0)));
+  }
+
+  const gruposCoberturaPorDestino = new Map();
   for (const mov of movimientos) {
     if (!mov) continue;
     if (String(mov.estado || '').trim().toUpperCase() !== 'CONFIRMADO') continue;
@@ -294,6 +338,10 @@ function analizarDescuadresPuro_(datos) {
       articulo: art,
       envase: env,
       cajas,
+      idConfirmacion: meta.idConfirmacion,
+      idReceta: meta.idReceta,
+      docRef: meta.docRef,
+      idConfeccionPendiente: meta.idConfeccionPendiente,
       destinoArticulo: meta.destinoArticulo,
       destinoEnvase: meta.destinoEnvase,
       confeccionCajas: meta.confeccionCajas
@@ -304,7 +352,50 @@ function analizarDescuadresPuro_(datos) {
         claveDest,
         (aConfeccionConfirmadosPorDestino.get(claveDest) || 0) + cajas
       );
+      if (!gruposCoberturaPorDestino.has(claveDest)) {
+        gruposCoberturaPorDestino.set(claveDest, new Map());
+      }
+      const mapaDest = gruposCoberturaPorDestino.get(claveDest);
+      let claveGrupo;
+      let tipoGrupo = 'MOV';
+      if (meta.idConfeccionPendiente) {
+        claveGrupo = `PEND:${meta.idConfeccionPendiente}`;
+        tipoGrupo = 'PEND';
+      } else if (meta.idReceta) {
+        claveGrupo = `REC:${meta.idReceta}|${meta.docRef || idMov}`;
+        tipoGrupo = 'REC';
+      } else if (meta.idConfirmacion) {
+        claveGrupo = `DESC:${meta.idConfirmacion}`;
+        tipoGrupo = 'DESC';
+      } else {
+        claveGrupo = `MOV:${idMov}`;
+      }
+      if (!mapaDest.has(claveGrupo)) {
+        mapaDest.set(claveGrupo, {
+          tipo: tipoGrupo,
+          docRef: meta.docRef,
+          confeccionCajas: Number(meta.confeccionCajas || 0),
+          sumaOrigen: 0
+        });
+      }
+      const g = mapaDest.get(claveGrupo);
+      g.sumaOrigen += cajas;
+      if (meta.confeccionCajas > g.confeccionCajas) g.confeccionCajas = Number(meta.confeccionCajas);
     }
+  }
+
+  const cubiertasPorDestino = new Map();
+  for (const [claveDest, mapaDest] of gruposCoberturaPorDestino.entries()) {
+    let totalCubierto = 0;
+    for (const g of mapaDest.values()) {
+      let cubiertoGrupo = g.confeccionCajas > 0 ? g.confeccionCajas : g.sumaOrigen;
+      if (g.tipo === 'REC' && g.docRef) {
+        const pendDoc = pendientesSinCubrirPorDestDoc.get(`${claveDest}|${g.docRef}`) || 0;
+        cubiertoGrupo = Math.max(0, cubiertoGrupo - pendDoc);
+      }
+      totalCubierto += cubiertoGrupo;
+    }
+    cubiertasPorDestino.set(claveDest, totalCubierto);
   }
 
   // 2. Última línea de cuadre por (articulo, envase) para la fecha
@@ -381,6 +472,15 @@ function analizarDescuadresPuro_(datos) {
   const confsPorOrigenLinea = new Map();
 
   for (const conf of confeccionLista) {
+    // T-055 C6: solo proponer confección para las cajas de destino sin origen cubierto
+    const cubiertoEsteDest = cubiertasPorDestino.get(conf.clave) || 0;
+    const cajasSinOrigen = Math.max(0, conf.cajas - cubiertoEsteDest);
+    conf.cajas_sin_origen = cajasSinOrigen;
+    if (cajasSinOrigen <= 0) {
+      candidatosPorConf.set(conf.clave, { candidatos: [], yaConfirmadoEsteDest: Math.max(cubiertoEsteDest, 1), cubiertoCompleto: true });
+      continue;
+    }
+
     // Si este destino ya tiene A_CONFECCION confirmado hoy y no queda nada pendiente para él, saltarlo si ya está cubierto
     const yaConfirmadoEsteDest = aConfeccionConfirmadosPorDestino.get(conf.clave) || 0;
     const candidatos = [];
@@ -394,6 +494,8 @@ function analizarDescuadresPuro_(datos) {
         && m.envase === linea.envase
         && m.destinoArticulo === conf.articulo
         && (!m.destinoEnvase || m.destinoEnvase === conf.envase)
+        && !m.idReceta
+        && !m.idConfeccionPendiente
       );
       if (yaAplicadaADest) continue;
       candidatos.push(linea);
@@ -402,7 +504,7 @@ function analizarDescuadresPuro_(datos) {
       }
       confsPorOrigenLinea.get(linea.id_linea_cuadre).push(conf);
     }
-    candidatosPorConf.set(conf.clave, { candidatos, yaConfirmadoEsteDest });
+    candidatosPorConf.set(conf.clave, { candidatos, yaConfirmadoEsteDest, cubiertoCompleto: false });
   }
 
   // Calcular reparto cuando varios artículos bajo pedido comparten una línea de origen
@@ -411,7 +513,7 @@ function analizarDescuadresPuro_(datos) {
     const linea = pendientes.find(l => l.id_linea_cuadre === idLinea);
     if (!linea) continue;
     const totalFalta = Math.abs(linea.diferencia_restante);
-    const pesos = confs.map(c => c.cajas);
+    const pesos = confs.map(c => (c.cajas_sin_origen !== undefined ? c.cajas_sin_origen : c.cajas));
     const reparto = _repartirEnterosProporcional_(totalFalta, pesos);
     for (let i = 0; i < confs.length; i++) {
       asignacionPorLineaYConf.set(`${idLinea}|${confs[i].clave}`, reparto[i]);
@@ -419,7 +521,9 @@ function analizarDescuadresPuro_(datos) {
   }
 
   for (const conf of confeccionLista) {
-    const info = candidatosPorConf.get(conf.clave) || { candidatos: [], yaConfirmadoEsteDest: 0 };
+    const info = candidatosPorConf.get(conf.clave) || { candidatos: [], yaConfirmadoEsteDest: 0, cubiertoCompleto: false };
+    if (info.cubiertoCompleto) continue;
+    const cajasDestinoPropuesta = conf.cajas_sin_origen !== undefined ? conf.cajas_sin_origen : conf.cajas;
     const candidatos = info.candidatos;
 
     if (candidatos.length === 0) {
@@ -431,8 +535,8 @@ function analizarDescuadresPuro_(datos) {
           categoria: 'AVISO',
           informativo: true,
           fecha,
-          destino: { articulo: conf.articulo, envase: conf.envase, cajas: conf.cajas },
-          explicacion: `Se vendieron ${conf.cajas} ${destNombre} y no falta granel: ¿se contó bien?`
+          destino: { articulo: conf.articulo, envase: conf.envase, cajas: cajasDestinoPropuesta },
+          explicacion: `Se vendieron ${cajasDestinoPropuesta} ${destNombre} y no falta granel: ¿se contó bien?`
         });
       }
       continue;
@@ -458,7 +562,7 @@ function analizarDescuadresPuro_(datos) {
         compartido_con: confsComparten.map(c => ({
           articulo: c.articulo,
           envase: c.envase,
-          cajas_confeccion: c.cajas,
+          cajas_confeccion: c.cajas_sin_origen !== undefined ? c.cajas_sin_origen : c.cajas,
           cajas_asignadas: asignacionPorLineaYConf.get(`${linea.id_linea_cuadre}|${c.clave}`) || 0
         })),
         id_ajuste_cuadre: linea.id_ajuste_cuadre,
@@ -479,7 +583,7 @@ function analizarDescuadresPuro_(datos) {
         .join(', ');
       textoOrigenes += ` (y ${resto})`;
     }
-    const explicacion = `${textoOrigenes} → fueron a confección de ${conf.cajas} ${destNombre}`;
+    const explicacion = `${textoOrigenes} → fueron a confección de ${cajasDestinoPropuesta} ${destNombre}`;
 
     propuestasConfeccion.push({
       id: `PROP-CONF-${conf.clave}`,
@@ -489,12 +593,12 @@ function analizarDescuadresPuro_(datos) {
       destino: {
         articulo: conf.articulo,
         envase: conf.envase,
-        cajas: conf.cajas
+        cajas: cajasDestinoPropuesta
       },
       origenes: origenesPropuesta,
       cajas_total_origen: totalOrigen,
       reparto_compartido: compartido,
-      cifra: `−${totalOrigen} → ${conf.cajas}`,
+      cifra: `−${totalOrigen} → ${cajasDestinoPropuesta}`,
       explicacion,
       accion_principal: 'A_CONFECCION',
       etiqueta_boton: 'Confirmar confección'
@@ -762,6 +866,21 @@ class DescuadreService {
       })
       : null);
 
+    const RecetasClass = (typeof RecetasService !== 'undefined')
+      ? RecetasService
+      : (typeof require !== 'undefined' ? require('./Recetas').RecetasService : null);
+    this.recetasService = options.recetasService !== undefined
+      ? options.recetasService
+      : (RecetasClass
+        ? new RecetasClass({
+          repository: this.repo,
+          catalogoService: this.catalogoService,
+          movementService: this.movementService,
+          lockService: options.lockService,
+          reloj: options.reloj !== undefined ? options.reloj : options.clock
+        })
+        : null);
+
     this.reloj = options.reloj !== undefined ? options.reloj : options.clock;
   }
 
@@ -811,16 +930,23 @@ class DescuadreService {
     const movimientos = this._leerTabla_('getMovimientos');
     const capas = this._leerTabla_('getCapasFifo');
     const cuadreLineas = this._leerTabla_('getCuadreLineas');
+    const confeccionesPendientes = this._leerTabla_('getConfeccionesPendientes');
 
     return analizarDescuadresPuro_({
       fecha: fechaCanonica,
       movimientos,
       capas,
       cuadreLineas,
+      confeccionesPendientes,
       obtenerConfigBajoPedido: (art, env) => (
         this.catalogoService && typeof this.catalogoService.obtenerConfigBajoPedido === 'function'
           ? this.catalogoService.obtenerConfigBajoPedido(art, env)
           : { bajoPedido: false, origenes: [] }
+      ),
+      obtenerReceta: (art, env, f) => (
+        this.recetasService && typeof this.recetasService.obtenerReceta === 'function'
+          ? this.recetasService.obtenerReceta(art, env, f)
+          : null
       )
     });
   }
@@ -973,12 +1099,52 @@ class DescuadreService {
         this.repo.saveCuadreLineas(todasLineas);
       }
 
+      // T-055 C6: marcar como RESUELTA las confecciones pendientes de ese destino y día,
+      // de la más antigua a la más nueva, hasta cubrir las cajas.
+      let confeccionesResueltas = [];
+      if (destArt && typeof this.repo.getConfeccionesPendientes === 'function' && typeof this.repo.saveConfeccionesPendientes === 'function') {
+        const pendientesConf = this._leerTabla_('getConfeccionesPendientes');
+        const totalOrigenCajas = origenes.reduce((acc, o) => acc + Math.abs(Number(o && o.cajas || 0)), 0);
+        let porCubrir = destCajas > 0 ? destCajas : totalOrigenCajas;
+        const candidatas = [];
+        for (let i = 0; i < pendientesConf.length; i++) {
+          const filaConf = pendientesConf[i];
+          if (!filaConf) continue;
+          if (String(filaConf.estado || 'PENDIENTE').trim().toUpperCase() !== 'PENDIENTE') continue;
+          if (_fechaDescuadre_(filaConf.fecha) !== fecha) continue;
+          if (_normDescuadre_(filaConf.destino_articulo) !== destArt) continue;
+          if (destEnv && _normDescuadre_(filaConf.destino_envase) !== destEnv) continue;
+          candidatas.push({ filaConf, idx: i });
+        }
+        candidatas.sort((a, b) => {
+          const fa = _fechaDescuadre_(a.filaConf.fecha);
+          const fb = _fechaDescuadre_(b.filaConf.fecha);
+          if (fa !== fb) return fa < fb ? -1 : 1;
+          return a.idx - b.idx;
+        });
+        const ahoraIso = this._ahora_().toISOString();
+        for (const item of candidatas) {
+          if (porCubrir <= 0) break;
+          item.filaConf.estado = 'RESUELTA';
+          item.filaConf.resuelta_por = usuarioLimpio;
+          item.filaConf.resuelta_en = ahoraIso;
+          item.filaConf.ids_movimientos = idsMovimientos.join(',');
+          item.filaConf.nota = `Resuelta desde descuadres (${idConfirmacion})`;
+          confeccionesResueltas.push(String(item.filaConf.id || ''));
+          porCubrir -= Math.abs(Number(item.filaConf.cajas || 0));
+        }
+        if (confeccionesResueltas.length > 0) {
+          this.repo.saveConfeccionesPendientes(pendientesConf);
+        }
+      }
+
       return {
         success: true,
         status: 'CONFIRMADO',
         tipo: 'CONFECCION',
         id_confirmacion: idConfirmacion,
         ids_movimientos: idsMovimientos,
+        confecciones_resueltas: confeccionesResueltas,
         id_reproceso: ''
       };
     }

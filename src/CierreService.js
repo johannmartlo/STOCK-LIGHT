@@ -34,6 +34,10 @@ if (typeof require !== 'undefined') {
     const cuadreMod = require('./CuadreService');
     global.CuadreService = global.CuadreService || cuadreMod.CuadreService;
   } catch (e) {}
+  try {
+    const recMod = require('./Recetas');
+    global.RecetasService = global.RecetasService || recMod.RecetasService;
+  } catch (e) {}
 }
 
 const CIERRE_PASOS_ = [
@@ -344,6 +348,21 @@ class CierreService {
           repository: this.repo,
           movementService: this.movementService,
           catalogoService: this.catalogoService,
+          lockService: this.lockService,
+          reloj: this.reloj
+        })
+        : null);
+
+    const RecetasClass = (typeof RecetasService !== 'undefined')
+      ? RecetasService
+      : (typeof require !== 'undefined' ? require('./Recetas').RecetasService : null);
+    this.recetasService = options.recetasService !== undefined
+      ? options.recetasService
+      : (RecetasClass
+        ? new RecetasClass({
+          repository: this.repo,
+          catalogoService: this.catalogoService,
+          movementService: this.movementService,
           lockService: this.lockService,
           reloj: this.reloj
         })
@@ -726,7 +745,9 @@ class CierreService {
         'REGLAS_CLASIFICACION',
         'CATALOGO',
         'AGRUPACIONES',
-        'CAPAS_FIFO'
+        'CAPAS_FIFO',
+        'RECETAS',
+        'CONFECCIONES_PENDIENTES'
       ]);
     }
 
@@ -761,8 +782,33 @@ class CierreService {
     const paso1 = this._pasoImportacion_(1, 'recepciones', CIERRE_PASOS_[0].titulo, 'RECEPCIONES', fechaCanonica, importaciones, marcas.recepciones, resImportaciones.error, documentos, movimientos);
     const paso2 = this._pasoImportacion_(2, 'ventas', CIERRE_PASOS_[1].titulo, 'VENTAS', fechaCanonica, importaciones, marcas.ventas, resImportaciones.error, documentos, movimientos);
 
+    let confeccionesPendientesDia = [];
+    if (this.recetasService && typeof this.recetasService.listarConfeccionesPendientes === 'function') {
+      try {
+        confeccionesPendientesDia = this.recetasService.listarConfeccionesPendientes(fechaCanonica) || [];
+      } catch (errConf) {
+        erroresLectura.push(`No se pudo leer CONFECCIONES_PENDIENTES: ${errConf && errConf.message ? errConf.message : String(errConf)}`);
+      }
+    }
+
     let paso3;
-    if (marcas.cambios && String(marcas.cambios.estado || '').trim().toUpperCase() === 'HECHO') {
+    if (confeccionesPendientesDia.length > 0) {
+      const nConf = confeccionesPendientesDia.length;
+      const detalleConf = nConf === 1
+        ? '1 confección pendiente de origen'
+        : `${nConf} confecciones pendientes de origen`;
+      paso3 = {
+        n: 3,
+        clave: 'cambios',
+        titulo: CIERRE_PASOS_[2].titulo,
+        estado: 'PENDIENTE',
+        detalle: detalleConf,
+        motivo: `Quedan ${detalleConf} el ${_ddMmCierre_(fechaCanonica)}.`,
+        hora: tareasDia.cambios.ultima_hora || tareasDia.destrios.ultima_hora || '',
+        usuario: '',
+        confecciones_pendientes: confeccionesPendientesDia
+      };
+    } else if (marcas.cambios && String(marcas.cambios.estado || '').trim().toUpperCase() === 'HECHO') {
       paso3 = {
         n: 3,
         clave: 'cambios',
@@ -770,7 +816,8 @@ class CierreService {
         estado: 'HECHO',
         detalle: 'Está todo apuntado',
         hora: String(marcas.cambios.hora || ''),
-        usuario: String(marcas.cambios.usuario || '')
+        usuario: String(marcas.cambios.usuario || ''),
+        confecciones_pendientes: []
       };
     } else {
       const apuntes = tareasDia.destrios.apuntes + tareasDia.cambios.apuntes;
@@ -789,7 +836,8 @@ class CierreService {
           : 'Sin destríos ni cambios apuntados hoy',
         motivo: motivoPaso3,
         hora: tareasDia.cambios.ultima_hora || tareasDia.destrios.ultima_hora || '',
-        usuario: ''
+        usuario: '',
+        confecciones_pendientes: []
       };
     }
 
@@ -1069,6 +1117,7 @@ class CierreService {
       paso_actual: pasoActual,
       siguiente: pasoActual,
       tareas_dia: tareasDia,
+      confecciones_pendientes: confeccionesPendientesDia,
       descuadres: resumenDescuadres,
       avisos
     };
@@ -1121,6 +1170,13 @@ class CierreService {
     }
     if (!this.repo || typeof this.repo.appendCierreDia !== 'function') {
       throw new Error('El repositorio no permite guardar en CIERRE_DIA.');
+    }
+
+    if (claveLimpia === 'cambios' && estadoLimpio === 'HECHO' && this.recetasService && typeof this.recetasService.listarConfeccionesPendientes === 'function') {
+      const pendConf = this.recetasService.listarConfeccionesPendientes(fechaCanonica) || [];
+      if (pendConf.length > 0) {
+        throw new Error(`Quedan ${pendConf.length} confecciones pendientes de origen el ${_ddMmCierre_(fechaCanonica)}. Resuélvelas o descártalas antes de cerrar el paso 3.`);
+      }
     }
 
     const ahora = this._ahora_();

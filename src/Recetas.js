@@ -565,6 +565,517 @@ class RecetasService {
       };
     });
   }
+
+  _obtenerMovementService_() {
+    if (this.movementService) return this.movementService;
+    const MovClass = (typeof MovementService !== 'undefined')
+      ? MovementService
+      : (typeof require !== 'undefined' ? require('./MovementService').MovementService : null);
+    if (!MovClass) {
+      throw new Error('MovementService no está disponible en RecetasService.');
+    }
+    this.movementService = new MovClass({ repository: this.repo, lockService: this.lockService });
+    return this.movementService;
+  }
+
+  /**
+   * Lista las confecciones pendientes de origen (estado PENDIENTE), opcionalmente filtradas por fecha,
+   * junto con su propuesta FIFO por prioridad (T-055 C2).
+   *
+   * @param {string|Date} [fecha]
+   * @returns {Array<Object>}
+   */
+  listarConfeccionesPendientes(fecha) {
+    const fechaFiltro = fecha !== undefined && fecha !== null && String(fecha).trim() !== ''
+      ? _fechaReceta_(fecha, '')
+      : '';
+    const filas = this.repo && typeof this.repo.getConfeccionesPendientes === 'function'
+      ? this.repo.getConfeccionesPendientes()
+      : [];
+    const capas = this.repo && typeof this.repo.getCapasFifo === 'function'
+      ? this.repo.getCapasFifo()
+      : [];
+    const stockRows = this.repo && typeof this.repo.getStockActual === 'function'
+      ? this.repo.getStockActual()
+      : [];
+    const recetasFilas = this.repo && typeof this.repo.getRecetas === 'function'
+      ? this.repo.getRecetas()
+      : [];
+
+    return listarConfeccionesPendientesPuro_({
+      filas,
+      capas,
+      stockRows,
+      recetasFilas,
+      fechaFiltro,
+      obtenerRecetaFallback: (art, env, f) => this.obtenerReceta(art, env, f)
+    });
+  }
+
+  /**
+   * Resuelve una confección pendiente registrando AJUSTE -1 A_CONFECCION por cada origen
+   * y marcándola como RESUELTA (T-055 C3).
+   * - Idempotente: si ya está RESUELTA, devuelve la resolución sin duplicar movimientos.
+   * - Atómica en validación: si algún origen no tiene stock suficiente, rechaza sin cambiar nada.
+   *
+   * @param {string} id
+   * @param {Array<{ articulo: string, envase: string, cajas: number }>} origenes
+   * @param {string} [usuario='SISTEMA']
+   * @returns {Object}
+   */
+  resolverConfeccion(id, origenes, usuario = 'SISTEMA') {
+    const idLimpio = String(id === null || id === undefined ? '' : id).trim();
+    if (!idLimpio) {
+      throw new Error('Se requiere id de la confección pendiente.');
+    }
+    const user = String(usuario === null || usuario === undefined ? '' : usuario).trim() || 'SISTEMA';
+
+    return this._conBloqueo_(() => {
+      const filas = this.repo && typeof this.repo.getConfeccionesPendientes === 'function'
+        ? this.repo.getConfeccionesPendientes()
+        : [];
+      const idx = filas.findIndex(r => String(r && r.id || '').trim() === idLimpio);
+      if (idx < 0) {
+        throw new Error(`No se encontró la confección pendiente '${idLimpio}'.`);
+      }
+
+      const fila = filas[idx];
+      const estadoActual = String(fila.estado || 'PENDIENTE').trim().toUpperCase();
+      if (estadoActual === 'RESUELTA') {
+        const idsExistentes = String(fila.ids_movimientos || '')
+          .split(',')
+          .map(s => s.trim())
+          .filter(Boolean);
+        return {
+          success: true,
+          idempotente: true,
+          id: idLimpio,
+          estado: 'RESUELTA',
+          ids_movimientos: idsExistentes,
+          resuelta_por: String(fila.resuelta_por || ''),
+          resuelta_en: String(fila.resuelta_en || '')
+        };
+      }
+      if (estadoActual === 'DESCARTADA') {
+        return {
+          success: false,
+          errorCode: 'YA_DESCARTADA',
+          error: `La confección pendiente '${idLimpio}' ya fue descartada.`
+        };
+      }
+
+      if (!Array.isArray(origenes) || origenes.length === 0) {
+        return {
+          success: false,
+          errorCode: 'ORIGENES_REQUERIDOS',
+          error: 'Debe indicar al menos un origen con cajas > 0.'
+        };
+      }
+
+      const origenesNorm = [];
+      const totalPorClave = new Map();
+      for (let i = 0; i < origenes.length; i++) {
+        const item = origenes[i];
+        if (!item || typeof item !== 'object') {
+          return {
+            success: false,
+            errorCode: 'DATOS_INVALIDOS',
+            error: `Origen ${i + 1} no válido.`
+          };
+        }
+        const art = _normReceta_(item.articulo !== undefined ? item.articulo : item.codigo_articulo);
+        const env = _normReceta_(item.envase !== undefined ? item.envase : item.codigo_envase);
+        const cajas = Number(item.cajas);
+        if (!art || !env || !Number.isInteger(cajas) || cajas <= 0) {
+          return {
+            success: false,
+            errorCode: 'DATOS_INVALIDOS',
+            error: `Origen ${i + 1} inválido: se requieren artículo, envase y cajas entero > 0.`
+          };
+        }
+        const clave = `${art}|${env}`;
+        totalPorClave.set(clave, (totalPorClave.get(clave) || 0) + cajas);
+        origenesNorm.push({ articulo: art, envase: env, cajas });
+      }
+
+      // Validar stock disponible de TODOS los orígenes antes de aplicar ningún movimiento
+      const capas = this.repo && typeof this.repo.getCapasFifo === 'function'
+        ? this.repo.getCapasFifo()
+        : [];
+      const stockRows = this.repo && typeof this.repo.getStockActual === 'function'
+        ? this.repo.getStockActual()
+        : [];
+      const stockDisp = _mapaStockDisponibleRecetas_(capas, stockRows);
+
+      for (const [clave, pedido] of totalPorClave.entries()) {
+        const disp = Number(stockDisp.get(clave) || 0);
+        if (disp < pedido) {
+          const partes = clave.split('|');
+          return {
+            success: false,
+            errorCode: 'STOCK_INSUFICIENTE',
+            error: `Stock insuficiente en ${partes[0]} · ${partes[1]}: disponible ${disp}, solicitado ${pedido}.`,
+            articulo: partes[0],
+            envase: partes[1],
+            disponible: disp,
+            solicitado: pedido
+          };
+        }
+      }
+
+      const movSvc = this._obtenerMovementService_();
+      const destArt = _normReceta_(fila.destino_articulo);
+      const destEnv = _normReceta_(fila.destino_envase);
+      const destCajas = Math.abs(Number(fila.cajas || 0));
+      const fechaOp = _fechaReceta_(fila.fecha, this._hoy_());
+      const idsMovimientos = [];
+
+      for (const orig of origenesNorm) {
+        const obs = `CONFECCION_PENDIENTE:${idLimpio};DESTINO:${destArt}|${destEnv};CONFECCION:${destCajas}`;
+        const res = movSvc.registrarAjuste({
+          codigo_articulo: orig.articulo,
+          codigo_envase: orig.envase,
+          cajas: orig.cajas,
+          signo: -1,
+          motivo: 'A_CONFECCION',
+          fecha: fechaOp,
+          observaciones: obs
+        }, user);
+        if (!res || res.success !== true || !res.movimientoId) {
+          throw new Error(`No se pudo descontar origen ${orig.articulo} · ${orig.envase}: ${(res && (res.message || res.error)) || 'error desconocido'}`);
+        }
+        idsMovimientos.push(String(res.movimientoId));
+      }
+
+      const ahora = this._ahoraIso_();
+      fila.estado = 'RESUELTA';
+      fila.resuelta_por = user;
+      fila.resuelta_en = ahora;
+      fila.ids_movimientos = idsMovimientos.join(',');
+      this.repo.saveConfeccionesPendientes(filas);
+
+      return {
+        success: true,
+        idempotente: false,
+        id: idLimpio,
+        estado: 'RESUELTA',
+        ids_movimientos: idsMovimientos,
+        resuelta_por: user,
+        resuelta_en: ahora
+      };
+    });
+  }
+
+  /**
+   * Descarta una confección pendiente sin crear movimientos (T-055 C4).
+   * La nota es obligatoria.
+   *
+   * @param {string} id
+   * @param {string} nota
+   * @param {string} [usuario='SISTEMA']
+   * @returns {Object}
+   */
+  descartarConfeccion(id, nota, usuario = 'SISTEMA') {
+    const idLimpio = String(id === null || id === undefined ? '' : id).trim();
+    if (!idLimpio) {
+      throw new Error('Se requiere id de la confección pendiente.');
+    }
+    const notaLimpia = String(nota === null || nota === undefined ? '' : nota).trim();
+    if (!notaLimpia) {
+      throw new Error('La nota es obligatoria para descartar una confección pendiente.');
+    }
+    const user = String(usuario === null || usuario === undefined ? '' : usuario).trim() || 'SISTEMA';
+
+    return this._conBloqueo_(() => {
+      const filas = this.repo && typeof this.repo.getConfeccionesPendientes === 'function'
+        ? this.repo.getConfeccionesPendientes()
+        : [];
+      const idx = filas.findIndex(r => String(r && r.id || '').trim() === idLimpio);
+      if (idx < 0) {
+        throw new Error(`No se encontró la confección pendiente '${idLimpio}'.`);
+      }
+
+      const fila = filas[idx];
+      const estadoActual = String(fila.estado || 'PENDIENTE').trim().toUpperCase();
+      if (estadoActual === 'DESCARTADA') {
+        return {
+          success: true,
+          idempotente: true,
+          id: idLimpio,
+          estado: 'DESCARTADA',
+          nota: String(fila.nota || ''),
+          resuelta_por: String(fila.resuelta_por || ''),
+          resuelta_en: String(fila.resuelta_en || '')
+        };
+      }
+      if (estadoActual === 'RESUELTA') {
+        throw new Error(`La confección pendiente '${idLimpio}' ya está resuelta y no se puede descartar.`);
+      }
+
+      const ahora = this._ahoraIso_();
+      fila.estado = 'DESCARTADA';
+      fila.resuelta_por = user;
+      fila.resuelta_en = ahora;
+      fila.nota = notaLimpia;
+      this.repo.saveConfeccionesPendientes(filas);
+
+      return {
+        success: true,
+        idempotente: false,
+        id: idLimpio,
+        estado: 'DESCARTADA',
+        nota: notaLimpia,
+        resuelta_por: user,
+        resuelta_en: ahora
+      };
+    });
+  }
+}
+
+/**
+ * Calcula stock disponible por clave `ART|ENV` a partir de CAPAS_FIFO activas (y STOCK_ACTUAL como respaldo).
+ * @private
+ */
+function _mapaStockDisponibleRecetas_(capas, stockRows) {
+  const mapa = new Map();
+  const tieneCapasClave = new Set();
+  for (const c of (Array.isArray(capas) ? capas : [])) {
+    if (!c) continue;
+    const est = String(c.estado_capa || '').trim().toUpperCase();
+    const rest = Number(c.cajas_restantes || 0);
+    if (est !== 'ACTIVA' || rest <= 0) continue;
+    const art = _normReceta_(c.codigo_articulo);
+    const env = _normReceta_(c.codigo_envase);
+    if (!art || !env) continue;
+    const clave = `${art}|${env}`;
+    tieneCapasClave.add(clave);
+    mapa.set(clave, (mapa.get(clave) || 0) + rest);
+  }
+  for (const s of (Array.isArray(stockRows) ? stockRows : [])) {
+    if (!s) continue;
+    const art = _normReceta_(s.codigo_articulo);
+    const env = _normReceta_(s.codigo_envase);
+    if (!art || !env) continue;
+    const clave = `${art}|${env}`;
+    if (tieneCapasClave.has(clave)) continue;
+    const cajas = Number(s.cajas_actuales || 0);
+    if (cajas > 0) mapa.set(clave, cajas);
+  }
+  return mapa;
+}
+
+/**
+ * Calcula de forma pura la lista de confecciones pendientes con su propuesta FIFO por prioridad (T-055 C2).
+ * @param {Object} datos
+ * @returns {Array<Object>}
+ * @private
+ */
+function listarConfeccionesPendientesPuro_(datos) {
+  const filas = Array.isArray(datos && datos.filas) ? datos.filas : [];
+  const capas = Array.isArray(datos && datos.capas) ? datos.capas : [];
+  const stockRows = Array.isArray(datos && datos.stockRows) ? datos.stockRows : [];
+  const recetasFilas = Array.isArray(datos && datos.recetasFilas) ? datos.recetasFilas : [];
+  const fechaFiltro = String((datos && datos.fechaFiltro) || '').trim();
+  const obtenerRecetaFallback = typeof (datos && datos.obtenerRecetaFallback) === 'function'
+    ? datos.obtenerRecetaFallback
+    : null;
+
+  const recetasPorId = new Map();
+  for (const r of recetasFilas) {
+    if (!r) continue;
+    const hid = _hidratarReceta_(r);
+    if (hid.id_receta) recetasPorId.set(hid.id_receta, hid);
+  }
+
+  // Capas activas agrupadas por art|env y por art, ordenadas FIFO (fecha_capa asc, id_capa asc)
+  const capasPorClave = new Map();
+  const clavesPorArt = new Map();
+  for (const c of capas) {
+    if (!c) continue;
+    const est = String(c.estado_capa || '').trim().toUpperCase();
+    const rest = Number(c.cajas_restantes || 0);
+    if (est !== 'ACTIVA' || rest <= 0) continue;
+    const art = _normReceta_(c.codigo_articulo);
+    const env = _normReceta_(c.codigo_envase);
+    if (!art || !env) continue;
+    const clave = `${art}|${env}`;
+    if (!capasPorClave.has(clave)) capasPorClave.set(clave, []);
+    capasPorClave.get(clave).push({
+      id_capa: String(c.id_capa || '').trim(),
+      fecha_capa: _fechaReceta_(c.fecha_capa, ''),
+      proveedor: String(c.proveedor || '').trim(),
+      partida: String(c.partida || '').trim(),
+      cajas_restantes: rest
+    });
+    if (!clavesPorArt.has(art)) clavesPorArt.set(art, new Set());
+    clavesPorArt.get(art).add(clave);
+  }
+  for (const lista of capasPorClave.values()) {
+    lista.sort((a, b) => {
+      if (a.fecha_capa !== b.fecha_capa) return a.fecha_capa < b.fecha_capa ? -1 : 1;
+      return a.id_capa.localeCompare(b.id_capa);
+    });
+  }
+  const stockDisp = _mapaStockDisponibleRecetas_(capas, stockRows);
+
+  const pendientes = [];
+  for (let idx = 0; idx < filas.length; idx++) {
+    const fila = filas[idx];
+    if (!fila) continue;
+    const estado = String(fila.estado || 'PENDIENTE').trim().toUpperCase();
+    if (estado !== 'PENDIENTE') continue;
+    const fechaRow = _fechaReceta_(fila.fecha, '');
+    if (fechaFiltro && fechaRow !== fechaFiltro) continue;
+
+    const destArt = _normReceta_(fila.destino_articulo);
+    const destEnv = _normReceta_(fila.destino_envase);
+    const cajas = Math.abs(Number(fila.cajas || 0));
+    const idReceta = String(fila.id_receta || '').trim();
+    const receta = (idReceta && recetasPorId.get(idReceta))
+      || seleccionarRecetaVigentePura_(recetasFilas, destArt, destEnv, fechaRow)
+      || (obtenerRecetaFallback ? obtenerRecetaFallback(destArt, destEnv, fechaRow) : null);
+
+    const rendimiento = receta && Number(receta.rendimiento) > 0 ? Number(receta.rendimiento) : 1;
+    let candidatosRaw = _parsearOrigenesReceta_(fila.candidatos);
+    if (candidatosRaw.length === 0 && receta && Array.isArray(receta.origenes)) {
+      candidatosRaw = receta.origenes.slice();
+    }
+
+    // Expandir candidatos sin envase explícito (compatibilidad BAJO_PEDIDO) a los envases con stock del artículo
+    const candidatosExpandidos = [];
+    const vistos = new Set();
+    for (const cand of candidatosRaw) {
+      if (!cand.articulo) continue;
+      if (cand.envase) {
+        const clave = `${cand.articulo}|${cand.envase}`;
+        if (vistos.has(clave)) continue;
+        vistos.add(clave);
+        candidatosExpandidos.push({
+          articulo: cand.articulo,
+          envase: cand.envase,
+          prioridad: cand.prioridad,
+          disponible: Number(stockDisp.get(clave) || 0),
+          partidas: (capasPorClave.get(clave) || []).slice()
+        });
+      } else {
+        const clavesArt = Array.from(clavesPorArt.get(cand.articulo) || []);
+        if (clavesArt.length > 0) {
+          clavesArt.sort((a, b) => {
+            const fa = ((capasPorClave.get(a) || [])[0] || {}).fecha_capa || '9999-99-99';
+            const fb = ((capasPorClave.get(b) || [])[0] || {}).fecha_capa || '9999-99-99';
+            if (fa !== fb) return fa < fb ? -1 : 1;
+            return a.localeCompare(b);
+          });
+          for (const clave of clavesArt) {
+            if (vistos.has(clave)) continue;
+            vistos.add(clave);
+            const envCand = clave.split('|')[1] || '';
+            candidatosExpandidos.push({
+              articulo: cand.articulo,
+              envase: envCand,
+              prioridad: cand.prioridad,
+              disponible: Number(stockDisp.get(clave) || 0),
+              partidas: (capasPorClave.get(clave) || []).slice()
+            });
+          }
+        } else {
+          const clave = `${cand.articulo}|`;
+          if (!vistos.has(clave)) {
+            vistos.add(clave);
+            candidatosExpandidos.push({
+              articulo: cand.articulo,
+              envase: '',
+              prioridad: cand.prioridad,
+              disponible: 0,
+              partidas: []
+            });
+          }
+        }
+      }
+    }
+
+    const necesariasOrigen = Math.max(1, Math.ceil(cajas / rendimiento));
+    let faltanOrigen = necesariasOrigen;
+    const origenesPropuesta = [];
+    let totalPropuesto = 0;
+
+    for (const cand of candidatosExpandidos) {
+      if (faltanOrigen <= 0) break;
+      if (cand.disponible <= 0 || !cand.envase) continue;
+      const tomar = Math.min(faltanOrigen, cand.disponible);
+      if (tomar <= 0) continue;
+
+      // Desglose FIFO partida por partida (de la más antigua a la más nueva)
+      const partidasAsignadas = [];
+      let porAsignar = tomar;
+      for (const p of cand.partidas) {
+        if (porAsignar <= 0) break;
+        const asignado = Math.min(porAsignar, p.cajas_restantes);
+        if (asignado > 0) {
+          partidasAsignadas.push({
+            id_capa: p.id_capa,
+            fecha_capa: p.fecha_capa,
+            proveedor: p.proveedor,
+            partida: p.partida,
+            cajas: asignado
+          });
+          porAsignar -= asignado;
+        }
+      }
+
+      origenesPropuesta.push({
+        articulo: cand.articulo,
+        envase: cand.envase,
+        prioridad: cand.prioridad,
+        cajas: tomar,
+        disponible: cand.disponible,
+        partidas: partidasAsignadas
+      });
+      totalPropuesto += tomar;
+      faltanOrigen -= tomar;
+    }
+
+    const sinStock = origenesPropuesta.length === 0;
+    const propuesta = {
+      origenes: origenesPropuesta,
+      cajas_origen_necesarias: necesariasOrigen,
+      cajas_origen_propuestas: totalPropuesto,
+      rendimiento,
+      sin_stock: sinStock,
+      texto: sinStock ? 'sin stock en los orígenes' : origenesPropuesta.map(o => `${o.articulo} ${o.cajas}`).join(' · ')
+    };
+
+    pendientes.push({
+      id: String(fila.id || '').trim(),
+      fecha: fechaRow,
+      destino_articulo: destArt,
+      destino_envase: destEnv,
+      cajas,
+      id_receta: idReceta,
+      documento_ref: String(fila.documento_ref || '').trim(),
+      candidatos: candidatosExpandidos,
+      estado,
+      resuelta_por: String(fila.resuelta_por || '').trim(),
+      resuelta_en: String(fila.resuelta_en || '').trim(),
+      ids_movimientos: String(fila.ids_movimientos || '').trim(),
+      nota: String(fila.nota || '').trim(),
+      rendimiento,
+      propuesta,
+      _idx: idx
+    });
+  }
+
+  pendientes.sort((a, b) => {
+    if (a.fecha !== b.fecha) return a.fecha < b.fecha ? -1 : 1;
+    if (a._idx !== b._idx) return a._idx - b._idx;
+    return a.id.localeCompare(b.id);
+  });
+
+  return pendientes.map(p => {
+    const copia = Object.assign({}, p);
+    delete copia._idx;
+    return copia;
+  });
 }
 
 if (typeof module !== 'undefined' && module.exports) {
@@ -573,6 +1084,7 @@ if (typeof module !== 'undefined' && module.exports) {
     MODOS_RECETA_,
     validarRecetaPura_,
     seleccionarRecetaVigentePura_,
+    listarConfeccionesPendientesPuro_,
     _hidratarReceta_,
     _parsearOrigenesReceta_
   };

@@ -6109,6 +6109,86 @@
   }
 
   /* ================================================================
+     T-055 — Confecciones pendientes en Cierre y Ajustes Productos/Recetas
+     ================================================================ */
+  .sl3-conf-list {
+    margin-top: 10px;
+    border-top: 1px solid var(--sl3-line, var(--sl-line));
+  }
+  .sl3-conf-item {
+    padding: 12px 0;
+    border-bottom: 1px solid var(--sl3-line, var(--sl-line));
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .sl3-conf-head {
+    font-weight: 600;
+    color: var(--sl3-text, var(--sl-text));
+  }
+  .sl3-conf-prop {
+    font-size: 14px;
+    color: var(--sl3-muted, var(--sl-text-secondary));
+  }
+  .sl3-conf-prop.is-empty {
+    color: var(--sl-amber, #f59e0b);
+  }
+  .sl3-conf-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 4px;
+  }
+  .sl3-conf-actions button {
+    min-height: 44px;
+  }
+  .sl3-conf-form {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px dashed var(--sl3-line, var(--sl-line));
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .sl3-conf-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 44px;
+  }
+  .sl3-conf-label {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 14px;
+    flex: 1 1 auto;
+  }
+  .sl3-conf-input {
+    width: 96px;
+    min-height: 44px;
+    padding: 0 10px;
+    border: 1px solid var(--sl3-line, var(--sl-line));
+    border-radius: 8px;
+    background: var(--sl3-bg, transparent);
+    color: var(--sl3-text, var(--sl-text));
+    font-family: var(--sl-mono, monospace);
+    font-size: 15px;
+    text-align: right;
+  }
+  .sl3-conf-note {
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 44px;
+    padding: 8px 12px;
+    border: 1px solid var(--sl3-line, var(--sl-line));
+    border-radius: 8px;
+    background: var(--sl3-bg, transparent);
+    color: var(--sl3-text, var(--sl-text));
+    font-size: 14px;
+  }
+
+  /* ================================================================
      Parte D — Accesibilidad (foco visible, zonas >= 44px, reduced motion)
      ================================================================ */
   .sl3-view button:focus-visible,

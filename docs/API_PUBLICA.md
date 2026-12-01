@@ -118,6 +118,9 @@ no las expone.
 | `apiListarRecetas` | `src/Código.js` | LECTURA | Lista las recetas de confección configuradas; rol ADMIN (T-055). |
 | `apiGuardarReceta` | `src/Código.js` | ESCRITURA | Crea una receta o una nueva versión con fecha `desde` nueva sin reescribir versiones anteriores; usuario del servidor; rol ADMIN (T-055). |
 | `apiDesactivarReceta` | `src/Código.js` | ESCRITURA | Desactiva una receta existente por su identificador sin borrarla; usuario del servidor; rol ADMIN (T-055). |
+| `apiListarConfeccionesPendientes` | `src/Código.js` | LECTURA | Lista las confecciones pendientes de origen (opcionalmente por fecha) con propuesta FIFO por prioridad; rol ENCARGADO (T-055). |
+| `apiResolverConfeccion` | `src/Código.js` | ESCRITURA | Descuenta los orígenes de una confección pendiente (`AJUSTE −1 A_CONFECCION`) y la marca `RESUELTA` de forma idempotente; usuario del servidor; rol ENCARGADO (T-055). |
+| `apiDescartarConfeccion` | `src/Código.js` | ESCRITURA | Descarta una confección pendiente sin movimientos con nota obligatoria; usuario del servidor; rol ENCARGADO (T-055). |
 | `adminConfigurarClientesFechaEntrega` | `src/Código.js` | ADMIN | Guarda la lista de clientes cuyas ventas traen fecha de entrega (día siguiente) en la propiedad `CLIENTES_FECHA_ENTREGA` (JSON); editor de Apps Script (T-049). |
 | `apiAnalizarDescuadres` | `src/Código.js` | LECTURA | Analiza los descuadres del cuadre y la confección del día y devuelve propuestas agrupadas (`confeccion`, `avisos`, `sin_explicacion`); rol ENCARGADO (T-046). |
 | `apiConfirmarDescuadre` | `src/Código.js` | ESCRITURA | Confirma una propuesta de revisión de descuadres (`A_CONFECCION`, `DESTRIO`, `RECUENTO` o `CAJA_MAL_PUESTA`), evitando ajustes dobles con el cuadre; usuario del servidor; rol ENCARGADO (T-046). |

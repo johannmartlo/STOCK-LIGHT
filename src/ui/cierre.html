@@ -177,7 +177,10 @@
           botones.push('<button type="button" class="sl3-btn-ghost" data-cierre-accion="saltar-recepciones">Hoy no hubo entradas</button>');
         }
       } else if (paso.clave === 'cambios') {
-        botones.push('<button type="button" class="sl3-btn sl3-btn-primary" data-cierre-accion="marcar-cambios">Está todo apuntado</button>');
+        var pendConf = Array.isArray(paso.confecciones_pendientes) ? paso.confecciones_pendientes : [];
+        if (pendConf.length === 0) {
+          botones.push('<button type="button" class="sl3-btn sl3-btn-primary" data-cierre-accion="marcar-cambios">Está todo apuntado</button>');
+        }
         botones.push('<button type="button" class="sl3-btn-ghost" data-cierre-accion="cambiar">Abrir Cambiar</button>');
         botones.push('<button type="button" class="sl3-btn-ghost" data-cierre-accion="destrio">Apuntar destrío</button>');
       } else if (paso.clave === 'pendientes') {
@@ -190,6 +193,119 @@
         botones.push('<button type="button" class="sl3-btn sl3-btn-primary" data-cierre-accion="parte">Abrir Parte</button>');
       }
       return botones;
+    }
+
+    function textoPropuestaConfeccion(item) {
+      var prop = item && item.propuesta ? item.propuesta : null;
+      if (!prop || prop.sin_stock || !Array.isArray(prop.origenes) || prop.origenes.length === 0) {
+        return 'sin stock en los orígenes';
+      }
+      return prop.origenes.map(function (o) {
+        return nombreLegible(o.articulo) + ' ' + (Number(o.cajas) || 0);
+      }).join(' · ');
+    }
+
+    function renderConfeccionesPendientes(paso) {
+      var lista = paso && Array.isArray(paso.confecciones_pendientes) ? paso.confecciones_pendientes : [];
+      if (lista.length === 0) return '';
+      return '<div class="sl3-conf-list" aria-label="Confecciones pendientes de origen">' + lista.map(function (item, idx) {
+        var id = String(item.id || '');
+        var prop = item.propuesta || {};
+        var origProp = Array.isArray(prop.origenes) ? prop.origenes : [];
+        var tieneProp = !prop.sin_stock && origProp.length > 0;
+        var propPorClave = {};
+        for (var i = 0; i < origProp.length; i++) {
+          propPorClave[origProp[i].articulo + '|' + origProp[i].envase] = Number(origProp[i].cajas) || 0;
+        }
+        var candidatos = Array.isArray(item.candidatos) && item.candidatos.length > 0 ? item.candidatos : origProp;
+        var tituloItem = (Number(item.cajas) || 0) + ' ' + nombreLegible(item.destino_articulo) + ' · ¿de dónde salieron?';
+        var textoProp = textoPropuestaConfeccion(item);
+
+        var filasCorr = candidatos.map(function (c, cIdx) {
+          var clave = (c.articulo || '') + '|' + (c.envase || '');
+          var valDef = propPorClave[clave] || 0;
+          var labelOrig = nombreLegible(c.articulo) + (c.envase ? ' · ' + nombreLegible(c.envase) : '');
+          var dispTxt = 'disp. ' + (Number(c.disponible) || 0) + ' cj';
+          return (
+            '<div class="sl3-conf-row">' +
+              '<label class="sl3-conf-label" for="confInp-' + idx + '-' + cIdx + '">' +
+                '<span>' + esc(labelOrig) + '</span>' +
+                '<span class="sl3-muted">' + esc(dispTxt) + '</span>' +
+              '</label>' +
+              '<input type="number" min="0" step="1" class="sl3-conf-input" id="confInp-' + idx + '-' + cIdx + '"' +
+                ' data-conf-orig-art="' + esc(c.articulo || '') + '"' +
+                ' data-conf-orig-env="' + esc(c.envase || '') + '"' +
+                ' value="' + esc(valDef) + '" aria-label="Cajas de ' + esc(labelOrig) + '">' +
+            '</div>'
+          );
+        }).join('');
+
+        return (
+          '<div class="sl3-conf-item" data-conf-id="' + esc(id) + '">' +
+            '<div class="sl3-conf-head">' + esc(tituloItem) + '</div>' +
+            '<div class="sl3-conf-prop' + (tieneProp ? '' : ' is-empty') + '">' + esc(textoProp) + '</div>' +
+            '<div class="sl3-conf-actions">' +
+              (tieneProp
+                ? '<button type="button" class="sl3-btn sl3-btn-primary sl3-btn-sm" data-conf-confirmar="' + esc(id) + '">Confirmar</button>'
+                : '') +
+              '<button type="button" class="sl3-btn-ghost sl3-btn-sm" data-conf-corregir="' + esc(id) + '" aria-expanded="false">Corregir</button>' +
+              '<button type="button" class="sl3-btn-ghost sl3-btn-sm" data-conf-descartar="' + esc(id) + '" aria-expanded="false">Descartar</button>' +
+            '</div>' +
+            '<div class="sl3-conf-form sl-hidden" data-conf-panel-corregir="' + esc(id) + '">' +
+              (filasCorr || '<div class="sl3-muted">No hay orígenes configurados para corregir.</div>') +
+              '<div class="sl3-conf-actions">' +
+                '<button type="button" class="sl3-btn sl3-btn-primary sl3-btn-sm" data-conf-guardar="' + esc(id) + '">Guardar origen</button>' +
+              '</div>' +
+            '</div>' +
+            '<div class="sl3-conf-form sl-hidden" data-conf-panel-descartar="' + esc(id) + '">' +
+              '<input type="text" class="sl3-conf-note" data-conf-nota="' + esc(id) + '" placeholder="Motivo obligatorio (ej. mercancía no registrada)" aria-label="Motivo obligatorio para descartar">' +
+              '<div class="sl3-conf-actions">' +
+                '<button type="button" class="sl3-btn sl3-btn-danger sl3-btn-sm" data-conf-confirmar-descarte="' + esc(id) + '">Confirmar descarte</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>'
+        );
+      }).join('') + '</div>';
+    }
+
+    function buscarConfeccionPendiente(id) {
+      var pasos = estado.datos && Array.isArray(estado.datos.pasos) ? estado.datos.pasos : [];
+      for (var i = 0; i < pasos.length; i++) {
+        var lista = pasos[i] && Array.isArray(pasos[i].confecciones_pendientes) ? pasos[i].confecciones_pendientes : [];
+        for (var j = 0; j < lista.length; j++) {
+          if (String(lista[j].id || '') === String(id || '')) return lista[j];
+        }
+      }
+      return null;
+    }
+
+    function resolverConfeccionUi(id, origenes) {
+      if (typeof window === 'undefined' || !window.SLBridge || typeof window.SLBridge.call !== 'function') return;
+      ocultarError();
+      window.SLBridge.call('apiResolverConfeccion', id, origenes).then(function (res) {
+        if (res && res.success === false) {
+          mostrarError(res.error || 'No se pudo resolver la confección.');
+          return;
+        }
+        return cargar();
+      }).catch(function (err) {
+        mostrarError(err && err.message ? err.message : String(err));
+      });
+    }
+
+    function descartarConfeccionUi(id, nota) {
+      var texto = String(nota || '').trim();
+      if (!texto) {
+        mostrarError('Escribe un motivo para descartar la confección pendiente.');
+        return;
+      }
+      if (typeof window === 'undefined' || !window.SLBridge || typeof window.SLBridge.call !== 'function') return;
+      ocultarError();
+      window.SLBridge.call('apiDescartarConfeccion', id, texto).then(function () {
+        return cargar();
+      }).catch(function (err) {
+        mostrarError(err && err.message ? err.message : String(err));
+      });
     }
 
     function textoEspera(doc) {
@@ -304,6 +420,10 @@
               return '<div>' + esc(textoEspera(doc)) + '</div>';
             }).join('') + '</div>';
           }
+          var confHtml = '';
+          if (paso.clave === 'cambios' && Array.isArray(paso.confecciones_pendientes) && paso.confecciones_pendientes.length > 0) {
+            confHtml = renderConfeccionesPendientes(paso);
+          }
           var accionesHtml = '';
           if (esActual) {
             var btns = botonesPasoActual(paso);
@@ -317,6 +437,7 @@
             '<div class="sl3-cierre-body">' +
             '<div class="sl3-cierre-step-title">' + esc(paso.titulo || '') + '</div>' +
             '<div class="sl3-cierre-step-status">' + esc(lineaEstado) + '</div>' +
+            confHtml +
             esperaHtml +
             accionesHtml +
             '</div>' +
@@ -328,6 +449,68 @@
           lista.querySelectorAll('[data-cierre-accion]').forEach(function (boton) {
             boton.addEventListener('click', function () {
               ejecutarAccion(boton.getAttribute('data-cierre-accion'));
+            });
+          });
+          lista.querySelectorAll('[data-conf-confirmar]').forEach(function (boton) {
+            boton.addEventListener('click', function () {
+              var id = boton.getAttribute('data-conf-confirmar');
+              var item = buscarConfeccionPendiente(id);
+              var origs = item && item.propuesta && Array.isArray(item.propuesta.origenes)
+                ? item.propuesta.origenes.map(function (o) {
+                  return { articulo: o.articulo, envase: o.envase, cajas: Number(o.cajas) || 0 };
+                })
+                : [];
+              resolverConfeccionUi(id, origs);
+            });
+          });
+          lista.querySelectorAll('[data-conf-corregir]').forEach(function (boton) {
+            boton.addEventListener('click', function () {
+              var id = boton.getAttribute('data-conf-corregir');
+              var panel = lista.querySelector('[data-conf-panel-corregir="' + id + '"]');
+              if (!panel) return;
+              var abierto = !panel.classList.contains('sl-hidden');
+              panel.classList.toggle('sl-hidden', abierto);
+              boton.setAttribute('aria-expanded', abierto ? 'false' : 'true');
+            });
+          });
+          lista.querySelectorAll('[data-conf-descartar]').forEach(function (boton) {
+            boton.addEventListener('click', function () {
+              var id = boton.getAttribute('data-conf-descartar');
+              var panel = lista.querySelector('[data-conf-panel-descartar="' + id + '"]');
+              if (!panel) return;
+              var abierto = !panel.classList.contains('sl-hidden');
+              panel.classList.toggle('sl-hidden', abierto);
+              boton.setAttribute('aria-expanded', abierto ? 'false' : 'true');
+            });
+          });
+          lista.querySelectorAll('[data-conf-guardar]').forEach(function (boton) {
+            boton.addEventListener('click', function () {
+              var id = boton.getAttribute('data-conf-guardar');
+              var panel = lista.querySelector('[data-conf-panel-corregir="' + id + '"]');
+              if (!panel) return;
+              var origs = [];
+              panel.querySelectorAll('[data-conf-orig-art]').forEach(function (inp) {
+                var cj = parseInt(inp.value, 10);
+                if (cj > 0) {
+                  origs.push({
+                    articulo: inp.getAttribute('data-conf-orig-art'),
+                    envase: inp.getAttribute('data-conf-orig-env'),
+                    cajas: cj
+                  });
+                }
+              });
+              if (origs.length === 0) {
+                mostrarError('Indica al menos una caja en un origen.');
+                return;
+              }
+              resolverConfeccionUi(id, origs);
+            });
+          });
+          lista.querySelectorAll('[data-conf-confirmar-descarte]').forEach(function (boton) {
+            boton.addEventListener('click', function () {
+              var id = boton.getAttribute('data-conf-confirmar-descarte');
+              var inp = lista.querySelector('[data-conf-nota="' + id + '"]');
+              descartarConfeccionUi(id, inp ? inp.value : '');
             });
           });
         }

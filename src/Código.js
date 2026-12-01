@@ -3667,6 +3667,55 @@ function apiDesactivarReceta(idReceta, options = {}) {
   return _resolveRecetasService_(options).desactivar(idReceta, user);
 }
 
+/**
+ * Lista las confecciones pendientes de origen con su propuesta FIFO por prioridad (T-055 C2).
+ * Categoría: LECTURA (rol mínimo ENCARGADO).
+ *
+ * @param {string|Object} [fechaOpciones]
+ * @param {Object} [options={}]
+ * @returns {Array<Object>}
+ */
+function apiListarConfeccionesPendientes(fechaOpciones, options = {}) {
+  exigirSesionApi_();
+  let fecha = fechaOpciones;
+  let opts = options || {};
+  if (fechaOpciones && typeof fechaOpciones === 'object' && !(fechaOpciones instanceof Date)) {
+    fecha = fechaOpciones.fecha;
+    opts = Object.assign({}, fechaOpciones, opts);
+  }
+  return _resolveRecetasService_(opts).listarConfeccionesPendientes(fecha);
+}
+
+/**
+ * Resuelve una confección pendiente descontando los orígenes indicados con AJUSTE -1 A_CONFECCION (T-055 C3).
+ * Categoría: ESCRITURA (rol mínimo ENCARGADO). El usuario lo decide el servidor.
+ *
+ * @param {string} id
+ * @param {Array<{ articulo: string, envase: string, cajas: number }>} origenes
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function apiResolverConfeccion(id, origenes, options = {}) {
+  exigirSesionApi_();
+  const user = usuarioActual_(options && options.session);
+  return _resolveRecetasService_(options).resolverConfeccion(id, origenes, user);
+}
+
+/**
+ * Descarta una confección pendiente sin crear movimientos; nota obligatoria (T-055 C4).
+ * Categoría: ESCRITURA (rol mínimo ENCARGADO). El usuario lo decide el servidor.
+ *
+ * @param {string} id
+ * @param {string} nota
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function apiDescartarConfeccion(id, nota, options = {}) {
+  exigirSesionApi_();
+  const user = usuarioActual_(options && options.session);
+  return _resolveRecetasService_(options).descartarConfeccion(id, nota, user);
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     initDatabase,
@@ -3800,6 +3849,9 @@ if (typeof module !== 'undefined' && module.exports) {
     apiListarRecetas,
     apiGuardarReceta,
     apiDesactivarReceta,
+    apiListarConfeccionesPendientes,
+    apiResolverConfeccion,
+    apiDescartarConfeccion,
     adminConfigurarClientesFechaEntrega,
     apiAnalizarDescuadres,
     apiConfirmarDescuadre,
