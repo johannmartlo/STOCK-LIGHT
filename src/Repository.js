@@ -366,6 +366,22 @@ const SCHEMA_DEFINITIONS = {
     'actualizado_por',
     'actualizado_en'
   ],
+  // Confecciones pendientes de asignar origen en el cierre o en descuadres (T-055).
+  CONFECCIONES_PENDIENTES: [
+    'id',
+    'fecha',
+    'destino_articulo',
+    'destino_envase',
+    'cajas',
+    'id_receta',
+    'documento_ref',
+    'candidatos',
+    'estado',
+    'resuelta_por',
+    'resuelta_en',
+    'ids_movimientos',
+    'nota'
+  ],
   USUARIOS: [
     'id_usuario',
     'nombre',
@@ -1948,6 +1964,47 @@ class SheetsRepository {
       this.provisionDatabase();
     }
     return this.replaceTable('RECETAS', registros);
+  }
+
+  /**
+   * Lee la tabla CONFECCIONES_PENDIENTES (T-055). Si la hoja no existe, devuelve [].
+   *
+   * @returns {Array<Object>}
+   */
+  getConfeccionesPendientes() {
+    const ss = this.getSpreadsheet();
+    if (!ss.getSheetByName('CONFECCIONES_PENDIENTES')) return [];
+    return this.readTable('CONFECCIONES_PENDIENTES');
+  }
+
+  /**
+   * Añade filas a CONFECCIONES_PENDIENTES (T-055). Crea la hoja si no existe.
+   *
+   * @param {Array<Object>|Object} registros
+   * @returns {number}
+   */
+  appendConfeccionesPendientes(registros = []) {
+    const lista = Array.isArray(registros) ? registros : [registros];
+    if (lista.length === 0) return 0;
+    const ss = this.getSpreadsheet();
+    if (!ss.getSheetByName('CONFECCIONES_PENDIENTES')) {
+      this.provisionDatabase();
+    }
+    return this.appendRecords('CONFECCIONES_PENDIENTES', lista);
+  }
+
+  /**
+   * Reemplaza la tabla CONFECCIONES_PENDIENTES (T-055). Crea la hoja si no existe.
+   *
+   * @param {Array<Object>} registros
+   * @returns {number}
+   */
+  saveConfeccionesPendientes(registros = []) {
+    const ss = this.getSpreadsheet();
+    if (!ss.getSheetByName('CONFECCIONES_PENDIENTES')) {
+      this.provisionDatabase();
+    }
+    return this.replaceTable('CONFECCIONES_PENDIENTES', registros);
   }
 
   /**

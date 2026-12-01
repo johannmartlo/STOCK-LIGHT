@@ -928,7 +928,18 @@
             '<span class="sl-mono" style="color:var(--sl-text-secondary)">' + fmt(cajasNuevas) + ' cj</span>' +
             '</summary><div class="sl-imp-details-body">' + renderDocItems(docsNuevos) + '</div></details>';
         }
-        if (prev.confeccionadoTexto) {
+        const recetasLineas = Array.isArray(prev.recetasLineas) && prev.recetasLineas.length > 0
+          ? prev.recetasLineas
+          : (Array.isArray(prev.recetasAplicadas) ? prev.recetasAplicadas.map(function (r) { return r && r.texto ? r.texto : ''; }).filter(Boolean) : []);
+        if (recetasLineas.length > 0) {
+          filasDetalle +=
+            '<details class="sl-imp-details" open><summary>' +
+            '<span class="sl-dot-ind" style="background:var(--sl-brand)"></span>' +
+            '<span style="flex:1"><b>' + esc(pluraliza(recetasLineas.length, 'receta aplicada', 'recetas aplicadas')) + '</b></span>' +
+            '</summary><div class="sl-imp-details-body">' +
+            recetasLineas.map(function (linea) { return '<div>' + esc(linea) + '</div>'; }).join('') +
+            '</div></details>';
+        } else if (prev.confeccionadoTexto) {
           filasDetalle +=
             '<details class="sl-imp-details" open><summary>' +
             '<span class="sl-dot-ind" style="background:var(--sl-brand)"></span>' +
@@ -1103,7 +1114,11 @@
           'Pendientes: ' + fmt(Number(resumen.documentosPendientes || 0)) + ' albaranes y ' + fmt(Number(resumen.lineasPendientes || 0)) + ' líneas',
           'Modificados en Hispatec: ' + fmt(Number(resumen.modificadosEnErp || 0))
         ];
-        if (resumen.confeccionadoTexto) detalle.push(resumen.confeccionadoTexto);
+        if (Array.isArray(resumen.recetasLineas) && resumen.recetasLineas.length > 0) {
+          resumen.recetasLineas.forEach(function (linea) { detalle.push(linea); });
+        } else if (resumen.confeccionadoTexto) {
+          detalle.push(resumen.confeccionadoTexto);
+        }
         if (Array.isArray(resumen.fechaEntregaDetalle) && resumen.fechaEntregaDetalle.length > 0) {
           resumen.fechaEntregaDetalle.forEach(function (linea) { detalle.push(linea); });
         } else if (resumen.fechaEntregaTexto) {

@@ -145,6 +145,7 @@ class ImportacionLoteService {
       lineasPendientes: 0,
       modificadosEnErp: 0,
       confeccionado: [],
+      recetasLineas: [],
       documentosFechaEntrega: 0,
       lineasClienteExcluido: 0,
       fechaEntregaTexto: '',
@@ -187,6 +188,7 @@ class ImportacionLoteService {
       if (Array.isArray(prev.fechaEntregaDetalle)) resumen.fechaEntregaDetalle.push(...prev.fechaEntregaDetalle);
       if (prev.avisoFechaManana && !resumen.avisoFechaManana) resumen.avisoFechaManana = prev.avisoFechaManana;
       if (prev.confeccionadoTexto) resumen.confeccionado.push(prev.confeccionadoTexto);
+      if (Array.isArray(prev.recetasLineas)) resumen.recetasLineas.push(...prev.recetasLineas);
       if (Array.isArray(prev.avisos)) avisosRaw.push(...prev.avisos);
     }
     resumen.confeccionadoTexto = resumen.confeccionado.join(' · ');

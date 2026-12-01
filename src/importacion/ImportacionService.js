@@ -37,6 +37,9 @@ const IMPORTACIONES_LIBRO_NODE = typeof module !== 'undefined' && module.exports
 const IMPORTACIONES_FECHAS_NODE = typeof module !== 'undefined' && module.exports
   ? require('../Fechas')
   : null;
+const IMPORTACIONES_RECETAS_NODE = typeof module !== 'undefined' && module.exports
+  ? require('../Recetas')
+  : null;
 const IMPORTACIONES_CRYPTO_NODE = typeof module !== 'undefined' && module.exports
   ? require('crypto')
   : null;
@@ -95,6 +98,21 @@ class ImportacionService {
     this.clientesFechaEntrega = options.clientesFechaEntrega !== undefined ? options.clientesFechaEntrega : null;
     this.propertiesService = options.propertiesService || null;
     this.reloj = options.reloj !== undefined ? options.reloj : options.clock;
+
+    const RecetasClass = (typeof RecetasService !== 'undefined')
+      ? RecetasService
+      : (IMPORTACIONES_RECETAS_NODE ? IMPORTACIONES_RECETAS_NODE.RecetasService : null);
+    this.recetasService = options.recetasService !== undefined
+      ? options.recetasService
+      : (RecetasClass
+        ? new RecetasClass({
+          repository: this.repo,
+          catalogoService: this.catalogoService,
+          movementService: this.movementService,
+          lockService: options.lockService,
+          reloj: this.reloj
+        })
+        : null);
   }
 
   _hoy_() {
@@ -713,6 +731,88 @@ class ImportacionService {
     return false;
   }
 
+  _obtenerReceta_(articulo, envase, fecha) {
+    if (this.recetasService && typeof this.recetasService.obtenerReceta === 'function') {
+      return this.recetasService.obtenerReceta(articulo, envase, fecha);
+    }
+    if (this._esBajoPedido_(articulo, envase)) {
+      const cfg = this.catalogoService && typeof this.catalogoService.obtenerConfigBajoPedido === 'function'
+        ? this.catalogoService.obtenerConfigBajoPedido(articulo, envase)
+        : { origenes: [] };
+      const origenes = (Array.isArray(cfg && cfg.origenes) ? cfg.origenes : []).map((o, idx) => ({
+        articulo: this._normalizar_(o && o.articulo),
+        envase: this._normalizar_(o && o.envase),
+        prioridad: idx + 1
+      })).filter(o => o.articulo);
+      return {
+        id_receta: 'BAJO_PEDIDO',
+        destino_articulo: this._normalizar_(articulo),
+        destino_envase: this._normalizar_(envase),
+        modo: 'PREGUNTAR',
+        origenes,
+        rendimiento: 1,
+        activa: true,
+        desde: '',
+        es_compatibilidad_bajo_pedido: true
+      };
+    }
+    return null;
+  }
+
+  _formatearRendimiento_(valor) {
+    const n = Number(valor || 1);
+    if (!Number.isFinite(n)) return '1';
+    return Number.isInteger(n) ? String(n) : String(n).replace('.', ',');
+  }
+
+  /**
+   * Resuelve qué combinaciones `(articulo, envase)` en `estado` corresponden a un origen
+   * de receta y tienen stock disponible > 0, ordenadas por capa FIFO más antigua si el envase está vacío.
+   * @private
+   */
+  _origenesDisponiblesEnEstado_(estado, origSpec) {
+    const oArt = this._normalizar_(origSpec && origSpec.articulo);
+    const oEnv = this._normalizar_(origSpec && origSpec.envase);
+    if (!oArt) return [];
+    const stock = (estado && estado.stock) || {};
+    if (oEnv) {
+      const clave = `${oArt}|${oEnv}`;
+      const disp = Math.max(0, Number(stock[clave] || 0));
+      return disp > 0 ? [{ articulo: oArt, envase: oEnv, disponible: disp }] : [];
+    }
+    const capas = Array.isArray(estado && estado.capas) ? estado.capas : [];
+    const fechaMinPorClave = new Map();
+    for (const capa of capas) {
+      if (!capa || String(capa.estado_capa || '').toUpperCase() !== 'ACTIVA') continue;
+      if (Number(capa.cajas_restantes || 0) <= 0) continue;
+      const cArt = this._normalizar_(capa.codigo_articulo);
+      const cEnv = this._normalizar_(capa.codigo_envase);
+      if (cArt !== oArt && !cArt.includes(oArt)) continue;
+      const clave = `${cArt}|${cEnv}`;
+      const f = String(capa.fecha_capa || '');
+      if (!fechaMinPorClave.has(clave) || f < fechaMinPorClave.get(clave)) {
+        fechaMinPorClave.set(clave, f);
+      }
+    }
+    const resultados = [];
+    for (const clave of Object.keys(stock)) {
+      const disp = Math.max(0, Number(stock[clave] || 0));
+      if (disp <= 0) continue;
+      const sep = clave.indexOf('|');
+      const cArt = sep >= 0 ? clave.slice(0, sep) : clave;
+      const cEnv = sep >= 0 ? clave.slice(sep + 1) : '';
+      if (cArt !== oArt && !cArt.includes(oArt)) continue;
+      resultados.push({
+        articulo: cArt,
+        envase: cEnv,
+        disponible: disp,
+        fechaMin: fechaMinPorClave.get(clave) || '9999-99-99'
+      });
+    }
+    resultados.sort((a, b) => a.fechaMin.localeCompare(b.fechaMin) || a.envase.localeCompare(b.envase));
+    return resultados;
+  }
+
   _partidaConfeccion_(fecha) {
     const m = String(fecha || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
     return m ? `CONFECCIÓN ${m[3]}/${m[2]}` : 'CONFECCIÓN';
@@ -752,14 +852,22 @@ class ImportacionService {
 
   /**
    * Aplica las líneas OK de un documento sobre el estado en memoria (lógica compartida
-   * entre vista previa y confirmación; T-046 regla 2).
-   * Para ventas de artículos CONFECCION = BAJO_PEDIDO, lo que haya en stock se consume
-   * por FIFO y lo que falte se crea justo antes como AJUSTE + motivo CONFECCION.
+   * entre vista previa y confirmación; T-046 regla 2, T-054 punto 7, T-055 parte B).
+   *
+   * - Modo FIJO: descuenta los orígenes por prioridad y FIFO (`AJUSTE -1 A_CONFECCION`),
+   *   crea `AJUSTE +1 CONFECCION` del destino y aplica la venta. Si los orígenes no llegan,
+   *   consume lo que haya y genera una confección pendiente de origen por lo sin cubrir.
+   * - Modo PREGUNTAR (y compatibilidad `CONFECCION = BAJO_PEDIDO`): crea el destino y
+   *   genera una confección pendiente de origen por lo faltante.
+   * - Modo EQUIVALENTE: consume del envase facturado y el resto 1:1 del envase equivalente
+   *   con `observaciones = FACTURADO_COMO:<envase>`, sin crear nada de la nada.
+   * - Sin clonado por línea (T-055 F4): `aplicarMovimiento` devuelve un estado nuevo sin
+   *   mutar el anterior, así que basta guardar la referencia `estadoAntesLinea = estado`.
    *
    * @private
    */
   _aplicarDocumentoEnMemoria_(estadoInicial, documento, ctx) {
-    let estado = this._clonarEstado_(estadoInicial);
+    let estado = estadoInicial;
     const tipoDoc = documento.tipoDoc === 'ENTRADA' ? 'ENTRADA' : 'SALIDA';
     const serie = String(documento.serie || '').trim();
     const numero = String(documento.numero || '').trim();
@@ -770,6 +878,8 @@ class ImportacionService {
     const lineasOk = Array.isArray(documento.lineasOk) ? documento.lineasOk : [];
     const movimientosDocumento = [];
     const confeccionadoDocumento = [];
+    const confeccionesPendientesDocumento = [];
+    const recetasAplicadasDocumento = [];
     const lineasAplicadas = [];
     const lineasSinStock = [];
 
@@ -783,15 +893,231 @@ class ImportacionService {
         ? String(linea.linea).trim()
         : String(i + 1);
       const fechaLinea = linea.fecha || documento.fecha || '';
-      const estadoAntesLinea = this._clonarEstado_(estado);
+      const estadoAntesLinea = estado;
       const movsLinea = [];
       const confsLinea = [];
+      const pendConfLinea = [];
+      const recetasLinea = [];
+      const kgLinea = (linea.kg !== undefined && linea.kg !== null && linea.kg !== '')
+        ? Number(linea.kg)
+        : '';
 
-      if (!esEntrada && this._esBajoPedido_(linea.articulo, linea.envase)) {
-        const claveStock = `${this._normalizar_(linea.articulo)}|${this._normalizar_(linea.envase)}`;
+      const destArt = this._normalizar_(linea.articulo);
+      const destEnv = this._normalizar_(linea.envase);
+      const claveStock = `${destArt}|${destEnv}`;
+      const receta = !esEntrada ? this._obtenerReceta_(linea.articulo, linea.envase, fechaLinea) : null;
+
+      if (!esEntrada && receta) {
         const disponible = Math.max(0, Number(estado.stock[claveStock] || 0));
         const faltan = Math.max(0, cajas - disponible);
-        if (faltan > 0) {
+
+        if (receta.modo === 'EQUIVALENTE' && faltan > 0) {
+          const origEq = Array.isArray(receta.origenes) && receta.origenes[0] ? receta.origenes[0] : null;
+          if (!origEq || !origEq.envase) {
+            estado = estadoAntesLinea;
+            lineasSinStock.push(linea);
+            continue;
+          }
+          const origArt = this._normalizar_(origEq.articulo || destArt);
+          const origEnv = this._normalizar_(origEq.envase);
+          const dispOrig = Math.max(0, Number(estado.stock[`${origArt}|${origEnv}`] || 0));
+
+          if (disponible + dispOrig < cajas) {
+            estado = estadoAntesLinea;
+            lineasSinStock.push(linea);
+            continue;
+          }
+
+          let falloEq = false;
+          if (disponible > 0) {
+            const seqSal1 = ctx.nextSeq();
+            const kgParte1 = kgLinea !== '' && cajas > 0 ? Math.round((kgLinea * disponible / cajas) * 1000) / 1000 : '';
+            const movSal1 = {
+              id_movimiento: simulado ? `SIM-MOV-${seqSal1}` : this._nuevoId_('MOV'),
+              fecha_hora: ahora,
+              tipo_movimiento: 'SALIDA',
+              id_documento_ref: docId,
+              documento_ref: `${serie}/${numero}`,
+              codigo_articulo: linea.articulo,
+              codigo_envase: linea.envase,
+              cajas: disponible,
+              signo: -1,
+              partida_origen: linea.partida || '',
+              motivo_ajuste: '',
+              usuario,
+              observaciones: '',
+              estado: 'CONFIRMADO',
+              fecha_negocio: fechaLinea,
+              entidad_nombre: String(linea.entidad || '').trim(),
+              secuencia: '',
+              origen_dato: 'CSV',
+              kg_informativo: kgParte1,
+              id_movimiento_ref: '',
+              id_capa_objetivo: '',
+              id_capa_creada: ''
+            };
+            const res1 = this.movementService._aplicar(estado, movSal1);
+            if (!res1.ok) {
+              if (res1.errorCode === 'STOCK_INSUFICIENTE') {
+                falloEq = true;
+              } else {
+                throw new Error(`Error inesperado al aplicar la línea ${numLinea} de ${serie}/${numero}: ${res1.error}`);
+              }
+            } else {
+              estado = res1.estado;
+              movsLinea.push(movSal1);
+            }
+          }
+
+          if (!falloEq) {
+            const seqSal2 = ctx.nextSeq();
+            const kgParte2 = kgLinea !== '' && cajas > 0
+              ? (disponible > 0 ? Math.round((kgLinea - (Math.round((kgLinea * disponible / cajas) * 1000) / 1000)) * 1000) / 1000 : kgLinea)
+              : '';
+            const movSal2 = {
+              id_movimiento: simulado ? `SIM-MOV-${seqSal2}` : this._nuevoId_('MOV'),
+              fecha_hora: ahora,
+              tipo_movimiento: 'SALIDA',
+              id_documento_ref: docId,
+              documento_ref: `${serie}/${numero}`,
+              codigo_articulo: origArt,
+              codigo_envase: origEnv,
+              cajas: faltan,
+              signo: -1,
+              partida_origen: linea.partida || '',
+              motivo_ajuste: '',
+              usuario,
+              observaciones: `FACTURADO_COMO:${destEnv}`,
+              estado: 'CONFIRMADO',
+              fecha_negocio: fechaLinea,
+              entidad_nombre: String(linea.entidad || '').trim(),
+              secuencia: '',
+              origen_dato: 'CSV',
+              kg_informativo: kgParte2,
+              id_movimiento_ref: '',
+              id_capa_objetivo: '',
+              id_capa_creada: ''
+            };
+            const res2 = this.movementService._aplicar(estado, movSal2);
+            if (!res2.ok) {
+              if (res2.errorCode === 'STOCK_INSUFICIENTE') {
+                falloEq = true;
+              } else {
+                throw new Error(`Error inesperado al aplicar equivalente en la línea ${numLinea} de ${serie}/${numero}: ${res2.error}`);
+              }
+            } else {
+              estado = res2.estado;
+              movsLinea.push(movSal2);
+            }
+          }
+
+          if (falloEq) {
+            estado = estadoAntesLinea;
+            lineasSinStock.push(linea);
+            continue;
+          }
+
+          const textoEq = `${faltan} ${this._nombreLegible_(destArt)} facturadas en ${this._nombreLegible_(destEnv)} → descontadas de ${this._nombreLegible_(origEnv)}`;
+          recetasLinea.push({
+            tipo: 'EQUIVALENTE',
+            id_receta: receta.id_receta,
+            destino_articulo: destArt,
+            destino_envase: destEnv,
+            origen_articulo: origArt,
+            origen_envase: origEnv,
+            cajas: faltan,
+            texto: textoEq
+          });
+
+          for (const m of movsLinea) movimientosDocumento.push(m);
+          for (const r of recetasLinea) recetasAplicadasDocumento.push(r);
+          lineasAplicadas.push(linea);
+          continue;
+        }
+
+        if ((receta.modo === 'FIJO' || receta.modo === 'PREGUNTAR') && faltan > 0) {
+          const rendimiento = Number(receta.rendimiento || 1) > 0 ? Number(receta.rendimiento || 1) : 1;
+          let sinCubrir = faltan;
+
+          if (receta.modo === 'FIJO') {
+            const necesariasOrigen = Math.ceil(faltan / rendimiento);
+            let restanteOrigen = necesariasOrigen;
+            let consumidoOrigen = 0;
+            const consumosOrigenDetalle = [];
+            const origenesOrdenados = (Array.isArray(receta.origenes) ? receta.origenes.slice() : [])
+              .sort((a, b) => (Number(a.prioridad || 999) - Number(b.prioridad || 999)));
+
+            for (const origSpec of origenesOrdenados) {
+              if (restanteOrigen <= 0) break;
+              const disponibles = this._origenesDisponiblesEnEstado_(estado, origSpec);
+              for (const dispItem of disponibles) {
+                if (restanteOrigen <= 0) break;
+                const aConsumir = Math.min(restanteOrigen, dispItem.disponible);
+                if (aConsumir <= 0) continue;
+                const seqOrig = ctx.nextSeq();
+                const movOrig = {
+                  id_movimiento: simulado ? `SIM-MOV-ACONF-${seqOrig}` : this._nuevoId_('MOV'),
+                  fecha_hora: ahora,
+                  tipo_movimiento: 'AJUSTE',
+                  id_documento_ref: docId,
+                  documento_ref: `${serie}/${numero}`,
+                  codigo_articulo: dispItem.articulo,
+                  codigo_envase: dispItem.envase,
+                  cajas: aConsumir,
+                  signo: -1,
+                  partida_origen: '',
+                  motivo_ajuste: 'A_CONFECCION',
+                  usuario,
+                  observaciones: `RECETA:${receta.id_receta};DOC:${serie}/${numero};DESTINO:${destArt}|${destEnv};CONFECCION:${faltan}`,
+                  estado: 'CONFIRMADO',
+                  fecha_negocio: fechaLinea,
+                  entidad_nombre: '',
+                  secuencia: '',
+                  origen_dato: 'CSV',
+                  kg_informativo: '',
+                  id_movimiento_ref: '',
+                  id_capa_objetivo: '',
+                  id_capa_creada: ''
+                };
+                const resOrig = this.movementService._aplicar(estado, movOrig);
+                if (!resOrig.ok) {
+                  throw new Error(`Error inesperado al descontar origen de receta en la línea ${numLinea} de ${serie}/${numero}: ${resOrig.error}`);
+                }
+                estado = resOrig.estado;
+                movsLinea.push(movOrig);
+                consumidoOrigen += aConsumir;
+                restanteOrigen -= aConsumir;
+                consumosOrigenDetalle.push({
+                  articulo: dispItem.articulo,
+                  envase: dispItem.envase,
+                  cajas: aConsumir
+                });
+              }
+            }
+
+            sinCubrir = Math.max(0, faltan - Math.floor(consumidoOrigen * rendimiento + 1e-9));
+
+            if (consumosOrigenDetalle.length > 0) {
+              const origTxt = consumosOrigenDetalle
+                .map(c => `${c.cajas} ${this._nombreLegible_(c.articulo)}`)
+                .join(' + ');
+              const destCubiertas = Math.min(faltan, Math.floor(consumidoOrigen * rendimiento + 1e-9));
+              const cajasTexto = sinCubrir === 0 ? faltan : destCubiertas;
+              const textoFijo = `${cajasTexto} ${this._nombreLegible_(destArt)} ← ${origTxt} (receta, rendimiento ${this._formatearRendimiento_(rendimiento)})`;
+              recetasLinea.push({
+                tipo: 'FIJO',
+                id_receta: receta.id_receta,
+                destino_articulo: destArt,
+                destino_envase: destEnv,
+                cajas: cajasTexto,
+                origenes: consumosOrigenDetalle,
+                rendimiento,
+                texto: textoFijo
+              });
+            }
+          }
+
+          // Crear AJUSTE +1 CONFECCION del destino (faltan)
           const seqConf = ctx.nextSeq();
           const movConf = {
             id_movimiento: simulado ? `SIM-MOV-CONF-${seqConf}` : this._nuevoId_('MOV'),
@@ -824,19 +1150,44 @@ class ImportacionService {
           estado = resConf.estado;
           movsLinea.push(movConf);
           confsLinea.push({
-            articulo: this._normalizar_(linea.articulo),
-            envase: this._normalizar_(linea.envase),
+            articulo: destArt,
+            envase: destEnv,
             cajas: faltan,
             serie,
             numero,
             linea: numLinea
           });
+
+          if (sinCubrir > 0) {
+            const seqCp = ctx.nextSeq();
+            pendConfLinea.push({
+              id: simulado ? `SIM-CP-${seqCp}` : this._nuevoId_('CPEND'),
+              fecha: fechaLinea,
+              destino_articulo: destArt,
+              destino_envase: destEnv,
+              cajas: sinCubrir,
+              id_receta: receta.id_receta || '',
+              documento_ref: `${serie}/${numero}`,
+              candidatos: JSON.stringify(Array.isArray(receta.origenes) ? receta.origenes : []),
+              estado: 'PENDIENTE',
+              resuelta_por: '',
+              resuelta_en: '',
+              ids_movimientos: '',
+              nota: ''
+            });
+            const textoPreg = `${sinCubrir} ${this._nombreLegible_(destArt)} sin origen: se preguntará en el cierre`;
+            recetasLinea.push({
+              tipo: 'PREGUNTAR',
+              id_receta: receta.id_receta,
+              destino_articulo: destArt,
+              destino_envase: destEnv,
+              cajas: sinCubrir,
+              texto: textoPreg
+            });
+          }
         }
       }
 
-      const kgLinea = (linea.kg !== undefined && linea.kg !== null && linea.kg !== '')
-        ? Number(linea.kg)
-        : '';
       const seqMov = ctx.nextSeq();
       const mov = {
         id_movimiento: simulado ? `SIM-MOV-${seqMov}` : this._nuevoId_('MOV'),
@@ -876,6 +1227,8 @@ class ImportacionService {
       movsLinea.push(mov);
       for (const m of movsLinea) movimientosDocumento.push(m);
       for (const c of confsLinea) confeccionadoDocumento.push(c);
+      for (const cp of pendConfLinea) confeccionesPendientesDocumento.push(cp);
+      for (const r of recetasLinea) recetasAplicadasDocumento.push(r);
       lineasAplicadas.push(linea);
     }
 
@@ -889,6 +1242,8 @@ class ImportacionService {
       estado,
       movimientos: movimientosDocumento,
       confeccionado: confeccionadoDocumento,
+      confeccionesPendientes: confeccionesPendientesDocumento,
+      recetasAplicadas: recetasAplicadasDocumento,
       lineasAplicadas,
       lineasSinStock
     };
@@ -921,6 +1276,8 @@ class ImportacionService {
       const generatedDocs = [];
       const generatedPendientes = [];
       const generatedConfecciones = [];
+      const generatedConfeccionesPendientes = [];
+      const generatedRecetas = [];
       const resultados = [];
       let nuevos = 0;
       let saltados = 0;
@@ -1058,6 +1415,8 @@ class ImportacionService {
         estado = aplicacion.estado;
         for (const mov of aplicacion.movimientos) generatedMovements.push(mov);
         for (const conf of aplicacion.confeccionado) generatedConfecciones.push(conf);
+        for (const cp of (aplicacion.confeccionesPendientes || [])) generatedConfeccionesPendientes.push(cp);
+        for (const rec of (aplicacion.recetasAplicadas || [])) generatedRecetas.push(rec);
         for (const linea of aplicacion.lineasSinStock) {
           generatedPendientes.push(crearPendiente(linea, documento, tipoDoc, 'STOCK_INSUFICIENTE'));
         }
@@ -1125,6 +1484,10 @@ class ImportacionService {
         importaciones: importaciones ? { records: importaciones } : null
       });
 
+      if (generatedConfeccionesPendientes.length > 0 && this.repo && typeof this.repo.appendConfeccionesPendientes === 'function') {
+        this.repo.appendConfeccionesPendientes(generatedConfeccionesPendientes);
+      }
+
       return {
         success: true,
         status: generatedMovements.length > 0 ? 'CONFIRMADO' : 'SIN_MOVIMIENTOS',
@@ -1132,6 +1495,8 @@ class ImportacionService {
         movimientosGenerados: generatedMovements.map(m => m.id_movimiento),
         pendientesGenerados: generatedPendientes.length,
         confeccionado: generatedConfecciones,
+        confeccionesPendientes: generatedConfeccionesPendientes,
+        recetasAplicadas: generatedRecetas,
         conteos: {
           nuevos,
           saltados,
@@ -1385,6 +1750,7 @@ class ImportacionService {
     let estado = this.movementService._cargarEstado().estado;
     let secuencia = 0;
     const confeccionesPrev = [];
+    const recetasPrev = [];
     const totalCajas = (arr) => (Array.isArray(arr) ? arr : [])
       .reduce((acc, l) => acc + Math.abs(Number(l && l.cajas) || 0), 0);
 
@@ -1395,7 +1761,9 @@ class ImportacionService {
       const clasificacion = this._estadoDocumento_(documento, documentosExistentes);
       let estadoDocumento = clasificacion.estado;
       let confeccionadoDoc = [];
+      let recetasDoc = [];
       let cajasAplicadasDoc = null;
+      let lineasAplicadasDoc = 0;
       let lineasSinStockDoc = 0;
 
       if (!clasificacion.existente) {
@@ -1416,28 +1784,37 @@ class ImportacionService {
           if (aplicacion.faltaStock) {
             estadoDocumento = 'STOCK_INSUFICIENTE';
             cajasAplicadasDoc = 0;
+            lineasAplicadasDoc = 0;
             lineasSinStockDoc = aplicacion.lineasSinStock.length;
           } else if (aplicacion.parcial) {
             estado = aplicacion.estado;
             estadoDocumento = 'CONFIRMADO_PARCIAL';
             cajasAplicadasDoc = totalCajas(aplicacion.lineasAplicadas);
+            lineasAplicadasDoc = aplicacion.lineasAplicadas.length;
             lineasSinStockDoc = aplicacion.lineasSinStock.length;
             confeccionadoDoc = aplicacion.confeccionado;
+            recetasDoc = aplicacion.recetasAplicadas || [];
             for (const item of confeccionadoDoc) confeccionesPrev.push(item);
+            for (const rec of recetasDoc) recetasPrev.push(rec);
           } else {
             estado = aplicacion.estado;
             estadoDocumento = 'NUEVO';
             cajasAplicadasDoc = totalCajas(aplicacion.lineasAplicadas);
+            lineasAplicadasDoc = aplicacion.lineasAplicadas.length;
             confeccionadoDoc = aplicacion.confeccionado;
+            recetasDoc = aplicacion.recetasAplicadas || [];
             for (const item of confeccionadoDoc) confeccionesPrev.push(item);
+            for (const rec of recetasDoc) recetasPrev.push(rec);
           }
         }
       }
 
       const resDoc = this._resultadoDocumento_(documento, estadoDocumento, clasificacion.existente);
       if (cajasAplicadasDoc !== null) resDoc.cajasAplicadas = cajasAplicadasDoc;
+      if (lineasAplicadasDoc > 0) resDoc.lineasAplicadas = lineasAplicadasDoc;
       if (lineasSinStockDoc > 0) resDoc.lineasSinStock = lineasSinStockDoc;
       if (confeccionadoDoc.length > 0) resDoc.confeccionado = confeccionadoDoc;
+      if (recetasDoc.length > 0) resDoc.recetasAplicadas = recetasDoc;
       return resDoc;
     });
 
@@ -1502,6 +1879,8 @@ class ImportacionService {
       avisoFechaManana,
       confeccionado: resumenConfeccion.lista,
       confeccionadoTexto: resumenConfeccion.texto,
+      recetasAplicadas: recetasPrev,
+      recetasLineas: recetasPrev.map(r => r.texto),
       documentosFechaEntrega: docsFechaEntrega,
       fechaEntregaTexto,
       fechaEntregaDetalle,
@@ -1638,6 +2017,8 @@ class ImportacionService {
 
     const resultadosPorClave = new Map();
     const confeccionesConfirmadas = [];
+    const confeccionesPendientesConfirmadas = [];
+    const recetasConfirmadas = [];
     const opciones = {
       hash,
       idImportacion: importacion.id_importacion,
@@ -1659,14 +2040,14 @@ class ImportacionService {
         importacion.estado = esUltimo ? 'CONFIRMADA' : 'EN_CURSO';
         importacion.ultimo_tramo = tramo;
 
-        // T-054 punto 7: las salidas con varias líneas, bajo pedido o día de carga
-        // se aplican línea a línea sobre las primitivas del motor sin cambiar MovementService.
+        // T-054 punto 7 y T-055 parte B: las salidas con varias líneas, recetas, bajo pedido
+        // o día de carga se aplican línea a línea sobre las primitivas del motor sin cambiar MovementService.
         const requiereParcialOConfeccion = lote.some(doc => {
           if (doc.tipoDoc !== 'SALIDA') return false;
           if (doc.fechaEntregaAjustada) return true;
           const lineasOk = Array.isArray(doc.lineasOk) ? doc.lineasOk : [];
           if (lineasOk.length > 1) return true;
-          return lineasOk.some(linea => this._esBajoPedido_(linea.articulo, linea.envase));
+          return lineasOk.some(linea => Boolean(this._obtenerReceta_(linea.articulo, linea.envase, linea.fecha || doc.fecha || '')));
         });
         const res = requiereParcialOConfeccion
           ? this._aplicarLoteConConfeccion_(lote, usuario, opciones)
@@ -1674,6 +2055,12 @@ class ImportacionService {
         (res.documentos || []).forEach(doc => resultadosPorClave.set(doc.clave, doc));
         if (Array.isArray(res.confeccionado)) {
           for (const item of res.confeccionado) confeccionesConfirmadas.push(item);
+        }
+        if (Array.isArray(res.confeccionesPendientes)) {
+          for (const cp of res.confeccionesPendientes) confeccionesPendientesConfirmadas.push(cp);
+        }
+        if (Array.isArray(res.recetasAplicadas)) {
+          for (const rec of res.recetasAplicadas) recetasConfirmadas.push(rec);
         }
       }
     }
@@ -1825,6 +2212,9 @@ class ImportacionService {
       documentos: documentosResultado,
       confeccionado: resumenConfeccion.lista,
       confeccionadoTexto: resumenConfeccion.texto,
+      confeccionesPendientes: confeccionesPendientesConfirmadas,
+      recetasAplicadas: recetasConfirmadas,
+      recetasLineas: recetasConfirmadas.map(r => r.texto),
       documentosFechaEntrega: docsFechaEntregaConf,
       fechaEntregaTexto: this._textoFechaEntrega_(docsFechaEntregaConf),
       tramos: Number(importacion.ultimo_tramo || 0),

@@ -15,6 +15,9 @@
 const PENDIENTES_LIBRO_NODE = typeof module !== 'undefined' && module.exports
   ? require('../Libro')
   : null;
+const PENDIENTES_RECETAS_NODE = typeof module !== 'undefined' && module.exports
+  ? require('../Recetas')
+  : null;
 
 class PendientesService {
   /**
@@ -53,6 +56,20 @@ class PendientesService {
         config: options.configCatalogo || options.config || null
       })
       : null);
+
+    const RecetasClass = (typeof RecetasService !== 'undefined')
+      ? RecetasService
+      : (PENDIENTES_RECETAS_NODE ? PENDIENTES_RECETAS_NODE.RecetasService : null);
+    this.recetasService = options.recetasService !== undefined
+      ? options.recetasService
+      : (RecetasClass
+        ? new RecetasClass({
+          repository: this.repo,
+          catalogoService: this.catalogoService,
+          movementService: this.movementService,
+          lockService: options.lockService
+        })
+        : null);
   }
 
   _nuevoId_(prefijo) {
@@ -106,6 +123,33 @@ class PendientesService {
       return Boolean(res && res.atributos && res.atributos.CONFECCION === 'BAJO_PEDIDO');
     }
     return false;
+  }
+
+  _obtenerReceta_(articulo, envase, fecha) {
+    if (this.recetasService && typeof this.recetasService.obtenerReceta === 'function') {
+      return this.recetasService.obtenerReceta(articulo, envase, fecha);
+    }
+    if (this._esBajoPedido_(articulo, envase)) {
+      const cfg = this.catalogoService && typeof this.catalogoService.obtenerConfigBajoPedido === 'function'
+        ? this.catalogoService.obtenerConfigBajoPedido(articulo, envase)
+        : { origenes: [] };
+      const origenes = (Array.isArray(cfg && cfg.origenes) ? cfg.origenes : []).map((o, idx) => ({
+        articulo: this._normalizar_(o && o.articulo),
+        envase: this._normalizar_(o && o.envase),
+        prioridad: idx + 1
+      })).filter(o => o.articulo);
+      return {
+        id_receta: 'BAJO_PEDIDO',
+        destino_articulo: this._normalizar_(articulo),
+        destino_envase: this._normalizar_(envase),
+        modo: 'PREGUNTAR',
+        origenes,
+        rendimiento: 1,
+        activa: true,
+        desde: ''
+      };
+    }
+    return null;
   }
 
   _partidaConfeccion_(fecha) {
@@ -294,6 +338,7 @@ class PendientesService {
       let movimientosExistentes = null;
       let documentosExistentes = null;
       const generatedMovements = [];
+      const generatedConfeccionesPendientes = [];
       const aplicadasPorClave = new Set();
 
       if (gruposOrdenados.length > 0 || docsAfectados.size > 0) {
@@ -336,15 +381,156 @@ class PendientesService {
                 ? String(fila.linea).trim()
                 : String(idxItem + 1);
 
-              const estadoAntesLinea = this._clonarEstado_(estado);
+              const estadoAntesLinea = estado;
               const movsLinea = [];
+              const pendConfLinea = [];
+              const destArt = this._normalizar_(fila.articulo);
+              const destEnv = this._normalizar_(fila.envase);
+              const claveStock = `${destArt}|${destEnv}`;
+              const receta = !esEntrada ? this._obtenerReceta_(fila.articulo, fila.envase, fechaLinea) : null;
+              const kgLinea = (fila.kg !== undefined && fila.kg !== null && fila.kg !== '')
+                ? Number(fila.kg)
+                : '';
 
-              // T-046: al reintentar pendientes de artículos bajo pedido, confeccionar lo que falte
-              if (!esEntrada && this._esBajoPedido_(fila.articulo, fila.envase)) {
-                const claveStock = `${this._normalizar_(fila.articulo)}|${this._normalizar_(fila.envase)}`;
+              if (!esEntrada && receta) {
                 const disponible = Math.max(0, Number(estado.stock[claveStock] || 0));
                 const faltan = Math.max(0, cajasLinea - disponible);
-                if (faltan > 0) {
+
+                if (receta.modo === 'EQUIVALENTE' && faltan > 0) {
+                  const origEq = Array.isArray(receta.origenes) && receta.origenes[0] ? receta.origenes[0] : null;
+                  const origArt = origEq ? this._normalizar_(origEq.articulo || destArt) : '';
+                  const origEnv = origEq ? this._normalizar_(origEq.envase) : '';
+                  const dispOrig = (origArt && origEnv) ? Math.max(0, Number(estado.stock[`${origArt}|${origEnv}`] || 0)) : 0;
+                  if (!origEnv || (disponible + dispOrig) < cajasLinea) {
+                    estado = estadoAntesLinea;
+                    itemsRestantes.push(item);
+                    continue;
+                  }
+                  let falloEq = false;
+                  if (disponible > 0) {
+                    const movEq1 = {
+                      id_movimiento: this._nuevoId_('MOV'),
+                      fecha_hora: ahoraIso,
+                      tipo_movimiento: 'SALIDA',
+                      id_documento_ref: docId,
+                      documento_ref: `${grupo.serie}/${grupo.numero}`,
+                      codigo_articulo: fila.articulo,
+                      codigo_envase: fila.envase,
+                      cajas: disponible,
+                      signo: -1,
+                      partida_origen: '',
+                      motivo_ajuste: '',
+                      usuario: usuario || 'SISTEMA',
+                      observaciones: '',
+                      estado: 'CONFIRMADO',
+                      fecha_negocio: fechaLinea,
+                      entidad_nombre: String(fila.entidad || grupo.entidad || '').trim(),
+                      secuencia: '',
+                      origen_dato: 'CSV',
+                      kg_informativo: '',
+                      id_movimiento_ref: '',
+                      id_capa_objetivo: '',
+                      id_capa_creada: ''
+                    };
+                    const resEq1 = this.movementService._aplicar(estado, movEq1);
+                    if (!resEq1.ok) { falloEq = true; } else { estado = resEq1.estado; movsLinea.push(movEq1); }
+                  }
+                  if (!falloEq) {
+                    const movEq2 = {
+                      id_movimiento: this._nuevoId_('MOV'),
+                      fecha_hora: ahoraIso,
+                      tipo_movimiento: 'SALIDA',
+                      id_documento_ref: docId,
+                      documento_ref: `${grupo.serie}/${grupo.numero}`,
+                      codigo_articulo: origArt,
+                      codigo_envase: origEnv,
+                      cajas: faltan,
+                      signo: -1,
+                      partida_origen: '',
+                      motivo_ajuste: '',
+                      usuario: usuario || 'SISTEMA',
+                      observaciones: `FACTURADO_COMO:${destEnv}`,
+                      estado: 'CONFIRMADO',
+                      fecha_negocio: fechaLinea,
+                      entidad_nombre: String(fila.entidad || grupo.entidad || '').trim(),
+                      secuencia: '',
+                      origen_dato: 'CSV',
+                      kg_informativo: kgLinea,
+                      id_movimiento_ref: '',
+                      id_capa_objetivo: '',
+                      id_capa_creada: ''
+                    };
+                    const resEq2 = this.movementService._aplicar(estado, movEq2);
+                    if (!resEq2.ok) { falloEq = true; } else { estado = resEq2.estado; movsLinea.push(movEq2); }
+                  }
+                  if (falloEq) {
+                    estado = estadoAntesLinea;
+                    itemsRestantes.push(item);
+                    continue;
+                  }
+                  huboAplicados = true;
+                  for (const m of movsLinea) generatedMovements.push(m);
+                  fila.estado = 'APLICADA';
+                  fila.fecha_resolucion = ahoraIso;
+                  aplicados[motivo] = (aplicados[motivo] || 0) + 1;
+                  pendientesModificadas = true;
+                  docsAfectados.add(grupo.clave);
+                  aplicadasPorClave.add(grupo.clave);
+                  continue;
+                }
+
+                if ((receta.modo === 'FIJO' || receta.modo === 'PREGUNTAR') && faltan > 0) {
+                  const rendimiento = Number(receta.rendimiento || 1) > 0 ? Number(receta.rendimiento || 1) : 1;
+                  let sinCubrir = faltan;
+                  if (receta.modo === 'FIJO') {
+                    let restanteOrigen = Math.ceil(faltan / rendimiento);
+                    let consumidoOrigen = 0;
+                    const origs = (Array.isArray(receta.origenes) ? receta.origenes.slice() : [])
+                      .sort((a, b) => Number(a.prioridad || 999) - Number(b.prioridad || 999));
+                    for (const orig of origs) {
+                      if (restanteOrigen <= 0) break;
+                      const oArt = this._normalizar_(orig.articulo);
+                      const oEnv = this._normalizar_(orig.envase);
+                      if (!oArt || !oEnv) continue;
+                      const dispO = Math.max(0, Number(estado.stock[`${oArt}|${oEnv}`] || 0));
+                      const aCons = Math.min(restanteOrigen, dispO);
+                      if (aCons <= 0) continue;
+                      const movOrig = {
+                        id_movimiento: this._nuevoId_('MOV'),
+                        fecha_hora: ahoraIso,
+                        tipo_movimiento: 'AJUSTE',
+                        id_documento_ref: docId,
+                        documento_ref: `${grupo.serie}/${grupo.numero}`,
+                        codigo_articulo: oArt,
+                        codigo_envase: oEnv,
+                        cajas: aCons,
+                        signo: -1,
+                        partida_origen: '',
+                        motivo_ajuste: 'A_CONFECCION',
+                        usuario: usuario || 'SISTEMA',
+                        observaciones: `RECETA:${receta.id_receta};DOC:${grupo.serie}/${grupo.numero};DESTINO:${destArt}|${destEnv};CONFECCION:${faltan}`,
+                        estado: 'CONFIRMADO',
+                        fecha_negocio: fechaLinea,
+                        entidad_nombre: '',
+                        secuencia: '',
+                        origen_dato: 'CSV',
+                        kg_informativo: '',
+                        id_movimiento_ref: '',
+                        id_capa_objetivo: '',
+                        id_capa_creada: ''
+                      };
+                      const resOrig = this.movementService._aplicar(estado, movOrig);
+                      if (!resOrig.ok) {
+                        throw new Error(`Error inesperado al descontar origen de receta en pendiente: ${resOrig.error}`);
+                      }
+                      estado = resOrig.estado;
+                      movsLinea.push(movOrig);
+                      consumidoOrigen += aCons;
+                      restanteOrigen -= aCons;
+                    }
+                    sinCubrir = Math.max(0, faltan - Math.floor(consumidoOrigen * rendimiento + 1e-9));
+                  }
+
                   const movConf = {
                     id_movimiento: this._nuevoId_('MOV'),
                     fecha_hora: ahoraIso,
@@ -377,12 +563,27 @@ class PendientesService {
                   }
                   estado = resConf.estado;
                   movsLinea.push(movConf);
+
+                  if (sinCubrir > 0) {
+                    pendConfLinea.push({
+                      id: this._nuevoId_('CPEND'),
+                      fecha: fechaLinea,
+                      destino_articulo: destArt,
+                      destino_envase: destEnv,
+                      cajas: sinCubrir,
+                      id_receta: receta.id_receta || '',
+                      documento_ref: `${grupo.serie}/${grupo.numero}`,
+                      candidatos: JSON.stringify(Array.isArray(receta.origenes) ? receta.origenes : []),
+                      estado: 'PENDIENTE',
+                      resuelta_por: '',
+                      resuelta_en: '',
+                      ids_movimientos: '',
+                      nota: ''
+                    });
+                  }
                 }
               }
 
-              const kgLinea = (fila.kg !== undefined && fila.kg !== null && fila.kg !== '')
-                ? Number(fila.kg)
-                : '';
               const mov = {
                 id_movimiento: this._nuevoId_('MOV'),
                 fecha_hora: ahoraIso,
@@ -424,6 +625,7 @@ class PendientesService {
 
               huboAplicados = true;
               for (const m of movsLinea) generatedMovements.push(m);
+              for (const cp of pendConfLinea) generatedConfeccionesPendientes.push(cp);
               fila.estado = 'APLICADA';
               fila.fecha_resolucion = ahoraIso;
               aplicados[motivo] = (aplicados[motivo] || 0) + 1;
@@ -510,6 +712,10 @@ class PendientesService {
 
       if (pendientesModificadas && this.repo && typeof this.repo.savePendientes === 'function') {
         this.repo.savePendientes(todasPendientes);
+      }
+
+      if (generatedConfeccionesPendientes.length > 0 && this.repo && typeof this.repo.appendConfeccionesPendientes === 'function') {
+        this.repo.appendConfeccionesPendientes(generatedConfeccionesPendientes);
       }
 
       const totalAplicados = Object.values(aplicados).reduce((acc, n) => acc + n, 0);
