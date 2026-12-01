@@ -3326,6 +3326,256 @@ function apiDeshacerDescuadre(idConfirmacion, options = {}) {
   return _resolveDescuadreService_(options).deshacerConfirmacion(idConfirmacion, user);
 }
 
+/**
+ * Cambia el día de carga (`dia_carga`) de un albarán ya importado en DOCUMENTOS (T-054 punto 6).
+ * No reescribe movimientos ni toca el FIFO; deja constancia en LOG_OPERACIONES.
+ * Categoría: ESCRITURA (rol mínimo ADMIN).
+ *
+ * @param {string} serie
+ * @param {string|number} numero
+ * @param {string|Date} dia
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function apiCambiarDiaCarga(serie, numero, dia, options = {}) {
+  exigirSesionApi_();
+  if (rolActual_() !== 'ADMIN') {
+    throw new Error('Operación reservada al administrador');
+  }
+
+  const opts = options && typeof options === 'object' ? options : {};
+  const serieLimpia = String(serie === null || serie === undefined ? '' : serie).trim();
+  const numeroLimpio = String(numero === null || numero === undefined ? '' : numero).trim();
+  if (!serieLimpia || !numeroLimpio) {
+    throw new Error('Se requieren serie y número del albarán.');
+  }
+
+  const normFecha = typeof normalizarFechaNegocio === 'function'
+    ? normalizarFechaNegocio
+    : (typeof require !== 'undefined' ? require('./Fechas').normalizarFechaNegocio : null);
+  const diaCanonico = normFecha ? normFecha(dia) : String(dia || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(diaCanonico)) {
+    throw new Error(`Fecha de carga no válida: '${dia}'.`);
+  }
+
+  const repo = _obtenerRepoPeticion_(opts);
+  const user = usuarioActual_(opts.session);
+  const lockSvc = opts.lockService !== undefined
+    ? opts.lockService
+    : (typeof LockService !== 'undefined' ? LockService : null);
+  const lock = lockSvc && typeof lockSvc.getScriptLock === 'function' ? lockSvc.getScriptLock() : null;
+  if (lock) lock.waitLock(30000);
+
+  try {
+    const docs = repo.getDocumentos();
+    const candidatos = docs.filter(d => (
+      d
+      && String(d.serie || '').trim().toUpperCase() === serieLimpia.toUpperCase()
+      && String(d.numero || '').trim() === numeroLimpio
+    ));
+    const doc = candidatos.find(d => String(d.tipo_documento || '').trim().toUpperCase() === 'SALIDA')
+      || candidatos[0]
+      || null;
+    if (!doc) {
+      throw new Error(`No se encontró el albarán ${serieLimpia}/${numeroLimpio} en DOCUMENTOS.`);
+    }
+
+    const diaAnterior = String(doc.dia_carga || doc.fecha_documento || '').trim();
+    doc.dia_carga = diaCanonico;
+    repo.replaceTable('DOCUMENTOS', docs);
+
+    const idFn = typeof nuevoId === 'function'
+      ? nuevoId
+      : (typeof require !== 'undefined' ? require('./Ids').nuevoId : (p => `${p}-${Date.now()}`));
+    if (typeof repo.appendLogOperacion === 'function') {
+      repo.appendLogOperacion({
+        id_log: idFn('LOG'),
+        fecha_hora: new Date().toISOString(),
+        usuario: user,
+        operacion: 'CAMBIAR_DIA_CARGA',
+        origen: diaAnterior,
+        destino: diaCanonico,
+        motivo: 'Cambio de día de carga',
+        referencia: `${doc.serie}/${doc.numero}`,
+        estado: 'OK',
+        observaciones: `id_documento=${doc.id_documento || ''}`
+      });
+    }
+
+    return {
+      success: true,
+      id_documento: doc.id_documento || '',
+      serie: doc.serie,
+      numero: doc.numero,
+      dia_anterior: diaAnterior,
+      dia_carga: diaCanonico
+    };
+  } finally {
+    if (lock && typeof lock.releaseLock === 'function') {
+      try { lock.releaseLock(); } catch (e) {}
+    }
+  }
+}
+
+/**
+ * Corrige la fecha de alta de una partida (`fecha_capa` en CAPAS_FIFO y `fecha_negocio`
+ * en el movimiento que la creó) (T-054 punto 10).
+ *
+ * Única excepción a D-022 («libro de solo añadir»): corrige únicamente la fecha de un alta
+ * mal fechada sin alterar cantidades ni consumos, rechaza si ya existen consumos anteriores
+ * a la nueva fecha y comprueba `comprobarConsistencia()` revirtiendo ambos cambios si falla.
+ *
+ * Categoría: ESCRITURA (rol mínimo ADMIN).
+ *
+ * @param {string} id_capa
+ * @param {string|Date} fecha
+ * @param {string} motivo
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function apiCorregirFechaPartida(id_capa, fecha, motivo, options = {}) {
+  exigirSesionApi_();
+  if (rolActual_() !== 'ADMIN') {
+    throw new Error('Operación reservada al administrador');
+  }
+
+  const opts = options && typeof options === 'object' ? options : {};
+  const idCapa = String(id_capa === null || id_capa === undefined ? '' : id_capa).trim();
+  const motivoLimpio = String(motivo === null || motivo === undefined ? '' : motivo).trim();
+  if (!idCapa) throw new Error('Se requiere id_capa para corregir la fecha de la partida.');
+  if (!motivoLimpio) throw new Error('El motivo es obligatorio para corregir la fecha de una partida.');
+
+  const normFecha = typeof normalizarFechaNegocio === 'function'
+    ? normalizarFechaNegocio
+    : (typeof require !== 'undefined' ? require('./Fechas').normalizarFechaNegocio : null);
+  const nuevaFecha = normFecha ? normFecha(fecha) : String(fecha || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(nuevaFecha)) {
+    throw new Error(`Fecha no válida: '${fecha}'.`);
+  }
+
+  const repo = _obtenerRepoPeticion_(opts);
+  const movService = opts.movementService || new MovementService({
+    repository: repo,
+    lockService: opts.lockService
+  });
+  const user = usuarioActual_(opts.session);
+  const lockSvc = opts.lockService !== undefined
+    ? opts.lockService
+    : (typeof LockService !== 'undefined' ? LockService : null);
+  const lock = lockSvc && typeof lockSvc.getScriptLock === 'function' ? lockSvc.getScriptLock() : null;
+  if (lock) lock.waitLock(30000);
+
+  try {
+    const capas = repo.getCapasFifo();
+    const movimientos = repo.getMovimientos();
+    const consumos = repo.getConsumosFifo();
+
+    const idxCapa = capas.findIndex(c => String(c.id_capa || '').trim() === idCapa);
+    if (idxCapa < 0) {
+      throw new Error(`No se encontró la partida '${idCapa}' en CAPAS_FIFO.`);
+    }
+    const capa = capas[idxCapa];
+
+    let idxMov = movimientos.findIndex(m => String(m.id_capa_creada || '').trim() === idCapa);
+    if (idxMov < 0 && capa.id_movimiento_entrada) {
+      idxMov = movimientos.findIndex(m => String(m.id_movimiento || '').trim() === String(capa.id_movimiento_entrada).trim());
+    }
+    if (idxMov < 0) {
+      throw new Error(`No se encontró el movimiento creador de la partida '${idCapa}'.`);
+    }
+    const movCreador = movimientos[idxMov];
+
+    const movPorId = new Map();
+    for (const m of movimientos) {
+      if (m && m.id_movimiento) movPorId.set(String(m.id_movimiento).trim(), m);
+    }
+
+    // Rechazar si la partida ya tiene consumos con fecha anterior a la nueva fecha.
+    const consumosCapa = consumos.filter(c => String(c.id_capa || '').trim() === idCapa && Number(c.cajas || 0) > 0);
+    for (const consumo of consumosCapa) {
+      const movConsumo = consumo.id_movimiento ? movPorId.get(String(consumo.id_movimiento).trim()) : null;
+      if (movConsumo && String(movConsumo.estado || '').trim().toUpperCase() === 'ANULADO') {
+        continue;
+      }
+      const rawFechaConsumo = consumo.fecha_negocio || (movConsumo ? movConsumo.fecha_negocio : '');
+      let fechaConsumo = '';
+      if (rawFechaConsumo) {
+        try {
+          fechaConsumo = normFecha ? normFecha(rawFechaConsumo) : String(rawFechaConsumo).trim().slice(0, 10);
+        } catch (e) {
+          fechaConsumo = String(rawFechaConsumo).trim().slice(0, 10);
+        }
+      }
+      if (fechaConsumo && fechaConsumo < nuevaFecha) {
+        return {
+          success: false,
+          errorCode: 'CONSUMOS_ANTERIORES',
+          error: `No se puede cambiar la fecha a ${nuevaFecha}: la partida '${idCapa}' ya tiene consumos el ${fechaConsumo}.`
+        };
+      }
+    }
+
+    const fechaCapaAnterior = String(capa.fecha_capa || '').trim();
+    const fechaMovAnterior = String(movCreador.fecha_negocio || '').trim();
+    const capasRespaldo = capas.map(c => Object.assign({}, c));
+    const movsRespaldo = movimientos.map(m => Object.assign({}, m));
+
+    // Única excepción a D-022 (libro de solo añadir): corrige fecha_capa y fecha_negocio
+    // del alta mal fechada sin cambiar cantidades.
+    capas[idxCapa].fecha_capa = nuevaFecha;
+    movimientos[idxMov].fecha_negocio = nuevaFecha;
+
+    repo.saveCapasFifo(capas);
+    repo.replaceTable('MOVIMIENTOS', movimientos);
+
+    const consistencia = movService.comprobarConsistencia();
+    if (!consistencia || consistencia.consistente !== true) {
+      repo.saveCapasFifo(capasRespaldo);
+      repo.replaceTable('MOVIMIENTOS', movsRespaldo);
+      return {
+        success: false,
+        errorCode: 'INCONSISTENCIA',
+        error: 'La corrección de fecha rompió la consistencia del libro y se ha revertido.',
+        consistencia
+      };
+    }
+
+    const idFn = typeof nuevoId === 'function'
+      ? nuevoId
+      : (typeof require !== 'undefined' ? require('./Ids').nuevoId : (p => `${p}-${Date.now()}`));
+    if (typeof repo.appendLogOperacion === 'function') {
+      repo.appendLogOperacion({
+        id_log: idFn('LOG'),
+        fecha_hora: new Date().toISOString(),
+        usuario: user,
+        operacion: 'CORREGIR_FECHA_PARTIDA',
+        codigo_articulo: capa.codigo_articulo || '',
+        codigo_envase: capa.codigo_envase || '',
+        cantidad_cajas: Number(capa.cajas_iniciales || 0),
+        origen: fechaCapaAnterior,
+        destino: nuevaFecha,
+        motivo: motivoLimpio,
+        referencia: idCapa,
+        estado: 'OK',
+        observaciones: `id_movimiento=${movCreador.id_movimiento || ''}; fecha_mov_anterior=${fechaMovAnterior}`
+      });
+    }
+
+    return {
+      success: true,
+      id_capa: idCapa,
+      id_movimiento: movCreador.id_movimiento || '',
+      fecha_anterior: fechaCapaAnterior,
+      fecha_nueva: nuevaFecha,
+      consistente: true
+    };
+  } finally {
+    if (lock && typeof lock.releaseLock === 'function') {
+      try { lock.releaseLock(); } catch (e) {}
+    }
+  }
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     initDatabase,
@@ -3460,6 +3710,8 @@ if (typeof module !== 'undefined' && module.exports) {
     apiConfirmarDescuadre,
     apiConfirmarTodasConfecciones,
     apiDeshacerDescuadre,
+    apiCambiarDiaCarga,
+    apiCorregirFechaPartida,
     apiObtenerCierre,
     apiMarcarPasoCierre,
     apiObtenerPartida,

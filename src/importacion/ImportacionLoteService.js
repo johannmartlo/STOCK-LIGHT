@@ -3,6 +3,7 @@
  * La clasificación y escritura de cada documento siguen perteneciendo a ImportacionService.
  */
 const LOTE_CRYPTO_NODE = typeof module !== 'undefined' && module.exports ? require('crypto') : null;
+const LOTE_NOMBRES_NODE = typeof module !== 'undefined' && module.exports ? require('../NombresLegibles') : null;
 
 class ImportacionLoteService {
   constructor(options = {}) {
@@ -67,6 +68,73 @@ class ImportacionLoteService {
     });
   }
 
+  _nombreLegible_(texto) {
+    if (LOTE_NOMBRES_NODE && typeof LOTE_NOMBRES_NODE.nombreLegible_ === 'function') {
+      return LOTE_NOMBRES_NODE.nombreLegible_(texto);
+    }
+    if (typeof nombreLegible_ === 'function') return nombreLegible_(texto);
+    return String(texto || '').trim();
+  }
+
+  _cajasAplicablesDoc_(doc) {
+    if (!doc) return 0;
+    if (typeof doc.cajasAplicadas === 'number' && Number.isFinite(doc.cajasAplicadas)) {
+      return doc.cajasAplicadas;
+    }
+    if (doc.resumen && typeof doc.resumen.cajasOk === 'number' && Number.isFinite(doc.resumen.cajasOk)) {
+      return doc.resumen.cajasOk;
+    }
+    const lineas = Array.isArray(doc.lineas) ? doc.lineas : [];
+    return lineas.reduce((acc, linea) => (
+      linea && linea.estado === 'OK' ? acc + Math.abs(Number(linea.cajas) || 0) : acc
+    ), 0);
+  }
+
+  _formatearAvisos_(avisosRaw) {
+    const etiquetasTipo = {
+      SIN_PAREJA_EN_VENTAS: 'Sin ventas anteriores'
+    };
+    const porTipo = new Map();
+    const textosDirectos = [];
+    const textosVistos = new Set();
+
+    for (const aviso of (Array.isArray(avisosRaw) ? avisosRaw : [])) {
+      if (!aviso) continue;
+      if (typeof aviso === 'string') {
+        const limpio = aviso.trim();
+        if (limpio && !textosVistos.has(limpio)) {
+          textosVistos.add(limpio);
+          textosDirectos.push(limpio);
+        }
+        continue;
+      }
+      if (typeof aviso === 'object') {
+        const tipo = String(aviso.tipo || 'AVISO').trim().toUpperCase();
+        const art = String(aviso.articulo || '').trim();
+        const nombre = art ? this._nombreLegible_(art) : (aviso.serie && aviso.numero ? `${aviso.serie}/${aviso.numero}` : 'Sin detalle');
+        if (!porTipo.has(tipo)) porTipo.set(tipo, new Map());
+        const mapaArt = porTipo.get(tipo);
+        mapaArt.set(nombre, (mapaArt.get(nombre) || 0) + 1);
+      }
+    }
+
+    const salida = [];
+    for (const [tipo, mapaArt] of porTipo.entries()) {
+      const etiqueta = etiquetasTipo[tipo] || (tipo.charAt(0) + tipo.slice(1).toLowerCase().replace(/_/g, ' '));
+      const items = Array.from(mapaArt.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+      const detalle = items.map(([nombre, count], idx) => (
+        idx === 0
+          ? `${nombre} (${count} ${count === 1 ? 'línea' : 'líneas'})`
+          : `${nombre} (${count})`
+      )).join(', ');
+      salida.push(`${etiqueta}: ${detalle}`);
+    }
+    for (const texto of textosDirectos) {
+      salida.push(texto);
+    }
+    return salida;
+  }
+
   _resumen_(archivos) {
     const resumen = {
       documentosNuevos: { RECEPCIONES: 0, VENTAS: 0 },
@@ -80,27 +148,35 @@ class ImportacionLoteService {
       documentosFechaEntrega: 0,
       lineasClienteExcluido: 0,
       fechaEntregaTexto: '',
+      fechaEntregaDetalle: [],
+      avisoFechaManana: '',
       avisos: []
     };
+    const avisosRaw = [];
     for (const archivo of archivos) {
       const prev = archivo.preview;
       if (!prev) continue;
       const tipo = archivo.tipoCsv === 'RECEPCIONES' ? 'RECEPCIONES' : 'VENTAS';
       const docs = Array.isArray(prev.documentos) ? prev.documentos : [];
       for (const doc of docs) {
-        const cajas = Number(doc && doc.resumen && doc.resumen.cajasOk || 0);
+        const cajas = this._cajasAplicablesDoc_(doc);
         const excluidas = Number(doc && doc.resumen && doc.resumen.porEstado && doc.resumen.porEstado.CLIENTE_EXCLUIDO || 0);
         const soloExcluidas = excluidas > 0 && excluidas === Number(doc.totalLineas || 0);
-        if (doc.estado === 'NUEVO' || doc.estado === 'STOCK_INSUFICIENTE' || soloExcluidas) {
+        if (doc.estado === 'NUEVO' || doc.estado === 'CONFIRMADO_PARCIAL' || doc.estado === 'STOCK_INSUFICIENTE' || soloExcluidas) {
           resumen.documentosNuevos[tipo]++;
         }
-        if (doc.estado === 'NUEVO') {
+        if (doc.estado === 'NUEVO' || doc.estado === 'CONFIRMADO_PARCIAL') {
           if (tipo === 'RECEPCIONES') resumen.cajasEntran += cajas;
           else resumen.cajasSalen += cajas;
+          if (doc.estado === 'CONFIRMADO_PARCIAL') {
+            resumen.documentosPendientes++;
+            resumen.lineasPendientes += Number(doc.lineasSinStock || 0);
+          }
         } else if (doc.estado === 'YA_IMPORTADO') {
           resumen.yaImportados[tipo]++;
         } else if (doc.estado === 'STOCK_INSUFICIENTE') {
           resumen.documentosPendientes++;
+          resumen.lineasPendientes += Number(doc.lineasSinStock || 0);
         } else if (doc.estado === 'MODIFICADO_EN_ERP') {
           resumen.modificadosEnErp++;
         }
@@ -108,8 +184,10 @@ class ImportacionLoteService {
       resumen.lineasPendientes += Number(prev.resumen && prev.resumen.porEstado && prev.resumen.porEstado.PENDIENTE || 0);
       resumen.lineasClienteExcluido += Number(prev.lineasClienteExcluido || prev.resumen && prev.resumen.porEstado && prev.resumen.porEstado.CLIENTE_EXCLUIDO || 0);
       resumen.documentosFechaEntrega += Number(prev.documentosFechaEntrega || 0);
+      if (Array.isArray(prev.fechaEntregaDetalle)) resumen.fechaEntregaDetalle.push(...prev.fechaEntregaDetalle);
+      if (prev.avisoFechaManana && !resumen.avisoFechaManana) resumen.avisoFechaManana = prev.avisoFechaManana;
       if (prev.confeccionadoTexto) resumen.confeccionado.push(prev.confeccionadoTexto);
-      if (Array.isArray(prev.avisos)) resumen.avisos.push(...prev.avisos);
+      if (Array.isArray(prev.avisos)) avisosRaw.push(...prev.avisos);
     }
     resumen.confeccionadoTexto = resumen.confeccionado.join(' · ');
     resumen.fechaEntregaTexto = resumen.documentosFechaEntrega === 1
@@ -117,7 +195,7 @@ class ImportacionLoteService {
       : (resumen.documentosFechaEntrega > 1
         ? `${resumen.documentosFechaEntrega} albaranes con fecha de entrega: se apuntan el día anterior`
         : '');
-    resumen.avisos = Array.from(new Set(resumen.avisos.map(String)));
+    resumen.avisos = this._formatearAvisos_(avisosRaw);
     resumen.hayAlgoConfirmable = Object.values(resumen.documentosNuevos).some(n => n > 0)
       || resumen.documentosPendientes > 0 || resumen.modificadosEnErp > 0 || resumen.lineasPendientes > 0;
     resumen.hayAlgoConfirmable = resumen.hayAlgoConfirmable || resumen.lineasClienteExcluido > 0;
@@ -156,18 +234,20 @@ class ImportacionLoteService {
       for (let i = 0; i < preparado.documentos.length; i++) {
         const documento = preparado.documentos[i];
         const docPreview = docsPrev[i] || {};
-        if (docPreview.estado === 'NUEVO') {
+        if (docPreview.estado === 'NUEVO' || docPreview.estado === 'CONFIRMADO_PARCIAL') {
           const aplicado = service._aplicarDocumentoEnMemoria_(estado, documento, {
             docId: `SIM-DOC-${secuencia + 1}`,
             ahora: '', usuario: 'SIMULACION', simulado: true,
             nextSeq: () => ++secuencia
           });
-          if (aplicado.ok) estado = aplicado.estado;
+          if (aplicado.ok || aplicado.parcial) estado = aplicado.estado;
         }
-        if (docPreview.estado === 'NUEVO' || docPreview.estado === 'STOCK_INSUFICIENTE') {
+        if (docPreview.estado === 'NUEVO' || docPreview.estado === 'CONFIRMADO_PARCIAL' || docPreview.estado === 'STOCK_INSUFICIENTE') {
           documentosSimulados.push({
             tipo_documento: documento.tipoDoc === 'ENTRADA' ? 'COMPRA' : 'SALIDA',
             serie: documento.serie, numero: documento.numero,
+            fecha_documento: documento.fecha || '',
+            dia_carga: documento.fechaEntregaAjustada ? (documento.fechaCarga || '') : '',
             firma_lineas: documento.firma, entidad_nombre: documento.entidad || ''
           });
         }

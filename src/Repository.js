@@ -50,7 +50,8 @@ const SCHEMA_DEFINITIONS = {
     'estado_proceso',
     'fecha_subida',
     'usuario_subida',
-    'firma_lineas'
+    'firma_lineas',
+    'dia_carga'
   ],
   PENDIENTES: [
     'id_pendiente',
@@ -569,7 +570,7 @@ class SheetsRepository {
     if (headers.length === 0) return [];
 
     const records = [];
-    const DATE_COLUMNS = new Set(['fecha_negocio', 'fecha_capa', 'fecha_documento']);
+    const DATE_COLUMNS = new Set(['fecha_negocio', 'fecha_capa', 'fecha_documento', 'dia_carga']);
     const DATETIME_COLUMNS = new Set(['fecha_hora']);
     const normFn = typeof normalizarFechaNegocio === 'function'
       ? normalizarFechaNegocio
@@ -937,7 +938,7 @@ class SheetsRepository {
 
     const headers = this._asegurarCabeceraEsquema_(sheet, sheetName);
 
-    const DATE_COLUMNS = new Set(['fecha_negocio', 'fecha_capa', 'fecha_documento']);
+    const DATE_COLUMNS = new Set(['fecha_negocio', 'fecha_capa', 'fecha_documento', 'dia_carga']);
     const normFn = typeof normalizarFechaNegocio === 'function' ? normalizarFechaNegocio : (global.normalizarFechaNegocio || (d => d));
 
     const matrix = records.map(rec => {
@@ -998,7 +999,7 @@ class SheetsRepository {
       return 0;
     }
 
-    const DATE_COLUMNS = new Set(['fecha_negocio', 'fecha_capa', 'fecha_documento']);
+    const DATE_COLUMNS = new Set(['fecha_negocio', 'fecha_capa', 'fecha_documento', 'dia_carga']);
     const normFn = typeof normalizarFechaNegocio === 'function' ? normalizarFechaNegocio : (global.normalizarFechaNegocio || (d => d));
 
     const matrix = records.map(rec => {
@@ -1069,10 +1070,39 @@ class SheetsRepository {
     return this.replaceTable('PENDIENTES', records);
   }
 
+  /**
+   * Corrige filas antiguas de IMPORTACIONES desplazadas +1 columna cuando la hoja
+   * tenía la cabecera anterior a T-031 (sin `lineas_cliente_excluido` antes de `estado`)
+   * y se escribieron filas con el esquema nuevo antes de T-053 C4 (T-054 punto 3).
+   *
+   * @param {Object} fila
+   * @returns {Object}
+   * @private
+   */
+  _normalizarFilaImportacion_(fila) {
+    if (!fila || typeof fila !== 'object') return fila;
+    const ESTADOS_VALIDOS = new Set(['CONFIRMADA', 'EN_CURSO', 'ERROR', 'CANCELADA']);
+    const estadoActual = String(fila.estado === undefined || fila.estado === null ? '' : fila.estado).trim().toUpperCase();
+    const tramoActual = String(fila.ultimo_tramo === undefined || fila.ultimo_tramo === null ? '' : fila.ultimo_tramo).trim().toUpperCase();
+    if (!ESTADOS_VALIDOS.has(estadoActual) && ESTADOS_VALIDOS.has(tramoActual)) {
+      const normalizada = Object.assign({}, fila);
+      const valClienteExcluido = fila.lineas_error;
+      const valError = fila.estado;
+      const valUltimoTramo = fila.lineas_cliente_excluido;
+      normalizada.lineas_cliente_excluido = valClienteExcluido !== undefined && valClienteExcluido !== null ? valClienteExcluido : 0;
+      normalizada.lineas_error = valError !== undefined && valError !== null ? valError : 0;
+      normalizada.estado = tramoActual;
+      normalizada.ultimo_tramo = valUltimoTramo !== undefined && valUltimoTramo !== null ? valUltimoTramo : '';
+      return normalizada;
+    }
+    return fila;
+  }
+
   getImportaciones() {
     const ss = this.getSpreadsheet();
     if (!ss.getSheetByName('IMPORTACIONES')) return [];
-    return this.readTable('IMPORTACIONES');
+    const filas = this.readTable('IMPORTACIONES');
+    return filas.map(fila => this._normalizarFilaImportacion_(fila));
   }
 
   appendImportaciones(records = []) {

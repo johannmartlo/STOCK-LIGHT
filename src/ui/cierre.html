@@ -146,6 +146,7 @@
       for (var i = 0; i < lista.length; i++) {
         var est = String(lista[i] && lista[i].estado || '').toUpperCase();
         if (est === 'HECHO' || est === 'SALTADO') n++;
+        else break;
       }
       return n;
     }
@@ -159,6 +160,11 @@
         if (paso.hora) partes.push(String(paso.hora));
         if (paso.usuario) partes.push(String(paso.usuario));
         return partes.join(' · ') || (est === 'SALTADO' ? 'Saltado' : 'Hecho');
+      }
+      if (paso && paso.provisional) {
+        var partesProv = [base || 'copiado (provisional)'];
+        if (paso.hora) partesProv.push(String(paso.hora));
+        return partesProv.join(' · ');
       }
       return base || 'Pendiente';
     }
@@ -239,8 +245,15 @@
 
       var pasos = Array.isArray(estado.datos.pasos) ? estado.datos.pasos : [];
       var total = pasos.length > 0 ? pasos.length : 6;
-      var hechos = contarHechos(pasos);
-      var actual = primerPasoPendiente(pasos);
+      var hechos = typeof estado.datos.hechos === 'number' ? estado.datos.hechos : contarHechos(pasos);
+      var actual = null;
+      if (estado.datos.paso_actual !== undefined) {
+        actual = estado.datos.paso_actual === null
+          ? null
+          : (pasos.find(function (p) { return Number(p && p.n) === Number(estado.datos.paso_actual); }) || primerPasoPendiente(pasos));
+      } else {
+        actual = primerPasoPendiente(pasos);
+      }
 
       var tituloEl = el('cierreTitulo');
       if (tituloEl) {
@@ -395,7 +408,9 @@
       var totalNav = cierre && Array.isArray(cierre.pasos) && cierre.pasos.length > 0
         ? cierre.pasos.length
         : Number(cierre && cierre.total_pasos || 6);
-      var hechosNav = Array.isArray(cierre.pasos) ? contarHechos(cierre.pasos) : Number(cierre.hechos || 0);
+      var hechosNav = typeof cierre.hechos === 'number'
+        ? cierre.hechos
+        : (Array.isArray(cierre.pasos) ? contarHechos(cierre.pasos) : 0);
       badge.textContent = hechosNav + '/' + totalNav;
       badge.classList.remove('sl-hidden');
     }
@@ -446,7 +461,9 @@
       var totalPasos = cierre && Array.isArray(cierre.pasos) && cierre.pasos.length > 0
         ? cierre.pasos.length
         : Number(cierre && cierre.total_pasos || 6);
-      var hechos = cierre && Array.isArray(cierre.pasos) ? contarHechos(cierre.pasos) : Number(cierre && cierre.hechos || 0);
+      var hechos = typeof cierre.hechos === 'number'
+        ? cierre.hechos
+        : (cierre && Array.isArray(cierre.pasos) ? contarHechos(cierre.pasos) : 0);
       if (badgeMob) {
         if (consulta || !cierre) {
           badgeMob.classList.add('sl-hidden');

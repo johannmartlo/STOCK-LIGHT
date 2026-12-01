@@ -778,11 +778,12 @@ runTest('11. Todo o nada: si una línea de una venta dependiente no tiene stock,
     String(p.serie) === 'AVT27' &&
     String(p.numero) === '300'
   );
-  assert.strictEqual(pendientesStock.length, 3);
-  assert.deepStrictEqual(pendientesStock.map(p => p.articulo).sort(), ['TOMATE A', 'TOMATE B', 'TOMATE C']);
+  // T-054 punto 7: el reintento automático aplica las líneas con stock (A y B) y deja solo C pendiente.
+  assert.strictEqual(pendientesStock.length, 1);
+  assert.deepStrictEqual(pendientesStock.map(p => p.articulo), ['TOMATE C']);
   const docVenta = entorno.repo.getDocumentos().find(d => d.id_documento === 'DOC-S-3LINEAS');
-  assert.strictEqual(docVenta.estado_proceso, 'PENDIENTE_REVISION');
-  assert.strictEqual(stockTotal(entorno), 20);
+  assert.strictEqual(docVenta.estado_proceso, 'CONFIRMADO_PARCIAL');
+  assert.strictEqual(stockTotal(entorno), 16);
 
   const movimientosSalidaActivos = entorno.movService._cargarEstado().estado.consumosPorMovimiento;
   const salidasActivas = Object.keys(movimientosSalidaActivos).filter(idMov => {
@@ -791,7 +792,7 @@ runTest('11. Todo o nada: si una línea de una venta dependiente no tiene stock,
     const mov = entorno.repo.getMovimientos().find(m => String(m.id_movimiento) === String(idMov));
     return mov && mov.tipo_movimiento === 'SALIDA' && mov.id_documento_ref === 'DOC-S-3LINEAS';
   });
-  assert.strictEqual(salidasActivas.length, 0, 'Ninguna línea de la venta puede quedar aplicada');
+  assert.strictEqual(salidasActivas.length, 2, 'Las dos líneas con stock (A y B) quedan aplicadas');
 
   // Entra stock del artículo que faltaba y el reintento aplica el albarán entero.
   entorno.movService.registrarEntrada({
@@ -809,7 +810,8 @@ runTest('11. Todo o nada: si una línea de una venta dependiente no tiene stock,
     catalogoService: catalogo
   });
   const reintento = pendientesSvc.reintentarPendientes('test@user');
-  assert.strictEqual(reintento.aplicados.total, 3);
+  assert.strictEqual(reintento.aplicados.total, 1);
+  assert.strictEqual(reintento.documentosConfirmados, 1);
   const docVentaFinal = entorno.repo.getDocumentos().find(d => d.id_documento === 'DOC-S-3LINEAS');
   assert.strictEqual(docVentaFinal.estado_proceso, 'CONFIRMADO');
   assert.strictEqual(entorno.repo.getPendientes().filter(p =>

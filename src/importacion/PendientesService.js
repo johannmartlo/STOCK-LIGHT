@@ -322,18 +322,22 @@ class PendientesService {
               ? docExistente.id_documento
               : this._nuevoId_('DOC');
 
-            const estadoAntesDoc = this._clonarEstado_(estado);
-            const movsDocumento = [];
-            let faltaStock = false;
+            // T-054 puntos 7 y 11: aplicar cada línea pendiente de una en una;
+            // las que ya tienen stock se aplican y cierran sin esperar a las que siguen sin stock.
+            const itemsRestantes = [];
 
             for (let idxItem = 0; idxItem < grupo.items.length; idxItem++) {
-              const { fila } = grupo.items[idxItem];
+              const item = grupo.items[idxItem];
+              const { fila, motivo } = item;
               const esEntrada = grupo.tipo_doc === 'ENTRADA';
               const cajasLinea = Number(fila.cajas);
               const fechaLinea = fila.fecha_negocio || grupo.fecha_negocio || '';
               const numLinea = (fila.linea !== undefined && fila.linea !== null && String(fila.linea).trim() !== '')
                 ? String(fila.linea).trim()
                 : String(idxItem + 1);
+
+              const estadoAntesLinea = this._clonarEstado_(estado);
+              const movsLinea = [];
 
               // T-046: al reintentar pendientes de artículos bajo pedido, confeccionar lo que falte
               if (!esEntrada && this._esBajoPedido_(fila.articulo, fila.envase)) {
@@ -372,7 +376,7 @@ class PendientesService {
                     );
                   }
                   estado = resConf.estado;
-                  movsDocumento.push(movConf);
+                  movsLinea.push(movConf);
                 }
               }
 
@@ -407,36 +411,30 @@ class PendientesService {
               const res = this.movementService._aplicar(estado, mov);
               if (!res.ok) {
                 if (res.errorCode === 'STOCK_INSUFICIENTE') {
-                  faltaStock = true;
-                  break;
+                  estado = estadoAntesLinea;
+                  itemsRestantes.push(item);
+                  continue;
                 }
                 throw new Error(
                   `Error inesperado al reintentar la línea ${fila.linea} de ${grupo.serie}/${grupo.numero}: ${res.error}`
                 );
               }
               estado = res.estado;
-              movsDocumento.push(mov);
-            }
+              movsLinea.push(mov);
 
-            if (faltaStock) {
-              // Todo o nada por documento: restaurar estado y reintentar si algún documento posterior libera stock
-              estado = estadoAntesDoc;
-              siguientePasada.push(grupo);
-              continue;
-            }
-
-            huboAplicados = true;
-            for (const mov of movsDocumento) {
-              generatedMovements.push(mov);
-            }
-            for (const { fila, motivo } of grupo.items) {
+              huboAplicados = true;
+              for (const m of movsLinea) generatedMovements.push(m);
               fila.estado = 'APLICADA';
               fila.fecha_resolucion = ahoraIso;
               aplicados[motivo] = (aplicados[motivo] || 0) + 1;
+              pendientesModificadas = true;
+              docsAfectados.add(grupo.clave);
+              aplicadasPorClave.add(grupo.clave);
             }
-            pendientesModificadas = true;
-            docsAfectados.add(grupo.clave);
-            aplicadasPorClave.add(grupo.clave);
+
+            if (itemsRestantes.length > 0) {
+              siguientePasada.push(Object.assign({}, grupo, { items: itemsRestantes }));
+            }
           }
 
           gruposRestantes = siguientePasada;
@@ -458,23 +456,30 @@ class PendientesService {
       let documentosModificados = false;
       let documentosConfirmados = 0;
 
-      if (docsAfectados.size > 0 && Array.isArray(documentosExistentes)) {
+      if (docsAfectados.size > 0) {
+        const docsLista = Array.isArray(documentosExistentes) ? documentosExistentes : [];
         for (const clave of docsAfectados) {
-          const doc = documentosExistentes.find(
+          const doc = docsLista.find(
             d => this._claveDocumento_(d.tipo_documento, d.serie, d.numero) === clave
           );
-          if (!doc) continue;
-
-          const estadoActualDoc = String(doc.estado_proceso || '').trim().toUpperCase();
-          if (estadoActualDoc !== 'PENDIENTE_REVISION' && estadoActualDoc !== 'CONFIRMADO_PARCIAL') {
-            continue;
-          }
 
           const quedanLineasPendientes = todasPendientes.some(fila =>
             String(fila.estado || '').trim().toUpperCase() === 'PENDIENTE' &&
             String(fila.motivo || '').trim().toUpperCase() !== 'MODIFICADO_EN_ERP' &&
             this._claveDocumento_(fila.tipo_doc, fila.serie, fila.numero) === clave
           );
+
+          if (!doc) {
+            if (!quedanLineasPendientes && aplicadasPorClave.has(clave)) {
+              documentosConfirmados++;
+            }
+            continue;
+          }
+
+          const estadoActualDoc = String(doc.estado_proceso || '').trim().toUpperCase();
+          if (estadoActualDoc !== 'PENDIENTE_REVISION' && estadoActualDoc !== 'CONFIRMADO_PARCIAL' && estadoActualDoc !== '') {
+            continue;
+          }
 
           const cajasNuevas = cajasNuevasPorClave.get(clave) || 0;
           if (cajasNuevas > 0) {
@@ -512,6 +517,7 @@ class PendientesService {
 
       return {
         aplicados: { total: totalAplicados, ...aplicados },
+        lineasAplicadas: totalAplicados,
         ignorados: { total: totalIgnorados, ...ignorados },
         siguenPendientes: contarSiguenPendientes(),
         documentosConfirmados,

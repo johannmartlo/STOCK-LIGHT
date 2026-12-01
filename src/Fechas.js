@@ -108,16 +108,18 @@ function normalizarFechaNegocio(valor) {
 }
 
 /**
- * Devuelve el día de operación (YYYY-MM-DD) de un movimiento (T-049):
+ * Devuelve el día de operación (YYYY-MM-DD) de un movimiento (T-049, T-054):
+ * - Si el documento tiene `dia_carga` (en `movimiento.dia_carga` o en `diaCargaPorDoc`), manda `dia_carga`.
  * - Reproceso (id_documento_ref = 'REPROCESO:<id>'): fecha del reproceso en REPROCESOS.
  * - Todo lo demás: el menor entre fecha_negocio y el día de fecha_hora (Europe/Madrid).
  *   Si fecha_negocio > día de fecha_hora, devuelve además fechaEntrega = fecha_negocio.
  *
  * @param {Object} movimiento
  * @param {Map<string, string>|Object} [fechaPorReproceso]
+ * @param {Map<string, string>|Object|Array<Object>} [diaCargaPorDoc]
  * @returns {{ fecha: string, fechaEntrega: string }}
  */
-function diaOperacionMovimiento_(movimiento, fechaPorReproceso) {
+function diaOperacionMovimiento_(movimiento, fechaPorReproceso, diaCargaPorDoc) {
   if (!movimiento || typeof movimiento !== 'object') {
     return { fecha: '', fechaEntrega: '' };
   }
@@ -136,6 +138,42 @@ function diaOperacionMovimiento_(movimiento, fechaPorReproceso) {
   const fechaHoraDia = normSegura(movimiento.fecha_hora);
 
   const docRef = String(movimiento.id_documento_ref || '').trim();
+  const docSerieNum = String(movimiento.documento_ref || '').trim();
+
+  // T-054 punto 6: si el documento tiene `dia_carga`, manda sobre fecha_negocio / fecha_hora.
+  let diaCargaRaw = movimiento.dia_carga || '';
+  if (!diaCargaRaw && diaCargaPorDoc) {
+    if (Array.isArray(diaCargaPorDoc)) {
+      const docEncontrado = diaCargaPorDoc.find(d => {
+        if (!d) return false;
+        const idDoc = String(d.id_documento || '').trim();
+        if (docRef && idDoc && idDoc === docRef) return true;
+        const srNum = (d.serie !== undefined && d.numero !== undefined)
+          ? `${String(d.serie || '').trim()}/${String(d.numero || '').trim()}`
+          : '';
+        return Boolean(docSerieNum && srNum && srNum === docSerieNum);
+      });
+      if (docEncontrado && docEncontrado.dia_carga) {
+        diaCargaRaw = docEncontrado.dia_carga;
+      }
+    } else if (diaCargaPorDoc instanceof Map) {
+      diaCargaRaw = (docRef && diaCargaPorDoc.get(docRef))
+        || (docSerieNum && diaCargaPorDoc.get(docSerieNum))
+        || '';
+    } else if (typeof diaCargaPorDoc === 'object') {
+      diaCargaRaw = (docRef && diaCargaPorDoc[docRef])
+        || (docSerieNum && diaCargaPorDoc[docSerieNum])
+        || '';
+    }
+  }
+  const diaCargaNorm = normSegura(diaCargaRaw);
+  if (diaCargaNorm) {
+    return {
+      fecha: diaCargaNorm,
+      fechaEntrega: (fechaNeg && fechaNeg > diaCargaNorm) ? fechaNeg : ''
+    };
+  }
+
   if (docRef.startsWith('REPROCESO:')) {
     const idRep = docRef.slice('REPROCESO:'.length).trim();
     let fRep = '';

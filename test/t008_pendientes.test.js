@@ -280,9 +280,9 @@ runTest('2. Venta de producto reprocesado: venta de ROSA 500 queda pendiente; al
 });
 
 // --------------------------------------------------------------------------
-// 3. ACEPTACIÓN 3: TODO O NADA (DOCUMENTO DE DOS LÍNEAS)
+// 3. ACEPTACIÓN 3: APLICACIÓN PARCIAL POR LÍNEA (actualizado por T-054 punto 7)
 // --------------------------------------------------------------------------
-runTest('3. Todo o nada: documento de dos líneas (una con stock, otra sin él) no se aplica hasta que ambas tienen stock', () => {
+runTest('3. Aplicación parcial: documento de dos líneas (una con stock, otra sin él) aplica la de stock y deja solo la otra pendiente', () => {
   const env = crearEntorno();
   const cat = catalogoTomate(env.repo);
   const imp = new ImportacionService({
@@ -304,24 +304,27 @@ runTest('3. Todo o nada: documento de dos líneas (una con stock, otra sin él) 
   ]);
   imp.confirmar(csvVentaAB, imp.previsualizar(csvVentaAB).hash, 'encargado@test');
 
-  // Ninguna de las dos líneas se ha aplicado: A sigue en 20, ambas filas en PENDIENTE
+  // La línea A se aplica (20 -> 10) y solo B queda en PENDIENTE; el documento queda CONFIRMADO_PARCIAL
   const stockAAntes = env.repo.getStockActual().find(s => s.codigo_articulo === 'TOMATE A');
-  assert.strictEqual(Number(stockAAntes.cajas_actuales), 20);
-  assert.strictEqual(env.repo.getPendientes().length, 2);
+  assert.strictEqual(Number(stockAAntes.cajas_actuales), 10);
+  assert.strictEqual(env.repo.getPendientes().length, 1);
+  assert.strictEqual(env.repo.getPendientes()[0].articulo, 'TOMATE B');
+  assert.strictEqual(env.repo.getDocumentos().find(d => d.serie === 'AVT27' && d.numero === '501').estado_proceso, 'CONFIRMADO_PARCIAL');
 
   // Reintentar manualmente mientras B sigue sin stock -> nada cambia
   const pendSvc = new PendientesService({ repository: env.repo, movementService: env.movService, catalogoService: cat });
   const reint1 = pendSvc.reintentarPendientes('encargado@test');
   assert.strictEqual(reint1.aplicados.total, 0);
-  assert.strictEqual(reint1.siguenPendientes.STOCK_INSUFICIENTE, 2);
-  assert.strictEqual(Number(env.repo.getStockActual().find(s => s.codigo_articulo === 'TOMATE A').cajas_actuales), 20);
+  assert.strictEqual(reint1.siguenPendientes.STOCK_INSUFICIENTE, 1);
+  assert.strictEqual(Number(env.repo.getStockActual().find(s => s.codigo_articulo === 'TOMATE A').cajas_actuales), 10);
 
-  // Ahora llega compra de B (25 cajas) -> se aplican las DOS líneas juntas
+  // Ahora llega compra de B (25 cajas) -> se aplica la línea pendiente B y el documento pasa a CONFIRMADO
   const csvCompraB = crearCsv(HEADER_COMPRAS, [
     filaCompra({ fecha: '02/11/2026', serie: 'ACT27', numero: '202', linea: 1, articulo: 'TOMATE B', envase: 'CAJA', cajas: 25 })
   ]);
   const confB = imp.confirmar(csvCompraB, imp.previsualizar(csvCompraB).hash, 'encargado@test');
-  assert.strictEqual(confB.reintentoPendientes.aplicados.STOCK_INSUFICIENTE, 2);
+  assert.strictEqual(confB.reintentoPendientes.aplicados.STOCK_INSUFICIENTE, 1);
+  assert.strictEqual(confB.reintentoPendientes.documentosConfirmados, 1);
 
   assert.strictEqual(Number(env.repo.getStockActual().find(s => s.codigo_articulo === 'TOMATE A').cajas_actuales), 10);
   assert.strictEqual(Number(env.repo.getStockActual().find(s => s.codigo_articulo === 'TOMATE B').cajas_actuales), 10);

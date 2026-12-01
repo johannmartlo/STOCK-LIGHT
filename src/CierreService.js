@@ -227,6 +227,43 @@ function _leerTablaCierre_(repo, metodo, nombreHoja, erroresLectura) {
   }
 }
 
+function _minutosHoraCierre_(valor) {
+  if (valor === null || valor === undefined || valor === '') return -1;
+  const texto = String(valor).trim();
+  const mDirecta = texto.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if (mDirecta) {
+    const h = Number(mDirecta[1]);
+    const mi = Number(mDirecta[2]);
+    const s = Number(mDirecta[3] || 0);
+    if (h >= 0 && h <= 23 && mi >= 0 && mi <= 59) return h * 60 + mi + (s / 60);
+  }
+  const hhmm = _horaCierre_(valor);
+  if (!hhmm) return -1;
+  const m = hhmm.match(/^(\d{1,2}):(\d{2})$/);
+  return m ? (Number(m[1]) * 60 + Number(m[2])) : -1;
+}
+
+function _estadoImportacionCierre_(fila) {
+  if (!fila || typeof fila !== 'object') return '';
+  const ESTADOS_VALIDOS = new Set(['CONFIRMADA', 'EN_CURSO', 'ERROR', 'CANCELADA']);
+  const estado = String(fila.estado === undefined || fila.estado === null ? '' : fila.estado).trim().toUpperCase();
+  if (ESTADOS_VALIDOS.has(estado)) return estado;
+  const tramo = String(fila.ultimo_tramo === undefined || fila.ultimo_tramo === null ? '' : fila.ultimo_tramo).trim().toUpperCase();
+  if (ESTADOS_VALIDOS.has(tramo)) return tramo;
+  return estado;
+}
+
+function _coincideTipoDocCierre_(tipoDoc, tipoCsv) {
+  const actual = String(tipoDoc || '').trim().toUpperCase();
+  if (tipoCsv === 'RECEPCIONES') {
+    return actual === 'COMPRA' || actual === 'ENTRADA' || actual === 'RECEPCION' || actual === 'RECEPCIONES';
+  }
+  if (tipoCsv === 'VENTAS') {
+    return actual === 'SALIDA' || actual === 'VENTA' || actual === 'VENTAS';
+  }
+  return false;
+}
+
 function _coincideTipoImportacionCierre_(valorTipo, tipoEsperado) {
   const actual = String(valorTipo || '').trim().toUpperCase();
   if (tipoEsperado === 'RECEPCIONES') {
@@ -366,37 +403,126 @@ class CierreService {
 
   /**
    * Estado de una importación del día (pasos 1 y 2).
+   * Mira la fecha de operación de los documentos/movimientos (T-054 punto 4),
+   * no solo la fecha de reloj de la importación.
    * @private
    */
-  _pasoImportacion_(n, clave, titulo, tipoCsv, fecha, importaciones, marca, errorLectura) {
+  _pasoImportacion_(n, clave, titulo, tipoCsv, fecha, importaciones, marca, errorLectura, documentos = [], movimientos = []) {
     const confirmadasTipo = importaciones
-      .filter(fila => fila && String(fila.estado || '').trim().toUpperCase() === 'CONFIRMADA')
+      .filter(fila => fila && _estadoImportacionCierre_(fila) === 'CONFIRMADA')
       .filter(fila => _coincideTipoImportacionCierre_(fila.tipo_csv, tipoCsv));
     const delDia = confirmadasTipo.filter(fila => _fechaCierre_(fila.fecha_hora) === fecha);
-    const ultima = delDia.reduce((elegida, fila) => {
+    const elegirMasReciente = (lista, campoFecha) => lista.reduce((elegida, fila) => {
       if (!elegida) return fila;
-      const msFila = _timestampCierre_(fila.fecha_hora);
-      const msElegida = _timestampCierre_(elegida.fecha_hora);
+      const msFila = _timestampCierre_(fila[campoFecha]);
+      const msElegida = _timestampCierre_(elegida[campoFecha]);
       if (msFila && msElegida) return msFila >= msElegida ? fila : elegida;
-      return String(fila.fecha_hora || '') >= String(elegida.fecha_hora || '') ? fila : elegida;
+      return String(fila[campoFecha] || '') >= String(elegida[campoFecha] || '') ? fila : elegida;
     }, null);
+    const ultima = elegirMasReciente(delDia, 'fecha_hora');
 
     const etiquetaTipo = tipoCsv === 'RECEPCIONES' ? 'recepciones' : 'ventas';
 
-    if (ultima) {
-      const documentos = Number(ultima.documentos_nuevos || 0)
-        + Number(ultima.documentos_saltados || 0)
-        + Number(ultima.documentos_pendientes || 0)
-        + Number(ultima.documentos_modificados || 0);
+    // T-054 punto 4: comprobar documentos/movimientos con fecha de operación = fecha
+    const docsTipo = (Array.isArray(documentos) ? documentos : []).filter(
+      doc => doc && _coincideTipoDocCierre_(doc.tipo_documento, tipoCsv)
+    );
+    const movsTipo = (Array.isArray(movimientos) ? movimientos : []).filter(mov => {
+      if (!mov) return false;
+      if (String(mov.estado || '').trim().toUpperCase() === 'ANULADO') return false;
+      const tm = String(mov.tipo_movimiento || '').trim().toUpperCase();
+      return tipoCsv === 'RECEPCIONES' ? tm === 'ENTRADA' : tm === 'SALIDA';
+    });
+
+    const movsPorDocId = new Map();
+    for (const mov of movsTipo) {
+      const ref = String(mov.id_documento_ref || '').trim();
+      if (!ref) continue;
+      if (!movsPorDocId.has(ref)) movsPorDocId.set(ref, []);
+      movsPorDocId.get(ref).push(mov);
+    }
+
+    const albaranesDelDia = [];
+    const docIdsVistos = new Set();
+    for (const doc of docsTipo) {
+      const idDoc = String(doc.id_documento || '').trim();
+      if (idDoc) docIdsVistos.add(idDoc);
+      const movsDoc = idDoc ? (movsPorDocId.get(idDoc) || []) : [];
+      const movRef = movsDoc[0] || null;
+      const fechaOp = _fechaCierre_(doc.dia_carga)
+        || (movRef ? _fechaCierre_(movRef.fecha_negocio) : '')
+        || _fechaCierre_(doc.fecha_documento);
+      if (fechaOp === fecha) {
+        const fechaImp = doc.fecha_subida || (movRef ? movRef.fecha_hora : '') || '';
+        const usuarioImp = String(doc.usuario_subida || (movRef ? movRef.usuario : '') || '');
+        albaranesDelDia.push({ fecha_imp: fechaImp, usuario: usuarioImp });
+      }
+    }
+
+    const movsSinDocPorClave = new Map();
+    for (const mov of movsTipo) {
+      const ref = String(mov.id_documento_ref || '').trim();
+      if (ref && docIdsVistos.has(ref)) continue;
+      const fechaOp = _fechaCierre_(mov.dia_carga) || _fechaCierre_(mov.fecha_negocio);
+      if (fechaOp !== fecha) continue;
+      const claveMov = ref || String(mov.documento_ref || '').trim() || String(mov.id_movimiento || '').trim();
+      if (!movsSinDocPorClave.has(claveMov)) {
+        movsSinDocPorClave.set(claveMov, {
+          fecha_imp: mov.fecha_hora || '',
+          usuario: String(mov.usuario || '')
+        });
+      }
+    }
+    for (const item of movsSinDocPorClave.values()) {
+      albaranesDelDia.push(item);
+    }
+
+    if (albaranesDelDia.length > 0) {
+      const ultimoAlb = elegirMasReciente(albaranesDelDia, 'fecha_imp');
+      const fechaImpRaw = (ultimoAlb && ultimoAlb.fecha_imp) || (ultima && ultima.fecha_hora) || '';
+      const fechaImpIso = _fechaCierre_(fechaImpRaw) || fecha;
+      const horaImp = _horaCierre_(fechaImpRaw);
+      const usuarioImp = (ultimoAlb && ultimoAlb.usuario) || (ultima ? String(ultima.usuario || '') : '');
+      const detalle = `${albaranesDelDia.length} albaranes del ${_ddMmCierre_(fecha)} importados el ${_ddMmCierre_(fechaImpIso)}${horaImp ? ` a las ${horaImp}` : ''}`;
       return {
         n,
         clave,
         titulo,
         estado: 'HECHO',
-        detalle: documentos > 0 ? `${documentos} documentos de ${etiquetaTipo} importados` : 'Importación confirmada hoy',
-        hora: _horaCierre_(ultima.fecha_hora),
-        usuario: String(ultima.usuario || '')
+        detalle,
+        hora: horaImp,
+        usuario: usuarioImp
       };
+    }
+
+    if (ultima) {
+      const docsNuevosImp = Number(ultima.documentos_nuevos || 0);
+      const documentosImp = docsNuevosImp
+        + Number(ultima.documentos_saltados || 0)
+        + Number(ultima.documentos_pendientes || 0)
+        + Number(ultima.documentos_modificados || 0);
+      if (docsNuevosImp === 0) {
+        return {
+          n,
+          clave,
+          titulo,
+          estado: 'HECHO',
+          detalle: 'Importación confirmada hoy',
+          hora: _horaCierre_(ultima.fecha_hora),
+          usuario: String(ultima.usuario || '')
+        };
+      }
+      if (docsTipo.length === 0 && movsTipo.length === 0) {
+        return {
+          n,
+          clave,
+          titulo,
+          estado: 'HECHO',
+          detalle: documentosImp > 0 ? `${documentosImp} documentos de ${etiquetaTipo} importados` : 'Importación confirmada hoy',
+          hora: _horaCierre_(ultima.fecha_hora),
+          usuario: String(ultima.usuario || '')
+        };
+      }
     }
 
     if (marca && String(marca.estado || '').trim().toUpperCase() === 'SALTADO') {
@@ -415,13 +541,7 @@ class CierreService {
     if (errorLectura) {
       motivo = errorLectura;
     } else {
-      const ultimaAnterior = confirmadasTipo.reduce((elegida, fila) => {
-        if (!elegida) return fila;
-        const msFila = _timestampCierre_(fila.fecha_hora);
-        const msElegida = _timestampCierre_(elegida.fecha_hora);
-        if (msFila && msElegida) return msFila >= msElegida ? fila : elegida;
-        return String(fila.fecha_hora || '') >= String(elegida.fecha_hora || '') ? fila : elegida;
-      }, null);
+      const ultimaAnterior = elegirMasReciente(confirmadasTipo, 'fecha_hora');
       if (ultimaAnterior) {
         const fechaAnt = _ddMmCierre_(_fechaCierre_(ultimaAnterior.fecha_hora));
         const horaAnt = _horaCierre_(ultimaAnterior.fecha_hora);
@@ -594,6 +714,7 @@ class CierreService {
     if (this.repo && typeof this.repo.preloadTables === 'function') {
       this.repo.preloadTables([
         'IMPORTACIONES',
+        'DOCUMENTOS',
         'PENDIENTES',
         'CUADRES',
         'CUADRE_LINEAS',
@@ -610,6 +731,9 @@ class CierreService {
     }
 
     const resImportaciones = _leerTablaCierre_(this.repo, 'getImportaciones', 'IMPORTACIONES', erroresLectura);
+    const resDocumentos = Array.isArray(datosPrevios.documentos)
+      ? { filas: datosPrevios.documentos, error: '' }
+      : _leerTablaCierre_(this.repo, 'getDocumentos', 'DOCUMENTOS', erroresLectura);
     const resPendientes = _leerTablaCierre_(this.repo, 'getPendientes', 'PENDIENTES', erroresLectura);
     const resCuadres = _leerTablaCierre_(this.repo, 'getCuadres', 'CUADRES', erroresLectura);
     const resMovimientos = Array.isArray(datosPrevios.movimientos)
@@ -624,6 +748,7 @@ class CierreService {
     const resFilasCierre = _leerTablaCierre_(this.repo, 'getCierreDia', 'CIERRE_DIA', erroresLectura);
 
     const importaciones = resImportaciones.filas;
+    const documentos = resDocumentos.filas;
     const pendientes = resPendientes.filas;
     const cuadres = resCuadres.filas;
     const movimientos = resMovimientos.filas;
@@ -633,8 +758,8 @@ class CierreService {
     const marcas = this._marcasPorPaso_(filasCierre, fechaCanonica);
 
     const tareasDia = this._tareasDia_(fechaCanonica, movimientos, reprocesos);
-    const paso1 = this._pasoImportacion_(1, 'recepciones', CIERRE_PASOS_[0].titulo, 'RECEPCIONES', fechaCanonica, importaciones, marcas.recepciones, resImportaciones.error);
-    const paso2 = this._pasoImportacion_(2, 'ventas', CIERRE_PASOS_[1].titulo, 'VENTAS', fechaCanonica, importaciones, marcas.ventas, resImportaciones.error);
+    const paso1 = this._pasoImportacion_(1, 'recepciones', CIERRE_PASOS_[0].titulo, 'RECEPCIONES', fechaCanonica, importaciones, marcas.recepciones, resImportaciones.error, documentos, movimientos);
+    const paso2 = this._pasoImportacion_(2, 'ventas', CIERRE_PASOS_[1].titulo, 'VENTAS', fechaCanonica, importaciones, marcas.ventas, resImportaciones.error, documentos, movimientos);
 
     let paso3;
     if (marcas.cambios && String(marcas.cambios.estado || '').trim().toUpperCase() === 'HECHO') {
@@ -738,6 +863,14 @@ class CierreService {
 
     const familiasCuadradas = new Set(cuadresHoy.map(fila => _normalizarCierre_(fila.familia)));
     const faltanFamilias = familias.filter(familia => !familiasCuadradas.has(_normalizarCierre_(familia.familia)));
+    const ultimaCuadre = cuadresHoy.reduce((elegida, fila) => {
+      if (!elegida) return fila;
+      const msFila = _timestampCierre_(fila.fecha_hora);
+      const msElegida = _timestampCierre_(elegida.fecha_hora);
+      if (msFila && msElegida) return msFila >= msElegida ? fila : elegida;
+      return String(fila.fecha_hora || '') >= String(elegida.fecha_hora || '') ? fila : elegida;
+    }, null);
+
     if (errorCuadre) {
       paso5 = {
         n: 5,
@@ -772,7 +905,6 @@ class CierreService {
         usuario: ''
       };
     } else if (faltanFamilias.length === 0) {
-      const ultimaCuadre = cuadresHoy[cuadresHoy.length - 1] || null;
       paso5 = {
         n: 5,
         clave: 'cuadre',
@@ -834,15 +966,39 @@ class CierreService {
     const numPasoParte = mostrarPasoDescuadres ? 7 : 6;
     let pasoParte;
     if (marcas.parte && String(marcas.parte.estado || '').trim().toUpperCase() === 'HECHO') {
-      pasoParte = {
-        n: numPasoParte,
-        clave: 'parte',
-        titulo: CIERRE_PASOS_[5].titulo,
-        estado: 'HECHO',
-        detalle: 'Parte copiado o enviado',
-        hora: String(marcas.parte.hora || ''),
-        usuario: String(marcas.parte.usuario || '')
-      };
+      // T-054 punto 1: el paso 6 solo cuenta como hecho si la marca es posterior
+      // a que el paso 5 (cuadre) esté hecho ese día.
+      const horaParte = String(marcas.parte.hora || '').trim();
+      const minParte = _minutosHoraCierre_(horaParte);
+      const minCuadre = ultimaCuadre ? _minutosHoraCierre_(ultimaCuadre.fecha_hora) : -1;
+      const esPosteriorAlCuadre = paso5.estado === 'HECHO'
+        && (minCuadre < 0 || (minParte >= 0 && minParte >= minCuadre));
+
+      if (esPosteriorAlCuadre) {
+        pasoParte = {
+          n: numPasoParte,
+          clave: 'parte',
+          titulo: CIERRE_PASOS_[5].titulo,
+          estado: 'HECHO',
+          detalle: 'Parte copiado o enviado',
+          hora: horaParte,
+          usuario: String(marcas.parte.usuario || '')
+        };
+      } else {
+        pasoParte = {
+          n: numPasoParte,
+          clave: 'parte',
+          titulo: CIERRE_PASOS_[5].titulo,
+          estado: 'PENDIENTE',
+          provisional: true,
+          detalle: 'copiado (provisional)',
+          motivo: paso5.estado === 'HECHO'
+            ? `El parte se copió a las ${horaParte || '—'}, antes de terminar el cuadre.`
+            : 'El parte se copió antes de terminar el cuadre de hoy.',
+          hora: horaParte,
+          usuario: String(marcas.parte.usuario || '')
+        };
+      }
     } else {
       pasoParte = {
         n: numPasoParte,
@@ -892,14 +1048,26 @@ class CierreService {
       paso5.aviso = aviso;
     }
 
-    const hechos = pasos.filter(paso => paso.estado === 'HECHO' || paso.estado === 'SALTADO').length;
-    const siguiente = pasos.find(paso => paso.estado === 'PENDIENTE');
+    // T-054 punto 2: los pasos cuentan en orden. Un paso no cuenta como hecho
+    // mientras haya un paso anterior pendiente (SALTADO sí cuenta como resuelto).
+    let hechos = 0;
+    let siguiente = null;
+    for (const paso of pasos) {
+      if (paso.estado === 'HECHO' || paso.estado === 'SALTADO') {
+        hechos++;
+      } else {
+        siguiente = paso;
+        break;
+      }
+    }
+    const pasoActual = siguiente ? siguiente.n : null;
 
     const resultado = {
       fecha: fechaCanonica,
       pasos,
       hechos,
-      siguiente: siguiente ? siguiente.n : null,
+      paso_actual: pasoActual,
+      siguiente: pasoActual,
       tareas_dia: tareasDia,
       descuadres: resumenDescuadres,
       avisos
@@ -919,6 +1087,7 @@ class CierreService {
         cache.put(claveResumen, JSON.stringify({
           fecha: fechaCanonica,
           hechos,
+          paso_actual: pasoActual,
           total_pasos: pasos.length,
           siguiente: resultado.siguiente,
           siguiente_titulo: siguiente ? siguiente.titulo : ''

@@ -34,6 +34,9 @@ const IMPORTACIONES_NOMBRES_NODE = typeof module !== 'undefined' && module.expor
 const IMPORTACIONES_LIBRO_NODE = typeof module !== 'undefined' && module.exports
   ? require('../Libro')
   : null;
+const IMPORTACIONES_FECHAS_NODE = typeof module !== 'undefined' && module.exports
+  ? require('../Fechas')
+  : null;
 const IMPORTACIONES_CRYPTO_NODE = typeof module !== 'undefined' && module.exports
   ? require('crypto')
   : null;
@@ -91,6 +94,112 @@ class ImportacionService {
     this.fechaCorte = options.fechaCorte !== undefined ? options.fechaCorte : null;
     this.clientesFechaEntrega = options.clientesFechaEntrega !== undefined ? options.clientesFechaEntrega : null;
     this.propertiesService = options.propertiesService || null;
+    this.reloj = options.reloj !== undefined ? options.reloj : options.clock;
+  }
+
+  _hoy_() {
+    const fn = (IMPORTACIONES_FECHAS_NODE && typeof IMPORTACIONES_FECHAS_NODE.hoyMadrid === 'function')
+      ? IMPORTACIONES_FECHAS_NODE.hoyMadrid
+      : (typeof hoyMadrid === 'function' ? hoyMadrid : null);
+    if (fn) return fn(this.reloj);
+    const d = typeof this.reloj === 'function'
+      ? new Date(this.reloj())
+      : (this.reloj ? new Date(this.reloj) : new Date());
+    return isNaN(d.getTime()) ? new Date().toISOString().slice(0, 10) : d.toISOString().slice(0, 10);
+  }
+
+  _ddMm_(fechaIso) {
+    const m = String(fechaIso || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+    return m ? `${m[3]}/${m[2]}` : String(fechaIso || '');
+  }
+
+  _restarUnDia_(fechaIso) {
+    const m = String(fechaIso || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return '';
+    const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) - 1));
+    const y = dt.getUTCFullYear();
+    const mo = String(dt.getUTCMonth() + 1).padStart(2, '0');
+    const da = String(dt.getUTCDate()).padStart(2, '0');
+    return `${y}-${mo}-${da}`;
+  }
+
+  _indiceVecinosPorSerie_(documentosCsv, documentosExistentes, patronesEntrega) {
+    const porSerie = new Map();
+    const agregar = (serieRaw, numeroRaw, fechaRaw, entidadRaw) => {
+      const serie = String(serieRaw || '').trim().toUpperCase();
+      const numStr = String(numeroRaw === null || numeroRaw === undefined ? '' : numeroRaw).trim();
+      const num = Number(numStr);
+      const fecha = String(fechaRaw || '').trim().slice(0, 10);
+      if (!serie || !numStr || !Number.isFinite(num) || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return;
+      if (this._esClienteFechaEntrega_(entidadRaw, patronesEntrega)) return;
+      if (!porSerie.has(serie)) porSerie.set(serie, new Map());
+      porSerie.get(serie).set(num, { serie, numero: numStr, num, fecha });
+    };
+
+    for (const doc of (Array.isArray(documentosExistentes) ? documentosExistentes : [])) {
+      if (!doc) continue;
+      const tipo = String(doc.tipo_documento || '').trim().toUpperCase();
+      if (tipo !== 'SALIDA' && tipo !== 'VENTA') continue;
+      agregar(doc.serie, doc.numero, doc.dia_carga || doc.fecha_documento, doc.entidad_nombre);
+    }
+    for (const doc of (Array.isArray(documentosCsv) ? documentosCsv : [])) {
+      if (!doc || doc.tipoDoc !== 'SALIDA') continue;
+      agregar(doc.serie, doc.numero, doc.fecha, doc.entidad);
+    }
+
+    const resultado = new Map();
+    for (const [serie, mapa] of porSerie.entries()) {
+      const lista = Array.from(mapa.values()).sort((a, b) => a.num - b.num);
+      resultado.set(serie, lista);
+    }
+    return resultado;
+  }
+
+  _calcularDiaCarga_(documento, fechaOriginal, indiceVecinos) {
+    const serie = String(documento && documento.serie || '').trim().toUpperCase();
+    const numStr = String(documento && documento.numero !== undefined && documento.numero !== null ? documento.numero : '').trim();
+    const num = Number(numStr);
+    const fechaRegla = this._fechaAnteriorSaltandoDomingo_(fechaOriginal);
+    const limiteDiaAnterior = this._restarUnDia_(fechaOriginal);
+
+    if (serie && numStr && Number.isFinite(num) && indiceVecinos && indiceVecinos.has(serie)) {
+      const lista = indiceVecinos.get(serie);
+      let anterior = null;
+      let posterior = null;
+      for (const item of lista) {
+        if (item.num < num) anterior = item;
+        else if (item.num > num) {
+          posterior = item;
+          break;
+        }
+      }
+
+      let elegido = null;
+      if (anterior && posterior) {
+        // Si son del mismo día, ese día; si son distintos, el del vecino anterior (T-054 punto 6).
+        elegido = anterior;
+      } else if (anterior) {
+        elegido = anterior;
+      } else if (posterior) {
+        elegido = posterior;
+      }
+
+      if (elegido && limiteDiaAnterior && elegido.fecha <= limiteDiaAnterior) {
+        return {
+          fecha: elegido.fecha,
+          motivo_fecha: 'VECINOS',
+          vecino_referencia: `${documento.serie}/${elegido.numero}`,
+          vecino_numero: elegido.numero
+        };
+      }
+    }
+
+    return {
+      fecha: fechaRegla,
+      motivo_fecha: 'REGLA_DIA_ANTERIOR',
+      vecino_referencia: '',
+      vecino_numero: ''
+    };
   }
 
   /**
@@ -477,15 +586,43 @@ class ImportacionService {
       if (!documento.fecha && documento.lineasTodas.length > 0) {
         documento.fecha = documento.lineasTodas[0].fecha || null;
       }
-
-      // T-049 reglas 4-6: ventas de clientes en CLIENTES_FECHA_ENTREGA usan fecha_negocio = día anterior (saltando domingo -> sábado),
-      // conservando documento.fecha (fecha_documento) con la fecha original del albarán.
       documento.fechaEntregaAjustada = false;
-      if (documento.tipoDoc === 'SALIDA' && this._esClienteFechaEntrega_(documento.entidad, patronesEntrega)) {
+      documento.motivoFecha = '';
+      documento.vecinoReferencia = '';
+      documento.fechaCarga = '';
+      documento.fechaEntregaLinea = '';
+    });
+
+    // T-054 punto 6: día de carga de clientes en CLIENTES_FECHA_ENTREGA por vecinos
+    // de la misma serie (en el mismo CSV y en DOCUMENTOS) o regla del día anterior.
+    const tieneEntrega = patronesEntrega.length > 0 && documentos.some(
+      d => d && d.tipoDoc === 'SALIDA' && this._esClienteFechaEntrega_(d.entidad, patronesEntrega)
+    );
+    if (tieneEntrega) {
+      const documentosExistentes = this._documentos_();
+      const indiceVecinos = this._indiceVecinosPorSerie_(documentos, documentosExistentes, patronesEntrega);
+
+      documentos.forEach(documento => {
+        if (!documento || documento.tipoDoc !== 'SALIDA') return;
+        if (!this._esClienteFechaEntrega_(documento.entidad, patronesEntrega)) return;
         documento.fechaEntregaAjustada = true;
+
+        const fechaDocOrig = documento.fecha || (documento.lineasTodas[0] && documento.lineasTodas[0].fecha) || '';
+        const calculoDoc = fechaDocOrig ? this._calcularDiaCarga_(documento, fechaDocOrig, indiceVecinos) : null;
+
+        if (calculoDoc) {
+          documento.fechaCarga = calculoDoc.fecha;
+          documento.motivoFecha = calculoDoc.motivo_fecha;
+          documento.vecinoReferencia = calculoDoc.vecino_referencia;
+          documento.fechaEntregaLinea = calculoDoc.motivo_fecha === 'VECINOS'
+            ? `Albarán ${documento.numero}, entrega ${this._ddMm_(fechaDocOrig)} → se apunta el ${this._ddMm_(calculoDoc.fecha)} (va con el ${calculoDoc.vecino_numero})`
+            : `Albarán ${documento.numero}, entrega ${this._ddMm_(fechaDocOrig)} → se apunta el ${this._ddMm_(calculoDoc.fecha)} (regla del día anterior)`;
+        }
+
         const listas = [
           documento.lineasTodas,
           Array.isArray(documento.lineasOk) ? documento.lineasOk : [],
+          Array.isArray(documento.lineasPendiente) ? documento.lineasPendiente : [],
           Array.isArray(documento.lineasPendientes) ? documento.lineasPendientes : []
         ];
         const vistas = new Set();
@@ -493,15 +630,20 @@ class ImportacionService {
           for (const linea of lista) {
             if (!linea || vistas.has(linea)) continue;
             vistas.add(linea);
-            const fOrig = linea.fecha || documento.fecha || '';
+            const fOrig = linea.fecha || fechaDocOrig || '';
             if (fOrig) {
+              const calc = fOrig === fechaDocOrig && calculoDoc
+                ? calculoDoc
+                : this._calcularDiaCarga_(documento, fOrig, indiceVecinos);
               linea.fecha_documento_original = fOrig;
-              linea.fecha = this._fechaAnteriorSaltandoDomingo_(fOrig);
+              linea.fecha = calc.fecha;
+              linea.motivo_fecha = calc.motivo_fecha;
+              linea.vecino_referencia = calc.vecino_referencia;
             }
           }
         }
-      }
-    });
+      });
+    }
 
     return {
       tipo: parseado.tipo,
@@ -628,7 +770,11 @@ class ImportacionService {
     const lineasOk = Array.isArray(documento.lineasOk) ? documento.lineasOk : [];
     const movimientosDocumento = [];
     const confeccionadoDocumento = [];
+    const lineasAplicadas = [];
+    const lineasSinStock = [];
 
+    // T-054 punto 7: las líneas se aplican de una en una; las que no tienen stock
+    // quedan pendientes sin bloquear las demás líneas del albarán.
     for (let i = 0; i < lineasOk.length; i++) {
       const linea = lineasOk[i];
       const esEntrada = tipoDoc === 'ENTRADA';
@@ -637,6 +783,9 @@ class ImportacionService {
         ? String(linea.linea).trim()
         : String(i + 1);
       const fechaLinea = linea.fecha || documento.fecha || '';
+      const estadoAntesLinea = this._clonarEstado_(estado);
+      const movsLinea = [];
+      const confsLinea = [];
 
       if (!esEntrada && this._esBajoPedido_(linea.articulo, linea.envase)) {
         const claveStock = `${this._normalizar_(linea.articulo)}|${this._normalizar_(linea.envase)}`;
@@ -673,8 +822,8 @@ class ImportacionService {
             throw new Error(`Error inesperado al confeccionar la línea ${numLinea} de ${serie}/${numero}: ${resConf.error}`);
           }
           estado = resConf.estado;
-          movimientosDocumento.push(movConf);
-          confeccionadoDocumento.push({
+          movsLinea.push(movConf);
+          confsLinea.push({
             articulo: this._normalizar_(linea.articulo),
             envase: this._normalizar_(linea.envase),
             cajas: faltan,
@@ -717,26 +866,31 @@ class ImportacionService {
       const res = this.movementService._aplicar(estado, mov);
       if (!res.ok) {
         if (res.errorCode === 'STOCK_INSUFICIENTE') {
-          return {
-            ok: false,
-            faltaStock: true,
-            estado: estadoInicial,
-            movimientos: [],
-            confeccionado: []
-          };
+          estado = estadoAntesLinea;
+          lineasSinStock.push(linea);
+          continue;
         }
         throw new Error(`Error inesperado al aplicar la línea ${numLinea} de ${serie}/${numero}: ${res.error}`);
       }
       estado = res.estado;
-      movimientosDocumento.push(mov);
+      movsLinea.push(mov);
+      for (const m of movsLinea) movimientosDocumento.push(m);
+      for (const c of confsLinea) confeccionadoDocumento.push(c);
+      lineasAplicadas.push(linea);
     }
 
+    const parcial = lineasAplicadas.length > 0 && lineasSinStock.length > 0;
+    const faltaStock = lineasSinStock.length > 0 && lineasAplicadas.length === 0;
+
     return {
-      ok: true,
-      faltaStock: false,
+      ok: lineasSinStock.length === 0,
+      parcial,
+      faltaStock,
       estado,
       movimientos: movimientosDocumento,
-      confeccionado: confeccionadoDocumento
+      confeccionado: confeccionadoDocumento,
+      lineasAplicadas,
+      lineasSinStock
     };
   }
 
@@ -856,8 +1010,9 @@ class ImportacionService {
           nextSeq: () => ++secuenciaLocal
         });
 
+        const diaCargaDoc = documento.fechaEntregaAjustada ? (documento.fechaCarga || '') : '';
         if (aplicacion.faltaStock) {
-          for (const linea of lineasOk) {
+          for (const linea of aplicacion.lineasSinStock) {
             generatedPendientes.push(crearPendiente(linea, documento, tipoDoc, 'STOCK_INSUFICIENTE'));
           }
           for (const linea of lineasPendiente) {
@@ -878,7 +1033,8 @@ class ImportacionService {
             estado_proceso: 'PENDIENTE_REVISION',
             fecha_subida: ahora(),
             usuario_subida: usuario || 'SISTEMA',
-            firma_lineas: documento.firma || ''
+            firma_lineas: documento.firma || '',
+            dia_carga: diaCargaDoc
           };
           generatedDocs.push(docPendiente);
           documentosExistentes.push(docPendiente);
@@ -892,7 +1048,9 @@ class ImportacionService {
             fecha: documento.fecha || null,
             estado: 'STOCK_INSUFICIENTE',
             estadoProceso: 'PENDIENTE_REVISION',
-            idDocumento: docId
+            idDocumento: docId,
+            cajasAplicadas: 0,
+            lineasSinStock: aplicacion.lineasSinStock.length
           });
           continue;
         }
@@ -900,13 +1058,20 @@ class ImportacionService {
         estado = aplicacion.estado;
         for (const mov of aplicacion.movimientos) generatedMovements.push(mov);
         for (const conf of aplicacion.confeccionado) generatedConfecciones.push(conf);
+        for (const linea of aplicacion.lineasSinStock) {
+          generatedPendientes.push(crearPendiente(linea, documento, tipoDoc, 'STOCK_INSUFICIENTE'));
+        }
         for (const linea of lineasPendiente) {
           generatedPendientes.push(crearPendiente(linea, documento, tipoDoc, 'SEGUIMIENTO_DESCONOCIDO'));
         }
 
-        const estadoProceso = lineasOk.length > 0
-          ? (lineasPendiente.length > 0 ? 'CONFIRMADO_PARCIAL' : 'CONFIRMADO')
+        const estadoProceso = aplicacion.lineasAplicadas.length > 0
+          ? ((aplicacion.lineasSinStock.length > 0 || lineasPendiente.length > 0) ? 'CONFIRMADO_PARCIAL' : 'CONFIRMADO')
           : 'PENDIENTE_REVISION';
+        if (aplicacion.lineasSinStock.length > 0) {
+          pendientesDocs++;
+        }
+        const cajasAplicadasDoc = totalCajasLineas(aplicacion.lineasAplicadas);
         const docConfirmado = {
           id_documento: docId,
           sha256_hash: opcionesSeguras.hash || '',
@@ -922,7 +1087,8 @@ class ImportacionService {
           estado_proceso: estadoProceso,
           fecha_subida: ahora(),
           usuario_subida: usuario || 'SISTEMA',
-          firma_lineas: documento.firma || ''
+          firma_lineas: documento.firma || '',
+          dia_carga: diaCargaDoc
         };
         generatedDocs.push(docConfirmado);
         documentosExistentes.push(docConfirmado);
@@ -936,6 +1102,9 @@ class ImportacionService {
           estado: 'NUEVO',
           estadoProceso,
           idDocumento: docId,
+          cajasAplicadas: cajasAplicadasDoc,
+          totalCajas: cajasAplicadasDoc,
+          lineasSinStock: aplicacion.lineasSinStock.length,
           confeccionado: aplicacion.confeccionado
         });
       }
@@ -1181,7 +1350,7 @@ class ImportacionService {
         });
       }
     }
-    return {
+    const resDoc = {
       clave: documento.clave,
       tipoDoc: documento.tipoDoc,
       serie: documento.serie,
@@ -1194,6 +1363,14 @@ class ImportacionService {
       lineas,
       avisos
     };
+    if (documento.fechaEntregaAjustada) {
+      resDoc.fechaEntregaAjustada = true;
+      resDoc.fechaCarga = documento.fechaCarga || '';
+      resDoc.motivoFecha = documento.motivoFecha || '';
+      resDoc.vecinoReferencia = documento.vecinoReferencia || '';
+      resDoc.fechaEntregaLinea = documento.fechaEntregaLinea || '';
+    }
+    return resDoc;
   }
 
   /**
@@ -1208,6 +1385,8 @@ class ImportacionService {
     let estado = this.movementService._cargarEstado().estado;
     let secuencia = 0;
     const confeccionesPrev = [];
+    const totalCajas = (arr) => (Array.isArray(arr) ? arr : [])
+      .reduce((acc, l) => acc + Math.abs(Number(l && l.cajas) || 0), 0);
 
     const resultados = preparado.documentos.map(documento => {
       if (this._documentoAnteriorCorte_(documento)) {
@@ -1216,12 +1395,16 @@ class ImportacionService {
       const clasificacion = this._estadoDocumento_(documento, documentosExistentes);
       let estadoDocumento = clasificacion.estado;
       let confeccionadoDoc = [];
+      let cajasAplicadasDoc = null;
+      let lineasSinStockDoc = 0;
 
       if (!clasificacion.existente) {
         if (documento.lineasOk.length === 0 && documento.lineasPendiente.length === 0) {
           estadoDocumento = 'SIN_LINEAS_APLICABLES';
+          cajasAplicadasDoc = 0;
         } else if (documento.lineasOk.length === 0) {
           estadoDocumento = 'NUEVO';
+          cajasAplicadasDoc = 0;
         } else {
           const aplicacion = this._aplicarDocumentoEnMemoria_(estado, documento, {
             docId: 'SIM-DOC',
@@ -1232,9 +1415,19 @@ class ImportacionService {
           });
           if (aplicacion.faltaStock) {
             estadoDocumento = 'STOCK_INSUFICIENTE';
+            cajasAplicadasDoc = 0;
+            lineasSinStockDoc = aplicacion.lineasSinStock.length;
+          } else if (aplicacion.parcial) {
+            estado = aplicacion.estado;
+            estadoDocumento = 'CONFIRMADO_PARCIAL';
+            cajasAplicadasDoc = totalCajas(aplicacion.lineasAplicadas);
+            lineasSinStockDoc = aplicacion.lineasSinStock.length;
+            confeccionadoDoc = aplicacion.confeccionado;
+            for (const item of confeccionadoDoc) confeccionesPrev.push(item);
           } else {
             estado = aplicacion.estado;
             estadoDocumento = 'NUEVO';
+            cajasAplicadasDoc = totalCajas(aplicacion.lineasAplicadas);
             confeccionadoDoc = aplicacion.confeccionado;
             for (const item of confeccionadoDoc) confeccionesPrev.push(item);
           }
@@ -1242,13 +1435,16 @@ class ImportacionService {
       }
 
       const resDoc = this._resultadoDocumento_(documento, estadoDocumento, clasificacion.existente);
+      if (cajasAplicadasDoc !== null) resDoc.cajasAplicadas = cajasAplicadasDoc;
+      if (lineasSinStockDoc > 0) resDoc.lineasSinStock = lineasSinStockDoc;
       if (confeccionadoDoc.length > 0) resDoc.confeccionado = confeccionadoDoc;
       return resDoc;
     });
 
     const totales = {
       documentos: resultados.length,
-      nuevos: resultados.filter(doc => doc.estado === 'NUEVO').length,
+      nuevos: resultados.filter(doc => doc.estado === 'NUEVO' || doc.estado === 'CONFIRMADO_PARCIAL').length,
+      parciales: resultados.filter(doc => doc.estado === 'CONFIRMADO_PARCIAL').length,
       yaImportados: resultados.filter(doc => doc.estado === 'YA_IMPORTADO').length,
       modificados: resultados.filter(doc => doc.estado === 'MODIFICADO_EN_ERP').length,
       anterioresCorte: resultados.filter(doc => doc.estado === 'ANTERIOR_AL_CORTE').length,
@@ -1257,13 +1453,42 @@ class ImportacionService {
     };
     const avisos = resultados.reduce((lista, doc) => lista.concat(doc.avisos || []), []);
     const resumenConfeccion = this._resumirConfeccionado_(confeccionesPrev);
-    const docsFechaEntrega = preparado.documentos.filter((doc, i) => (
+    const docsFechaEntregaLista = preparado.documentos.filter((doc, i) => (
       doc && doc.fechaEntregaAjustada
       && resultados[i]
       && resultados[i].estado !== 'YA_IMPORTADO'
       && resultados[i].estado !== 'ANTERIOR_AL_CORTE'
-    )).length;
+    ));
+    const docsFechaEntrega = docsFechaEntregaLista.length;
+    const fechaEntregaDetalle = docsFechaEntregaLista
+      .map(doc => doc.fechaEntregaLinea)
+      .filter(Boolean);
     const fechaEntregaTexto = this._textoFechaEntrega_(docsFechaEntrega);
+
+    // T-054 punto 12: avisar si al previsualizar ventas faltan los albaranes con fecha de mañana.
+    let avisoFechaManana = '';
+    if (preparado.tipo === 'VENTAS') {
+      const patronesEntrega = this._clientesFechaEntrega_();
+      if (patronesEntrega.length > 0) {
+        const hoy = this._hoy_();
+        let fechaMaxCsv = '';
+        let hayEntregaFutura = false;
+        for (const doc of preparado.documentos) {
+          if (!doc) continue;
+          const fDoc = String(doc.fecha || '').trim().slice(0, 10);
+          if (/^\d{4}-\d{2}-\d{2}$/.test(fDoc)) {
+            if (!fechaMaxCsv || fDoc > fechaMaxCsv) fechaMaxCsv = fDoc;
+            if (fDoc > hoy && this._esClienteFechaEntrega_(doc.entidad, patronesEntrega)) {
+              hayEntregaFutura = true;
+            }
+          }
+        }
+        if (fechaMaxCsv && fechaMaxCsv <= hoy && !hayEntregaFutura) {
+          avisoFechaManana = 'Los albaranes de clientes con fecha de entrega llevan la fecha de mañana. ¿Has exportado las salidas hasta pasado mañana?';
+          avisos.push(avisoFechaManana);
+        }
+      }
+    }
 
     return {
       hash,
@@ -1274,10 +1499,12 @@ class ImportacionService {
       documentos: resultados,
       totales,
       avisos,
+      avisoFechaManana,
       confeccionado: resumenConfeccion.lista,
       confeccionadoTexto: resumenConfeccion.texto,
       documentosFechaEntrega: docsFechaEntrega,
       fechaEntregaTexto,
+      fechaEntregaDetalle,
       stockSimulado: { ...estado.stock }
     };
   }
@@ -1432,12 +1659,16 @@ class ImportacionService {
         importacion.estado = esUltimo ? 'CONFIRMADA' : 'EN_CURSO';
         importacion.ultimo_tramo = tramo;
 
-        const tieneBajoPedido = lote.some(doc => (
-          doc.tipoDoc === 'SALIDA'
-          && Array.isArray(doc.lineasOk)
-          && doc.lineasOk.some(linea => this._esBajoPedido_(linea.articulo, linea.envase))
-        ));
-        const res = tieneBajoPedido
+        // T-054 punto 7: las salidas con varias líneas, bajo pedido o día de carga
+        // se aplican línea a línea sobre las primitivas del motor sin cambiar MovementService.
+        const requiereParcialOConfeccion = lote.some(doc => {
+          if (doc.tipoDoc !== 'SALIDA') return false;
+          if (doc.fechaEntregaAjustada) return true;
+          const lineasOk = Array.isArray(doc.lineasOk) ? doc.lineasOk : [];
+          if (lineasOk.length > 1) return true;
+          return lineasOk.some(linea => this._esBajoPedido_(linea.articulo, linea.envase));
+        });
+        const res = requiereParcialOConfeccion
           ? this._aplicarLoteConConfeccion_(lote, usuario, opciones)
           : this.movementService.aplicarDocumentosEnLote(lote, usuario, opciones);
         (res.documentos || []).forEach(doc => resultadosPorClave.set(doc.clave, doc));

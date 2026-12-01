@@ -858,10 +858,10 @@
         const totalLineas = (prev.resumen && prev.resumen.totalLineas) || 0;
         const rango = rangoFechasDocumentos(docs);
 
-        const docsNuevos = docs.filter(function (d) { return d.estado === 'NUEVO'; });
+        const docsNuevos = docs.filter(function (d) { return d.estado === 'NUEVO' || d.estado === 'CONFIRMADO_PARCIAL'; });
         const docsYa = docs.filter(function (d) { return d.estado === 'YA_IMPORTADO'; });
         const docsMod = docs.filter(function (d) { return d.estado === 'MODIFICADO_EN_ERP'; });
-        const docsSinStock = docs.filter(function (d) { return d.estado === 'STOCK_INSUFICIENTE'; });
+        const docsSinStock = docs.filter(function (d) { return d.estado === 'STOCK_INSUFICIENTE' || d.estado === 'CONFIRMADO_PARCIAL'; });
 
         const todoYaImportado = docs.length > 0 && docsYa.length === docs.length;
         if (!todoYaImportado && (docsNuevos.length > 0 || docsSinStock.length > 0 || docsMod.length > 0 || Number(porEstado.PENDIENTE || 0) > 0)) {
@@ -870,6 +870,9 @@
 
         const cajasPorAlb = resumirCajasPorAlbaranCsv(archivo.texto);
         const cajasDeDoc = function (d) {
+          if (typeof d.cajasAplicadas === 'number' && (d.estado === 'CONFIRMADO_PARCIAL' || d.cajasAplicadas > 0)) {
+            return d.cajasAplicadas;
+          }
           const claveAlb = (String(d.serie || '') + '/' + String(d.numero || '')).toUpperCase();
           return Number((d.resumen && d.resumen.cajasOk) || cajasPorAlb.get(claveAlb) || 0);
         };
@@ -877,7 +880,10 @@
         const cajasNuevas = docsNuevos.reduce(function (acc, d) {
           return acc + cajasDeDoc(d);
         }, 0);
-        const cajasVentasNuevas = docsNuevos.concat(docsSinStock).reduce(function (acc, d) {
+        const docsVentasActivos = docs.filter(function (d) {
+          return d.estado === 'NUEVO' || d.estado === 'CONFIRMADO_PARCIAL' || d.estado === 'STOCK_INSUFICIENTE';
+        });
+        const cajasVentasNuevas = docsVentasActivos.reduce(function (acc, d) {
           return acc + cajasDeDoc(d);
         }, 0);
 
@@ -929,12 +935,22 @@
             '<span style="flex:1"><b>' + esc(prev.confeccionadoTexto) + '</b></span>' +
             '</summary><div class="sl-imp-details-body">Artículos bajo pedido: se confeccionan al importar la venta y el granel se descuenta al revisar los descuadres de la noche.</div></details>';
         }
-        if (prev.fechaEntregaTexto) {
+        if (prev.fechaEntregaTexto || (Array.isArray(prev.fechaEntregaDetalle) && prev.fechaEntregaDetalle.length > 0)) {
+          const lineasEntregaHtml = Array.isArray(prev.fechaEntregaDetalle) && prev.fechaEntregaDetalle.length > 0
+            ? prev.fechaEntregaDetalle.map(function (linea) { return '<div>' + esc(linea) + '</div>'; }).join('')
+            : 'El albarán conserva su fecha original y el movimiento se apunta el día de carga correspondiente.';
           filasDetalle +=
             '<details class="sl-imp-details" open><summary>' +
             '<span class="sl-dot-ind" style="background:var(--sl-amber)"></span>' +
-            '<span style="flex:1"><b>' + esc(prev.fechaEntregaTexto) + '</b></span>' +
-            '</summary><div class="sl-imp-details-body">El albarán conserva su fecha original y el movimiento se apunta el día anterior (si cae en domingo, el sábado).</div></details>';
+            '<span style="flex:1"><b>' + esc(prev.fechaEntregaTexto || 'Albaranes con fecha de entrega') + '</b></span>' +
+            '</summary><div class="sl-imp-details-body">' + lineasEntregaHtml + '</div></details>';
+        }
+        if (prev.avisoFechaManana) {
+          filasDetalle +=
+            '<details class="sl-imp-details danger" open><summary>' +
+            '<span class="sl-dot-ind" style="background:var(--sl-amber)"></span>' +
+            '<span style="flex:1;color:var(--sl-amber)"><b>Aviso de fechas de entrega</b></span>' +
+            '</summary><div class="sl-imp-details-body">' + esc(prev.avisoFechaManana) + '</div></details>';
         }
         if (docsYa.length > 0) {
           filasDetalle +=
@@ -1088,7 +1104,11 @@
           'Modificados en Hispatec: ' + fmt(Number(resumen.modificadosEnErp || 0))
         ];
         if (resumen.confeccionadoTexto) detalle.push(resumen.confeccionadoTexto);
-        if (resumen.fechaEntregaTexto) detalle.push(resumen.fechaEntregaTexto);
+        if (Array.isArray(resumen.fechaEntregaDetalle) && resumen.fechaEntregaDetalle.length > 0) {
+          resumen.fechaEntregaDetalle.forEach(function (linea) { detalle.push(linea); });
+        } else if (resumen.fechaEntregaTexto) {
+          detalle.push(resumen.fechaEntregaTexto);
+        }
         if (Array.isArray(resumen.avisos) && resumen.avisos.length) detalle.push('Avisos: ' + resumen.avisos.join(' · '));
         sumEl.innerHTML = '<div class="sl-imp-details-body">' + detalle.map(esc).join('<br>') + '</div>';
         setVisibilidad('impLoteSummary', true);
@@ -1673,10 +1693,11 @@
       return window.SLBridge.call('apiReintentarPendientes')
         .then(function (res) {
           const aplicados = Number((res && res.aplicados && res.aplicados.total) || 0);
+          const docsConf = Number((res && res.documentosConfirmados) || 0);
           const box = document.getElementById('pendFeedbackBox');
           if (box) {
             box.textContent = aplicados > 0
-              ? ('Reintento completado: ' + pluraliza(aplicados, 'línea aplicada', 'líneas aplicadas') + '.')
+              ? ('Reintento completado: ' + pluraliza(aplicados, 'línea aplicada', 'líneas aplicadas') + (docsConf > 0 ? (' (' + pluraliza(docsConf, 'albarán confirmado', 'albaranes confirmados') + ')') : '') + '.')
               : 'Reintento completado: no había stock suficiente todavía para las ventas pendientes.';
             setVisibilidad('pendFeedbackBox', true);
           }

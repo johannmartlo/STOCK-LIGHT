@@ -377,9 +377,9 @@ runTest('3. Un albarán ya importado con otras cajas o una línea de más queda 
 });
 
 // --------------------------------------------------------------------------
-// Aceptación 4: salida sin stock (todo o nada)
+// Aceptación 4: salida con una línea sin stock (aplicación parcial desde T-054 punto 7)
 // --------------------------------------------------------------------------
-runTest('4. Una venta sin compra importada deja el albarán en PENDIENTE_REVISION y no toca capas aunque una línea tenga stock', () => {
+runTest('4. Una venta con una línea con stock y otra sin compra aplica la línea con stock y deja solo la otra pendiente (CONFIRMADO_PARCIAL)', () => {
   const entorno = crearEntorno();
   const servicio = crearServicio(entorno, catalogoBase());
 
@@ -387,32 +387,31 @@ runTest('4. Una venta sin compra importada deja el albarán en PENDIENTE_REVISIO
     filaCompra({ numero: '900', linea: 1, cajas: 10 })
   ]), null, 'operador@stocklight.test');
 
-  const capasAntes = capasNormalizadas(entorno.repo);
   const venta = crearCsv(HEADER_VENTAS, [
     filaVenta({ numero: '910', linea: 1, articulo: 'TOMATE FICTICIO', cajas: 5 }),
     filaVenta({ numero: '910', linea: 2, articulo: 'TOMATE SIN COMPRA', cajas: 5 })
   ]);
 
   const previa = servicio.previsualizar(venta);
-  assert.strictEqual(previa.documentos[0].estado, 'STOCK_INSUFICIENTE');
+  assert.strictEqual(previa.documentos[0].estado, 'CONFIRMADO_PARCIAL');
 
   const confirmada = servicio.confirmar(venta, previa.hash, 'operador@stocklight.test');
-  assert.strictEqual(confirmada.documentos[0].estado, 'STOCK_INSUFICIENTE');
-  assert.strictEqual(confirmada.documentos[0].estadoProceso, 'PENDIENTE_REVISION');
+  assert.strictEqual(confirmada.documentos[0].estado, 'NUEVO');
+  assert.strictEqual(confirmada.documentos[0].estadoProceso, 'CONFIRMADO_PARCIAL');
 
   const documentos = entorno.repo.getDocumentos();
   const documentoVenta = documentos.find(doc => doc.serie === 'AVT27' && doc.numero === '910');
-  assert.strictEqual(documentoVenta.estado_proceso, 'PENDIENTE_REVISION');
+  assert.strictEqual(documentoVenta.estado_proceso, 'CONFIRMADO_PARCIAL');
 
   const pendientes = entorno.repo.getPendientes();
-  assert.strictEqual(pendientes.length, 2);
-  assert.ok(pendientes.every(fila => fila.motivo === 'STOCK_INSUFICIENTE'));
-  assert.deepStrictEqual(pendientes.map(fila => Number(fila.cajas)).sort((a, b) => a - b), [5, 5]);
+  assert.strictEqual(pendientes.length, 1);
+  assert.strictEqual(pendientes[0].motivo, 'STOCK_INSUFICIENTE');
+  assert.strictEqual(pendientes[0].articulo, 'TOMATE SIN COMPRA');
+  assert.strictEqual(Number(pendientes[0].cajas), 5);
 
-  assert.strictEqual(entorno.repo.getMovimientos().length, 1, 'Solo la compra genera movimiento');
-  assert.deepStrictEqual(stockMap(entorno.repo), { 'TOMATE FICTICIO|CAJA FICTICIA': 10 });
-  assert.deepStrictEqual(capasNormalizadas(entorno.repo), capasAntes);
-  assert.strictEqual(entorno.repo.getConsumosFifo().length, 0);
+  assert.strictEqual(entorno.repo.getMovimientos().length, 2, 'La compra y la línea con stock generan movimiento');
+  assert.deepStrictEqual(stockMap(entorno.repo), { 'TOMATE FICTICIO|CAJA FICTICIA': 5 });
+  assert.strictEqual(entorno.repo.getConsumosFifo().length, 1);
 });
 
 // --------------------------------------------------------------------------
