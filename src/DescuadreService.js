@@ -173,6 +173,7 @@ function _parsearMetaObservaciones_(observaciones) {
     idConfirmacion: '',
     idReceta: '',
     docRef: '',
+    linea: '',
     idConfeccionPendiente: '',
     destinoArticulo: '',
     destinoEnvase: '',
@@ -184,6 +185,8 @@ function _parsearMetaObservaciones_(observaciones) {
   if (mRec) meta.idReceta = mRec[1];
   const mDoc = texto.match(/DOC:([^;\s]+)/);
   if (mDoc) meta.docRef = mDoc[1];
+  const mLinea = texto.match(/LINEA:([^;\s]+)/);
+  if (mLinea) meta.linea = mLinea[1];
   const mPend = texto.match(/CONFECCION_PENDIENTE:([^;\s]+)/);
   if (mPend) meta.idConfeccionPendiente = mPend[1];
   const mDest = texto.match(/DESTINO:([^;|]+)\|([^;]*)/);
@@ -374,13 +377,21 @@ function analizarDescuadresPuro_(datos) {
         mapaDest.set(claveGrupo, {
           tipo: tipoGrupo,
           docRef: meta.docRef,
-          confeccionCajas: Number(meta.confeccionCajas || 0),
+          confeccionCajas: 0,
+          confeccionPorLinea: new Map(),
           sumaOrigen: 0
         });
       }
       const g = mapaDest.get(claveGrupo);
       g.sumaOrigen += cajas;
-      if (meta.confeccionCajas > g.confeccionCajas) g.confeccionCajas = Number(meta.confeccionCajas);
+      if (tipoGrupo === 'REC' && meta.linea) {
+        const prevLin = g.confeccionPorLinea.get(meta.linea) || 0;
+        if (meta.confeccionCajas > prevLin) {
+          g.confeccionPorLinea.set(meta.linea, Number(meta.confeccionCajas));
+        }
+      } else if (meta.confeccionCajas > g.confeccionCajas) {
+        g.confeccionCajas = Number(meta.confeccionCajas);
+      }
     }
   }
 
@@ -388,7 +399,18 @@ function analizarDescuadresPuro_(datos) {
   for (const [claveDest, mapaDest] of gruposCoberturaPorDestino.entries()) {
     let totalCubierto = 0;
     for (const g of mapaDest.values()) {
-      let cubiertoGrupo = g.confeccionCajas > 0 ? g.confeccionCajas : g.sumaOrigen;
+      let cubiertoGrupo = 0;
+      if (g.tipo === 'REC' && g.confeccionPorLinea && g.confeccionPorLinea.size > 0) {
+        for (const valLin of g.confeccionPorLinea.values()) {
+          cubiertoGrupo += valLin;
+        }
+        if (g.confeccionCajas > 0) {
+          cubiertoGrupo += g.confeccionCajas;
+        }
+        if (cubiertoGrupo === 0) cubiertoGrupo = g.sumaOrigen;
+      } else {
+        cubiertoGrupo = g.confeccionCajas > 0 ? g.confeccionCajas : g.sumaOrigen;
+      }
       if (g.tipo === 'REC' && g.docRef) {
         const pendDoc = pendientesSinCubrirPorDestDoc.get(`${claveDest}|${g.docRef}`) || 0;
         cubiertoGrupo = Math.max(0, cubiertoGrupo - pendDoc);

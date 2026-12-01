@@ -1068,7 +1068,7 @@ class ImportacionService {
                   partida_origen: '',
                   motivo_ajuste: 'A_CONFECCION',
                   usuario,
-                  observaciones: `RECETA:${receta.id_receta};DOC:${serie}/${numero};DESTINO:${destArt}|${destEnv};CONFECCION:${faltan}`,
+                  observaciones: `RECETA:${receta.id_receta};DOC:${serie}/${numero};LINEA:${numLinea};DESTINO:${destArt}|${destEnv};CONFECCION:${faltan}`,
                   estado: 'CONFIRMADO',
                   fecha_negocio: fechaLinea,
                   entidad_nombre: '',

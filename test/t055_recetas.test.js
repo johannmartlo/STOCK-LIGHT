@@ -1033,6 +1033,153 @@ runTest('14. Validaciones de RecetasService: origen=destino, rendimiento<=0, EQU
   assert.strictEqual(env.recetasService.obtenerReceta('TOMATE FICTICIO 500', 'CAJA 500', '2026-12-10').rendimiento, 1.2);
 });
 
+// ---------------------------------------------------------------------------
+// 15. Albarán con dos líneas FIJO del mismo destino (y una línea de 16) no re-propone confección en descuadres
+// ---------------------------------------------------------------------------
+runTest('15. Albarán con 2 líneas FIJO del mismo destino (10+6) y con 1 línea de 16: DescuadreService no re-propone confección', () => {
+  // Caso A: dos líneas en el mismo albarán AVT99/700 (L1 10 cj, L2 6 cj)
+  const env = crearEntorno();
+  env.movService.registrarEntrada({
+    codigo_articulo: 'TOMATE FICTICIO GRANEL',
+    codigo_envase: 'CAJA G',
+    cajas: 100,
+    fecha: '2026-12-01'
+  }, 'Ana');
+  env.recetasService.guardar({
+    destino_articulo: 'TOMATE FICTICIO 500',
+    destino_envase: 'CAJA 500',
+    modo: 'FIJO',
+    origenes: [{ articulo: 'TOMATE FICTICIO GRANEL', envase: 'CAJA G', prioridad: 1 }],
+    rendimiento: 1,
+    desde: '2026-12-01'
+  }, 'Admin');
+
+  const csvDosLineas = csvVentas([
+    { serie: 'AVT99', numero: 700, linea: 1, fecha: '02/12/2026', articulo: 'TOMATE FICTICIO 500', envase: 'CAJA 500', cajas: 10 },
+    { serie: 'AVT99', numero: 700, linea: 2, fecha: '02/12/2026', articulo: 'TOMATE FICTICIO 500', envase: 'CAJA 500', cajas: 6 }
+  ]);
+  const prev = env.impService.previsualizar(csvDosLineas);
+  const conf = env.impService.confirmar(csvDosLineas, prev.hash, 'Ana');
+  assert.strictEqual(conf.status, 'CONFIRMADA');
+  assert.strictEqual(stockDe(env.repo, 'TOMATE FICTICIO GRANEL', 'CAJA G'), 84);
+
+  const aConfs = env.repo.getMovimientos().filter(m => m.motivo_ajuste === 'A_CONFECCION');
+  assert.strictEqual(aConfs.length, 2);
+  assert.ok(String(aConfs[0].observaciones).includes(';LINEA:1;'), 'Debe incluir ;LINEA:1;');
+  assert.ok(String(aConfs[1].observaciones).includes(';LINEA:2;'), 'Debe incluir ;LINEA:2;');
+
+  const cuadre = env.cuadreService.obtenerCuadre();
+  env.cuadreService.confirmarFamilia({
+    id_cuadre: cuadre.id_cuadre,
+    familia: 'TOMATE FICTICIO',
+    lineas: [{ articulo: 'TOMATE FICTICIO GRANEL', envase: 'CAJA G', deberia: 84, hay: 80 }]
+  }, 'Ana');
+
+  const analisis = env.descuadreService.analizar('2026-12-02');
+  assert.strictEqual(
+    analisis.confeccion.some(p => p.destino && p.destino.articulo === 'TOMATE FICTICIO 500'),
+    false,
+    'No debe proponer confección de TOMATE FICTICIO 500 con dos líneas cubiertas por receta FIJO'
+  );
+  assert.strictEqual(
+    analisis.avisos.some(a => a.destino && a.destino.articulo === 'TOMATE FICTICIO 500'),
+    false,
+    'No debe emitir aviso sin origen cuando las dos líneas ya están cubiertas'
+  );
+
+  // Caso B: una sola línea de 16 cajas tampoco la propone
+  const envUna = crearEntorno();
+  envUna.movService.registrarEntrada({
+    codigo_articulo: 'TOMATE FICTICIO GRANEL',
+    codigo_envase: 'CAJA G',
+    cajas: 100,
+    fecha: '2026-12-01'
+  }, 'Ana');
+  envUna.recetasService.guardar({
+    destino_articulo: 'TOMATE FICTICIO 500',
+    destino_envase: 'CAJA 500',
+    modo: 'FIJO',
+    origenes: [{ articulo: 'TOMATE FICTICIO GRANEL', envase: 'CAJA G', prioridad: 1 }],
+    rendimiento: 1,
+    desde: '2026-12-01'
+  }, 'Admin');
+  const csvUnaLinea = csvVentas([
+    { serie: 'AVT99', numero: 700, linea: 1, fecha: '02/12/2026', articulo: 'TOMATE FICTICIO 500', envase: 'CAJA 500', cajas: 16 }
+  ]);
+  const prevUna = envUna.impService.previsualizar(csvUnaLinea);
+  envUna.impService.confirmar(csvUnaLinea, prevUna.hash, 'Ana');
+  const cuadreUna = envUna.cuadreService.obtenerCuadre();
+  envUna.cuadreService.confirmarFamilia({
+    id_cuadre: cuadreUna.id_cuadre,
+    familia: 'TOMATE FICTICIO',
+    lineas: [{ articulo: 'TOMATE FICTICIO GRANEL', envase: 'CAJA G', deberia: 84, hay: 80 }]
+  }, 'Ana');
+  const analisisUna = envUna.descuadreService.analizar('2026-12-02');
+  assert.strictEqual(
+    analisisUna.confeccion.some(p => p.destino && p.destino.articulo === 'TOMATE FICTICIO 500'),
+    false,
+    'Con una sola línea de 16 tampoco debe proponer confección'
+  );
+});
+
+// ---------------------------------------------------------------------------
+// 16. Una línea FIJO que consume de dos orígenes (O1 agotado + O2) se cuenta una sola vez
+// ---------------------------------------------------------------------------
+runTest('16. Una línea FIJO que consume de dos orígenes (O1 + O2) se cuenta una sola vez en la cobertura', () => {
+  const env = crearEntorno();
+  env.movService.registrarEntrada({ codigo_articulo: 'TOMATE FICTICIO O1', codigo_envase: 'CAJA G', cajas: 10, fecha: '2026-12-01' }, 'Ana');
+  env.movService.registrarEntrada({ codigo_articulo: 'TOMATE FICTICIO O2', codigo_envase: 'CAJA G', cajas: 50, fecha: '2026-12-01' }, 'Ana');
+  env.recetasService.guardar({
+    destino_articulo: 'TOMATE FICTICIO 500',
+    destino_envase: 'CAJA 500',
+    modo: 'FIJO',
+    origenes: [
+      { articulo: 'TOMATE FICTICIO O1', envase: 'CAJA G', prioridad: 1 },
+      { articulo: 'TOMATE FICTICIO O2', envase: 'CAJA G', prioridad: 2 }
+    ],
+    rendimiento: 1,
+    desde: '2026-12-01'
+  }, 'Admin');
+
+  // L1 de 16 cajas agota O1 (10) y toma 6 de O2 -> dos movimientos A_CONFECCION con LINEA:1 y CONFECCION:16
+  const csv1 = csvVentas([
+    { serie: 'AVT99', numero: 701, linea: 1, fecha: '02/12/2026', articulo: 'TOMATE FICTICIO 500', envase: 'CAJA 500', cajas: 16 }
+  ]);
+  const prev1 = env.impService.previsualizar(csv1);
+  env.impService.confirmar(csv1, prev1.hash, 'Ana');
+
+  const aConfs = env.repo.getMovimientos().filter(m => m.motivo_ajuste === 'A_CONFECCION');
+  assert.strictEqual(aConfs.length, 2);
+  assert.ok(String(aConfs[0].observaciones).includes(';LINEA:1;'));
+  assert.ok(String(aConfs[1].observaciones).includes(';LINEA:1;'));
+
+  // Añadir además un CONFECCION +10 sin origen ese mismo día (por ejemplo, sin cubrir todavía):
+  // si la línea 1 (de 16 con 2 orígenes) se contara dos veces (= 32), taparía indebidamente estas 10 cajas;
+  // al contarse una sola vez (= 16), siguen quedando exactamente 10 cajas sin origen.
+  env.movService.registrarAjuste({
+    codigo_articulo: 'TOMATE FICTICIO 500',
+    codigo_envase: 'CAJA 500',
+    cajas: 10,
+    signo: 1,
+    motivo: 'CONFECCION',
+    fecha: '2026-12-02',
+    observaciones: 'Confección adicional sin origen aún'
+  }, 'Ana');
+
+  // Cuadre de O2: debería 44, hay 34 (faltan 10)
+  const cuadre = env.cuadreService.obtenerCuadre();
+  env.cuadreService.confirmarFamilia({
+    id_cuadre: cuadre.id_cuadre,
+    familia: 'TOMATE FICTICIO',
+    lineas: [{ articulo: 'TOMATE FICTICIO O2', envase: 'CAJA G', deberia: 44, hay: 34 }]
+  }, 'Ana');
+
+  const analisis = env.descuadreService.analizar('2026-12-02');
+  const prop = analisis.confeccion.find(p => p.destino && p.destino.articulo === 'TOMATE FICTICIO 500');
+  assert.ok(prop, 'Debe proponer confección por las 10 cajas no cubiertas (la línea de 2 orígenes solo cubre 16, no 32)');
+  assert.strictEqual(prop.destino.cajas, 10);
+});
+
 console.log('\n================================================================');
 console.log(` RESULTADOS SUITE T-055: ${passed} SUPERADAS | ${failed} FALLIDAS`);
 console.log('================================================================\n');
