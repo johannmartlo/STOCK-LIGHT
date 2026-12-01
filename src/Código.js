@@ -3506,7 +3506,7 @@ function apiCambiarDiaCarga(serie, numero, dia, options = {}) {
 
     const diaAnterior = String(doc.dia_carga || doc.fecha_documento || '').trim();
     doc.dia_carga = diaCanonico;
-    repo.replaceTable('DOCUMENTOS', docs);
+    repo.actualizarCampo_('DOCUMENTOS', 'id_documento', doc.id_documento, 'dia_carga', diaCanonico);
 
     const idFn = typeof nuevoId === 'function'
       ? nuevoId
@@ -3641,21 +3641,16 @@ function apiCorregirFechaPartida(id_capa, fecha, motivo, options = {}) {
 
     const fechaCapaAnterior = String(capa.fecha_capa || '').trim();
     const fechaMovAnterior = String(movCreador.fecha_negocio || '').trim();
-    const capasRespaldo = capas.map(c => Object.assign({}, c));
-    const movsRespaldo = movimientos.map(m => Object.assign({}, m));
 
-    // Única excepción a D-022 (libro de solo añadir): corrige fecha_capa y fecha_negocio
-    // del alta mal fechada sin cambiar cantidades.
-    capas[idxCapa].fecha_capa = nuevaFecha;
-    movimientos[idxMov].fecha_negocio = nuevaFecha;
-
-    repo.saveCapasFifo(capas);
-    repo.replaceTable('MOVIMIENTOS', movimientos);
+    // Única excepción a D-022 (libro de solo añadir): corrige una sola celda en CAPAS_FIFO
+    // y una sola celda en MOVIMIENTOS sin reescribir hojas enteras (T-055 F1).
+    repo.actualizarCampo_('CAPAS_FIFO', 'id_capa', idCapa, 'fecha_capa', nuevaFecha);
+    repo.actualizarCampo_('MOVIMIENTOS', 'id_movimiento', movCreador.id_movimiento, 'fecha_negocio', nuevaFecha);
 
     const consistencia = movService.comprobarConsistencia();
     if (!consistencia || consistencia.consistente !== true) {
-      repo.saveCapasFifo(capasRespaldo);
-      repo.replaceTable('MOVIMIENTOS', movsRespaldo);
+      repo.actualizarCampo_('CAPAS_FIFO', 'id_capa', idCapa, 'fecha_capa', fechaCapaAnterior);
+      repo.actualizarCampo_('MOVIMIENTOS', 'id_movimiento', movCreador.id_movimiento, 'fecha_negocio', fechaMovAnterior);
       return {
         success: false,
         errorCode: 'INCONSISTENCIA',

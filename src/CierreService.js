@@ -502,7 +502,10 @@ class CierreService {
       const fechaImpIso = _fechaCierre_(fechaImpRaw) || fecha;
       const horaImp = _horaCierre_(fechaImpRaw);
       const usuarioImp = (ultimoAlb && ultimoAlb.usuario) || (ultima ? String(ultima.usuario || '') : '');
-      const detalle = `${albaranesDelDia.length} albaranes del ${_ddMmCierre_(fecha)} importados el ${_ddMmCierre_(fechaImpIso)}${horaImp ? ` a las ${horaImp}` : ''}`;
+      const nAlb = albaranesDelDia.length;
+      const palabraAlb = nAlb === 1 ? 'albarán' : 'albaranes';
+      const palabraImp = nAlb === 1 ? 'importado' : 'importados';
+      const detalle = `${nAlb} ${palabraAlb} del ${_ddMmCierre_(fecha)} ${palabraImp} el ${_ddMmCierre_(fechaImpIso)}${horaImp ? ` a las ${horaImp}` : ''}`;
       return {
         n,
         clave,
@@ -554,6 +557,27 @@ class CierreService {
         hora: String(marca.hora || ''),
         usuario: String(marca.usuario || '')
       };
+    }
+
+    // T-055 F6: día sin actividad (domingo o día pasado sin documentos de este tipo ni importación confirmada)
+    if (!errorLectura) {
+      const mFecha = String(fecha || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      const esDomingo = mFecha
+        ? (new Date(Date.UTC(Number(mFecha[1]), Number(mFecha[2]) - 1, Number(mFecha[3]))).getUTCDay() === 0)
+        : false;
+      const hoyIso = this._hoy_();
+      const esDiaPasado = Boolean(hoyIso && fecha && fecha < hoyIso);
+      if (esDomingo || esDiaPasado) {
+        return {
+          n,
+          clave,
+          titulo,
+          estado: 'SALTADO',
+          detalle: 'Sin actividad ese día',
+          hora: '',
+          usuario: ''
+        };
+      }
     }
 
     let motivo;

@@ -415,8 +415,8 @@ runTest('4. Fecha de los datos: importar en D+1 documentos con fecha D deja hech
   const cierreD = cierreSvc.obtenerCierre(diaD);
   assert.strictEqual(cierreD.pasos[0].estado, 'HECHO', 'Recepciones del día D debe estar HECHO');
   assert.strictEqual(cierreD.pasos[1].estado, 'HECHO', 'Ventas del día D debe estar HECHO');
-  assert.match(cierreD.pasos[0].detalle, /1 albaranes del 30\/11 importados el 01\/12 a las 19:39/);
-  assert.match(cierreD.pasos[1].detalle, /1 albaranes del 30\/11 importados el 01\/12 a las 19:39/);
+  assert.match(cierreD.pasos[0].detalle, /1 albarán del 30\/11 importado el 01\/12 a las 19:39/);
+  assert.match(cierreD.pasos[1].detalle, /1 albarán del 30\/11 importado el 01\/12 a las 19:39/);
 
   const cierreD1 = cierreSvc.obtenerCierre(diaD1);
   assert.strictEqual(cierreD1.pasos[0].estado, 'PENDIENTE', 'Recepciones de D+1 sigue PENDIENTE si no hay docs de D+1');

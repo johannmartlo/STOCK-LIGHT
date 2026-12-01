@@ -965,6 +965,13 @@
         }).join('') + '</div>';
       };
 
+      const renderDot = function (col) {
+        if (window.SLComun && typeof window.SLComun.renderPuntoTipo === 'function') {
+          return window.SLComun.renderPuntoTipo(col);
+        }
+        return '<span class="sl3-dot" aria-hidden="true"></span>';
+      };
+
       // 1. Familias
       const familiasHtml = (d.familias || []).map(function (f) {
         const editando = SLAjustes.editFamiliaIdx === f.index;
@@ -1033,7 +1040,7 @@
         return (
           '<div class="sl3-aj-row' + (t.activo ? '' : ' is-inactive') + '">' +
             '<div class="sl3-aj-row-main">' +
-              '<div class="sl3-aj-row-title"><span class="sl3-dot" style="background:' + esc(t.color || '#71757E') + '" aria-hidden="true"></span>' + esc(t.tipo) + '</div>' +
+              '<div class="sl3-aj-row-title">' + renderDot(t.color) + esc(t.tipo) + '</div>' +
               '<div class="sl3-aj-row-sub">' + esc(nombreLegible(t.familia)) + ' · Orden ' + esc(t.orden) + '</div>' +
             '</div>' +
             '<div class="sl3-aj-row-actions">' +
@@ -1068,7 +1075,7 @@
         return (
           '<div class="sl3-aj-row' + (r.activo ? '' : ' is-inactive') + '">' +
             '<div class="sl3-aj-row-main">' +
-              '<div class="sl3-aj-row-title"><span class="sl3-dot" style="background:' + esc(r.color || '#71757E') + '" aria-hidden="true"></span>' + esc(r.etiqueta) + ' <span class="sl3-muted">(' + esc(r.tipo) + ')</span></div>' +
+              '<div class="sl3-aj-row-title">' + renderDot(r.color) + esc(r.etiqueta) + ' <span class="sl3-muted">(' + esc(r.tipo) + ')</span></div>' +
               '<div class="sl3-aj-row-sub">' + esc(nombreLegible(r.familia)) + ' · Art: ' + esc(r.articulo_contiene || '*') + (r.envase_contiene ? (' · Env: ' + esc(r.envase_contiene)) : '') + (r.activo ? '' : ' · Inactiva') + '</div>' +
             '</div>' +
             '<div class="sl3-aj-row-actions">' +
@@ -1540,13 +1547,14 @@
         const totalLineas = (prev.resumen && prev.resumen.totalLineas) || 0;
         const rango = rangoFechasDocumentos(docs);
 
-        const docsNuevos = docs.filter(function (d) { return d.estado === 'NUEVO' || d.estado === 'CONFIRMADO_PARCIAL'; });
+        const docsNuevos = docs.filter(function (d) { return d.estado === 'NUEVO'; });
+        const docsParciales = docs.filter(function (d) { return d.estado === 'CONFIRMADO_PARCIAL'; });
         const docsYa = docs.filter(function (d) { return d.estado === 'YA_IMPORTADO'; });
         const docsMod = docs.filter(function (d) { return d.estado === 'MODIFICADO_EN_ERP'; });
-        const docsSinStock = docs.filter(function (d) { return d.estado === 'STOCK_INSUFICIENTE' || d.estado === 'CONFIRMADO_PARCIAL'; });
+        const docsSinStock = docs.filter(function (d) { return d.estado === 'STOCK_INSUFICIENTE'; });
 
         const todoYaImportado = docs.length > 0 && docsYa.length === docs.length;
-        if (!todoYaImportado && (docsNuevos.length > 0 || docsSinStock.length > 0 || docsMod.length > 0 || Number(porEstado.PENDIENTE || 0) > 0)) {
+        if (!todoYaImportado && (docsNuevos.length > 0 || docsParciales.length > 0 || docsSinStock.length > 0 || docsMod.length > 0 || Number(porEstado.PENDIENTE || 0) > 0)) {
           hayAlgoConfirmable = true;
         }
 
@@ -1559,7 +1567,7 @@
           return Number((d.resumen && d.resumen.cajasOk) || cajasPorAlb.get(claveAlb) || 0);
         };
 
-        const cajasNuevas = docsNuevos.reduce(function (acc, d) {
+        const cajasNuevas = docsNuevos.concat(docsParciales).reduce(function (acc, d) {
           return acc + cajasDeDoc(d);
         }, 0);
         const docsVentasActivos = docs.filter(function (d) {
@@ -1603,12 +1611,38 @@
 
         let filasDetalle = '';
         if (docsNuevos.length > 0) {
+          const cajasSoloNuevos = docsNuevos.reduce(function (acc, d) { return acc + cajasDeDoc(d); }, 0);
           filasDetalle +=
             '<details class="sl-imp-details"><summary>' +
             '<span class="sl-dot-ind" style="background:var(--sl-green)"></span>' +
             '<span style="flex:1"><b>' + esc(pluraliza(docsNuevos.length, 'albarán nuevo', 'albaranes nuevos')) + '</b> · ' + esc(pluraliza(nOk, 'línea lista', 'líneas listas')) + '</span>' +
-            '<span class="sl-mono" style="color:var(--sl-text-secondary)">' + fmt(cajasNuevas) + ' cj</span>' +
+            '<span class="sl-mono" style="color:var(--sl-text-secondary)">' + fmt(cajasSoloNuevos) + ' cj</span>' +
             '</summary><div class="sl-imp-details-body">' + renderDocItems(docsNuevos) + '</div></details>';
+        }
+        if (docsParciales.length > 0) {
+          const cajasParc = docsParciales.reduce(function (acc, d) { return acc + cajasDeDoc(d); }, 0);
+          const lineasApParc = docsParciales.reduce(function (acc, d) { return acc + Number(d.lineasAplicadas || 0); }, 0);
+          const lineasPendParc = docsParciales.reduce(function (acc, d) { return acc + Number(d.lineasPendientes || 0); }, 0);
+          const renderParcialItems = function (arr) {
+            return arr.map(function (d) {
+              const cOk = cajasDeDoc(d);
+              const ap = Number(d.lineasAplicadas || 0);
+              const pe = Number(d.lineasPendientes || 0);
+              return '<div class="sl-pend-line-row"><span class="txt-corte">' +
+                esc((d.serie || '') + '/' + (d.numero || '')) + ' · ' + esc(fmtFechaDdMm(d.fecha)) +
+                ' · aplicadas ' + fmt(ap) + (ap === 1 ? ' línea' : ' líneas') +
+                ', pendientes ' + fmt(pe) +
+                '</span><span class="sl-mono">' + fmt(cOk) + ' cj</span></div>';
+            }).join('');
+          };
+          filasDetalle +=
+            '<details class="sl-imp-details" open><summary>' +
+            '<span class="sl-dot-ind" style="background:var(--sl-amber)"></span>' +
+            '<span style="flex:1"><b>Albaranes a medias</b> (' + fmt(docsParciales.length) + ') · aplicadas ' +
+            fmt(lineasApParc) + (lineasApParc === 1 ? ' línea' : ' líneas') +
+            ', pendientes ' + fmt(lineasPendParc) + '</span>' +
+            '<span class="sl-mono" style="color:var(--sl-amber)">' + fmt(cajasParc) + ' cj</span>' +
+            '</summary><div class="sl-imp-details-body">' + renderParcialItems(docsParciales) + '</div></details>';
         }
         const recetasLineas = Array.isArray(prev.recetasLineas) && prev.recetasLineas.length > 0
           ? prev.recetasLineas

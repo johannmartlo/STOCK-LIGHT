@@ -642,6 +642,20 @@ class InicioService {
       if (fRep) fechaPorReproceso.set(idRep, fRep);
     }
 
+    // T-055 F2: mapa de dia_carga por id_documento y serie/numero para diaOperacionMovimiento_
+    const diaCargaPorDoc = new Map();
+    for (const d of (Array.isArray(documentos) ? documentos : [])) {
+      if (!d || !d.dia_carga) continue;
+      const dc = _normFechaInicio_(d.dia_carga);
+      if (!dc) continue;
+      const idDoc = String(d.id_documento || '').trim();
+      if (idDoc) diaCargaPorDoc.set(idDoc, dc);
+      if (d.serie !== undefined && d.numero !== undefined) {
+        const srNum = `${String(d.serie || '').trim()}/${String(d.numero || '').trim()}`;
+        if (srNum !== '/') diaCargaPorDoc.set(srNum, dc);
+      }
+    }
+
     const diaOpFn = typeof diaOperacionMovimiento_ === 'function'
       ? diaOperacionMovimiento_
       : (typeof global !== 'undefined' && typeof global.diaOperacionMovimiento_ === 'function'
@@ -662,7 +676,7 @@ class InicioService {
 
       const fechaNeg = _normFechaInicio_(m.fecha_negocio) || _normFechaInicio_(m.fecha_hora);
       const docRef = String(m.id_documento_ref || '').trim();
-      const opInfo = diaOpFn(m, fechaPorReproceso);
+      const opInfo = diaOpFn(m, fechaPorReproceso, diaCargaPorDoc);
       const fechaOp = opInfo.fecha || fechaNeg;
       const fechaEntregaMov = opInfo.fechaEntrega || '';
       if (fechaOp && (!minFechaOp || fechaOp < minFechaOp)) {

@@ -682,17 +682,33 @@ class OperacionesService {
     return raw.split('@')[0];
   }
 
-  _diaOperacion_(movimiento, fechaPorReproceso) {
+  _diaOperacion_(movimiento, fechaPorReproceso, diaCargaPorDoc) {
     if (OPERACIONES_FECHAS_NODE && typeof OPERACIONES_FECHAS_NODE.diaOperacionMovimiento_ === 'function') {
-      return OPERACIONES_FECHAS_NODE.diaOperacionMovimiento_(movimiento, fechaPorReproceso);
+      return OPERACIONES_FECHAS_NODE.diaOperacionMovimiento_(movimiento, fechaPorReproceso, diaCargaPorDoc);
     }
     if (typeof diaOperacionMovimiento_ === 'function') {
-      return diaOperacionMovimiento_(movimiento, fechaPorReproceso);
+      return diaOperacionMovimiento_(movimiento, fechaPorReproceso, diaCargaPorDoc);
     }
     return {
       fecha: this._fechaNegocio_(movimiento && (movimiento.fecha_negocio || movimiento.fecha_hora || '')),
       fechaEntrega: ''
     };
+  }
+
+  _mapaDiaCarga_(documentos) {
+    const mapa = new Map();
+    for (const d of (Array.isArray(documentos) ? documentos : [])) {
+      if (!d || !d.dia_carga) continue;
+      const dc = this._fechaNegocio_(d.dia_carga);
+      if (!dc) continue;
+      const idDoc = String(d.id_documento || '').trim();
+      if (idDoc) mapa.set(idDoc, dc);
+      if (d.serie !== undefined && d.numero !== undefined) {
+        const srNum = `${String(d.serie || '').trim()}/${String(d.numero || '').trim()}`;
+        if (srNum !== '/') mapa.set(srNum, dc);
+      }
+    }
+    return mapa;
   }
 
   _legible_(texto) {
@@ -781,6 +797,7 @@ class OperacionesService {
       if (fRep) fechaPorReproceso.set(String(r.id_reproceso).trim(), fRep);
     }
     const nombreAdminUnico = this._resolverAdminUnico_(datos.usuarios);
+    const diaCargaPorDoc = this._mapaDiaCarga_(datos.documentos);
     const documentosPorId = new Map();
     for (const doc of datos.documentos) {
       documentosPorId.set(String(doc.id_documento || ''), doc);
@@ -994,7 +1011,7 @@ class OperacionesService {
 
       const cajas = -movs.reduce((total, mov) => total + Math.abs(Number(mov.cajas || 0)), 0);
       const usuarioVisibleSal = this._usuarioVisible_(primero.usuario, nombreAdminUnico);
-      const diaOpSal = this._diaOperacion_(primero, fechaPorReproceso);
+      const diaOpSal = this._diaOperacion_(primero, fechaPorReproceso, diaCargaPorDoc);
       const variedadPrimSal = listaVariedades[0] || variedad;
       const tipoInfoSal = this._resolverTipoYColor_(variedadPrimSal, articulo, envase, reglasParteComp);
       const calibreSal = movs.length === 1 ? String(this._calibre_(articulo).calibre || 'S/C') : '';
@@ -1095,7 +1112,7 @@ class OperacionesService {
       const anulable = Boolean(capa && String(capa.estado_capa || '').toUpperCase() === 'ACTIVA'
         && Number(capa.cajas_consumidas || 0) === 0 && !anulado);
 
-      const diaOpMov = this._diaOperacion_(mov, fechaPorReproceso);
+      const diaOpMov = this._diaOperacion_(mov, fechaPorReproceso, diaCargaPorDoc);
       const tipoInfoMov = this._resolverTipoYColor_(variedades[0], mov.codigo_articulo, mov.codigo_envase, reglasParteComp);
       const calibreMov = String(this._calibre_(mov.codigo_articulo).calibre || 'S/C');
       let nombreMov;
@@ -1225,7 +1242,7 @@ class OperacionesService {
         documento: objetivo ? objetivo.documento : this._etiquetaDocumento_(documento),
         usuario: usuarioVisibleAnul,
         fecha_hora: primero.fecha_hora || '',
-        fecha_negocio: this._diaOperacion_(primero, fechaPorReproceso).fecha,
+        fecha_negocio: this._diaOperacion_(primero, fechaPorReproceso, diaCargaPorDoc).fecha,
         anulable: false,
         anulado: false,
         anulado_por: '',
@@ -1266,7 +1283,7 @@ class OperacionesService {
         documento: objetivo ? objetivo.documento : `REPROCESO:${idRep}`,
         usuario: usuarioVisibleAnulRep,
         fecha_hora: primero.fecha_hora || '',
-        fecha_negocio: this._diaOperacion_(primero, fechaPorReproceso).fecha,
+        fecha_negocio: this._diaOperacion_(primero, fechaPorReproceso, diaCargaPorDoc).fecha,
         anulable: false,
         anulado: false,
         anulado_por: '',
@@ -1302,7 +1319,7 @@ class OperacionesService {
         documento: String(mov.id_documento_ref || ''),
         usuario: usuarioVisibleSinRef,
         fecha_hora: mov.fecha_hora || '',
-        fecha_negocio: this._diaOperacion_(mov, fechaPorReproceso).fecha,
+        fecha_negocio: this._diaOperacion_(mov, fechaPorReproceso, diaCargaPorDoc).fecha,
         anulable: false,
         anulado: false,
         anulado_por: '',
@@ -1456,6 +1473,7 @@ class OperacionesService {
     for (const m of (datos.movimientos || [])) {
       if (m && m.id_movimiento) movById.set(String(m.id_movimiento).trim(), m);
     }
+    const diaCargaPorDoc = this._mapaDiaCarga_(datos.documentos);
 
     const motivosDestrio = new Set(['DESTRIO', 'MERMA', 'ROTURA', 'DETERIORO']);
     let entran = 0;
@@ -1466,7 +1484,7 @@ class OperacionesService {
     for (const m of (datos.movimientos || [])) {
       if (!m) continue;
       if (String(m.estado || '').trim().toUpperCase() !== 'CONFIRMADO') continue;
-      const fechaOp = this._diaOperacion_(m, fechaPorRep).fecha;
+      const fechaOp = this._diaOperacion_(m, fechaPorRep, diaCargaPorDoc).fecha;
       if (fechaOp !== fechaObjetivo) continue;
 
       const cajas = Math.abs(Number(m.cajas || 0));

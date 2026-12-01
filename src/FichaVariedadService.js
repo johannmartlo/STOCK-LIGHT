@@ -419,11 +419,24 @@ class FichaVariedadService {
     const buckets = new Map(dias.map(fecha => [fecha, { fecha, entran: 0, salen: 0, cambios: 0, ajustes: 0, quedan: 0, detalle_cambio: '', fecha_entrega: [] }]));
     const ops = this._operaciones_();
     const reprocesos = this.repo.getReprocesos ? this.repo.getReprocesos() : [];
+    const documentos = this.repo.getDocumentos ? this.repo.getDocumentos() : [];
     const fechaPorRep = new Map(reprocesos.map(r => [String(r.id_reproceso || ''), _fichaFecha_(r.fecha || r.fecha_hora)]));
+    const diaCargaPorDoc = new Map();
+    for (const d of (Array.isArray(documentos) ? documentos : [])) {
+      if (!d || !d.dia_carga) continue;
+      const dc = _fichaFecha_(d.dia_carga);
+      if (!dc) continue;
+      const idDoc = String(d.id_documento || '').trim();
+      if (idDoc) diaCargaPorDoc.set(idDoc, dc);
+      if (d.serie !== undefined && d.numero !== undefined) {
+        const srNum = `${String(d.serie || '').trim()}/${String(d.numero || '').trim()}`;
+        if (srNum !== '/') diaCargaPorDoc.set(srNum, dc);
+      }
+    }
     const movPorId = new Map(movimientos.map(m => [String(m.id_movimiento || ''), m]));
     const fechaOperacion = mov => {
-      if (FICHA_FECHAS_NODE) return FICHA_FECHAS_NODE.diaOperacionMovimiento_(mov, fechaPorRep);
-      if (typeof diaOperacionMovimiento_ === 'function') return diaOperacionMovimiento_(mov, fechaPorRep);
+      if (FICHA_FECHAS_NODE) return FICHA_FECHAS_NODE.diaOperacionMovimiento_(mov, fechaPorRep, diaCargaPorDoc);
+      if (typeof diaOperacionMovimiento_ === 'function') return diaOperacionMovimiento_(mov, fechaPorRep, diaCargaPorDoc);
       return { fecha: _fichaFecha_(mov.fecha_negocio || mov.fecha_hora), fechaEntrega: '' };
     };
     for (const mov of movimientos) {
@@ -487,9 +500,10 @@ class FichaVariedadService {
   _movimientoVisible_(t, movsPorId, reprocesoCtx = {}) {
     const movsRel = (t._mov_ids || []).map(id => (movsPorId && typeof movsPorId.get === 'function' ? movsPorId.get(String(id)) : null)).filter(Boolean);
     const relacionado = movsRel[0] || {};
+    const documentosFicha = this.repo && typeof this.repo.getDocumentos === 'function' ? this.repo.getDocumentos() : [];
     const infoFecha = FICHA_FECHAS_NODE
-      ? FICHA_FECHAS_NODE.diaOperacionMovimiento_(relacionado)
-      : (typeof diaOperacionMovimiento_ === 'function' ? diaOperacionMovimiento_(relacionado) : { fechaEntrega: '' });
+      ? FICHA_FECHAS_NODE.diaOperacionMovimiento_(relacionado, null, documentosFicha)
+      : (typeof diaOperacionMovimiento_ === 'function' ? diaOperacionMovimiento_(relacionado, null, documentosFicha) : { fechaEntrega: '' });
     const fechaEntrega = (infoFecha && infoFecha.fechaEntrega) || _fichaFecha_(t.fecha_entrega) || '';
     const tipo = String(t.tipo || '').toLowerCase();
     const refMov = (tipo === 'anulacion' && movsPorId && typeof movsPorId.get === 'function')

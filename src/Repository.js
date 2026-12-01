@@ -1001,6 +1001,71 @@ class SheetsRepository {
   }
 
   /**
+   * Actualiza una única celda en `hoja` localizando la fila donde `columnaId === valorId` (T-055 F1).
+   * Evita reescribir hojas enteras (MOVIMIENTOS, CAPAS_FIFO, DOCUMENTOS) en correcciones puntuales.
+   *
+   * @param {string} hoja
+   * @param {string} columnaId
+   * @param {string|number} valorId
+   * @param {string} campo
+   * @param {*} valor
+   * @returns {{ ok: boolean, fila: number, columna: number }}
+   */
+  actualizarCampo_(hoja, columnaId, valorId, campo, valor) {
+    const ss = this.getSpreadsheet();
+    const sheet = ss.getSheetByName(hoja);
+    if (!sheet) {
+      throw new Error(`La hoja '${hoja}' no existe.`);
+    }
+
+    const headers = this._asegurarCabeceraEsquema_(sheet, hoja);
+    const colIdIdx = headers.indexOf(columnaId);
+    if (colIdIdx < 0) {
+      throw new Error(`La columna '${columnaId}' no existe en la hoja '${hoja}'.`);
+    }
+    const colCampoIdx = headers.indexOf(campo);
+    if (colCampoIdx < 0) {
+      throw new Error(`La columna '${campo}' no existe en la hoja '${hoja}'.`);
+    }
+
+    const lastRow = sheet.getLastRow();
+    if (lastRow < 2) {
+      throw new Error(`No hay filas en '${hoja}' para actualizar '${columnaId}=${valorId}'.`);
+    }
+
+    const objetivo = String(valorId === null || valorId === undefined ? '' : valorId).trim();
+    const idValues = sheet.getRange(2, colIdIdx + 1, lastRow - 1, 1).getValues();
+    let filaHoja = -1;
+    for (let i = 0; i < idValues.length; i++) {
+      const actual = String(idValues[i][0] === null || idValues[i][0] === undefined ? '' : idValues[i][0]).trim();
+      if (actual === objetivo) {
+        filaHoja = i + 2;
+        break;
+      }
+    }
+    if (filaHoja < 0) {
+      throw new Error(`No se encontró '${columnaId}=${objetivo}' en la hoja '${hoja}'.`);
+    }
+
+    const DATE_COLUMNS = new Set(['fecha_negocio', 'fecha_capa', 'fecha_documento', 'dia_carga', 'desde']);
+    let valEscribir = valor !== undefined && valor !== null ? valor : '';
+    if (valEscribir instanceof Date && DATE_COLUMNS.has(campo)) {
+      const normFn = typeof normalizarFechaNegocio === 'function' ? normalizarFechaNegocio : (global.normalizarFechaNegocio || (d => d));
+      try {
+        valEscribir = normFn(valEscribir);
+      } catch (e) {}
+    }
+
+    const cell = sheet.getRange(filaHoja, colCampoIdx + 1, 1, 1);
+    if (DATE_COLUMNS.has(campo) && typeof cell.setNumberFormat === 'function') {
+      cell.setNumberFormat('@');
+    }
+    cell.setValues([[valEscribir]]);
+    this._marcarEscritura_(hoja);
+    return { ok: true, fila: filaHoja, columna: colCampoIdx + 1 };
+  }
+
+  /**
    * Reemplaza por completo el contenido de una tabla (conservando la fila de cabecera).
    * Especialmente usado para materializar STOCK_ACTUAL y CAPAS_FIFO de forma atómica.
    * @param {string} sheetName 
