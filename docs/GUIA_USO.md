@@ -118,9 +118,20 @@ La tarjeta **Cierre del día · N de 6 · Siguiente: …** de Existencias y la e
 6. **Revisar descuadres (si hubo diferencias o confección bajo pedido).** La app cruza lo confeccionado para pedidos del día con lo que falta en cámara y propone confirmar las salidas de granel («Granel a confección»), avisos si falta conteo, posibles cajas mal puestas o diferencias sin explicar (destrío o error de conteo). Al confirmar no hay ventana extra: aparece una barra de **Deshacer** durante 10 segundos.
 7. **Enviar el parte.** Copia el texto del parte o espera al correo de las 21:00. Si hubo confección confirmada ese día, el parte incluye la línea de resumen de granel confeccionado.
 
-### Confección bajo pedido
+### Confección bajo pedido y recetas
 
-Los artículos configurados como **bajo pedido** (por ejemplo, formatos de 500 g que salen del granel) no dejan la venta en Pendientes si su stock está a 0: al importar el CSV de ventas, la app consume primero las cajas que hubiera y crea el ajuste **Confeccionado para pedido** por lo que falte, mostrándolo en la vista previa. Por la noche, tras el cuadre, **Revisar descuadres** propone el descuento del granel correspondiente (**Granel a confección**) sin duplicar ajustes con el cuadre.
+Los artículos con **receta de confección** descuentan el origen de forma controlada al importar el CSV de ventas, según el modo configurado:
+
+- **Fijo (`FIJO`):** al importar una venta sin stock suficiente, la app descuenta automáticamente los orígenes por prioridad y FIFO (`A_CONFECCION`) aplicando el rendimiento configurado (cajas de destino por caja de origen), crea las cajas de destino (`CONFECCION`) y aplica la venta. Si los orígenes no llegan, consume lo disponible y deja una **confección pendiente de origen** por lo que falte.
+- **Preguntar (`PREGUNTAR`):** la venta entra y genera una **confección pendiente de origen** que se pregunta en el **paso 3 del cierre** («Cambios de confección») con una propuesta FIFO por prioridad y botones **Confirmar**, **Corregir** y **Descartar** (con motivo obligatorio). Los artículos marcados solo como `BAJO_PEDIDO` sin receta siguen este mismo comportamiento para que nada se cree de la nada en silencio.
+- **Equivalente (`EQUIVALENTE`):** cuando un producto se factura con otra caja pero sale de la caja habitual, la venta consume primero el envase facturado y el resto 1:1 del envase equivalente sin crear confecciones artificiales.
+
+La vista previa de importación explica cada receta aplicada. El **paso 3 del cierre** no se puede dar por hecho mientras queden confecciones pendientes de ese día, y **Revisar descuadres** solo propone confección para cajas sin origen cubierto.
+
+### Alta guiada de artículos y Ajustes · Productos y recetas
+
+- **Alta guiada en Pendientes:** cuando entra un artículo nuevo (`Artículos nuevos sin decidir`) y pulsas **Seguir este artículo**, la app sugiere familia y tipo por coincidencia con las reglas existentes, permite crear un tipo nuevo con color de la paleta V3 (sin ámbar ni rojo) y, si el artículo se vende sin haber entrado nunca, ofrece crear una receta o marcarlo como bajo pedido sin origen.
+- **Ajustes · Productos y recetas (solo administrador):** desde **Ajustes → Productos y recetas** (o **Más → Productos y recetas** en móvil), el administrador puede gestionar familias, tipos con su color, reglas del parte y recetas. **Nueva receta** guía con cuatro preguntas (*¿Qué sale?*, *¿De qué sale?*, *¿Cuántas cajas salen de una?* y *¿Siempre del mismo origen o te pregunto?*) eligiendo siempre artículos y envases existentes.
 
 El contador del menú se actualiza solo. Si un dato cambia (por ejemplo, entra un pendiente nuevo), el paso vuelve a **Pendiente**. Los pasos automáticos no se marcan a mano; solo se marcan **Hoy no hubo entradas**, **Está todo apuntado** y el envío del parte.
 
