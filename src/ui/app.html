@@ -652,6 +652,7 @@
       setVisibilidad('viewCambiar', vista === 'cambiar');
       setVisibilidad('viewImportar', vista === 'importar');
       setVisibilidad('viewPendientes', vista === 'pendientes');
+      setVisibilidad('viewAjustesProductos', vista === 'ajustes_productos');
       if (window.SLMov) window.SLMov.setVisible(vista === 'movimientos');
       if (window.SLCuadre) window.SLCuadre.setVisible(vista === 'cuadre');
       if (window.SLDescuadres) window.SLDescuadres.setVisible(vista === 'descuadres');
@@ -770,6 +771,687 @@
       boton.addEventListener('click', abrirCuadre);
       contenedor.appendChild(boton);
       contenedor.style.gridTemplateColumns = 'repeat(' + contenedor.children.length + ', minmax(0, 1fr))';
+    }
+
+    // -------------------------------------------------------------------------
+    // Ajustes · «Productos y recetas» (T-055 E, solo ADMIN)
+    // -------------------------------------------------------------------------
+    const SLAjustes = {
+      tab: 'productos',
+      datos: null,
+      recetas: [],
+      cargando: false,
+      formRecetaAbierto: false,
+      recetaForm: {
+        destino: '',
+        origenes: [''],
+        rendimiento: '1',
+        modo: 'FIJO',
+        desde: ''
+      },
+      editFamiliaIdx: null,
+      nuevaFamiliaAbierta: false,
+      editTipoKey: null,
+      editReglaIdx: null,
+      nuevaReglaAbierta: false
+    };
+
+    function inyectarAjustesProductosYRecetas() {
+      if (typeof document === 'undefined') return;
+      const menuDesk = document.getElementById('menuAjustesDesk');
+      if (menuDesk && !document.getElementById('btnAjustesProductosRecetas')) {
+        const btnDesk = document.createElement('button');
+        btnDesk.type = 'button';
+        btnDesk.id = 'btnAjustesProductosRecetas';
+        btnDesk.className = 'sl3-settings-item';
+        btnDesk.setAttribute('role', 'menuitem');
+        btnDesk.setAttribute('data-solo-admin', '1');
+        btnDesk.setAttribute('data-solo-escritura', '1');
+        btnDesk.textContent = 'Productos y recetas';
+        btnDesk.addEventListener('click', function () {
+          menuDesk.classList.add('sl-hidden');
+          const trig = document.getElementById('btnAjustesDesk');
+          if (trig) trig.setAttribute('aria-expanded', 'false');
+          abrirProductosYRecetas({ tab: 'productos' });
+        });
+        menuDesk.appendChild(btnDesk);
+      }
+
+      const listaMas = document.querySelector('#hojaMas .sl2-more-list');
+      if (listaMas && !document.getElementById('masProductosRecetas')) {
+        const btnMas = document.createElement('button');
+        btnMas.type = 'button';
+        btnMas.id = 'masProductosRecetas';
+        btnMas.className = 'sl2-more-row';
+        btnMas.setAttribute('data-solo-admin', '1');
+        btnMas.setAttribute('data-solo-escritura', '1');
+        btnMas.innerHTML =
+          '<span class="sl2-more-row-left">Productos y recetas</span>' +
+          '<span class="sl2-more-row-sub">Familias, tipos, colores y recetas</span>';
+        btnMas.addEventListener('click', function () {
+          cerrarHojaMas();
+          abrirProductosYRecetas({ tab: 'productos' });
+        });
+        listaMas.appendChild(btnMas);
+      }
+
+      const mainWrap = document.querySelector('main.sl-main-wrap');
+      if (mainWrap && !document.getElementById('viewAjustesProductos')) {
+        const sec = document.createElement('section');
+        sec.id = 'viewAjustesProductos';
+        sec.className = 'sl3-view sl-hidden';
+        sec.setAttribute('aria-label', 'Productos y recetas');
+        sec.setAttribute('data-solo-admin', '1');
+        sec.innerHTML =
+          '<div class="sl3-shell sl3-task-page">' +
+            '<header class="sl3-head-bar">' +
+              '<button type="button" id="btnVolverAjustesProd" class="sl3-icon-btn" aria-label="Volver a existencias">←</button>' +
+              '<span class="sl3-muted">Ajustes</span>' +
+            '</header>' +
+            '<h1 class="sl3-page-title">Productos y recetas</h1>' +
+            '<div class="sl3-aj-tabs" role="tablist" aria-label="Secciones de configuración">' +
+              '<button type="button" id="tabAjProductos" class="sl3-aj-tab" role="tab" aria-selected="true" aria-controls="panelAjProductos">Productos</button>' +
+              '<button type="button" id="tabAjRecetas" class="sl3-aj-tab" role="tab" aria-selected="false" aria-controls="panelAjRecetas">Recetas</button>' +
+            '</div>' +
+            '<div id="ajProdError" class="sl3-banner is-red sl-hidden" role="alert"></div>' +
+            '<div id="ajProdOk" class="sl3-banner is-green sl-hidden" role="status"></div>' +
+            '<div id="ajProdCargando" class="sl3-skel-block sl-hidden" aria-busy="true">' +
+              '<span class="sl2-skeleton sl2-skeleton-line"></span>' +
+              '<span class="sl2-skeleton sl2-skeleton-row"></span>' +
+            '</div>' +
+            '<div id="panelAjProductos" role="tabpanel" aria-labelledby="tabAjProductos"></div>' +
+            '<div id="panelAjRecetas" class="sl-hidden" role="tabpanel" aria-labelledby="tabAjRecetas"></div>' +
+          '</div>';
+        mainWrap.appendChild(sec);
+        const btnVolver = document.getElementById('btnVolverAjustesProd');
+        if (btnVolver) btnVolver.addEventListener('click', volverAExistencias);
+        const tabProd = document.getElementById('tabAjProductos');
+        const tabRec = document.getElementById('tabAjRecetas');
+        if (tabProd) tabProd.addEventListener('click', function () { activarTabAjustesProd('productos'); });
+        if (tabRec) tabRec.addEventListener('click', function () { activarTabAjustesProd('recetas'); });
+      }
+    }
+
+    function activarTabAjustesProd(tab) {
+      SLAjustes.tab = tab === 'recetas' ? 'recetas' : 'productos';
+      const esRec = SLAjustes.tab === 'recetas';
+      const tP = document.getElementById('tabAjProductos');
+      const tR = document.getElementById('tabAjRecetas');
+      if (tP) tP.setAttribute('aria-selected', esRec ? 'false' : 'true');
+      if (tR) tR.setAttribute('aria-selected', esRec ? 'true' : 'false');
+      setVisibilidad('panelAjProductos', !esRec);
+      setVisibilidad('panelAjRecetas', esRec);
+    }
+
+    function mostrarMensajeAjustesProd(tipo, texto) {
+      const boxErr = document.getElementById('ajProdError');
+      const boxOk = document.getElementById('ajProdOk');
+      if (boxErr) boxErr.classList.add('sl-hidden');
+      if (boxOk) boxOk.classList.add('sl-hidden');
+      if (!texto) return;
+      const target = tipo === 'error' ? boxErr : boxOk;
+      if (target) {
+        target.textContent = texto;
+        target.classList.remove('sl-hidden');
+      }
+    }
+
+    function abrirProductosYRecetas(opciones) {
+      if (SL.rol !== 'ADMIN') return;
+      inyectarAjustesProductosYRecetas();
+      const opts = opciones && typeof opciones === 'object' ? opciones : {};
+      mostrarVista('ajustes_productos');
+      activarTabAjustesProd(opts.tab === 'recetas' ? 'recetas' : 'productos');
+      if (opts.destino_articulo && opts.destino_envase) {
+        SLAjustes.formRecetaAbierto = true;
+        SLAjustes.recetaForm.destino = opts.destino_articulo + '|||' + opts.destino_envase;
+      }
+      cargarAjustesProductosYRecetas();
+    }
+
+    function cargarAjustesProductosYRecetas() {
+      if (!window.SLBridge || typeof window.SLBridge.call !== 'function') return Promise.resolve();
+      SLAjustes.cargando = true;
+      setVisibilidad('ajProdCargando', true);
+      mostrarMensajeAjustesProd('', '');
+      return Promise.all([
+        window.SLBridge.call('apiObtenerProductosAjustes'),
+        window.SLBridge.call('apiListarRecetas')
+      ]).then(function (resArr) {
+        SLAjustes.cargando = false;
+        setVisibilidad('ajProdCargando', false);
+        SLAjustes.datos = resArr[0] || { familias: [], tipos: [], reglas_parte: [], paleta_colores: [], combinaciones_existentes: [] };
+        SLAjustes.recetas = Array.isArray(resArr[1]) ? resArr[1] : [];
+        renderAjustesProductos();
+        renderAjustesRecetas();
+      }).catch(function (err) {
+        SLAjustes.cargando = false;
+        setVisibilidad('ajProdCargando', false);
+        mostrarMensajeAjustesProd('error', err && err.message ? err.message : String(err));
+      });
+    }
+
+    function guardarAjusteProductoUi(accion, payload, msgOk) {
+      mostrarMensajeAjustesProd('', '');
+      return window.SLBridge.call('apiGuardarProductoAjustes', accion, payload)
+        .then(function () {
+          SLAjustes.editFamiliaIdx = null;
+          SLAjustes.nuevaFamiliaAbierta = false;
+          SLAjustes.editTipoKey = null;
+          SLAjustes.editReglaIdx = null;
+          SLAjustes.nuevaReglaAbierta = false;
+          mostrarMensajeAjustesProd('ok', msgOk || 'Cambios guardados.');
+          cargarInicio({ silencioso: true });
+          return cargarAjustesProductosYRecetas();
+        })
+        .catch(function (err) {
+          mostrarMensajeAjustesProd('error', err && err.message ? err.message : String(err));
+        });
+    }
+
+    function renderAjustesProductos() {
+      const panel = document.getElementById('panelAjProductos');
+      if (!panel) return;
+      const d = SLAjustes.datos || { familias: [], tipos: [], reglas_parte: [], paleta_colores: [] };
+      const paleta = (Array.isArray(d.paleta_colores) && d.paleta_colores.length > 0)
+        ? d.paleta_colores
+        : (window.SLComun && window.SLComun.PALETA_COLORES_SEGUROS_V3) || ['#4FA37C', '#3F9A62', '#2BBFAE', '#5B7FD6', '#60A5FA', '#9B8AFB', '#D9668E', '#E58FA8', '#71757E'];
+      const renderSwatches = function (colorAct, attr) {
+        if (window.SLComun && typeof window.SLComun.renderSelectorColorV3 === 'function') {
+          return window.SLComun.renderSelectorColorV3(colorAct, paleta, attr);
+        }
+        return '<div class="sl3-swatches">' + paleta.map(function (hex) {
+          return '<button type="button" class="sl3-swatch' + (hex === colorAct ? ' is-selected' : '') + '" ' + attr + '="' + esc(hex) + '" aria-label="Color ' + esc(hex) + '" style="background:' + esc(hex) + '"></button>';
+        }).join('') + '</div>';
+      };
+
+      // 1. Familias
+      const familiasHtml = (d.familias || []).map(function (f) {
+        const editando = SLAjustes.editFamiliaIdx === f.index;
+        if (editando) {
+          return (
+            '<div class="sl3-aj-form" data-aj-fam-form="' + f.index + '">' +
+              '<div class="sl3-aj-form-grid">' +
+                '<label class="sl3-alta-field"><span>Nombre de familia</span><input type="text" class="sl3-conf-note" data-fam-nombre value="' + esc(f.grupo) + '" aria-label="Nombre de familia"></label>' +
+                '<label class="sl3-alta-field"><span>Orden</span><input type="number" min="1" step="1" class="sl3-conf-note" data-fam-orden value="' + esc(f.orden) + '" aria-label="Orden de familia"></label>' +
+              '</div>' +
+              '<div class="sl3-aj-row-actions">' +
+                '<button type="button" class="sl3-btn sl3-btn-primary sl3-btn-sm" data-fam-guardar="' + f.index + '">Guardar</button>' +
+                '<button type="button" class="sl3-btn-ghost sl3-btn-sm" data-aj-cancelar="1">Cancelar</button>' +
+              '</div>' +
+            '</div>'
+          );
+        }
+        return (
+          '<div class="sl3-aj-row' + (f.activo ? '' : ' is-inactive') + '">' +
+            '<div class="sl3-aj-row-main">' +
+              '<div class="sl3-aj-row-title">' + esc(nombreLegible(f.grupo)) + '</div>' +
+              '<div class="sl3-aj-row-sub">Orden ' + esc(f.orden) + (f.activo ? '' : ' · Inactiva') + '</div>' +
+            '</div>' +
+            '<div class="sl3-aj-row-actions">' +
+              '<button type="button" class="sl3-btn-ghost sl3-btn-sm" data-fam-editar="' + f.index + '" aria-label="Editar familia ' + esc(f.grupo) + '">Editar</button>' +
+              (f.activo ? '<button type="button" class="sl3-btn-ghost sl3-btn-sm" data-fam-desactivar="' + f.index + '" aria-label="Desactivar familia ' + esc(f.grupo) + '">Desactivar</button>' : '') +
+            '</div>' +
+          '</div>'
+        );
+      }).join('');
+
+      const nuevaFamHtml = SLAjustes.nuevaFamiliaAbierta
+        ? (
+          '<div class="sl3-aj-form" id="formNuevaFamiliaAj">' +
+            '<div class="sl3-aj-form-grid">' +
+              '<label class="sl3-alta-field"><span>Nombre</span><input type="text" id="inpNuevaFamNombre" class="sl3-conf-note" placeholder="Ej. Tomate Ficticio" aria-label="Nombre de la nueva familia"></label>' +
+              '<label class="sl3-alta-field"><span>Orden</span><input type="number" id="inpNuevaFamOrden" min="1" step="1" class="sl3-conf-note" value="' + ((d.familias || []).length + 1) + '" aria-label="Orden de la nueva familia"></label>' +
+            '</div>' +
+            '<div class="sl3-aj-row-actions">' +
+              '<button type="button" class="sl3-btn sl3-btn-primary sl3-btn-sm" id="btnGuardarNuevaFamAj">Guardar familia</button>' +
+              '<button type="button" class="sl3-btn-ghost sl3-btn-sm" data-aj-cancelar="1">Cancelar</button>' +
+            '</div>' +
+          '</div>'
+        )
+        : '';
+
+      // 2. Tipos y colores
+      const tiposHtml = (d.tipos || []).map(function (t, idx) {
+        const key = t.familia + '|||' + t.tipo;
+        const editando = SLAjustes.editTipoKey === key;
+        if (editando) {
+          return (
+            '<div class="sl3-aj-form" data-aj-tipo-form="' + idx + '" data-tipo-fam="' + esc(t.familia) + '" data-tipo-ant="' + esc(t.tipo) + '" data-tipo-color="' + esc(t.color || paleta[0]) + '">' +
+              '<div class="sl3-aj-form-grid">' +
+                '<label class="sl3-alta-field"><span>Nombre del tipo</span><input type="text" class="sl3-conf-note" data-tipo-nombre value="' + esc(t.tipo) + '" aria-label="Nombre del tipo"></label>' +
+                '<label class="sl3-alta-field"><span>Orden</span><input type="number" min="1" step="1" class="sl3-conf-note" data-tipo-orden value="' + esc(t.orden) + '" aria-label="Orden del tipo"></label>' +
+              '</div>' +
+              '<div><span class="sl3-muted">Color</span>' + renderSwatches(t.color || paleta[0], 'data-tipo-sw') + '</div>' +
+              '<div class="sl3-aj-row-actions">' +
+                '<button type="button" class="sl3-btn sl3-btn-primary sl3-btn-sm" data-tipo-guardar="' + idx + '">Guardar tipo</button>' +
+                '<button type="button" class="sl3-btn-ghost sl3-btn-sm" data-aj-cancelar="1">Cancelar</button>' +
+              '</div>' +
+            '</div>'
+          );
+        }
+        return (
+          '<div class="sl3-aj-row' + (t.activo ? '' : ' is-inactive') + '">' +
+            '<div class="sl3-aj-row-main">' +
+              '<div class="sl3-aj-row-title"><span class="sl3-dot" style="background:' + esc(t.color || '#71757E') + '" aria-hidden="true"></span>' + esc(t.tipo) + '</div>' +
+              '<div class="sl3-aj-row-sub">' + esc(nombreLegible(t.familia)) + ' · Orden ' + esc(t.orden) + '</div>' +
+            '</div>' +
+            '<div class="sl3-aj-row-actions">' +
+              '<button type="button" class="sl3-btn-ghost sl3-btn-sm" data-tipo-editar="' + esc(key) + '" aria-label="Editar tipo ' + esc(t.tipo) + '">Editar</button>' +
+            '</div>' +
+          '</div>'
+        );
+      }).join('');
+
+      // 3. Reglas de PARTE_LINEAS
+      const reglasHtml = (d.reglas_parte || []).map(function (r) {
+        const editando = SLAjustes.editReglaIdx === r.index;
+        if (editando) {
+          return (
+            '<div class="sl3-aj-form" data-aj-regla-form="' + r.index + '" data-regla-color="' + esc(r.color || paleta[0]) + '">' +
+              '<div class="sl3-aj-form-grid">' +
+                '<label class="sl3-alta-field"><span>Familia</span><input type="text" class="sl3-conf-note" data-reg-fam value="' + esc(r.familia) + '" aria-label="Familia de la regla"></label>' +
+                '<label class="sl3-alta-field"><span>Tipo</span><input type="text" class="sl3-conf-note" data-reg-tipo value="' + esc(r.tipo) + '" aria-label="Tipo de la regla"></label>' +
+                '<label class="sl3-alta-field"><span>Etiqueta</span><input type="text" class="sl3-conf-note" data-reg-etq value="' + esc(r.etiqueta) + '" aria-label="Etiqueta de la regla"></label>' +
+                '<label class="sl3-alta-field"><span>Orden</span><input type="number" min="1" step="1" class="sl3-conf-note" data-reg-orden value="' + esc(r.orden) + '" aria-label="Orden de la regla"></label>' +
+                '<label class="sl3-alta-field"><span>Artículo contiene</span><input type="text" class="sl3-conf-note" data-reg-art value="' + esc(r.articulo_contiene) + '" aria-label="Artículo contiene"></label>' +
+                '<label class="sl3-alta-field"><span>Envase contiene</span><input type="text" class="sl3-conf-note" data-reg-env value="' + esc(r.envase_contiene) + '" aria-label="Envase contiene"></label>' +
+              '</div>' +
+              '<div><span class="sl3-muted">Color</span>' + renderSwatches(r.color || paleta[0], 'data-reg-sw') + '</div>' +
+              '<div class="sl3-aj-row-actions">' +
+                '<button type="button" class="sl3-btn sl3-btn-primary sl3-btn-sm" data-reg-guardar="' + r.index + '">Guardar regla</button>' +
+                '<button type="button" class="sl3-btn-ghost sl3-btn-sm" data-aj-cancelar="1">Cancelar</button>' +
+              '</div>' +
+            '</div>'
+          );
+        }
+        return (
+          '<div class="sl3-aj-row' + (r.activo ? '' : ' is-inactive') + '">' +
+            '<div class="sl3-aj-row-main">' +
+              '<div class="sl3-aj-row-title"><span class="sl3-dot" style="background:' + esc(r.color || '#71757E') + '" aria-hidden="true"></span>' + esc(r.etiqueta) + ' <span class="sl3-muted">(' + esc(r.tipo) + ')</span></div>' +
+              '<div class="sl3-aj-row-sub">' + esc(nombreLegible(r.familia)) + ' · Art: ' + esc(r.articulo_contiene || '*') + (r.envase_contiene ? (' · Env: ' + esc(r.envase_contiene)) : '') + (r.activo ? '' : ' · Inactiva') + '</div>' +
+            '</div>' +
+            '<div class="sl3-aj-row-actions">' +
+              '<button type="button" class="sl3-btn-ghost sl3-btn-sm" data-reg-editar="' + r.index + '" aria-label="Editar regla ' + esc(r.etiqueta) + '">Editar</button>' +
+              (r.activo ? '<button type="button" class="sl3-btn-ghost sl3-btn-sm" data-reg-desactivar="' + r.index + '" aria-label="Desactivar regla ' + esc(r.etiqueta) + '">Desactivar</button>' : '') +
+            '</div>' +
+          '</div>'
+        );
+      }).join('');
+
+      const nuevaReglaHtml = SLAjustes.nuevaReglaAbierta
+        ? (
+          '<div class="sl3-aj-form" id="formNuevaReglaAj" data-regla-color="' + esc(paleta[0]) + '">' +
+            '<div class="sl3-aj-form-grid">' +
+              '<label class="sl3-alta-field"><span>Familia</span><input type="text" class="sl3-conf-note" data-reg-fam placeholder="Familia" aria-label="Familia"></label>' +
+              '<label class="sl3-alta-field"><span>Tipo</span><input type="text" class="sl3-conf-note" data-reg-tipo placeholder="Nombre del tipo" aria-label="Tipo"></label>' +
+              '<label class="sl3-alta-field"><span>Etiqueta en el parte</span><input type="text" class="sl3-conf-note" data-reg-etq placeholder="Etiqueta" aria-label="Etiqueta"></label>' +
+              '<label class="sl3-alta-field"><span>Orden</span><input type="number" min="1" step="1" class="sl3-conf-note" data-reg-orden value="' + ((d.reglas_parte || []).length + 1) + '" aria-label="Orden"></label>' +
+              '<label class="sl3-alta-field"><span>Artículo contiene</span><input type="text" class="sl3-conf-note" data-reg-art placeholder="Texto del artículo" aria-label="Artículo contiene"></label>' +
+              '<label class="sl3-alta-field"><span>Envase contiene (opcional)</span><input type="text" class="sl3-conf-note" data-reg-env placeholder="Opcional" aria-label="Envase contiene"></label>' +
+            '</div>' +
+            '<div><span class="sl3-muted">Color</span>' + renderSwatches(paleta[0], 'data-reg-sw') + '</div>' +
+            '<div class="sl3-aj-row-actions">' +
+              '<button type="button" class="sl3-btn sl3-btn-primary sl3-btn-sm" id="btnGuardarNuevaReglaAj">Guardar regla</button>' +
+              '<button type="button" class="sl3-btn-ghost sl3-btn-sm" data-aj-cancelar="1">Cancelar</button>' +
+            '</div>' +
+          '</div>'
+        )
+        : '';
+
+      panel.innerHTML =
+        '<section class="sl3-aj-section">' +
+          '<div class="sl3-aj-head">' +
+            '<h2 class="sl3-section-title">Familias</h2>' +
+            '<button type="button" id="btnNuevaFamiliaAj" class="sl3-btn sl3-btn-primary sl3-btn-sm">Añadir familia</button>' +
+          '</div>' +
+          nuevaFamHtml +
+          '<div class="sl3-aj-list">' + (familiasHtml || '<div class="sl3-muted">Sin familias configuradas.</div>') + '</div>' +
+        '</section>' +
+        '<section class="sl3-aj-section">' +
+          '<div class="sl3-aj-head"><h2 class="sl3-section-title">Tipos y colores</h2></div>' +
+          '<div class="sl3-aj-list">' + (tiposHtml || '<div class="sl3-muted">Sin tipos configurados.</div>') + '</div>' +
+        '</section>' +
+        '<section class="sl3-aj-section">' +
+          '<div class="sl3-aj-head">' +
+            '<h2 class="sl3-section-title">Reglas del parte</h2>' +
+            '<button type="button" id="btnNuevaReglaAj" class="sl3-btn-ghost sl3-btn-sm">Añadir regla</button>' +
+          '</div>' +
+          nuevaReglaHtml +
+          '<div class="sl3-aj-list">' + (reglasHtml || '<div class="sl3-muted">Sin reglas configuradas.</div>') + '</div>' +
+        '</section>';
+
+      const btnNF = document.getElementById('btnNuevaFamiliaAj');
+      if (btnNF) btnNF.addEventListener('click', function () { SLAjustes.nuevaFamiliaAbierta = !SLAjustes.nuevaFamiliaAbierta; renderAjustesProductos(); });
+      const btnNR = document.getElementById('btnNuevaReglaAj');
+      if (btnNR) btnNR.addEventListener('click', function () { SLAjustes.nuevaReglaAbierta = !SLAjustes.nuevaReglaAbierta; renderAjustesProductos(); });
+
+      panel.querySelectorAll('[data-aj-cancelar]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          SLAjustes.editFamiliaIdx = null;
+          SLAjustes.nuevaFamiliaAbierta = false;
+          SLAjustes.editTipoKey = null;
+          SLAjustes.editReglaIdx = null;
+          SLAjustes.nuevaReglaAbierta = false;
+          renderAjustesProductos();
+        });
+      });
+      panel.querySelectorAll('[data-fam-editar]').forEach(function (b) {
+        b.addEventListener('click', function () { SLAjustes.editFamiliaIdx = Number(b.getAttribute('data-fam-editar')); renderAjustesProductos(); });
+      });
+      panel.querySelectorAll('[data-fam-desactivar]').forEach(function (b) {
+        b.addEventListener('click', function () { guardarAjusteProductoUi('DESACTIVAR_FAMILIA', { index: Number(b.getAttribute('data-fam-desactivar')) }, 'Familia desactivada.'); });
+      });
+      panel.querySelectorAll('[data-fam-guardar]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          const idx = Number(b.getAttribute('data-fam-guardar'));
+          const form = panel.querySelector('[data-aj-fam-form="' + idx + '"]');
+          if (!form) return;
+          guardarAjusteProductoUi('GUARDAR_FAMILIA', {
+            index: idx,
+            grupo: form.querySelector('[data-fam-nombre]').value,
+            orden: Number(form.querySelector('[data-fam-orden]').value) || 1
+          }, 'Familia actualizada.');
+        });
+      });
+      const btnGNF = document.getElementById('btnGuardarNuevaFamAj');
+      if (btnGNF) {
+        btnGNF.addEventListener('click', function () {
+          guardarAjusteProductoUi('GUARDAR_FAMILIA', {
+            grupo: document.getElementById('inpNuevaFamNombre').value,
+            orden: Number(document.getElementById('inpNuevaFamOrden').value) || 1
+          }, 'Familia añadida.');
+        });
+      }
+      panel.querySelectorAll('[data-tipo-editar]').forEach(function (b) {
+        b.addEventListener('click', function () { SLAjustes.editTipoKey = b.getAttribute('data-tipo-editar'); renderAjustesProductos(); });
+      });
+      panel.querySelectorAll('[data-tipo-sw]').forEach(function (sw) {
+        sw.addEventListener('click', function () {
+          const form = sw.closest('[data-aj-tipo-form]');
+          if (!form) return;
+          form.setAttribute('data-tipo-color', sw.getAttribute('data-tipo-sw') || '');
+          form.querySelectorAll('[data-tipo-sw]').forEach(function (o) {
+            o.classList.toggle('is-selected', o === sw);
+            o.setAttribute('aria-checked', o === sw ? 'true' : 'false');
+          });
+        });
+      });
+      panel.querySelectorAll('[data-tipo-guardar]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          const idx = b.getAttribute('data-tipo-guardar');
+          const form = panel.querySelector('[data-aj-tipo-form="' + idx + '"]');
+          if (!form) return;
+          guardarAjusteProductoUi('GUARDAR_TIPO', {
+            familia: form.getAttribute('data-tipo-fam'),
+            tipo_anterior: form.getAttribute('data-tipo-ant'),
+            tipo: form.querySelector('[data-tipo-nombre]').value,
+            orden: Number(form.querySelector('[data-tipo-orden]').value) || 1,
+            color: form.getAttribute('data-tipo-color') || ''
+          }, 'Tipo actualizado.');
+        });
+      });
+      panel.querySelectorAll('[data-reg-editar]').forEach(function (b) {
+        b.addEventListener('click', function () { SLAjustes.editReglaIdx = Number(b.getAttribute('data-reg-editar')); renderAjustesProductos(); });
+      });
+      panel.querySelectorAll('[data-reg-desactivar]').forEach(function (b) {
+        b.addEventListener('click', function () { guardarAjusteProductoUi('DESACTIVAR_REGLA_PARTE', { index: Number(b.getAttribute('data-reg-desactivar')) }, 'Regla desactivada.'); });
+      });
+      panel.querySelectorAll('[data-reg-sw]').forEach(function (sw) {
+        sw.addEventListener('click', function () {
+          const form = sw.closest('[data-regla-color]');
+          if (!form) return;
+          form.setAttribute('data-regla-color', sw.getAttribute('data-reg-sw') || '');
+          form.querySelectorAll('[data-reg-sw]').forEach(function (o) {
+            o.classList.toggle('is-selected', o === sw);
+            o.setAttribute('aria-checked', o === sw ? 'true' : 'false');
+          });
+        });
+      });
+      panel.querySelectorAll('[data-reg-guardar]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          const idx = Number(b.getAttribute('data-reg-guardar'));
+          const form = panel.querySelector('[data-aj-regla-form="' + idx + '"]');
+          if (!form) return;
+          guardarAjusteProductoUi('GUARDAR_REGLA_PARTE', {
+            index: idx,
+            familia: form.querySelector('[data-reg-fam]').value,
+            tipo: form.querySelector('[data-reg-tipo]').value,
+            etiqueta: form.querySelector('[data-reg-etq]').value,
+            orden: Number(form.querySelector('[data-reg-orden]').value) || 1,
+            articulo_contiene: form.querySelector('[data-reg-art]').value,
+            envase_contiene: form.querySelector('[data-reg-env]').value,
+            color: form.getAttribute('data-regla-color') || ''
+          }, 'Regla guardada.');
+        });
+      });
+      const btnGNR = document.getElementById('btnGuardarNuevaReglaAj');
+      if (btnGNR) {
+        btnGNR.addEventListener('click', function () {
+          const form = document.getElementById('formNuevaReglaAj');
+          if (!form) return;
+          guardarAjusteProductoUi('GUARDAR_REGLA_PARTE', {
+            familia: form.querySelector('[data-reg-fam]').value,
+            tipo: form.querySelector('[data-reg-tipo]').value,
+            etiqueta: form.querySelector('[data-reg-etq]').value,
+            orden: Number(form.querySelector('[data-reg-orden]').value) || 1,
+            articulo_contiene: form.querySelector('[data-reg-art]').value,
+            envase_contiene: form.querySelector('[data-reg-env]').value,
+            color: form.getAttribute('data-regla-color') || ''
+          }, 'Regla añadida.');
+        });
+      }
+    }
+
+    function renderAjustesRecetas() {
+      const panel = document.getElementById('panelAjRecetas');
+      if (!panel) return;
+      const d = SLAjustes.datos || { combinaciones_existentes: [] };
+      const combos = Array.isArray(d.combinaciones_existentes) ? d.combinaciones_existentes : [];
+      const rf = SLAjustes.recetaForm;
+
+      const opcionesComboHtml = function (seleccionado, excluir) {
+        return '<option value="">Selecciona artículo y envase…</option>' + combos.map(function (c) {
+          const val = c.articulo + '|||' + c.envase;
+          if (excluir && val === excluir) return '';
+          const sel = val === seleccionado ? ' selected' : '';
+          return '<option value="' + esc(val) + '"' + sel + '>' + esc(nombreLegible(c.articulo) + ' · ' + nombreLegible(c.envase)) + '</option>';
+        }).join('');
+      };
+
+      // Comprobar si el origen único es el mismo artículo en otra caja (ofrecer EQUIVALENTE)
+      const destParts = String(rf.destino || '').split('|||');
+      const destArt = destParts[0] || '';
+      const destEnv = destParts[1] || '';
+      const origsValidos = (rf.origenes || []).filter(Boolean);
+      const permiteEquiv = origsValidos.length === 1 && (function () {
+        const p = origsValidos[0].split('|||');
+        return Boolean(destArt && p[0] === destArt && p[1] && p[1] !== destEnv);
+      })();
+      if (!permiteEquiv && rf.modo === 'EQUIVALENTE') rf.modo = 'FIJO';
+
+      const formRecetaHtml = SLAjustes.formRecetaAbierto
+        ? (
+          '<div class="sl3-aj-form" id="formNuevaRecetaAj">' +
+            '<div class="sl3-receta-q">' +
+              '<label class="sl3-receta-q-title" for="selRecetaDestino">1. ¿Qué sale?</label>' +
+              '<select id="selRecetaDestino" class="sl-select-inline" aria-label="Producto que sale">' +
+                opcionesComboHtml(rf.destino, '') +
+              '</select>' +
+            '</div>' +
+            '<div class="sl3-receta-q">' +
+              '<div class="sl3-receta-q-title">2. ¿De qué sale?</div>' +
+              (rf.origenes || ['']).map(function (origVal, idx) {
+                return (
+                  '<div class="sl3-receta-orig-row">' +
+                    '<select class="sl-select-inline" data-rec-orig-idx="' + idx + '" aria-label="Origen ' + (idx + 1) + '">' +
+                      opcionesComboHtml(origVal, rf.destino) +
+                    '</select>' +
+                    ((rf.origenes.length > 1)
+                      ? '<button type="button" class="sl3-btn-ghost sl3-btn-sm" data-rec-orig-del="' + idx + '" aria-label="Quitar origen ' + (idx + 1) + '">Quitar</button>'
+                      : '') +
+                  '</div>'
+                );
+              }).join('') +
+              '<div><button type="button" class="sl3-btn-ghost sl3-btn-sm" id="btnRecAnadirOrigen">+ Añadir otro origen</button></div>' +
+            '</div>' +
+            '<div class="sl3-receta-q">' +
+              '<label class="sl3-receta-q-title" for="inpRecetaRend">3. ¿Cuántas cajas salen de una?</label>' +
+              '<input type="number" id="inpRecetaRend" min="0.01" step="0.01" class="sl3-conf-note" value="' + esc(rf.modo === 'EQUIVALENTE' ? '1' : rf.rendimiento) + '"' + (rf.modo === 'EQUIVALENTE' ? ' disabled' : '') + ' aria-label="Rendimiento cajas de destino por caja de origen">' +
+            '</div>' +
+            '<div class="sl3-receta-q">' +
+              '<div class="sl3-receta-q-title">4. ¿Siempre del mismo origen o te pregunto?</div>' +
+              '<label class="sl3-receta-radio"><input type="radio" name="recModo" value="FIJO"' + (rf.modo === 'FIJO' ? ' checked' : '') + '><span>Siempre del mismo origen (descuenta al importar)</span></label>' +
+              '<label class="sl3-receta-radio"><input type="radio" name="recModo" value="PREGUNTAR"' + (rf.modo === 'PREGUNTAR' ? ' checked' : '') + '><span>Preguntarme en el cierre</span></label>' +
+              (permiteEquiv
+                ? '<label class="sl3-receta-radio"><input type="radio" name="recModo" value="EQUIVALENTE"' + (rf.modo === 'EQUIVALENTE' ? ' checked' : '') + '><span>Es el mismo producto en otra caja</span></label>'
+                : '') +
+            '</div>' +
+            '<div class="sl3-aj-form-grid">' +
+              '<label class="sl3-alta-field"><span>Vigente desde</span><input type="date" id="inpRecetaDesde" class="sl3-conf-note" value="' + esc(rf.desde) + '" aria-label="Fecha desde"></label>' +
+            '</div>' +
+            '<div class="sl3-aj-row-actions">' +
+              '<button type="button" id="btnGuardarRecetaAj" class="sl3-btn sl3-btn-primary">Guardar receta</button>' +
+              '<button type="button" id="btnCancelarRecetaAj" class="sl3-btn-ghost">Cancelar</button>' +
+            '</div>' +
+          '</div>'
+        )
+        : '';
+
+      const listaRecetasHtml = (SLAjustes.recetas || []).map(function (r) {
+        const origsTxt = (Array.isArray(r.origenes) ? r.origenes : []).map(function (o) {
+          return nombreLegible(o.articulo) + ' · ' + nombreLegible(o.envase);
+        }).join(' → ');
+        const modoTxt = r.modo === 'FIJO' ? 'Fijo' : (r.modo === 'EQUIVALENTE' ? 'Misma mercancía (otra caja)' : 'Preguntar en cierre');
+        return (
+          '<div class="sl3-aj-row' + (r.activa ? '' : ' is-inactive') + '">' +
+            '<div class="sl3-aj-row-main">' +
+              '<div class="sl3-aj-row-title">' + esc(nombreLegible(r.destino_articulo) + ' · ' + nombreLegible(r.destino_envase)) + '</div>' +
+              '<div class="sl3-aj-row-sub">De: ' + esc(origsTxt || '—') + ' · ' + esc(modoTxt) + ' · Rend. ' + esc(String(r.rendimiento || 1).replace('.', ',')) + ' · Desde ' + esc(r.desde || '—') + (r.activa ? '' : ' · Inactiva') + '</div>' +
+            '</div>' +
+            '<div class="sl3-aj-row-actions">' +
+              (r.activa ? '<button type="button" class="sl3-btn-ghost sl3-btn-sm" data-rec-desactivar="' + esc(r.id_receta) + '" aria-label="Desactivar receta">Desactivar</button>' : '') +
+            '</div>' +
+          '</div>'
+        );
+      }).join('');
+
+      panel.innerHTML =
+        '<div class="sl3-aj-head">' +
+          '<h2 class="sl3-section-title">Recetas configuradas</h2>' +
+          '<button type="button" id="btnNuevaRecetaAj" class="sl3-btn sl3-btn-primary">Nueva receta</button>' +
+        '</div>' +
+        formRecetaHtml +
+        '<div class="sl3-aj-list">' + (listaRecetasHtml || '<div class="sl3-muted">Aún no hay recetas configuradas.</div>') + '</div>';
+
+      const btnNR = document.getElementById('btnNuevaRecetaAj');
+      if (btnNR) {
+        btnNR.addEventListener('click', function () {
+          SLAjustes.formRecetaAbierto = !SLAjustes.formRecetaAbierto;
+          renderAjustesRecetas();
+        });
+      }
+      const selDest = document.getElementById('selRecetaDestino');
+      if (selDest) {
+        selDest.addEventListener('change', function () {
+          SLAjustes.recetaForm.destino = selDest.value;
+          renderAjustesRecetas();
+        });
+      }
+      panel.querySelectorAll('[data-rec-orig-idx]').forEach(function (sel) {
+        sel.addEventListener('change', function () {
+          const i = Number(sel.getAttribute('data-rec-orig-idx'));
+          SLAjustes.recetaForm.origenes[i] = sel.value;
+          renderAjustesRecetas();
+        });
+      });
+      panel.querySelectorAll('[data-rec-orig-del]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const i = Number(btn.getAttribute('data-rec-orig-del'));
+          SLAjustes.recetaForm.origenes.splice(i, 1);
+          if (SLAjustes.recetaForm.origenes.length === 0) SLAjustes.recetaForm.origenes.push('');
+          renderAjustesRecetas();
+        });
+      });
+      const btnAddOrig = document.getElementById('btnRecAnadirOrigen');
+      if (btnAddOrig) {
+        btnAddOrig.addEventListener('click', function () {
+          SLAjustes.recetaForm.origenes.push('');
+          renderAjustesRecetas();
+        });
+      }
+      const inpRend = document.getElementById('inpRecetaRend');
+      if (inpRend) {
+        inpRend.addEventListener('input', function () { SLAjustes.recetaForm.rendimiento = inpRend.value; });
+      }
+      const inpDesde = document.getElementById('inpRecetaDesde');
+      if (inpDesde) {
+        inpDesde.addEventListener('change', function () { SLAjustes.recetaForm.desde = inpDesde.value; });
+      }
+      panel.querySelectorAll('input[name="recModo"]').forEach(function (rad) {
+        rad.addEventListener('change', function () {
+          SLAjustes.recetaForm.modo = rad.value;
+          renderAjustesRecetas();
+        });
+      });
+      const btnCancelRec = document.getElementById('btnCancelarRecetaAj');
+      if (btnCancelRec) {
+        btnCancelRec.addEventListener('click', function () {
+          SLAjustes.formRecetaAbierto = false;
+          renderAjustesRecetas();
+        });
+      }
+      const btnGuardarRec = document.getElementById('btnGuardarRecetaAj');
+      if (btnGuardarRec) {
+        btnGuardarRec.addEventListener('click', function () {
+          const dParts = String(SLAjustes.recetaForm.destino || '').split('|||');
+          if (!dParts[0] || !dParts[1]) {
+            mostrarMensajeAjustesProd('error', 'Selecciona primero qué producto sale.');
+            return;
+          }
+          const origs = (SLAjustes.recetaForm.origenes || []).filter(Boolean).map(function (val, idx) {
+            const p = val.split('|||');
+            return { articulo: p[0] || '', envase: p[1] || '', prioridad: idx + 1 };
+          }).filter(function (o) { return o.articulo && o.envase; });
+          if (origs.length === 0) {
+            mostrarMensajeAjustesProd('error', 'Selecciona al menos un origen.');
+            return;
+          }
+          const payload = {
+            destino_articulo: dParts[0],
+            destino_envase: dParts[1],
+            modo: SLAjustes.recetaForm.modo || 'FIJO',
+            origenes: origs,
+            rendimiento: SLAjustes.recetaForm.modo === 'EQUIVALENTE' ? 1 : (Number(SLAjustes.recetaForm.rendimiento) || 1),
+            desde: SLAjustes.recetaForm.desde || ''
+          };
+          mostrarMensajeAjustesProd('', '');
+          window.SLBridge.call('apiGuardarReceta', payload)
+            .then(function () {
+              SLAjustes.formRecetaAbierto = false;
+              SLAjustes.recetaForm = { destino: '', origenes: [''], rendimiento: '1', modo: 'FIJO', desde: '' };
+              mostrarMensajeAjustesProd('ok', 'Receta guardada.');
+              return cargarAjustesProductosYRecetas();
+            })
+            .catch(function (err) {
+              mostrarMensajeAjustesProd('error', err && err.message ? err.message : String(err));
+            });
+        });
+      }
+      panel.querySelectorAll('[data-rec-desactivar]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const id = btn.getAttribute('data-rec-desactivar');
+          mostrarMensajeAjustesProd('', '');
+          window.SLBridge.call('apiDesactivarReceta', id)
+            .then(function () {
+              mostrarMensajeAjustesProd('ok', 'Receta desactivada.');
+              return cargarAjustesProductosYRecetas();
+            })
+            .catch(function (err) {
+              mostrarMensajeAjustesProd('error', err && err.message ? err.message : String(err));
+            });
+        });
+      });
     }
 
     function abrirBuscar(texto) {
@@ -3353,6 +4035,7 @@
         });
       }
       inyectarAccionCuadreMovil();
+      inyectarAjustesProductosYRecetas();
 
       document.addEventListener('keydown', function (e) {
         const tecla = String(e.key || '').toLowerCase();
@@ -3653,6 +4336,7 @@
       abrirCuadre,
       abrirDescuadres,
       abrirCierre,
+      abrirProductosYRecetas,
       abrirBuscar,
       abrirHojaMas,
       cerrarHojaMas,

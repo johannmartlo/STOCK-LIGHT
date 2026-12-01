@@ -351,6 +351,24 @@
       }, 1200);
     }
 
+    var PALETA_COLORES_SEGUROS_V3 = [
+      '#4FA37C', '#3F9A62', '#2BBFAE', '#5B7FD6', '#60A5FA',
+      '#9B8AFB', '#D9668E', '#E58FA8', '#71757E'
+    ];
+
+    function renderSelectorColorV3(colorActual, paleta, attrNombre) {
+      var lista = Array.isArray(paleta) && paleta.length > 0 ? paleta : PALETA_COLORES_SEGUROS_V3;
+      var actual = String(colorActual || '').trim().toUpperCase();
+      var attr = String(attrNombre || 'data-color-v3');
+      return '<div class="sl3-swatches" role="radiogroup" aria-label="Color V3">' + lista.map(function (hex) {
+        var norm = String(hex || '').trim().toUpperCase();
+        var sel = norm === actual;
+        return '<button type="button" class="sl3-swatch' + (sel ? ' is-selected' : '') + '" ' +
+          attr + '="' + esc(norm) + '" role="radio" aria-checked="' + (sel ? 'true' : 'false') + '" ' +
+          'aria-label="Color ' + esc(norm) + '" style="background:' + esc(norm) + '"></button>';
+      }).join('') + '</div>';
+    }
+
     if (typeof window !== 'undefined') {
       window.SLComun = {
         esc: esc,
@@ -365,7 +383,9 @@
         visibilidadColumnasUltimosDias: visibilidadColumnasUltimosDias,
         renderBarra: renderBarra,
         renderSegmentos: renderSegmentos,
-        renderPuntoTipo: renderPuntoTipo
+        renderPuntoTipo: renderPuntoTipo,
+        PALETA_COLORES_SEGUROS_V3: PALETA_COLORES_SEGUROS_V3,
+        renderSelectorColorV3: renderSelectorColorV3
       };
       window.SLAnim = {
         contar: animContar,

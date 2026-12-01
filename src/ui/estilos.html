@@ -6187,6 +6187,172 @@
     color: var(--sl3-text, var(--sl-text));
     font-size: 14px;
   }
+  .sl3-alta-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 10px 0;
+  }
+  .sl3-alta-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 13px;
+    color: var(--sl3-muted, var(--sl-text-secondary));
+  }
+  .sl3-alta-field select,
+  .sl3-alta-field input {
+    min-height: 44px;
+  }
+  .sl3-alta-check {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .sl3-alta-receta {
+    padding-top: 10px;
+    border-top: 1px dashed var(--sl3-line, var(--sl-line));
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .sl3-swatches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 6px;
+  }
+  .sl3-swatch {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    cursor: pointer;
+    padding: 0;
+  }
+  .sl3-swatch.is-selected {
+    border-color: var(--sl3-text, #ffffff);
+    box-shadow: 0 0 0 2px var(--sl3-bg, #09090b);
+  }
+  .sl3-aj-tabs {
+    display: flex;
+    gap: 8px;
+    border-bottom: 1px solid var(--sl3-line, var(--sl-line));
+    margin: 12px 0 18px;
+  }
+  .sl3-aj-tab {
+    min-height: 44px;
+    padding: 8px 16px;
+    background: transparent;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    color: var(--sl3-muted, var(--sl-text-secondary));
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .sl3-aj-tab[aria-selected="true"] {
+    color: var(--sl3-text, var(--sl-text));
+    border-bottom-color: var(--sl3-text, var(--sl-text));
+  }
+  .sl3-aj-section {
+    margin-bottom: 24px;
+  }
+  .sl3-aj-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
+  }
+  .sl3-aj-list {
+    border-top: 1px solid var(--sl3-line, var(--sl-line));
+  }
+  .sl3-aj-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--sl3-line, var(--sl-line));
+    min-height: 44px;
+  }
+  .sl3-aj-row.is-inactive {
+    opacity: 0.55;
+  }
+  .sl3-aj-row-main {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1 1 220px;
+    min-width: 0;
+  }
+  .sl3-aj-row-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    color: var(--sl3-text, var(--sl-text));
+  }
+  .sl3-aj-row-sub {
+    font-size: 13px;
+    color: var(--sl3-muted, var(--sl-text-secondary));
+  }
+  .sl3-aj-row-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .sl3-aj-row-actions button {
+    min-height: 44px;
+  }
+  .sl3-aj-form {
+    padding: 14px 0;
+    border-bottom: 1px solid var(--sl3-line, var(--sl-line));
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .sl3-aj-form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 10px;
+  }
+  .sl3-receta-q {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 0;
+    border-top: 1px solid var(--sl3-line, var(--sl-line));
+  }
+  .sl3-receta-q-title {
+    font-weight: 600;
+    font-size: 15px;
+    color: var(--sl3-text, var(--sl-text));
+  }
+  .sl3-receta-orig-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .sl3-receta-orig-row select {
+    flex: 1 1 240px;
+    min-height: 44px;
+  }
+  .sl3-receta-radio {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    cursor: pointer;
+    font-size: 14px;
+  }
 
   /* ================================================================
      Parte D — Accesibilidad (foco visible, zonas >= 44px, reduced motion)
