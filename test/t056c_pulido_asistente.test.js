@@ -518,6 +518,141 @@ runTest('2b. Movimientos y partidas por palabras enteras, fechas dd/mm sin año 
 });
 
 // ---------------------------------------------------------------------------
+// 2c. Totales calculados en servidor en movimientos (>50 filas), saldos = CAPAS_FIFO y 3 reglas del prompt (B3)
+// ---------------------------------------------------------------------------
+runTest('2c. B3: totales por día y tipo con >50 movimientos cuadran con MOVIMIENTOS, saldo_final = CAPAS_FIFO y 3 reglas en PROMPT_SISTEMA_', () => {
+  const env = crearEntorno();
+  const repo = env.repo;
+  const mov = new MovementService({ repository: repo, lockService: env.lock });
+
+  const artGG = 'TOMATE VARIEDAD-X I GG';
+  const artOtro = 'TOMATE VARIEDAD-X I G';
+  const envGen = 'CAJA GENERICA';
+  const envMad = 'CAJA MADERA';
+
+  // Día previo al periodo (2026-11-29): genera saldo inicial previo (FIFO)
+  mov.registrarEntrada(
+    { tipo_documento: 'ENTRADA', serie: 'REC', numero: '10', fecha_documento: '2026-11-29', entidad_nombre: 'HUERTA PREVIA', total_cajas: 200 },
+    [{ codigo_articulo: artGG, codigo_envase: envGen, cajas: 200 }],
+    'ENCARGADO_TEST'
+  );
+  // Otro artículo para verificar que un albarán mixto NO contamina los totales del GG
+  mov.registrarEntrada(
+    { tipo_documento: 'ENTRADA', serie: 'REC', numero: '11', fecha_documento: '2026-11-29', entidad_nombre: 'HUERTA PREVIA', total_cajas: 300 },
+    [{ codigo_articulo: artOtro, codigo_envase: envGen, cajas: 300 }],
+    'ENCARGADO_TEST'
+  );
+
+  // Día 1 del periodo (2026-11-30): 1 entrada de 100, 35 salidas de 5 cj (175 cj > 100 cj entrada, normal por FIFO),
+  // 1 salida mixta (50 cj GG + 120 cj artOtro -> total GG salido el 30/11 = 225 cj), 1 ajuste -5 cj y 1 cambio -10 cj GG -> artOtro
+  mov.registrarEntrada(
+    { tipo_documento: 'ENTRADA', serie: 'REC', numero: '20', fecha_documento: '2026-11-30', entidad_nombre: 'HUERTA DIA UNO', total_cajas: 100 },
+    [{ codigo_articulo: artGG, codigo_envase: envGen, cajas: 100 }],
+    'ENCARGADO_TEST'
+  );
+  for (let i = 1; i <= 35; i++) {
+    mov.registrarSalida(
+      { tipo_documento: 'SALIDA', serie: 'AVT27', numero: String(1000 + i), fecha_documento: '2026-11-30', dia_carga: '2026-11-30', entidad_nombre: `CLIENTE ${i}`, total_cajas: 5 },
+      [{ codigo_articulo: artGG, codigo_envase: envGen, cajas: 5 }],
+      'ENCARGADO_TEST'
+    );
+  }
+  mov.registrarSalida(
+    { tipo_documento: 'SALIDA', serie: 'AVT27', numero: '1099', fecha_documento: '2026-11-30', dia_carga: '2026-11-30', entidad_nombre: 'CLIENTE MIXTO', total_cajas: 170 },
+    [
+      { codigo_articulo: artGG, codigo_envase: envGen, cajas: 50 },
+      { codigo_articulo: artOtro, codigo_envase: envGen, cajas: 120 }
+    ],
+    'ENCARGADO_TEST'
+  );
+  const capaGG30 = repo.getCapasFifo().find(c => c.codigo_articulo === artGG && Number(c.cajas_restantes) >= 20);
+  mov.registrarAjuste({
+    codigo_articulo: artGG,
+    codigo_envase: envGen,
+    cajas: 5,
+    signo: -1,
+    motivo: 'DESTRIO',
+    observaciones: 'Destrío 30/11',
+    fecha: '2026-11-30',
+    id_capa_objetivo: capaGG30.id_capa
+  }, 'ENCARGADO_TEST');
+  mov.registrarReproceso({
+    origenes: [{ id_capa: capaGG30.id_capa, cajas: 10 }],
+    destinos: [{ codigo_articulo: artOtro, codigo_envase: envMad, cajas: 10 }],
+    destrio_cajas: 0,
+    fecha: '2026-11-30',
+    observaciones: 'Cambio de prueba'
+  }, 'ENCARGADO_TEST');
+
+  // Día 2 del periodo (2026-12-01): 1 entrada de 80 cj y 25 salidas de 2 cj (50 cj) -> total > 60 movimientos en el periodo
+  mov.registrarEntrada(
+    { tipo_documento: 'ENTRADA', serie: 'REC', numero: '30', fecha_documento: '2026-12-01', entidad_nombre: 'HUERTA DIA DOS', total_cajas: 80 },
+    [{ codigo_articulo: artGG, codigo_envase: envGen, cajas: 80 }],
+    'ENCARGADO_TEST'
+  );
+  for (let i = 1; i <= 25; i++) {
+    mov.registrarSalida(
+      { tipo_documento: 'SALIDA', serie: 'AVT27', numero: String(2000 + i), fecha_documento: '2026-12-01', dia_carga: '2026-12-01', entidad_nombre: `CLIENTE B${i}`, total_cajas: 2 },
+      [{ codigo_articulo: artGG, codigo_envase: envGen, cajas: 2 }],
+      'ENCARGADO_TEST'
+    );
+  }
+
+  const herr = new HerramientasAgente({ repository: repo, lockService: env.lock, reloj: new Date('2026-12-02T16:40:00Z') });
+  const res = conContextoDePrueba_('ComercialUno', 'CONSULTA', () =>
+    herr.ejecutar('movimientos', { texto: 'variedad-x gg', desde: '30/11' })
+  );
+
+  // Lista recortada a 50, pero totales cubren los 65 movimientos del periodo
+  assert.strictEqual(res.mostrados, 50, 'La lista visible se recorta a 50');
+  assert.ok(res.totales && res.totales.total_movimientos > 50, `totales debe cubrir >50 movimientos (obtuvo ${res.totales && res.totales.total_movimientos})`);
+  assert.strictEqual(res.totales.total_movimientos, 65, 'Debe contar 1+35+1+1+1 (30/11) + 1+25 (01/12) = 65 movimientos del GG');
+
+  // Suma directa independiente sobre la hoja MOVIMIENTOS para verificar que cuadra al céntimo
+  const movsDirectos = repo.getMovimientos().filter(m =>
+    m && String(m.estado || '').toUpperCase() === 'CONFIRMADO' && m.codigo_articulo === artGG && String(m.fecha_negocio || '').slice(0, 10) >= '2026-11-30'
+  );
+  const esperadoPorDia = new Map();
+  const esperadoPorTipo = { entradas: 0, salidas: 0, ajustes: 0, cambios: 0 };
+  for (const m of movsDirectos) {
+    const f = String(m.fecha_negocio).slice(0, 10);
+    const d = esperadoPorDia.get(f) || { fecha: f, entradas: 0, salidas: 0, ajustes: 0, cambios: 0, neto: 0, movimientos: 0 };
+    const delta = Number(m.signo) * Math.abs(Number(m.cajas));
+    const esRep = String(m.id_documento_ref || '').startsWith('REPROCESO:');
+    const b = esRep ? 'cambios' : (m.tipo_movimiento === 'ENTRADA' ? 'entradas' : (m.tipo_movimiento === 'SALIDA' ? 'salidas' : 'ajustes'));
+    d[b] += delta;
+    d.neto += delta;
+    d.movimientos += 1;
+    esperadoPorDia.set(f, d);
+    esperadoPorTipo[b] += delta;
+  }
+
+  assert.deepStrictEqual(res.totales.por_tipo, esperadoPorTipo, 'totales.por_tipo debe cuadrar exactamente con la suma directa sobre MOVIMIENTOS');
+  assert.deepStrictEqual(res.totales.por_dia, Array.from(esperadoPorDia.values()).sort((a, b) => a.fecha.localeCompare(b.fecha)), 'totales.por_dia debe cuadrar día a día con MOVIMIENTOS');
+
+  // Verificar cifras exactas del 30/11 (sin contaminar por las 120 cj de artOtro en el albarán mixto!)
+  const dia30 = res.totales.por_dia.find(d => d.fecha === '2026-11-30');
+  assert.strictEqual(dia30.entradas, 100);
+  assert.strictEqual(dia30.salidas, -225, 'Salidas del 30/11 deben ser -225 (35*5 + 50), sin sumar artOtro');
+  assert.strictEqual(dia30.ajustes, -5);
+  assert.strictEqual(dia30.cambios, -10);
+
+  // Saldo inicial, saldo final y cuadre exacto con CAPAS_FIFO
+  const saldoCapasFifo = repo.getCapasFifo()
+    .filter(c => c && c.codigo_articulo === artGG && String(c.estado_capa || '').toUpperCase() === 'ACTIVA')
+    .reduce((acc, c) => acc + Number(c.cajas_restantes || 0), 0);
+  assert.strictEqual(res.totales.saldo_inicial, 200, 'saldo_inicial debe reflejar las 200 cj previas al 30/11');
+  assert.strictEqual(res.totales.saldo_inicial + res.totales.neto, res.totales.saldo_final, 'saldo_inicial + neto === saldo_final');
+  assert.strictEqual(res.totales.saldo_final, saldoCapasFifo, `saldo_final (${res.totales.saldo_final}) debe coincidir con CAPAS_FIFO (${saldoCapasFifo})`);
+
+  // PROMPT_SISTEMA_ contiene las 3 reglas de B3
+  const { PROMPT_SISTEMA_ } = require('../src/agente/AgenteNucleo');
+  assert.ok(/no sumes ni restes/i.test(PROMPT_SISTEMA_), 'PROMPT_SISTEMA_ debe incluir regla de no sumar ni restar por su cuenta');
+  assert.ok(/cada pregunta es independiente/i.test(PROMPT_SISTEMA_), 'PROMPT_SISTEMA_ debe incluir regla de que cada pregunta es independiente');
+  assert.ok(/salida mayor que la entrada/i.test(PROMPT_SISTEMA_) && /fifo/i.test(PROMPT_SISTEMA_), 'PROMPT_SISTEMA_ debe explicar que salida > entrada del día es normal por el FIFO');
+});
+
+// ---------------------------------------------------------------------------
 // 3. Fuentes legibles (preguntar, revisión del día y panel VM)
 // ---------------------------------------------------------------------------
 runTest('3. Fuentes legibles: partida con dd/mm+proveedor, ajuste, doc con entidad+dd/mm, no encontrada, sin CAPA- y pintadas en VM', () => {

@@ -977,12 +977,180 @@ class HerramientasAgente {
     });
 
     const filtroRef = [textoLimpio, tipoLimpio, pDesde.fecha, pHasta.fecha].filter(Boolean).join(' ') || 'todos';
+    const totales = this._calcularTotalesMovimientos_(rawMovs, movPorId, textoLimpio, tipoLimpio, pDesde.fecha, pHasta.fecha);
     return {
-      total: Number(res && res.total !== undefined ? res.total : lista.length),
+      total: Math.max(Number(res && res.total !== undefined ? res.total : lista.length), totales.total_movimientos),
       mostrados: lista.length,
       movimientos: lista,
+      totales,
       referencia: `movimientos:${filtroRef}`
     };
+  }
+
+  /**
+   * Calcula en el servidor los totales de MOVIMIENTOS por día y por tipo (entradas, salidas,
+   * ajustes y cambios) con cajas con signo sobre TODO el periodo (aunque la lista visible se
+   * recorte a 50). Si el filtro corresponde a un único artículo, añade saldo_inicial y saldo_final (T-056c B3).
+   * @private
+   */
+  _calcularTotalesMovimientos_(rawMovs, movPorId, textoLimpio, tipoLimpio, fechaDesde, fechaHasta) {
+    const docs = _agenteLeerSeguro_(() => this.repo.getDocumentos());
+    const diaCargaPorDoc = new Map();
+    for (const d of docs) {
+      if (!d || !d.id_documento) continue;
+      const dc = _agenteFechaNorm_(d.dia_carga);
+      if (dc) diaCargaPorDoc.set(String(d.id_documento).trim(), dc);
+    }
+
+    const fechaOpMov = (m) => {
+      const ref = String(m.id_documento_ref || '').trim();
+      if (ref && diaCargaPorDoc.has(ref)) return diaCargaPorDoc.get(ref);
+      return _agenteFechaNorm_(m.fecha_negocio || m.fecha_hora);
+    };
+
+    const esReprocesoMov = (m) => {
+      if (!m) return false;
+      const ref = String(m.id_documento_ref || '').trim();
+      if (ref.indexOf('REPROCESO:') === 0) return true;
+      return String(m.motivo_ajuste || '').trim().toUpperCase().indexOf('REPROCESO') === 0;
+    };
+
+    const clasificarBucket = (m) => {
+      const tm = String(m.tipo_movimiento || '').trim().toUpperCase();
+      if (esReprocesoMov(m)) return 'cambios';
+      if (tm === 'ENTRADA') return 'entradas';
+      if (tm === 'SALIDA') return 'salidas';
+      if (tm === 'AJUSTE') return 'ajustes';
+      if (tm === 'ANULACION') {
+        const refId = String(m.id_movimiento_ref || '').trim();
+        const refMov = refId ? movPorId.get(refId) : null;
+        if (esReprocesoMov(refMov)) return 'cambios';
+        const refTipo = refMov ? String(refMov.tipo_movimiento || '').trim().toUpperCase() : '';
+        const mot = String(m.motivo_ajuste || '').trim().toUpperCase();
+        if (refTipo === 'ENTRADA' || (!refTipo && mot === 'ANULAR_ENTRADA')) return 'entradas';
+        if (refTipo === 'SALIDA' || (!refTipo && mot === 'ANULAR_SALIDA')) return 'salidas';
+        return 'ajustes';
+      }
+      return 'ajustes';
+    };
+
+    const deltaMov = (m) => {
+      const tm = String(m.tipo_movimiento || '').trim().toUpperCase();
+      const cajasAbs = Math.abs(Number(m.cajas || 0));
+      const signoRaw = Number(m.signo);
+      const signo = (Number.isFinite(signoRaw) && signoRaw !== 0)
+        ? (signoRaw > 0 ? 1 : -1)
+        : (tm === 'ENTRADA' ? 1 : -1);
+      return signo * cajasAbs;
+    };
+
+    const normalizarTipoFiltro = (t) => {
+      const s = _agenteSinAcentos_(t);
+      if (!s) return '';
+      if (s.indexOf('entrad') === 0) return 'entradas';
+      if (s.indexOf('salid') === 0) return 'salidas';
+      if (s.indexOf('ajust') === 0 || s.indexOf('destri') === 0) return 'ajustes';
+      if (s.indexOf('cambi') === 0 || s.indexOf('reproc') === 0) return 'cambios';
+      return '';
+    };
+
+    const confirmados = (Array.isArray(rawMovs) ? rawMovs : []).filter(m => (
+      m && String(m.estado || '').trim().toUpperCase() === 'CONFIRMADO'
+    ));
+
+    const textoNorm = _agenteSinAcentos_(textoLimpio);
+    const tipoBucket = normalizarTipoFiltro(tipoLimpio);
+
+    const textoDeMov = (m) => {
+      const mot = String(m.motivo_ajuste || '').trim();
+      return [
+        m.codigo_articulo || '', _agenteNombreLegible_(m.codigo_articulo),
+        m.codigo_envase || '', _agenteNombreLegible_(m.codigo_envase),
+        m.entidad_nombre || '', m.id_documento_ref || '',
+        mot, mot ? _agenteMotivoLegible_(mot) : '',
+        m.usuario || '', m.observaciones || ''
+      ].join(' ');
+    };
+
+    let filtradosTexto = confirmados;
+    if (textoNorm) {
+      filtradosTexto = confirmados.filter(m => _agenteSinAcentos_(textoDeMov(m)).includes(textoNorm));
+      if (filtradosTexto.length === 0) {
+        filtradosTexto = confirmados.filter(m => _agenteCoincidePalabrasEnteras_(textoDeMov(m), textoLimpio));
+      }
+    }
+
+    const filtradosTipo = tipoBucket
+      ? filtradosTexto.filter(m => clasificarBucket(m) === tipoBucket)
+      : filtradosTexto;
+
+    const porDiaMap = new Map();
+    const porTipo = { entradas: 0, salidas: 0, ajustes: 0, cambios: 0 };
+    let totalMovimientos = 0;
+
+    for (const m of filtradosTipo) {
+      const f = fechaOpMov(m);
+      if (fechaDesde && (!f || f < fechaDesde)) continue;
+      if (fechaHasta && (!f || f > fechaHasta)) continue;
+      const bucket = clasificarBucket(m);
+      const delta = deltaMov(m);
+      const claveDia = f || 'sin-fecha';
+      const dia = porDiaMap.get(claveDia) || {
+        fecha: claveDia,
+        entradas: 0,
+        salidas: 0,
+        ajustes: 0,
+        cambios: 0,
+        neto: 0,
+        movimientos: 0
+      };
+      dia[bucket] += delta;
+      dia.neto += delta;
+      dia.movimientos += 1;
+      porDiaMap.set(claveDia, dia);
+
+      porTipo[bucket] += delta;
+      totalMovimientos += 1;
+    }
+
+    const porDia = Array.from(porDiaMap.values()).sort((a, b) => a.fecha.localeCompare(b.fecha));
+    const neto = porTipo.entradas + porTipo.salidas + porTipo.ajustes + porTipo.cambios;
+
+    const resultado = {
+      desde: fechaDesde || '',
+      hasta: fechaHasta || '',
+      total_movimientos: totalMovimientos,
+      por_tipo: porTipo,
+      neto,
+      por_dia: porDia
+    };
+
+    // Si el filtro corresponde a un único artículo, añadir saldo al principio y al final del periodo
+    const articulosUnicos = Array.from(new Set(
+      filtradosTexto.map(m => _agenteHerrNorm_(m.codigo_articulo)).filter(Boolean)
+    ));
+    if (articulosUnicos.length === 1) {
+      const artUnico = articulosUnicos[0];
+      let saldoInicial = 0;
+      let saldoFinal = 0;
+      for (const m of confirmados) {
+        if (_agenteHerrNorm_(m.codigo_articulo) !== artUnico) continue;
+        const f = fechaOpMov(m);
+        const delta = deltaMov(m);
+        if (fechaDesde && f && f < fechaDesde) {
+          saldoInicial += delta;
+        }
+        if (!fechaHasta || (f && f <= fechaHasta)) {
+          saldoFinal += delta;
+        }
+      }
+      resultado.articulo = artUnico;
+      resultado.articulo_legible = _agenteNombreLegible_(artUnico);
+      resultado.saldo_inicial = saldoInicial;
+      resultado.saldo_final = saldoFinal;
+    }
+
+    return resultado;
   }
 
   /**
