@@ -41,6 +41,29 @@ const MOTIVOS_LEGIBLES_OPERACIONES = {
   A_CONFECCION: 'Granel a confección'
 };
 
+/** Divide una consulta en palabras completas, ignorando tildes y puntuación exterior. */
+function operacionesPalabrasEnteras_(texto) {
+  return String(texto === null || texto === undefined ? '' : texto)
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
+    .split(/[^a-z0-9/-]+/)
+    .map(w => w.replace(/^[-/]+|[-/]+$/g, ''))
+    .filter(Boolean);
+}
+
+function operacionesCoincidePalabras_(texto, consulta) {
+  const palabras = operacionesPalabrasEnteras_(consulta);
+  if (!palabras.length) return false;
+  const tokens = new Set(operacionesPalabrasEnteras_(texto));
+  return palabras.every(p => tokens.has(p));
+}
+
+function operacionesCoincidePrefijoPalabras_(texto, consulta) {
+  const palabras = operacionesPalabrasEnteras_(consulta);
+  if (!palabras.length) return false;
+  const tokens = operacionesPalabrasEnteras_(texto);
+  return palabras.every(p => tokens.some(token => token.startsWith(p)));
+}
+
 class OperacionesService {
   /**
    * @param {Object} [options]
@@ -1578,6 +1601,17 @@ class OperacionesService {
     const { reprocesos, lineas } = this._cargarReprocesos_();
     this._cacheVariedad.clear();
 
+    // Prioriza coincidencias de palabras enteras para el conjunto completo;
+    // solo si no existe ninguna se permite completar palabras por prefijo.
+    const hayPalabrasEnteras = capas.some(capa => operacionesCoincidePalabras_(
+      `${capa.codigo_articulo || ''} ${capa.codigo_envase || ''}`, consulta
+    )) || stock.some(fila => operacionesCoincidePalabras_(
+      `${fila.codigo_articulo || ''} ${fila.codigo_envase || ''}`, consulta
+    ));
+    const coincideNombre = (nombre) => hayPalabrasEnteras
+      ? operacionesCoincidePalabras_(nombre, consulta)
+      : operacionesCoincidePrefijoPalabras_(nombre, consulta);
+
     const resumenPorVariedad = new Map();
     for (const fila of stock) {
       const variedad = this._variedad_(fila.codigo_articulo, fila.codigo_envase);
@@ -1608,11 +1642,10 @@ class OperacionesService {
       const datoCalibre = resumen.calibres.get(claveCalibre);
       datoCalibre.cajas += Number(capa.cajas_restantes || 0);
       if (fecha && (!datoCalibre.sale_primero || fecha < datoCalibre.sale_primero)) datoCalibre.sale_primero = fecha;
-      const haystack = this._sinAcentos_([
-        capa.id_capa, capa.codigo_articulo, capa.codigo_envase, capa.proveedor,
-        capa.fecha_capa, capa.partida
-      ].join(' '));
-      if (!haystack.includes(consulta)) continue;
+      const producto = [capa.codigo_articulo, capa.codigo_envase].join(' ');
+      const coincideProducto = this._sinAcentos_(producto) === consulta || coincideNombre(producto);
+      const coincideProveedor = this._sinAcentos_(capa.proveedor || '').includes(consulta);
+      if (!coincideProducto && !coincideProveedor) continue;
       respuesta.partidas.push({
         id: capa.id_capa,
         tipo: 'partida',
@@ -1633,18 +1666,25 @@ class OperacionesService {
       });
       const variasCategorias = new Set(calibresBase.map(x => x.categoria)).size > 1;
       const calibres = calibresBase.map(item => ({ categoria: item.categoria, calibre: item.calibre, etiqueta: (variasCategorias ? (/EXTRA/i.test(item.categoria) ? 'Extra' : /^II/i.test(item.categoria) ? 'II' : 'I') + ' · ' : '') + item.calibre, cajas: item.cajas, sale_primero: item.sale_primero }));
-      const buscarEnVariedad = this._sinAcentos_([grupo, ...calibres.map(c => `${c.categoria} ${c.calibre}`)].join(' ')).includes(consulta);
+      const exactaGrupo = this._sinAcentos_(grupo) === consulta;
+      const calibresCoinciden = calibres.filter(c => exactaGrupo
+        || coincideNombre(`${grupo} ${c.categoria} ${c.calibre}`));
+      const buscarEnVariedad = exactaGrupo || calibresCoinciden.length > 0;
       if (!buscarEnVariedad) continue;
-      const dias = resumen.sale_primero && OPERACIONES_FECHAS_NODE
-        ? Math.max(0, Math.round((Date.parse(hoyFicha + 'T12:00:00Z') - Date.parse(resumen.sale_primero + 'T12:00:00Z')) / 86400000))
+      const calibresRespuesta = exactaGrupo ? calibres : calibresCoinciden;
+      const cajasCoincidentes = exactaGrupo ? Number(resumen.cajas || 0)
+        : calibresRespuesta.reduce((total, item) => total + Number(item.cajas || 0), 0);
+      const salePrimeroCoincidente = exactaGrupo ? resumen.sale_primero
+        : (calibresRespuesta.map(item => item.sale_primero).filter(Boolean).sort()[0] || '');
+      const dias = salePrimeroCoincidente && OPERACIONES_FECHAS_NODE
+        ? Math.max(0, Math.round((Date.parse(hoyFicha + 'T12:00:00Z') - Date.parse(salePrimeroCoincidente + 'T12:00:00Z')) / 86400000))
         : 0;
       const tiposVar = agruparTiposFn ? agruparTiposFn(grupo, resumen.partidas || [], reglasParteComp) : [];
       const colorVar = (tiposVar.length > 0 && tiposVar[0].color) ? tiposVar[0].color : '#71757E';
-      respuesta.variedades.push({ id: grupo, tipo: 'variedad', grupo, cajas: Number(resumen.cajas || 0), sale_primero: resumen.sale_primero, dias, calibres, tipos: tiposVar, color: colorVar });
+      respuesta.variedades.push({ id: grupo, tipo: 'variedad', grupo, cajas: cajasCoincidentes, sale_primero: salePrimeroCoincidente, dias, calibres: calibresRespuesta, tipos: tiposVar, color: colorVar });
       if (!respuesta.calibres) respuesta.calibres = [];
-      const grupoCoincide = this._sinAcentos_(grupo).includes(consulta);
-      for (const item of calibres) {
-        if (grupoCoincide || this._sinAcentos_(`${item.categoria} ${item.calibre}`).includes(consulta)) {
+      for (const item of calibresRespuesta) {
+        if (exactaGrupo || coincideNombre(`${grupo} ${item.categoria} ${item.calibre}`)) {
           respuesta.calibres.push({
             id: `${grupo}|${item.categoria}|${item.calibre}`,
             tipo: 'calibre', grupo, categoria: item.categoria, calibre: item.calibre,
@@ -1733,6 +1773,8 @@ function variantesTexto_(lineas) {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     OperacionesService,
+    operacionesPalabrasEnteras_,
+    operacionesCoincidePalabras_,
     UMBRAL_RENDE_DISTINTO_PCT,
     OPERACIONES_LIMITE_BUSQUEDA
   };

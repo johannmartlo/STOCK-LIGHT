@@ -508,7 +508,7 @@ class PendientesService {
                         partida_origen: '',
                         motivo_ajuste: 'A_CONFECCION',
                         usuario: usuario || 'SISTEMA',
-                        observaciones: `RECETA:${receta.id_receta};DOC:${grupo.serie}/${grupo.numero};DESTINO:${destArt}|${destEnv};CONFECCION:${faltan}`,
+                        observaciones: `RECETA:${receta.id_receta};DOC:${grupo.serie}/${grupo.numero};LINEA:${numLinea};DESTINO:${destArt}|${destEnv};CONFECCION:${faltan}`,
                         estado: 'CONFIRMADO',
                         fecha_negocio: fechaLinea,
                         entidad_nombre: '',

@@ -2136,7 +2136,16 @@ function apiLlamar(sesion, nombreApi, args) {
       return { success: false, errorCode: 'API_NO_ENCONTRADA' };
     }
 
-    const argumentos = Array.isArray(args) ? args : [];
+    const argumentos = Array.isArray(args) ? args.slice() : [];
+    if (argumentos.length > 0) {
+      const ultimo = argumentos[argumentos.length - 1];
+      const opcionesSeguras = (typeof _opcionesSeguras_ === 'function')
+        ? _opcionesSeguras_
+        : (OPCIONES_SEGURAS_NODE_ && OPCIONES_SEGURAS_NODE_._opcionesSeguras_);
+      if (opcionesSeguras && ultimo && typeof ultimo === 'object' && !Array.isArray(ultimo) && !(ultimo instanceof Date)) {
+        argumentos[argumentos.length - 1] = opcionesSeguras(ultimo);
+      }
+    }
     ejecutoApi = true;
     return ejecutarConContexto_(usuario.nombre, usuario.rol, function () {
       return fn.apply(null, argumentos);
@@ -3983,8 +3992,7 @@ function _esValorInfraNoJson_(valor) {
  * Extrae únicamente opciones de infraestructura que no puedan venir por JSON
  * desde el navegador, ignorando objetos planos, textos, números y cualquier
  * parámetro de operación (T-056b, Corrección 1).
- * Excepciones: `reloj`/`clock` (solo Date o función) y `limites` (objeto plano,
- * porque el núcleo solo permite bajar los límites por defecto con Math.min).
+ * Excepciones: `reloj`/`clock` (solo Date o función).
  * Función interna: no se expone en docs/API_PUBLICA.md.
  *
  * @param {...*} candidatos
@@ -4009,10 +4017,6 @@ function _extraerOpcionesInfraAgente_() {
       if (val === undefined || val === null) continue;
       if (k === 'reloj' || k === 'clock') {
         if ((val instanceof Date && !isNaN(val.getTime())) || typeof val === 'function') {
-          res[k] = val;
-        }
-      } else if (k === 'limites') {
-        if (typeof val === 'object' && !Array.isArray(val)) {
           res[k] = val;
         }
       } else if (_esValorInfraNoJson_(val)) {
@@ -4150,6 +4154,25 @@ function apiExplicarDiferencia(id_linea_cuadre, causa, nota = '', options = {}) 
   const opts = _extraerOpcionesInfraAgente_(options);
   const user = usuarioActual_();
   return _resolveFiabilidadService_(opts).explicarDiferencia(id_linea_cuadre, causa, nota, user);
+}
+
+/** Repara filas históricas desplazadas de IMPORTACIONES; simula por defecto. */
+function adminRepararImportaciones(params = {}, options = {}) {
+  exigirSesionApi_();
+  if (rolActual_() !== 'ADMIN') throw new Error('Operación reservada al administrador');
+  const opts = (typeof _opcionesSeguras_ === 'function') ? _opcionesSeguras_(options) : options;
+  const repo = _obtenerRepoPeticion_(opts);
+  if (!repo || typeof repo.repararFilasImportaciones_ !== 'function') {
+    throw new Error('El repositorio no permite reparar IMPORTACIONES.');
+  }
+  const lockService = opts.lockService || (typeof LockService !== 'undefined' ? LockService : null);
+  const lock = lockService && typeof lockService.getScriptLock === 'function' ? lockService.getScriptLock() : null;
+  if (lock && typeof lock.waitLock === 'function') lock.waitLock(30000);
+  try {
+    return repo.repararFilasImportaciones_(!(params && params.simular === false));
+  } finally {
+    if (lock && typeof lock.releaseLock === 'function') lock.releaseLock();
+  }
 }
 
 if (typeof module !== 'undefined' && module.exports) {
@@ -4299,6 +4322,7 @@ if (typeof module !== 'undefined' && module.exports) {
     apiObtenerRevisionAgente,
     apiConfirmarOrdenAgente,
     apiRechazarOrdenAgente,
+    adminRepararImportaciones,
     adminConfigurarClientesFechaEntrega,
     apiAnalizarDescuadres,
     apiConfirmarDescuadre,
@@ -4325,3 +4349,6 @@ if (typeof module !== 'undefined' && module.exports) {
     OperationalSafetyService: typeof OperationalSafetyService !== 'undefined' ? OperationalSafetyService : (typeof require !== 'undefined' ? require('./OperationalSafetyService').OperationalSafetyService : null)
   };
 }
+const OPCIONES_SEGURAS_NODE_ = (typeof module !== 'undefined' && module.exports)
+  ? require('./OpcionesSeguras')
+  : null;

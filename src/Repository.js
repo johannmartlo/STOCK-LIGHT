@@ -1237,6 +1237,26 @@ class SheetsRepository {
     return fila;
   }
 
+  /** Simula o persiste la reparación de filas IMPORTACIONES desplazadas. */
+  repararFilasImportaciones_(simular = true) {
+    const ss = this.getSpreadsheet();
+    const sheet = ss && ss.getSheetByName('IMPORTACIONES');
+    if (!sheet) return { simulacion: Boolean(simular), filas_reparadas: 0, cambios: [] };
+    this._tableCache.delete('IMPORTACIONES');
+    const filas = this.readTable('IMPORTACIONES');
+    const cambios = [];
+    const corregidas = filas.map((fila, i) => {
+      const normalizada = this._normalizarFilaImportacion_(fila);
+      if (normalizada !== fila) {
+        cambios.push({ fila: i + 2, antes: Object.assign({}, fila), despues: Object.assign({}, normalizada) });
+        return normalizada;
+      }
+      return fila;
+    });
+    if (!simular && cambios.length > 0) this.replaceTable('IMPORTACIONES', corregidas);
+    return { simulacion: Boolean(simular), filas_reparadas: cambios.length, cambios };
+  }
+
   getImportaciones() {
     const ss = this.getSpreadsheet();
     if (!ss.getSheetByName('IMPORTACIONES')) return [];

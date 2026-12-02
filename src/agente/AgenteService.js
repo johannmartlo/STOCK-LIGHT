@@ -558,8 +558,9 @@ class AgenteService {
     return fila;
   }
 
-  _claveProgreso_(id) {
-    return 'SL_AGENTE_PROG_' + String(id || '').trim();
+  _claveProgreso_(id, usuario) {
+    const usr = String(usuario || _agenteUsuarioActual_() || 'ANON').trim().toUpperCase().replace(/[^A-Z0-9_.-]/g, '_').slice(0, 40);
+    return 'SL_AGENTE_PROG_' + usr + '_' + String(id || '').trim();
   }
 
   _guardarProgreso_(id, estado, paso, extra) {
@@ -571,7 +572,7 @@ class AgenteService {
         paso: String(paso || ''),
         actualizado_en: _agenteAhoraDate_(this.reloj).toISOString()
       }, extra || {});
-      this.cacheService.put(this._claveProgreso_(id), JSON.stringify(payload), 180);
+      this.cacheService.put(this._claveProgreso_(id, _agenteUsuarioActual_()), JSON.stringify(payload), 180);
     } catch (e) {}
   }
 
@@ -582,7 +583,7 @@ class AgenteService {
       return { id: idLimpio, estado: 'sin_datos', paso: '' };
     }
     try {
-      const raw = this.cacheService.get(this._claveProgreso_(idLimpio));
+      const raw = this.cacheService.get(this._claveProgreso_(idLimpio, _agenteUsuarioActual_()));
       if (!raw) return { id: idLimpio, estado: 'sin_datos', paso: '' };
       return JSON.parse(raw);
     } catch (e) {

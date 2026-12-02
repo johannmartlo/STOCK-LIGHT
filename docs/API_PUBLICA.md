@@ -126,6 +126,7 @@ no las expone.
 | `apiGuardarProductoAjustes` | `src/Código.js` | ESCRITURA | Añade, edita o desactiva familias, tipos o reglas de `PARTE_LINEAS` desde Ajustes · «Productos y recetas»; usuario del servidor; rol ADMIN (T-055). |
 | `apiPreguntarAgente` | `src/Código.js` | LECTURA | Consulta al asistente de IA de solo lectura (solo escribe en `LOG_IA`); cualquier rol con sesión válida (T-056a). |
 | `apiProgresoAgente` | `src/Código.js` | LECTURA | Devuelve el paso de progreso en curso de una pregunta al asistente desde `CacheService`; cualquier rol con sesión válida (T-056a). |
+| `adminRepararImportaciones` | `src/Código.js` | ADMIN | Detecta las filas desplazadas de `IMPORTACIONES`; simula por defecto y persiste la reparación solo con `{ simular: false }` (T-061). |
 | `apiEstadoAgente` | `src/Código.js` | LECTURA | Devuelve estado, modelo, modelo de revisión, gasto y preguntas del mes y tope mensual del asistente sin exponer la clave; rol ADMIN (T-056a, T-056b). |
 | `apiConfigurarAgente` | `src/Código.js` | ESCRITURA | Actualiza `AGENTE_ACTIVO`, `AGENTE_MODELO`, `AGENTE_MODELO_REVISION` y `AGENTE_TOPE_USD_MES` en ScriptProperties sin aceptar ni guardar la clave; rol ADMIN (T-056a, T-056b). |
 | `apiRevisarDiaAgente` | `src/Código.js` | LECTURA | Ejecuta la «Revisión del día» de solo lectura con el asistente de IA y guarda los hallazgos validados en `REVISIONES_IA` y el coste en `LOG_IA`; rol ENCARGADO (T-056b). |

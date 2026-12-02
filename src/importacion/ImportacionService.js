@@ -787,7 +787,7 @@ class ImportacionService {
       if (Number(capa.cajas_restantes || 0) <= 0) continue;
       const cArt = this._normalizar_(capa.codigo_articulo);
       const cEnv = this._normalizar_(capa.codigo_envase);
-      if (cArt !== oArt && !cArt.includes(oArt)) continue;
+      if (cArt !== oArt) continue;
       const clave = `${cArt}|${cEnv}`;
       const f = String(capa.fecha_capa || '');
       if (!fechaMinPorClave.has(clave) || f < fechaMinPorClave.get(clave)) {
@@ -801,7 +801,7 @@ class ImportacionService {
       const sep = clave.indexOf('|');
       const cArt = sep >= 0 ? clave.slice(0, sep) : clave;
       const cEnv = sep >= 0 ? clave.slice(sep + 1) : '';
-      if (cArt !== oArt && !cArt.includes(oArt)) continue;
+      if (cArt !== oArt) continue;
       resultados.push({
         articulo: cArt,
         envase: cEnv,

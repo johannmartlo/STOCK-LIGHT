@@ -88,6 +88,7 @@ const PERMISOS_API = {
   apiListarCombinacionesCatalogo: 'CONSULTA',
   apiPreguntarAgente: 'CONSULTA',
   apiProgresoAgente: 'CONSULTA',
+  adminRepararImportaciones: 'ADMIN',
 
   // LECTURA de usuarios — ADMIN
   apiListarUsuarios: 'ADMIN',

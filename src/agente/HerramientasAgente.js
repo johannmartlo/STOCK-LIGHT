@@ -580,10 +580,17 @@ class HerramientasAgente {
     const proveedores = Array.from(proveedoresSet).slice(0, 8);
 
     // T-056c (B): si OperacionesService.buscar no devolvió nada, segunda búsqueda por palabras enteras
-    const extraerPalabras = (txt) => _agenteSinAcentos_(txt)
-      .split(/[^a-z0-9/-]+/)
-      .map(w => w.replace(/^[-/]+|[-/]+$/g, ''))
-      .filter(Boolean);
+    const extraerPalabras = (txt) => {
+      const helper = (typeof operacionesPalabrasEnteras_ === 'function')
+        ? operacionesPalabrasEnteras_
+        : (AGENTE_HERR_MODS_NODE_ && AGENTE_HERR_MODS_NODE_.operaciones
+          ? AGENTE_HERR_MODS_NODE_.operaciones.operacionesPalabrasEnteras_
+          : null);
+      return helper ? helper(txt) : _agenteSinAcentos_(txt)
+        .split(/[^a-z0-9/-]+/)
+        .map(w => w.replace(/^[-/]+|[-/]+$/g, ''))
+        .filter(Boolean);
+    };
 
     const articulosMap = new Map();
     const sumarArticulo = (art, env, cj) => {
