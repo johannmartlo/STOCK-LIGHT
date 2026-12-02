@@ -122,12 +122,16 @@ runTest('2. IMPORTACIONES respeta cabecera reordenada y repara solo filas detect
     rawSheet.rows[2][idx.estado] = 1;
     rawSheet.rows[2][idx.ultimo_tramo] = 'CONFIRMADA';
     rawSheet.rows[2][idx.lineas_cliente_excluido] = 'OTRO CORTE';
+    const beforeApiSimulation = JSON.stringify(rawSheet.rows);
+    const previewApi = Codigo.adminRepararImportaciones({ simular: true }, { repository: freshRepo, lockService: locks });
+    assert.strictEqual(previewApi.filas_reparadas, 1);
+    assert.strictEqual(JSON.stringify(rawSheet.rows), beforeApiSimulation, 'la API tampoco escribe al simular');
     const res = Codigo.adminRepararImportaciones({ simular: false }, { repository: freshRepo, lockService: locks });
     assert.strictEqual(res.filas_reparadas, 1);
     assert.strictEqual(freshRepo.readTable('IMPORTACIONES')[1].estado, 'CONFIRMADA');
   });
-  assert.strictEqual(locks.waited, 1);
-  assert.strictEqual(locks.released, 1);
+  assert.strictEqual(locks.waited, 2);
+  assert.strictEqual(locks.released, 2);
 });
 
 runTest('3. Origen sin envase solo acepta artículo exacto normalizado', () => {
