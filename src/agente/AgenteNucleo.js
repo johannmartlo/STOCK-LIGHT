@@ -387,15 +387,24 @@ function ejecutarConversacion_(params) {
     throw new Error('ejecutarConversacion_: se requiere ejecutarHerramienta.');
   }
 
-  const lim = Object.assign({}, AGENTE_LIMITES_DEFECTO_, opts.limites || {});
-  const maxVueltas = Math.max(1, Math.floor(Number(lim.maxVueltas) || AGENTE_LIMITES_DEFECTO_.maxVueltas));
-  const maxMs = Math.max(1000, Number(lim.maxMs) || AGENTE_LIMITES_DEFECTO_.maxMs);
-  const maxChars = Math.max(64, Math.floor(Number(lim.maxCaracteresResultado) || AGENTE_LIMITES_DEFECTO_.maxCaracteresResultado));
-  const maxTokens = Math.max(128, Math.floor(Number(lim.maxTokensRespuesta) || AGENTE_LIMITES_DEFECTO_.maxTokensRespuesta));
+  const limIn = (opts.limites && typeof opts.limites === 'object') ? opts.limites : {};
+  const clampLimitePos_ = (val, def, minVal) => {
+    const n = Number(val);
+    if (!Number.isFinite(n) || n <= 0) return def;
+    return Math.max(minVal, Math.min(def, Math.floor(n)));
+  };
+  const maxVueltas = clampLimitePos_(limIn.maxVueltas, AGENTE_LIMITES_DEFECTO_.maxVueltas, 1);
+  const maxMs = clampLimitePos_(limIn.maxMs, AGENTE_LIMITES_DEFECTO_.maxMs, 1000);
+  const maxChars = clampLimitePos_(limIn.maxCaracteresResultado, AGENTE_LIMITES_DEFECTO_.maxCaracteresResultado, 64);
+  const maxTokens = clampLimitePos_(limIn.maxTokensRespuesta, AGENTE_LIMITES_DEFECTO_.maxTokensRespuesta, 128);
+  const histRaw = Number(limIn.maxHistorial);
+  const maxHistorial = (limIn.maxHistorial !== undefined && limIn.maxHistorial !== null && Number.isFinite(histRaw) && histRaw >= 0)
+    ? Math.min(AGENTE_LIMITES_DEFECTO_.maxHistorial, Math.floor(histRaw))
+    : AGENTE_LIMITES_DEFECTO_.maxHistorial;
   const ahoraMs = typeof opts.ahoraMs === 'function' ? opts.ahoraMs : () => Date.now();
   const onProgreso = typeof opts.onProgreso === 'function' ? opts.onProgreso : null;
 
-  const historialMensajes = normalizarHistorial_(opts.historial, lim.maxHistorial);
+  const historialMensajes = normalizarHistorial_(opts.historial, maxHistorial);
   const mensajes = historialMensajes.concat([{ role: 'user', content: pregunta }]);
 
   const herramientasUsadas = [];

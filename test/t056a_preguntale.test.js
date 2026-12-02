@@ -757,14 +757,14 @@ runTest('8. Seguridad: guardas de sesión, rol propietario y cero fugas de la cl
   const actualizado = conContextoDePrueba_('Propietario', 'ADMIN', () =>
     codigo.apiConfigurarAgente({
       activo: false,
-      modelo: 'claude-sonnet-4-5',
+      modelo: 'claude-sonnet-5-5',
       tope: 35,
       ANTHROPIC_API_KEY: 'clave-atacante',
       api_key: 'clave-atacante'
     }, { repository: repo, propertiesService: props })
   );
   assert.strictEqual(actualizado.activo, false);
-  assert.strictEqual(actualizado.modelo, 'claude-sonnet-4-5');
+  assert.strictEqual(actualizado.modelo, 'claude-sonnet-5-5');
   assert.strictEqual(actualizado.tope_usd_mes, 35);
   assert.strictEqual(props.getProperty('ANTHROPIC_API_KEY'), clave, 'apiConfigurarAgente no debe tocar ANTHROPIC_API_KEY');
   assert.strictEqual(JSON.stringify(actualizado).includes(clave), false);
@@ -952,6 +952,144 @@ runTest('11. Pantalla (vm): buscador detecta preguntas, panel pinta fuentes como
   assert.strictEqual(parsed.fuentes.length, 3);
   assert.strictEqual(parsed.fuentes[1].tipo, 'receta');
   assert.strictEqual(parsed.fuentes[1].valor, 'REC-123');
+});
+
+// 12. Corrección 1: reloj de texto/número ignorado con tope agotado + recorte de pregunta a 1.000
+runTest('12. Corrección 1: con tope agotado, reloj como texto se ignora (tope_alcanzado sin UrlFetchApp) y pregunta > 1.000 se recorta', () => {
+  const { env, repo } = sembrarEscenarioInventado();
+  const { hoyMadrid } = require('../src/Fechas');
+  const mesActualReal = String(hoyMadrid()).slice(0, 7);
+  const props = crearPropsMock({
+    AGENTE_ACTIVO: 'SI',
+    ANTHROPIC_API_KEY: 'sk-ant-ficticia-reloj',
+    AGENTE_TOPE_USD_MES: '20'
+  });
+  const cache = crearCacheMock();
+  const urlFetch = crearUrlFetchMock([{
+    code: 200,
+    body: { model: 'claude-haiku-5-5', usage: { input_tokens: 10, output_tokens: 10 }, content: [{ type: 'text', text: 'OK' }] }
+  }]);
+
+  // Agotar el tope en el mes real actual
+  repo.appendRecords('LOG_IA', [{
+    fecha_hora: `${mesActualReal}-01T10:00:00Z`,
+    usuario: 'Ana',
+    rol: 'ENCARGADO',
+    pregunta: 'previa',
+    respuesta: 'ok',
+    herramientas: '',
+    vueltas: 1,
+    tokens_entrada: 1000,
+    tokens_salida: 1000,
+    coste_usd: 20,
+    modelo: 'claude-haiku-5-5',
+    duracion_ms: 100,
+    error: ''
+  }]);
+
+  // Intentar colar una fecha antigua en JSON (string y number)
+  const resTexto = conContextoDePrueba_('Ana', 'ENCARGADO', () =>
+    codigo.apiPreguntarAgente('¿Cuánto hay?', [], {
+      repository: repo,
+      propertiesService: props,
+      cacheService: cache,
+      lockService: env.lock,
+      urlFetchApp: urlFetch,
+      reloj: '2020-01-15T10:00:00Z'
+    })
+  );
+  assert.strictEqual(urlFetch.llamadas.length, 0, 'No debe llamar a UrlFetchApp con reloj string');
+  assert.strictEqual(resTexto.tope_alcanzado, true);
+
+  const resNum = conContextoDePrueba_('Ana', 'ENCARGADO', () =>
+    codigo.apiPreguntarAgente('¿Cuánto hay?', [], {
+      repository: repo,
+      propertiesService: props,
+      cacheService: cache,
+      lockService: env.lock,
+      urlFetchApp: urlFetch,
+      reloj: 1579082400000
+    })
+  );
+  assert.strictEqual(urlFetch.llamadas.length, 0, 'No debe llamar a UrlFetchApp con reloj numérico');
+  assert.strictEqual(resNum.tope_alcanzado, true);
+
+  // Subir tope y comprobar recorte de pregunta a 1.000 caracteres
+  props.setProperty('AGENTE_TOPE_USD_MES', '100');
+  const preguntaLarga = 'P'.repeat(1500);
+  conContextoDePrueba_('Ana', 'ENCARGADO', () =>
+    codigo.apiPreguntarAgente(preguntaLarga, [], {
+      repository: repo,
+      propertiesService: props,
+      cacheService: cache,
+      lockService: env.lock,
+      urlFetchApp: urlFetch
+    })
+  );
+  assert.strictEqual(urlFetch.llamadas.length, 1);
+  const msgEnviado = urlFetch.llamadas[0].payload.messages[0].content;
+  assert.strictEqual(msgEnviado.length, 1000, 'La pregunta debe recortarse a 1.000 caracteres');
+});
+
+// 13. Corrección 1: limites externos nunca pueden subir los de por defecto
+runTest('13. Corrección 1: límites inflados { maxVueltas: 40, maxMs: 9e9 } se recortan al tope por defecto (6 vueltas)', () => {
+  const { env, repo } = sembrarEscenarioInventado();
+  const props = crearPropsMock({
+    AGENTE_ACTIVO: 'SI',
+    ANTHROPIC_API_KEY: 'sk-ant-ficticia-lim',
+    AGENTE_TOPE_USD_MES: '50'
+  });
+  const cache = crearCacheMock();
+  let llamadas = 0;
+  const urlFetch = crearUrlFetchMock(() => {
+    llamadas++;
+    return {
+      code: 200,
+      body: {
+        model: 'claude-haiku-5-5',
+        stop_reason: 'tool_use',
+        usage: { input_tokens: 50, output_tokens: 20 },
+        content: [{ type: 'tool_use', id: 'tu_' + llamadas, name: 'pendientes', input: {} }]
+      }
+    };
+  });
+
+  const res = conContextoDePrueba_('Ana', 'ENCARGADO', () =>
+    codigo.apiPreguntarAgente('Pregunta bucle', [], {
+      repository: repo,
+      propertiesService: props,
+      cacheService: cache,
+      lockService: env.lock,
+      urlFetchApp: urlFetch,
+      limites: {
+        maxVueltas: 40,
+        maxMs: 9e9,
+        maxCaracteresResultado: 999999,
+        maxHistorial: 50,
+        maxTokensRespuesta: 99999
+      }
+    })
+  );
+  assert.strictEqual(llamadas, 6, 'Debe cortarse en 6 vueltas aunque limites pida 40');
+  assert.strictEqual(res.vueltas, 6);
+  assert.strictEqual(urlFetch.llamadas[0].payload.max_tokens, 1024, 'maxTokensRespuesta no puede superar 1024');
+});
+
+// 14. Corrección 1: apiConfigurarAgente rechaza modelos fuera de AGENTE_MODELOS_DISPONIBLES_
+runTest('14. Corrección 1: apiConfigurarAgente({ modelo: "otro" }) lanza «Modelo no permitido»', () => {
+  const { repo } = sembrarEscenarioInventado();
+  const props = crearPropsMock({
+    AGENTE_ACTIVO: 'NO',
+    AGENTE_MODELO: 'claude-haiku-5-5'
+  });
+
+  assert.throws(
+    () => conContextoDePrueba_('Propietario', 'ADMIN', () =>
+      codigo.apiConfigurarAgente({ modelo: 'otro' }, { repository: repo, propertiesService: props })
+    ),
+    (err) => err instanceof Error && err.message === 'Modelo no permitido'
+  );
+  assert.strictEqual(props.getProperty('AGENTE_MODELO'), 'claude-haiku-5-5');
 });
 
 console.log('\n================================================================');

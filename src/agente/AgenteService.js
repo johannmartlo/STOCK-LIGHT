@@ -23,13 +23,13 @@ const AGENTE_ANTHROPIC_VERSION_ = '2023-06-01';
 const AGENTE_MODELO_DEFECTO_ = 'claude-haiku-5-5';
 const AGENTE_MODELOS_DISPONIBLES_ = [
   { id: 'claude-haiku-5-5', etiqueta: 'Haiku (rápido y económico)' },
-  { id: 'claude-sonnet-4-5', etiqueta: 'Sonnet (más profundo)' }
+  { id: 'claude-sonnet-5-5', etiqueta: 'Sonnet (más profundo)' }
 ];
 const AGENTE_TOPE_DEFECTO_USD_ = 20;
 const AGENTE_MAX_HORA_DEFECTO_ = 60;
 const AGENTE_PRECIOS_DEFECTO_ = {
   'claude-haiku-5-5': { entrada: 0.10, salida: 0.50 },
-  'claude-sonnet-4-5': { entrada: 2, salida: 10 },
+  'claude-sonnet-5-5': { entrada: 2, salida: 10 },
   haiku: { entrada: 0.10, salida: 0.50 },
   sonnet: { entrada: 2, salida: 10 }
 };
@@ -126,23 +126,31 @@ function _agenteRolActual_() {
   return '';
 }
 
+function _agenteRelojValido_(reloj) {
+  if (typeof reloj === 'function') return reloj;
+  if (reloj instanceof Date && !isNaN(reloj.getTime())) return reloj;
+  return null;
+}
+
 function _agenteHoyMes_(reloj) {
+  const relojValido = _agenteRelojValido_(reloj);
   let iso = '';
   const hoyFn = typeof hoyMadrid === 'function'
     ? hoyMadrid
     : (AGENTE_SVC_MODS_NODE_ && AGENTE_SVC_MODS_NODE_.fechas ? AGENTE_SVC_MODS_NODE_.fechas.hoyMadrid : null);
   if (hoyFn) {
-    iso = hoyFn(reloj);
+    iso = hoyFn(relojValido || undefined);
   } else {
-    const d = reloj ? (typeof reloj === 'function' ? reloj() : new Date(reloj)) : new Date();
+    const d = _agenteAhoraDate_(relojValido);
     iso = d.toISOString().slice(0, 10);
   }
   return String(iso || '').slice(0, 7);
 }
 
 function _agenteAhoraDate_(reloj) {
-  if (!reloj) return new Date();
-  const val = typeof reloj === 'function' ? reloj() : reloj;
+  const relojValido = _agenteRelojValido_(reloj);
+  if (!relojValido) return new Date();
+  const val = typeof relojValido === 'function' ? relojValido() : relojValido;
   const d = val instanceof Date ? val : new Date(val);
   return isNaN(d.getTime()) ? new Date() : d;
 }
@@ -311,7 +319,7 @@ class AgenteService {
     this.cacheService = _agenteResolverCache_(opts.cacheService);
     this.lockService = _agenteResolverLock_(opts.lockService);
     this.urlFetchApp = opts.urlFetchApp || null;
-    this.reloj = opts.reloj !== undefined ? opts.reloj : (opts.clock || null);
+    this.reloj = _agenteRelojValido_(opts.reloj !== undefined ? opts.reloj : opts.clock);
     this.limites = opts.limites || null;
 
     const HerrClass = typeof HerramientasAgente !== 'undefined'
@@ -554,8 +562,9 @@ class AgenteService {
 
     if (datos.modelo !== undefined) {
       const mod = String(datos.modelo || '').trim();
-      if (!mod) {
-        throw new Error('El modelo del asistente no puede estar vacío.');
+      const permitidos = AGENTE_MODELOS_DISPONIBLES_.map(m => m.id);
+      if (!mod || !permitidos.includes(mod)) {
+        throw new Error('Modelo no permitido');
       }
       this.propertiesService.setProperty('AGENTE_MODELO', mod);
     }
@@ -584,7 +593,7 @@ class AgenteService {
     const opts = options || {};
     const cfg = this._leerConfig_();
     const idPregunta = String(opts.id_pregunta || _agenteNuevoId_('IA')).trim();
-    const textoPregunta = String(pregunta === null || pregunta === undefined ? '' : pregunta).trim();
+    const textoPregunta = String(pregunta === null || pregunta === undefined ? '' : pregunta).trim().slice(0, 1000);
 
     if (!cfg.activo || !cfg.tiene_clave) {
       return {
