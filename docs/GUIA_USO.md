@@ -133,6 +133,16 @@ La vista previa de importación explica cada receta aplicada. El **paso 3 del ci
 - **Alta guiada en Pendientes:** cuando entra un artículo nuevo (`Artículos nuevos sin decidir`) y pulsas **Seguir este artículo**, la app sugiere familia y tipo por coincidencia con las reglas existentes, permite crear un tipo nuevo con color de la paleta V3 (sin ámbar ni rojo) y, si el artículo se vende sin haber entrado nunca, ofrece crear una receta o marcarlo como bajo pedido sin origen.
 - **Ajustes · Productos y recetas (solo administrador):** desde **Ajustes → Productos y recetas** (o **Más → Productos y recetas** en móvil), el administrador puede gestionar familias, tipos con su color, reglas del parte y recetas. **Nueva receta** guía con cuatro preguntas (*¿Qué sale?*, *¿De qué sale?*, *¿Cuántas cajas salen de una?* y *¿Siempre del mismo origen o te pregunto?*) eligiendo siempre artículos y envases existentes.
 
+### Asistente del almacén («Pregúntale», solo lectura)
+
+Desde la búsqueda global (`/` en el ordenador o el botón **Buscar** en el móvil), cualquier usuario con sesión puede hacer preguntas en lenguaje natural, por ejemplo «¿cuánto hay de Variedad Alfa GG?» o «¿de dónde ha salido el Producto Beta ayer?». Si el texto parece una pregunta, la primera fila ofrece **Preguntar al asistente**; al pulsar **Intro**, el panel muestra el avance («Mirando partidas…»), responde con los datos reales de las herramientas y añade debajo enlaces directos a la Ficha, la Partida, Movimientos, el albarán o Recetas. El asistente es **estrictamente de solo lectura** (no modifica existencias ni movimientos; solo registra la consulta en `LOG_IA`).
+
+**Cómo activarlo (solo propietario/administrador):**
+1. Abre el proyecto en el **editor de Google Apps Script** → **Configuración del proyecto** (rueda dentada) → **Propiedades de secuencia de comandos**.
+2. Añade la propiedad `ANTHROPIC_API_KEY` con la clave de tu cuenta de Anthropic y guarda. La clave nunca se guarda desde la pantalla de la app ni se sube al repositorio.
+3. En Stock Light, abre **Ajustes → Asistente** (o **Más → Asistente** en el móvil), activa el interruptor **Activar asistente**, elige el modelo (Haiku o Sonnet) y revisa el **tope mensual** en USD (por defecto, 20 USD; mientras esté en `NO`, el asistente responde «El asistente no está activado» sin realizar llamadas externas).
+4. En la misma pantalla puedes consultar en todo momento el **gasto del mes** y el número de preguntas registradas. Si se alcanza el tope mensual, el asistente deja de llamar a la API automáticamente hasta el mes siguiente o hasta que subas el tope.
+
 El contador del menú se actualiza solo. Si un dato cambia (por ejemplo, entra un pendiente nuevo), el paso vuelve a **Pendiente**. Los pasos automáticos no se marcan a mano; solo se marcan **Hoy no hubo entradas**, **Está todo apuntado** y el envío del parte.
 
 

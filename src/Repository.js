@@ -382,6 +382,22 @@ const SCHEMA_DEFINITIONS = {
     'ids_movimientos',
     'nota'
   ],
+  // Registro de consultas al asistente de IA (T-056a). Única hoja que escribe el agente.
+  LOG_IA: [
+    'fecha_hora',
+    'usuario',
+    'rol',
+    'pregunta',
+    'respuesta',
+    'herramientas',
+    'vueltas',
+    'tokens_entrada',
+    'tokens_salida',
+    'coste_usd',
+    'modelo',
+    'duracion_ms',
+    'error'
+  ],
   USUARIOS: [
     'id_usuario',
     'nombre',

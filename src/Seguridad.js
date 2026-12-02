@@ -85,9 +85,12 @@ const PERMISOS_API = {
   apiListarExclusiones: 'CONSULTA',
   apiListarEquivalencias: 'CONSULTA',
   apiListarCombinacionesCatalogo: 'CONSULTA',
+  apiPreguntarAgente: 'CONSULTA',
+  apiProgresoAgente: 'CONSULTA',
 
   // LECTURA de usuarios — ADMIN
   apiListarUsuarios: 'ADMIN',
+  apiEstadoAgente: 'ADMIN',
 
   // ESCRITURA — ENCARGADO
   confirmarDocumentoRevisado: 'ENCARGADO',
@@ -140,6 +143,7 @@ const PERMISOS_API = {
   apiDesactivarReceta: 'ADMIN',
   apiObtenerProductosAjustes: 'ADMIN',
   apiGuardarProductoAjustes: 'ADMIN',
+  apiConfigurarAgente: 'ADMIN',
 
   // ENTRADA — cualquier sesión válida
   apiComprobarSesion: 'CONSULTA',

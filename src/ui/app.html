@@ -653,6 +653,7 @@
       setVisibilidad('viewImportar', vista === 'importar');
       setVisibilidad('viewPendientes', vista === 'pendientes');
       setVisibilidad('viewAjustesProductos', vista === 'ajustes_productos');
+      setVisibilidad('viewAjustesAsistente', vista === 'ajustes_asistente');
       if (window.SLMov) window.SLMov.setVisible(vista === 'movimientos');
       if (window.SLCuadre) window.SLCuadre.setVisible(vista === 'cuadre');
       if (window.SLDescuadres) window.SLDescuadres.setVisible(vista === 'descuadres');
@@ -870,6 +871,202 @@
         if (tabProd) tabProd.addEventListener('click', function () { activarTabAjustesProd('productos'); });
         if (tabRec) tabRec.addEventListener('click', function () { activarTabAjustesProd('recetas'); });
       }
+    }
+
+    // -------------------------------------------------------------------------
+    // Ajustes · «Asistente» (T-056a, solo ADMIN / propietario)
+    // -------------------------------------------------------------------------
+    const SLAsistenteAj = {
+      datos: null,
+      cargando: false,
+      guardando: false
+    };
+
+    function inyectarAjustesAsistente() {
+      if (typeof document === 'undefined') return;
+      const menuDesk = document.getElementById('menuAjustesDesk');
+      if (menuDesk && !document.getElementById('btnAjustesAsistente')) {
+        const btnDesk = document.createElement('button');
+        btnDesk.type = 'button';
+        btnDesk.id = 'btnAjustesAsistente';
+        btnDesk.className = 'sl3-settings-item';
+        btnDesk.setAttribute('role', 'menuitem');
+        btnDesk.setAttribute('data-solo-admin', '1');
+        btnDesk.setAttribute('data-solo-escritura', '1');
+        btnDesk.textContent = 'Asistente';
+        btnDesk.addEventListener('click', function () {
+          menuDesk.classList.add('sl-hidden');
+          const trig = document.getElementById('btnAjustesDesk');
+          if (trig) trig.setAttribute('aria-expanded', 'false');
+          abrirAjustesAsistente();
+        });
+        menuDesk.appendChild(btnDesk);
+      }
+
+      const listaMas = document.querySelector('#hojaMas .sl2-more-list');
+      if (listaMas && !document.getElementById('masAsistente')) {
+        const btnMas = document.createElement('button');
+        btnMas.type = 'button';
+        btnMas.id = 'masAsistente';
+        btnMas.className = 'sl2-more-row';
+        btnMas.setAttribute('data-solo-admin', '1');
+        btnMas.setAttribute('data-solo-escritura', '1');
+        btnMas.innerHTML =
+          '<span class="sl2-more-row-left">Asistente</span>' +
+          '<span class="sl2-more-row-sub">Interruptor, modelo y gasto del mes</span>';
+        btnMas.addEventListener('click', function () {
+          cerrarHojaMas();
+          abrirAjustesAsistente();
+        });
+        listaMas.appendChild(btnMas);
+      }
+
+      const mainWrap = document.querySelector('main.sl-main-wrap');
+      if (mainWrap && !document.getElementById('viewAjustesAsistente')) {
+        const sec = document.createElement('section');
+        sec.id = 'viewAjustesAsistente';
+        sec.className = 'sl3-view sl-hidden';
+        sec.setAttribute('aria-label', 'Asistente');
+        sec.setAttribute('data-solo-admin', '1');
+        sec.innerHTML =
+          '<div class="sl3-shell sl3-task-page">' +
+            '<header class="sl3-head-bar">' +
+              '<button type="button" id="btnVolverAjustesIa" class="sl3-icon-btn" aria-label="Volver a existencias" style="min-width:44px;min-height:44px">←</button>' +
+              '<span class="sl3-muted">Ajustes</span>' +
+            '</header>' +
+            '<h1 class="sl3-page-title">Asistente</h1>' +
+            '<div id="ajIaError" class="sl3-banner is-red sl-hidden" role="alert"></div>' +
+            '<div id="ajIaOk" class="sl3-banner is-green sl-hidden" role="status"></div>' +
+            '<div id="ajIaCargando" class="sl3-skel-block sl-hidden" aria-busy="true">' +
+              '<span class="sl2-skeleton sl2-skeleton-line"></span>' +
+              '<span class="sl2-skeleton sl2-skeleton-row"></span>' +
+            '</div>' +
+            '<div id="panelAjAsistente"></div>' +
+          '</div>';
+        mainWrap.appendChild(sec);
+        const btnVolver = document.getElementById('btnVolverAjustesIa');
+        if (btnVolver) btnVolver.addEventListener('click', volverAExistencias);
+      }
+    }
+
+    function mostrarMensajeAjustesIa(tipo, texto) {
+      const boxErr = document.getElementById('ajIaError');
+      const boxOk = document.getElementById('ajIaOk');
+      if (boxErr) boxErr.classList.add('sl-hidden');
+      if (boxOk) boxOk.classList.add('sl-hidden');
+      if (!texto) return;
+      const target = tipo === 'error' ? boxErr : boxOk;
+      if (target) {
+        target.textContent = texto;
+        target.classList.remove('sl-hidden');
+      }
+    }
+
+    function abrirAjustesAsistente() {
+      if (SL.rol !== 'ADMIN') return;
+      inyectarAjustesAsistente();
+      mostrarVista('ajustes_asistente');
+      cargarAjustesAsistente();
+    }
+
+    function cargarAjustesAsistente() {
+      if (!window.SLBridge || typeof window.SLBridge.call !== 'function') return Promise.resolve();
+      SLAsistenteAj.cargando = true;
+      setVisibilidad('ajIaCargando', true);
+      mostrarMensajeAjustesIa('', '');
+      return window.SLBridge.call('apiEstadoAgente')
+        .then(function (data) {
+          SLAsistenteAj.cargando = false;
+          setVisibilidad('ajIaCargando', false);
+          SLAsistenteAj.datos = data || {};
+          renderAjustesAsistente();
+        })
+        .catch(function (err) {
+          SLAsistenteAj.cargando = false;
+          setVisibilidad('ajIaCargando', false);
+          mostrarMensajeAjustesIa('error', err && err.message ? err.message : String(err));
+        });
+    }
+
+    function renderAjustesAsistente() {
+      const panel = document.getElementById('panelAjAsistente');
+      if (!panel) return;
+      const d = SLAsistenteAj.datos || {};
+      const activo = Boolean(d.activo);
+      const modelo = String(d.modelo || 'claude-haiku-5-5');
+      const tope = Number(d.tope_usd_mes !== undefined ? d.tope_usd_mes : 20);
+      const gasto = Number(d.gasto_mes_usd || 0);
+      const preguntas = Number(d.preguntas_mes || 0);
+      const tieneClave = Boolean(d.tiene_clave);
+      const modelos = Array.isArray(d.modelos_disponibles) && d.modelos_disponibles.length > 0
+        ? d.modelos_disponibles
+        : [
+          { id: 'claude-haiku-5-5', etiqueta: 'Haiku (rápido y económico)' },
+          { id: 'claude-sonnet-4-5', etiqueta: 'Sonnet (más profundo)' }
+        ];
+
+      const opcionesModelo = modelos.map(function (m) {
+        const sel = String(m.id) === modelo ? ' selected' : '';
+        return '<option value="' + esc(m.id) + '"' + sel + '>' + esc(m.etiqueta || m.id) + '</option>';
+      }).join('');
+
+      const avisoClave = !tieneClave
+        ? '<p class="sl3-banner" role="status">Falta configurar <code>ANTHROPIC_API_KEY</code> en las Propiedades del script del editor de Apps Script.</p>'
+        : '<p class="sl3-muted">Clave de API configurada en el editor de Apps Script.</p>';
+
+      panel.innerHTML =
+        avisoClave +
+        '<div style="display:flex;flex-direction:column;gap:14px;border-top:1px solid var(--sl-line);padding-top:14px">' +
+          '<label style="display:flex;align-items:center;justify-content:space-between;min-height:44px;cursor:pointer;gap:12px">' +
+            '<span><b>Activar asistente</b><br><span class="sl3-muted">Permite preguntar desde el buscador (solo lectura).</span></span>' +
+            '<input type="checkbox" id="ajIaActivo"' + (activo ? ' checked' : '') + ' style="width:22px;height:22px">' +
+          '</label>' +
+          '<div style="display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--sl-line);padding-top:12px">' +
+            '<label for="ajIaModelo"><b>Modelo</b></label>' +
+            '<select id="ajIaModelo" class="sl-input" style="min-height:44px">' + opcionesModelo + '</select>' +
+          '</div>' +
+          '<div style="display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--sl-line);padding-top:12px">' +
+            '<label for="ajIaTope"><b>Tope mensual (USD)</b></label>' +
+            '<input type="number" id="ajIaTope" class="sl-input" min="0" step="1" value="' + esc(tope) + '" style="min-height:44px">' +
+          '</div>' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--sl-line);padding-top:12px;gap:12px">' +
+            '<span><b>Gasto del mes</b><br><span class="sl3-muted">' + esc(pluraliza(preguntas, 'pregunta', 'preguntas')) + ' este mes</span></span>' +
+            '<span class="sl-mono">$' + esc(gasto.toFixed(2)) + ' / $' + esc(tope.toFixed(2)) + '</span>' +
+          '</div>' +
+          '<div style="padding-top:8px">' +
+            '<button type="button" id="btnGuardarAjustesIa" class="sl-btn-primary" style="min-height:44px;padding:0 18px">Guardar cambios</button>' +
+          '</div>' +
+        '</div>';
+
+      const btnGuardar = document.getElementById('btnGuardarAjustesIa');
+      if (btnGuardar) {
+        btnGuardar.addEventListener('click', guardarAjustesAsistente);
+      }
+    }
+
+    function guardarAjustesAsistente() {
+      if (SLAsistenteAj.guardando || !window.SLBridge || typeof window.SLBridge.call !== 'function') return;
+      const activoEl = document.getElementById('ajIaActivo');
+      const modeloEl = document.getElementById('ajIaModelo');
+      const topeEl = document.getElementById('ajIaTope');
+      const payload = {
+        activo: Boolean(activoEl && activoEl.checked),
+        modelo: modeloEl ? String(modeloEl.value || '').trim() : 'claude-haiku-5-5',
+        tope: topeEl ? Number(topeEl.value) : 20
+      };
+      SLAsistenteAj.guardando = true;
+      mostrarMensajeAjustesIa('', '');
+      return window.SLBridge.call('apiConfigurarAgente', payload)
+        .then(function (data) {
+          SLAsistenteAj.guardando = false;
+          SLAsistenteAj.datos = data || payload;
+          renderAjustesAsistente();
+          mostrarMensajeAjustesIa('ok', 'Configuración del asistente guardada.');
+        })
+        .catch(function (err) {
+          SLAsistenteAj.guardando = false;
+          mostrarMensajeAjustesIa('error', err && err.message ? err.message : String(err));
+        });
     }
 
     function activarTabAjustesProd(tab) {
@@ -4070,6 +4267,7 @@
       }
       inyectarAccionCuadreMovil();
       inyectarAjustesProductosYRecetas();
+      inyectarAjustesAsistente();
 
       document.addEventListener('keydown', function (e) {
         const tecla = String(e.key || '').toLowerCase();
@@ -4371,6 +4569,7 @@
       abrirDescuadres,
       abrirCierre,
       abrirProductosYRecetas,
+      abrirAjustesAsistente,
       abrirBuscar,
       abrirHojaMas,
       cerrarHojaMas,

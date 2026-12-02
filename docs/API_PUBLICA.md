@@ -124,6 +124,10 @@ no las expone.
 | `apiSugerirAltaProducto` | `src/Código.js` | LECTURA | Sugiere familia, tipo, color y si el artículo se vende sin haber entrado nunca para el alta guiada en Pendientes; rol ENCARGADO (T-055). |
 | `apiObtenerProductosAjustes` | `src/Código.js` | LECTURA | Devuelve familias, tipos, colores, reglas de `PARTE_LINEAS` y artículos/envases existentes para Ajustes · «Productos y recetas»; rol ADMIN (T-055). |
 | `apiGuardarProductoAjustes` | `src/Código.js` | ESCRITURA | Añade, edita o desactiva familias, tipos o reglas de `PARTE_LINEAS` desde Ajustes · «Productos y recetas»; usuario del servidor; rol ADMIN (T-055). |
+| `apiPreguntarAgente` | `src/Código.js` | LECTURA | Consulta al asistente de IA de solo lectura (solo escribe en `LOG_IA`); cualquier rol con sesión válida (T-056a). |
+| `apiProgresoAgente` | `src/Código.js` | LECTURA | Devuelve el paso de progreso en curso de una pregunta al asistente desde `CacheService`; cualquier rol con sesión válida (T-056a). |
+| `apiEstadoAgente` | `src/Código.js` | LECTURA | Devuelve estado, modelo, gasto y preguntas del mes y tope mensual del asistente sin exponer la clave; rol ADMIN (T-056a). |
+| `apiConfigurarAgente` | `src/Código.js` | ESCRITURA | Actualiza `AGENTE_ACTIVO`, `AGENTE_MODELO` y `AGENTE_TOPE_USD_MES` en ScriptProperties sin aceptar ni guardar la clave; rol ADMIN (T-056a). |
 | `adminConfigurarClientesFechaEntrega` | `src/Código.js` | ADMIN | Guarda la lista de clientes cuyas ventas traen fecha de entrega (día siguiente) en la propiedad `CLIENTES_FECHA_ENTREGA` (JSON); editor de Apps Script (T-049). |
 | `apiAnalizarDescuadres` | `src/Código.js` | LECTURA | Analiza los descuadres del cuadre y la confección del día y devuelve propuestas agrupadas (`confeccion`, `avisos`, `sin_explicacion`); rol ENCARGADO (T-046). |
 | `apiConfirmarDescuadre` | `src/Código.js` | ESCRITURA | Confirma una propuesta de revisión de descuadres (`A_CONFECCION`, `DESTRIO`, `RECUENTO` o `CAJA_MAL_PUESTA`), evitando ajustes dobles con el cuadre; usuario del servidor; rol ENCARGADO (T-046). |

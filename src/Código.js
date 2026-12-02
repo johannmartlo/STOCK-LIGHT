@@ -3832,6 +3832,107 @@ function apiDescartarConfeccion(id, nota, options = {}) {
   return _resolveRecetasService_(options).descartarConfeccion(id, nota, user);
 }
 
+// ---------------------------------------------------------------------------
+// Agente de IA «Pregúntale» (T-056a, solo lectura + LOG_IA)
+// ---------------------------------------------------------------------------
+
+/**
+ * Resuelve el servicio del asistente de IA (T-056a).
+ * Función interna: no se expone en docs/API_PUBLICA.md.
+ *
+ * @param {Object} [options={}]
+ * @returns {AgenteService}
+ */
+function _resolveAgenteService_(options = {}) {
+  if (options && options.agenteService) return options.agenteService;
+  const SvcClass = (typeof AgenteService !== 'undefined')
+    ? AgenteService
+    : (typeof require !== 'undefined' ? require('./agente/AgenteService').AgenteService : null);
+  if (!SvcClass) throw new Error('AgenteService no está disponible en este entorno de ejecución.');
+  const repo = _obtenerRepoPeticion_(options);
+  return new SvcClass({
+    repository: repo,
+    propertiesService: options.propertiesService,
+    cacheService: options.cacheService,
+    lockService: options.lockService,
+    urlFetchApp: options.urlFetchApp,
+    reloj: options.reloj !== undefined ? options.reloj : options.clock,
+    limites: options.limites,
+    herramientas: options.herramientas,
+    catalogoService: options.catalogoService,
+    inicioService: options.inicioService,
+    fichaVariedadService: options.fichaVariedadService,
+    operacionesService: options.operacionesService,
+    pendientesService: options.pendientesService,
+    cierreService: options.cierreService,
+    recetasService: options.recetasService,
+    movementService: options.movementService,
+    configCatalogo: options.configCatalogo
+  });
+}
+
+/**
+ * Lanza una pregunta al asistente de IA de solo lectura (T-056a).
+ * Categoría: LECTURA (cualquier rol con sesión válida: CONSULTA, ENCARGADO o ADMIN).
+ *
+ * @param {string} pregunta
+ * @param {Array<Object>} [historial=[]]
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function apiPreguntarAgente(pregunta, historial = [], options = {}) {
+  exigirSesionApi_();
+  const opts = options && typeof options === 'object' ? options : {};
+  return _resolveAgenteService_(opts).preguntar(pregunta, historial, opts);
+}
+
+/**
+ * Devuelve el paso de progreso actual de una pregunta en curso (T-056a).
+ * Categoría: LECTURA (cualquier rol con sesión válida: CONSULTA, ENCARGADO o ADMIN).
+ *
+ * @param {string} id
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function apiProgresoAgente(id, options = {}) {
+  exigirSesionApi_();
+  const opts = options && typeof options === 'object' ? options : {};
+  return _resolveAgenteService_(opts).obtenerProgreso(id);
+}
+
+/**
+ * Devuelve el estado del asistente (activo, modelo, gasto y preguntas del mes, tope) (T-056a).
+ * Categoría: LECTURA (rol mínimo ADMIN / propietario). Nunca devuelve la clave de la API.
+ *
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function apiEstadoAgente(options = {}) {
+  exigirSesionApi_();
+  if (rolActual_() !== 'ADMIN') {
+    throw new Error('Operación reservada al administrador');
+  }
+  const opts = options && typeof options === 'object' ? options : {};
+  return _resolveAgenteService_(opts).obtenerEstado();
+}
+
+/**
+ * Configura activo, modelo y tope mensual del asistente (T-056a).
+ * Categoría: ESCRITURA (rol mínimo ADMIN / propietario). La clave nunca se guarda desde aquí.
+ *
+ * @param {{ activo?: boolean|string, modelo?: string, tope?: number }} config
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function apiConfigurarAgente(config, options = {}) {
+  exigirSesionApi_();
+  if (rolActual_() !== 'ADMIN') {
+    throw new Error('Operación reservada al administrador');
+  }
+  const opts = options && typeof options === 'object' ? options : {};
+  return _resolveAgenteService_(opts).configurar(config);
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     initDatabase,
@@ -3971,6 +4072,10 @@ if (typeof module !== 'undefined' && module.exports) {
     apiListarConfeccionesPendientes,
     apiResolverConfeccion,
     apiDescartarConfeccion,
+    apiPreguntarAgente,
+    apiProgresoAgente,
+    apiEstadoAgente,
+    apiConfigurarAgente,
     adminConfigurarClientesFechaEntrega,
     apiAnalizarDescuadres,
     apiConfirmarDescuadre,

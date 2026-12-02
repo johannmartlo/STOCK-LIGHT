@@ -396,3 +396,553 @@
     }
   })();
 </script>
+
+<style>
+  /* T-056a · Panel de respuesta del asistente (sin tarjetas, tokens V3, 44 px) */
+  .sl-ia-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1010;
+    background: rgba(3, 4, 7, .74);
+    backdrop-filter: blur(6px);
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: max(6vh, 16px) 12px 24px;
+    box-sizing: border-box;
+  }
+  .sl-ia-panel {
+    width: min(680px, 100%);
+    max-height: min(84vh, 760px);
+    background: var(--sl-bg, #0A0A0B);
+    border: 1px solid var(--sl-line-strong, rgba(255, 255, 255, .14));
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    color: var(--sl-text, #EDEDEF);
+  }
+  .sl-ia-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--sl-line, rgba(255, 255, 255, .08));
+  }
+  .sl-ia-titulo {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: var(--sl-text-secondary, #A4ACB9);
+    margin: 0;
+  }
+  .sl-ia-btn-cerrar {
+    min-width: 44px;
+    min-height: 44px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--sl-text-secondary, #A4ACB9);
+    font: 600 15px var(--sl-font, sans-serif);
+    cursor: pointer;
+  }
+  .sl-ia-btn-cerrar:hover {
+    background: rgba(255, 255, 255, .06);
+    color: var(--sl-text, #EDEDEF);
+  }
+  .sl-ia-cuerpo {
+    padding: 16px 16px 12px;
+    overflow-y: auto;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .sl-ia-pregunta {
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--sl-text, #EDEDEF);
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--sl-line, rgba(255, 255, 255, .08));
+  }
+  .sl-ia-progreso {
+    font-size: 14px;
+    color: var(--sl-text-secondary, #A4ACB9);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .sl-ia-punto-vivo {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #9B8AFB;
+    flex: none;
+  }
+  .sl-ia-respuesta {
+    font-size: 15px;
+    line-height: 1.6;
+    color: var(--sl-text, #EDEDEF);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .sl-ia-estado {
+    padding: 12px 0;
+    font-size: 14.5px;
+    line-height: 1.5;
+    color: var(--sl-text-secondary, #A4ACB9);
+  }
+  .sl-ia-estado.is-error {
+    color: #FCA5A5;
+  }
+  .sl-ia-estado.is-aviso {
+    color: #FCD34D;
+  }
+  .sl-ia-fuentes {
+    border-top: 1px solid var(--sl-line, rgba(255, 255, 255, .08));
+    padding-top: 10px;
+  }
+  .sl-ia-fuentes-titulo {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--sl-text-label, #71757E);
+    margin-bottom: 8px;
+  }
+  .sl-ia-fuentes-lista {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .sl-ia-fuente-link {
+    min-height: 44px;
+    padding: 8px 12px;
+    border: 1px solid var(--sl-line-strong, rgba(255, 255, 255, .14));
+    border-radius: 8px;
+    background: transparent;
+    color: var(--sl-text, #EDEDEF);
+    font: 500 13.5px var(--sl-font, sans-serif);
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+  }
+  .sl-ia-fuente-link:hover {
+    background: rgba(255, 255, 255, .06);
+  }
+  .sl-ia-coste {
+    font-family: var(--sl-mono, monospace);
+    font-size: 12px;
+    color: var(--sl-text-label, #71757E);
+  }
+  .sl-ia-pie {
+    border-top: 1px solid var(--sl-line, rgba(255, 255, 255, .08));
+    padding: 10px 14px;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .sl-ia-input {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--sl-line-strong, rgba(255, 255, 255, .14));
+    border-radius: 8px;
+    background: transparent;
+    color: var(--sl-text, #EDEDEF);
+    font: 400 15px var(--sl-font, sans-serif);
+  }
+  .sl-ia-btn {
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--sl-line-strong, rgba(255, 255, 255, .14));
+    border-radius: 8px;
+    background: rgba(255, 255, 255, .08);
+    color: var(--sl-text, #EDEDEF);
+    font: 600 14px var(--sl-font, sans-serif);
+    cursor: pointer;
+    flex: none;
+  }
+  .sl-ia-btn:hover {
+    background: rgba(255, 255, 255, .14);
+  }
+  @media (max-width: 560px) {
+    .sl-ia-overlay {
+      padding: 8px;
+    }
+    .sl-ia-pie {
+      flex-wrap: wrap;
+    }
+    .sl-ia-input {
+      width: 100%;
+    }
+  }
+</style>
+
+<div id="iaOverlay" class="sl-ia-overlay sl-hidden" role="presentation">
+  <section id="iaPanel" class="sl-ia-panel" role="dialog" aria-modal="true" aria-labelledby="iaTitulo">
+    <header class="sl-ia-head">
+      <h2 id="iaTitulo" class="sl-ia-titulo">Asistente del almacén</h2>
+      <button type="button" id="iaCerrar" class="sl-ia-btn-cerrar" aria-label="Cerrar asistente">✕</button>
+    </header>
+    <div id="iaCuerpo" class="sl-ia-cuerpo" aria-live="polite" aria-atomic="false"></div>
+    <form id="iaForm" class="sl-ia-pie">
+      <label for="iaInput" class="sl-cuadre-sr">Pregunta al asistente</label>
+      <input id="iaInput" class="sl-ia-input" type="text" placeholder="Escribe otra pregunta…" autocomplete="off">
+      <button type="submit" id="iaEnviar" class="sl-ia-btn">Preguntar</button>
+    </form>
+  </section>
+</div>
+
+<script>
+  (function () {
+    'use strict';
+
+    var MAX_HISTORIAL_IA = 3;
+
+    var estadoIa = {
+      abierto: false,
+      cargando: false,
+      pregunta: '',
+      progreso: '',
+      respuesta: '',
+      fuentes: [],
+      coste_usd: null,
+      estado: 'inicial', // inicial | cargando | ok | desactivado | tope | error | sin_datos
+      aviso: '',
+      historial: [],
+      idPregunta: '',
+      timerProgreso: null
+    };
+
+    function escIa(v) {
+      if (window.SLComun && typeof window.SLComun.esc === 'function') {
+        return window.SLComun.esc(v);
+      }
+      return String(v === null || v === undefined ? '' : v)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function esPropietarioIa() {
+      try {
+        if (window.SLApp && typeof window.SLApp.obtenerEstadoActual === 'function') {
+          var est = window.SLApp.obtenerEstadoActual();
+          return String((est && est.rol) || '').toUpperCase() === 'ADMIN';
+        }
+      } catch (e) {}
+      return false;
+    }
+
+    function renderFuentesHtml(fuentes) {
+      var lista = Array.isArray(fuentes) ? fuentes : [];
+      if (lista.length === 0) return '';
+      var enlaces = lista.map(function (f, idx) {
+        var ref = typeof f === 'string' ? f : String((f && f.referencia) || '');
+        var tipo = typeof f === 'object' && f && f.tipo ? String(f.tipo) : (ref.split(':')[0] || '');
+        var valor = typeof f === 'object' && f && f.valor ? String(f.valor) : ref.slice(tipo.length + 1);
+        var etiqueta = (typeof f === 'object' && f && f.etiqueta) ? String(f.etiqueta) : (ref || valor);
+        return (
+          '<a href="#fuente-' + escIa(idx) + '" class="sl-ia-fuente-link" data-ia-fuente-tipo="' + escIa(tipo) + '" data-ia-fuente-valor="' + escIa(valor) + '" data-ia-fuente-ref="' + escIa(ref) + '">' +
+          escIa(etiqueta) + ' →' +
+          '</a>'
+        );
+      }).join('');
+      return (
+        '<div class="sl-ia-fuentes">' +
+        '<div class="sl-ia-fuentes-titulo">Fuentes</div>' +
+        '<div class="sl-ia-fuentes-lista">' + enlaces + '</div>' +
+        '</div>'
+      );
+    }
+
+    function renderPanelHtml(st, opciones) {
+      var s = st || estadoIa;
+      var opts = opciones || {};
+      var mostrarCoste = opts.esAdmin !== undefined ? Boolean(opts.esAdmin) : esPropietarioIa();
+      var partes = [];
+
+      if (s.pregunta) {
+        partes.push('<div class="sl-ia-pregunta">' + escIa(s.pregunta) + '</div>');
+      }
+
+      if (s.estado === 'cargando') {
+        partes.push(
+          '<div class="sl-ia-progreso" role="status">' +
+          '<span class="sl-ia-punto-vivo" aria-hidden="true"></span>' +
+          '<span>' + escIa(s.progreso || 'Consultando datos del almacén…') + '</span>' +
+          '</div>'
+        );
+      } else if (s.estado === 'desactivado') {
+        partes.push('<div class="sl-ia-estado" data-ia-estado="desactivado">' + escIa(s.respuesta || 'El asistente no está activado') + '</div>');
+      } else if (s.estado === 'tope') {
+        partes.push('<div class="sl-ia-estado is-aviso" data-ia-estado="tope">' + escIa(s.aviso || s.respuesta || 'Se ha alcanzado el tope de gasto de este mes.') + '</div>');
+      } else if (s.estado === 'error') {
+        partes.push('<div class="sl-ia-estado is-error" data-ia-estado="error">' + escIa(s.aviso || s.respuesta || 'La IA no ha podido contestar.') + '</div>');
+      } else if (s.estado === 'sin_datos') {
+        partes.push('<div class="sl-ia-estado" data-ia-estado="sin_datos">' + escIa(s.respuesta || 'No hay datos disponibles para responder a esa pregunta.') + '</div>');
+      } else if (s.respuesta) {
+        partes.push('<div class="sl-ia-respuesta" data-ia-estado="ok">' + escIa(s.respuesta) + '</div>');
+        if (s.aviso) {
+          partes.push('<div class="sl-ia-estado is-aviso">' + escIa(s.aviso) + '</div>');
+        }
+        var htmlFuentes = renderFuentesHtml(s.fuentes);
+        if (htmlFuentes) partes.push(htmlFuentes);
+      } else {
+        partes.push('<div class="sl-ia-estado">Escribe una pregunta sobre existencias, partidas, albaranes, cierre o recetas.</div>');
+      }
+
+      if (mostrarCoste && s.estado === 'ok' && s.coste_usd !== null && s.coste_usd !== undefined && Number.isFinite(Number(s.coste_usd))) {
+        partes.push('<div class="sl-ia-coste">Coste aproximado: $' + Number(s.coste_usd).toFixed(4) + '</div>');
+      }
+
+      if (s.estado !== 'cargando' && s.estado !== 'inicial') {
+        partes.push(
+          '<div>' +
+          '<button type="button" id="iaOtraPregunta" class="sl-ia-btn" data-ia-otra="1">Otra pregunta</button>' +
+          '</div>'
+        );
+      }
+
+      return partes.join('');
+    }
+
+    function pintarPanelIa() {
+      if (typeof document === 'undefined') return;
+      var cuerpo = document.getElementById('iaCuerpo');
+      if (!cuerpo) return;
+      cuerpo.innerHTML = renderPanelHtml(estadoIa);
+    }
+
+    function detenerProgresoIa() {
+      if (estadoIa.timerProgreso) {
+        clearInterval(estadoIa.timerProgreso);
+        estadoIa.timerProgreso = null;
+      }
+    }
+
+    function abrirFuente(fuente) {
+      var f = fuente || {};
+      var tipo = String(f.tipo || '').trim().toLowerCase();
+      var valor = String(f.valor || '').trim();
+      if (!tipo || !valor) return;
+      cerrarPanelIa();
+      if (!window.SLApp) return;
+      if (tipo === 'ficha' && typeof window.SLApp.abrirFichaVariedad === 'function') {
+        window.SLApp.abrirFichaVariedad(valor);
+      } else if (tipo === 'partida' && typeof window.SLApp.abrirPartida === 'function') {
+        window.SLApp.abrirPartida(valor);
+      } else if (tipo === 'doc' && typeof window.SLApp.abrirMovimientos === 'function') {
+        window.SLApp.abrirMovimientos({ texto: valor });
+      } else if (tipo === 'movimientos' && typeof window.SLApp.abrirMovimientos === 'function') {
+        window.SLApp.abrirMovimientos({ texto: valor === 'todos' ? '' : valor });
+      } else if (tipo === 'receta' && typeof window.SLApp.abrirProductosYRecetas === 'function') {
+        window.SLApp.abrirProductosYRecetas({ tab: 'recetas' });
+      }
+    }
+
+    function abrirPanelIa(preguntaInicial) {
+      estadoIa.abierto = true;
+      if (typeof document !== 'undefined') {
+        var overlay = document.getElementById('iaOverlay');
+        var input = document.getElementById('iaInput');
+        if (overlay) overlay.classList.remove('sl-hidden');
+        if (input && preguntaInicial !== undefined) {
+          input.value = String(preguntaInicial || '');
+        }
+        if (input && input.focus) {
+          setTimeout(function () { try { input.focus(); } catch (e) {} }, 30);
+        }
+      }
+      pintarPanelIa();
+    }
+
+    function cerrarPanelIa() {
+      estadoIa.abierto = false;
+      detenerProgresoIa();
+      if (typeof document !== 'undefined') {
+        var overlay = document.getElementById('iaOverlay');
+        if (overlay) overlay.classList.add('sl-hidden');
+      }
+    }
+
+    function generarIdPreguntaIa() {
+      return 'IA-' + Math.random().toString(36).slice(2, 10) + '-' + String(Date.now()).slice(-4);
+    }
+
+    function preguntarIa(pregunta, opciones) {
+      var texto = String(pregunta === null || pregunta === undefined ? '' : pregunta).trim();
+      if (!texto) {
+        abrirPanelIa('');
+        return Promise.resolve(null);
+      }
+      detenerProgresoIa();
+      var idPregunta = (opciones && opciones.id_pregunta) || generarIdPreguntaIa();
+      estadoIa.abierto = true;
+      estadoIa.cargando = true;
+      estadoIa.pregunta = texto;
+      estadoIa.progreso = 'Pensando la consulta…';
+      estadoIa.respuesta = '';
+      estadoIa.fuentes = [];
+      estadoIa.coste_usd = null;
+      estadoIa.aviso = '';
+      estadoIa.estado = 'cargando';
+      estadoIa.idPregunta = idPregunta;
+
+      if (typeof document !== 'undefined') {
+        var overlay = document.getElementById('iaOverlay');
+        var input = document.getElementById('iaInput');
+        if (overlay) overlay.classList.remove('sl-hidden');
+        if (input) input.value = '';
+      }
+      pintarPanelIa();
+
+      if (!window.SLBridge || typeof window.SLBridge.call !== 'function') {
+        estadoIa.cargando = false;
+        estadoIa.estado = 'error';
+        estadoIa.respuesta = 'No hay conexión con el servidor.';
+        pintarPanelIa();
+        return Promise.resolve(null);
+      }
+
+      estadoIa.timerProgreso = setInterval(function () {
+        if (!estadoIa.cargando || !estadoIa.idPregunta) return;
+        window.SLBridge.call('apiProgresoAgente', estadoIa.idPregunta)
+          .then(function (prog) {
+            if (!estadoIa.cargando || !prog || !prog.paso) return;
+            estadoIa.progreso = String(prog.paso);
+            pintarPanelIa();
+          })
+          .catch(function () {});
+      }, 1000);
+
+      var historialEnvio = estadoIa.historial.slice(-MAX_HISTORIAL_IA);
+      return window.SLBridge.call('apiPreguntarAgente', texto, historialEnvio, { id_pregunta: idPregunta })
+        .then(function (res) {
+          detenerProgresoIa();
+          estadoIa.cargando = false;
+          var datos = res || {};
+          if (datos.desactivado) {
+            estadoIa.estado = 'desactivado';
+            estadoIa.respuesta = datos.texto || 'El asistente no está activado';
+            estadoIa.fuentes = [];
+            estadoIa.coste_usd = null;
+          } else if (datos.tope_alcanzado || datos.limite_hora) {
+            estadoIa.estado = 'tope';
+            estadoIa.respuesta = datos.texto || datos.aviso || 'Se ha alcanzado el tope de gasto de este mes.';
+            estadoIa.aviso = datos.aviso || '';
+            estadoIa.fuentes = [];
+            estadoIa.coste_usd = 0;
+          } else if (datos.error) {
+            estadoIa.estado = 'error';
+            estadoIa.respuesta = datos.texto || 'La IA no ha podido contestar.';
+            estadoIa.aviso = datos.aviso || '';
+            estadoIa.fuentes = [];
+            estadoIa.coste_usd = 0;
+          } else if (!datos.texto) {
+            estadoIa.estado = 'sin_datos';
+            estadoIa.respuesta = 'No hay datos disponibles para responder a esa pregunta.';
+            estadoIa.fuentes = [];
+          } else {
+            estadoIa.estado = 'ok';
+            estadoIa.respuesta = String(datos.texto);
+            estadoIa.fuentes = Array.isArray(datos.fuentes) ? datos.fuentes : [];
+            estadoIa.coste_usd = datos.coste_usd !== undefined ? Number(datos.coste_usd) : null;
+            estadoIa.aviso = datos.aviso ? String(datos.aviso) : '';
+            estadoIa.historial.push({ pregunta: texto, respuesta: estadoIa.respuesta });
+            if (estadoIa.historial.length > MAX_HISTORIAL_IA) {
+              estadoIa.historial = estadoIa.historial.slice(-MAX_HISTORIAL_IA);
+            }
+          }
+          pintarPanelIa();
+          return datos;
+        })
+        .catch(function (err) {
+          detenerProgresoIa();
+          estadoIa.cargando = false;
+          estadoIa.estado = 'error';
+          estadoIa.respuesta = (err && err.message) ? String(err.message) : 'La IA no ha podido contestar.';
+          estadoIa.fuentes = [];
+          pintarPanelIa();
+          return null;
+        });
+    }
+
+    function inicializarPanelIa() {
+      if (typeof document === 'undefined') return;
+      var overlay = document.getElementById('iaOverlay');
+      var btnCerrar = document.getElementById('iaCerrar');
+      var form = document.getElementById('iaForm');
+      var input = document.getElementById('iaInput');
+      var cuerpo = document.getElementById('iaCuerpo');
+
+      if (btnCerrar) btnCerrar.addEventListener('click', cerrarPanelIa);
+      if (overlay) {
+        overlay.addEventListener('click', function (e) {
+          if (e.target === overlay) cerrarPanelIa();
+        });
+      }
+      if (form && input) {
+        form.addEventListener('submit', function (e) {
+          e.preventDefault();
+          var q = String(input.value || '').trim();
+          if (q) preguntarIa(q);
+        });
+      }
+      if (cuerpo) {
+        cuerpo.addEventListener('click', function (e) {
+          var enlace = e.target && e.target.closest ? e.target.closest('[data-ia-fuente-tipo]') : null;
+          if (enlace) {
+            e.preventDefault();
+            abrirFuente({
+              tipo: enlace.getAttribute('data-ia-fuente-tipo'),
+              valor: enlace.getAttribute('data-ia-fuente-valor'),
+              referencia: enlace.getAttribute('data-ia-fuente-ref')
+            });
+            return;
+          }
+          var btnOtra = e.target && e.target.closest ? e.target.closest('[data-ia-otra]') : null;
+          if (btnOtra && input) {
+            input.value = '';
+            if (input.focus) input.focus();
+          }
+        });
+      }
+      if (typeof document.addEventListener === 'function') {
+        document.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape' && estadoIa.abierto) {
+            e.preventDefault();
+            cerrarPanelIa();
+          }
+        });
+      }
+    }
+
+    if (typeof window !== 'undefined') {
+      window.SLAgente = {
+        abrir: abrirPanelIa,
+        cerrar: cerrarPanelIa,
+        preguntar: preguntarIa,
+        renderPanelHtml: renderPanelHtml,
+        renderFuentesHtml: renderFuentesHtml,
+        abrirFuente: abrirFuente,
+        limpiarHistorial: function () { estadoIa.historial = []; },
+        _estado: estadoIa
+      };
+    }
+
+    if (typeof document !== 'undefined' && document.addEventListener) {
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', inicializarPanelIa);
+      else inicializarPanelIa();
+    }
+  })();
+</script>
