@@ -60,15 +60,21 @@ function _agenteResolverCache_(cacheInyectada) {
   return null;
 }
 
+function _agenteLockEsValido_(lock) {
+  return Boolean(lock && (typeof lock.waitLock === 'function' || typeof lock.tryLock === 'function'));
+}
+
 function _agenteResolverLock_(lockInyectado) {
   if (lockInyectado !== undefined && lockInyectado !== null) {
-    return typeof lockInyectado.getScriptLock === 'function'
+    const candidato = typeof lockInyectado.getScriptLock === 'function'
       ? lockInyectado.getScriptLock()
       : lockInyectado;
+    if (_agenteLockEsValido_(candidato)) return candidato;
   }
   try {
     if (typeof LockService !== 'undefined' && LockService && typeof LockService.getScriptLock === 'function') {
-      return LockService.getScriptLock();
+      const real = LockService.getScriptLock();
+      if (_agenteLockEsValido_(real)) return real;
     }
   } catch (e) {}
   return null;
@@ -460,7 +466,7 @@ class AgenteService {
   }
 
   _conBloqueo_(fn) {
-    const lock = this.lockService;
+    const lock = _agenteResolverLock_(this.lockService);
     if (!lock) return fn();
     let adquirido = false;
     try {

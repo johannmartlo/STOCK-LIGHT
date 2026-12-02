@@ -149,6 +149,26 @@ function _ordPlanificarReproceso_(params, capas) {
   throw new Error('planificarReproceso no está disponible.');
 }
 
+function _ordLockEsValido_(lock) {
+  return Boolean(lock && (typeof lock.waitLock === 'function' || typeof lock.tryLock === 'function'));
+}
+
+function _ordResolverLock_(lockInyectado) {
+  if (lockInyectado !== undefined && lockInyectado !== null) {
+    const candidato = typeof lockInyectado.getScriptLock === 'function'
+      ? lockInyectado.getScriptLock()
+      : lockInyectado;
+    if (_ordLockEsValido_(candidato)) return candidato;
+  }
+  try {
+    if (typeof LockService !== 'undefined' && LockService && typeof LockService.getScriptLock === 'function') {
+      const real = LockService.getScriptLock();
+      if (_ordLockEsValido_(real)) return real;
+    }
+  } catch (e) {}
+  return null;
+}
+
 class OrdenesAgente {
   constructor(options = {}) {
     const opts = options || {};
@@ -159,12 +179,7 @@ class OrdenesAgente {
     if (!this.repo) {
       throw new Error('SheetsRepository no está disponible en OrdenesAgente.');
     }
-    const rawLock = opts.lockService !== undefined
-      ? opts.lockService
-      : (typeof LockService !== 'undefined' && LockService ? LockService : null);
-    this.lockService = rawLock && typeof rawLock.getScriptLock === 'function'
-      ? rawLock.getScriptLock()
-      : rawLock;
+    this.lockService = _ordResolverLock_(opts.lockService);
     this.reloj = _ordRelojValido_(opts.reloj !== undefined ? opts.reloj : opts.clock);
     this._movementService = opts.movementService || null;
     this._operacionesService = opts.operacionesService || null;
@@ -202,9 +217,7 @@ class OrdenesAgente {
   }
 
   _conBloqueo_(fn) {
-    const raw = this.lockService;
-    if (!raw) return fn();
-    const lock = typeof raw.getScriptLock === 'function' ? raw.getScriptLock() : raw;
+    const lock = _ordResolverLock_(this.lockService);
     if (!lock) return fn();
     let adquirido = false;
     try {

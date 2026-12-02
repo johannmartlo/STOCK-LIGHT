@@ -3869,13 +3869,12 @@ function _resolveAgenteService_(options = {}) {
     movementService: options.movementService,
     descuadreService: options.descuadreService,
     correccionService: options.correccionService,
-    ordenesAgente: options.ordenesAgente,
-    configCatalogo: options.configCatalogo
+    ordenesAgente: options.ordenesAgente
   });
 }
 
 /**
- * Lanza una pregunta al asistente de IA de solo lectura (T-056a).
+ * Lanza una pregunta al asistente de IA (T-056a, ampliado T-056b con órdenes preparadas).
  * Categoría: LECTURA (cualquier rol con sesión válida: CONSULTA, ENCARGADO o ADMIN).
  *
  * @param {string} pregunta
@@ -3885,7 +3884,10 @@ function _resolveAgenteService_(options = {}) {
  */
 function apiPreguntarAgente(pregunta, historial = [], options = {}) {
   exigirSesionApi_();
-  const opts = options && typeof options === 'object' ? options : {};
+  const opts = _extraerOpcionesInfraAgente_(options);
+  if (options && typeof options === 'object' && !Array.isArray(options) && typeof options.id_pregunta === 'string' && options.id_pregunta.trim()) {
+    opts.id_pregunta = options.id_pregunta.trim().slice(0, 80);
+  }
   return _resolveAgenteService_(opts).preguntar(pregunta, historial, opts);
 }
 
@@ -3899,7 +3901,7 @@ function apiPreguntarAgente(pregunta, historial = [], options = {}) {
  */
 function apiProgresoAgente(id, options = {}) {
   exigirSesionApi_();
-  const opts = options && typeof options === 'object' ? options : {};
+  const opts = _extraerOpcionesInfraAgente_(options);
   return _resolveAgenteService_(opts).obtenerProgreso(id);
 }
 
@@ -3937,8 +3939,52 @@ function apiConfigurarAgente(config, options = {}) {
 }
 
 /**
- * Extrae únicamente opciones de infraestructura (inyección en pruebas) ignorando
- * cualquier parámetro de operación que pudiera llegar desde el cliente (T-056b).
+ * Comprueba si un valor de infraestructura es válido y no puede venir serializado
+ * por JSON desde el navegador: una función o un objeto con al menos un método
+ * propio o heredado (excluyendo Object.prototype y arrays) (T-056b, Corrección 1).
+ *
+ * @param {*} valor
+ * @returns {boolean}
+ */
+function _esValorInfraNoJson_(valor) {
+  if (typeof valor === 'function') return true;
+  if (!valor || typeof valor !== 'object' || Array.isArray(valor)) return false;
+  if (valor instanceof Date) return false;
+  let obj = valor;
+  while (obj && obj !== Object.prototype) {
+    const nombres = Object.getOwnPropertyNames(obj);
+    for (let i = 0; i < nombres.length; i++) {
+      const prop = nombres[i];
+      if (prop === 'constructor') continue;
+      let desc = null;
+      try {
+        desc = Object.getOwnPropertyDescriptor(obj, prop);
+      } catch (e) {
+        desc = null;
+      }
+      if (desc && typeof desc.value === 'function') return true;
+      if (!desc) {
+        try {
+          if (typeof valor[prop] === 'function') return true;
+        } catch (e) {}
+      }
+    }
+    obj = Object.getPrototypeOf(obj);
+  }
+  for (const k in valor) {
+    try {
+      if (typeof valor[k] === 'function') return true;
+    } catch (e) {}
+  }
+  return false;
+}
+
+/**
+ * Extrae únicamente opciones de infraestructura que no puedan venir por JSON
+ * desde el navegador, ignorando objetos planos, textos, números y cualquier
+ * parámetro de operación (T-056b, Corrección 1).
+ * Excepciones: `reloj`/`clock` (solo Date o función) y `limites` (objeto plano,
+ * porque el núcleo solo permite bajar los límites por defecto con Math.min).
  * Función interna: no se expone en docs/API_PUBLICA.md.
  *
  * @param {...*} candidatos
@@ -3951,7 +3997,7 @@ function _extraerOpcionesInfraAgente_() {
     'agenteService', 'herramientas', 'ordenesAgente', 'catalogoService',
     'inicioService', 'fichaVariedadService', 'operacionesService',
     'pendientesService', 'cierreService', 'recetasService',
-    'movementService', 'descuadreService', 'correccionService', 'configCatalogo'
+    'movementService', 'descuadreService', 'correccionService'
   ];
   const res = {};
   for (let i = 0; i < arguments.length; i++) {
@@ -3959,7 +4005,19 @@ function _extraerOpcionesInfraAgente_() {
     if (!cand || typeof cand !== 'object' || Array.isArray(cand)) continue;
     for (let j = 0; j < clavesInfra.length; j++) {
       const k = clavesInfra[j];
-      if (cand[k] !== undefined) res[k] = cand[k];
+      const val = cand[k];
+      if (val === undefined || val === null) continue;
+      if (k === 'reloj' || k === 'clock') {
+        if ((val instanceof Date && !isNaN(val.getTime())) || typeof val === 'function') {
+          res[k] = val;
+        }
+      } else if (k === 'limites') {
+        if (typeof val === 'object' && !Array.isArray(val)) {
+          res[k] = val;
+        }
+      } else if (_esValorInfraNoJson_(val)) {
+        res[k] = val;
+      }
     }
   }
   return res;

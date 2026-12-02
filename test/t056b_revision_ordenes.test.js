@@ -1415,6 +1415,176 @@ async function main() {
     }
   });
 
+  // -------------------------------------------------------------------------
+  // Corrección 1: filtro anti-JSON en opciones de infraestructura y bloqueo real
+  // -------------------------------------------------------------------------
+  function conGlobalesDePrueba(globales, fn) {
+    const previos = {};
+    const claves = Object.keys(globales);
+    for (const k of claves) {
+      previos[k] = Object.prototype.hasOwnProperty.call(global, k) ? { existe: true, valor: global[k] } : { existe: false };
+      global[k] = globales[k];
+    }
+    try {
+      return fn();
+    } finally {
+      for (const k of claves) {
+        if (previos[k].existe) global[k] = previos[k].valor;
+        else delete global[k];
+      }
+    }
+  }
+
+  function crearLockServiceEspia() {
+    const cont = { getScriptLock: 0, adquiridos: 0, liberados: 0 };
+    const lock = {
+      waitLock() { cont.adquiridos++; },
+      tryLock() { cont.adquiridos++; return true; },
+      releaseLock() { cont.liberados++; }
+    };
+    return {
+      cont,
+      reiniciar() { cont.getScriptLock = 0; cont.adquiridos = 0; cont.liberados = 0; },
+      service: {
+        getScriptLock() {
+          cont.getScriptLock++;
+          return lock;
+        }
+      }
+    };
+  }
+
+  await runTest('15. Corrección 1: con LockService espía global, apiConfirmarOrdenAgente(id, { lockService: {} }) pide los mismos bloqueos que sin ese argumento', () => {
+    const ent1 = sembrarEntorno({ nombre: 'C1_Lock_SinArg' });
+    const ent2 = sembrarEntorno({ nombre: 'C1_Lock_ConVacio' });
+    const espia = crearLockServiceEspia();
+
+    const ord1 = new OrdenesAgente({ repository: ent1.repo, lockService: ent1.env.lock }).prepararAjuste(
+      { id_capa: ent1.idCapaAlfa, signo: -1, cajas: 2, motivo: 'RECUENTO', fecha: '2026-12-01' },
+      { usuario: 'EncargadoUno', rol: 'ENCARGADO' }
+    ).tarjeta;
+    const ord2 = new OrdenesAgente({ repository: ent2.repo, lockService: ent2.env.lock }).prepararAjuste(
+      { id_capa: ent2.idCapaAlfa, signo: -1, cajas: 2, motivo: 'RECUENTO', fecha: '2026-12-01' },
+      { usuario: 'EncargadoUno', rol: 'ENCARGADO' }
+    ).tarjeta;
+
+    let sinArg;
+    let conObjetoVacio;
+
+    conGlobalesDePrueba({
+      LockService: espia.service,
+      SpreadsheetApp: { getActiveSpreadsheet: () => ent1.env.ss, openById: () => ent1.env.ss },
+      PropertiesService: { getScriptProperties: () => ent1.props }
+    }, () => {
+      espia.reiniciar();
+      const res1 = conContextoDePrueba_('EncargadoUno', 'ENCARGADO', () =>
+        codigo.apiConfirmarOrdenAgente(ord1.id_orden)
+      );
+      assert.strictEqual(res1.ok, true);
+      sinArg = Object.assign({}, espia.cont);
+    });
+
+    conGlobalesDePrueba({
+      LockService: espia.service,
+      SpreadsheetApp: { getActiveSpreadsheet: () => ent2.env.ss, openById: () => ent2.env.ss },
+      PropertiesService: { getScriptProperties: () => ent2.props }
+    }, () => {
+      espia.reiniciar();
+      const res2 = conContextoDePrueba_('EncargadoUno', 'ENCARGADO', () =>
+        codigo.apiConfirmarOrdenAgente(ord2.id_orden, { lockService: {} })
+      );
+      assert.strictEqual(res2.ok, true);
+      conObjetoVacio = Object.assign({}, espia.cont);
+    });
+
+    assert.ok(sinArg.adquiridos >= 1, 'Debe adquirir al menos un bloqueo real');
+    assert.deepStrictEqual(conObjetoVacio, sinArg, 'apiConfirmarOrdenAgente(id, { lockService: {} }) debe pedir los mismos bloqueos que sin ese argumento');
+  });
+
+  await runTest('16. Corrección 1: apiConfirmarOrdenAgente(id, { repository: {}, movementService: {} }) ignora objetos planos y usa los reales', () => {
+    const ent1 = sembrarEntorno({ nombre: 'C1_Repo_Normal' });
+    const ent2 = sembrarEntorno({ nombre: 'C1_Repo_ConVacios' });
+    const espia = crearLockServiceEspia();
+
+    const ord1 = new OrdenesAgente({ repository: ent1.repo, lockService: ent1.env.lock }).prepararAjuste(
+      { id_capa: ent1.idCapaAlfa, signo: -1, cajas: 3, motivo: 'DESTRIO', fecha: '2026-12-01' },
+      { usuario: 'EncargadoUno', rol: 'ENCARGADO' }
+    ).tarjeta;
+    const ord2 = new OrdenesAgente({ repository: ent2.repo, lockService: ent2.env.lock }).prepararAjuste(
+      { id_capa: ent2.idCapaAlfa, signo: -1, cajas: 3, motivo: 'DESTRIO', fecha: '2026-12-01' },
+      { usuario: 'EncargadoUno', rol: 'ENCARGADO' }
+    ).tarjeta;
+
+    const r1 = conGlobalesDePrueba({
+      LockService: espia.service,
+      SpreadsheetApp: { getActiveSpreadsheet: () => ent1.env.ss, openById: () => ent1.env.ss },
+      PropertiesService: { getScriptProperties: () => ent1.props }
+    }, () => conContextoDePrueba_('EncargadoUno', 'ENCARGADO', () =>
+      codigo.apiConfirmarOrdenAgente(ord1.id_orden)
+    ));
+
+    const r2 = conGlobalesDePrueba({
+      LockService: espia.service,
+      SpreadsheetApp: { getActiveSpreadsheet: () => ent2.env.ss, openById: () => ent2.env.ss },
+      PropertiesService: { getScriptProperties: () => ent2.props }
+    }, () => conContextoDePrueba_('EncargadoUno', 'ENCARGADO', () =>
+      codigo.apiConfirmarOrdenAgente(ord2.id_orden, { repository: {}, movementService: {} })
+    ));
+
+    assert.strictEqual(r1.ok, true);
+    assert.strictEqual(r2.ok, true);
+    assert.deepStrictEqual(
+      normalizarStockParaComparar(ent2.repo.getStockActual()),
+      normalizarStockParaComparar(ent1.repo.getStockActual()),
+      'Debe producir el mismo stock usando el repositorio y MovementService reales'
+    );
+    assert.deepStrictEqual(
+      normalizarMovimientosParaComparar(ent2.repo.getMovimientos()),
+      normalizarMovimientosParaComparar(ent1.repo.getMovimientos()),
+      'Debe producir los mismos movimientos usando los servicios reales'
+    );
+  });
+
+  await runTest('17. Corrección 1: apiPreguntarAgente(p, [], { lockService: {}, ordenesAgente: {} }) ignora objetos planos y usa los reales', () => {
+    const ent = sembrarEntorno({ nombre: 'C1_Preguntar_Reales' });
+    const espia = crearLockServiceEspia();
+    const uf = crearUrlFetchSecuencia([
+      {
+        model: 'claude-haiku-5-5',
+        stop_reason: 'tool_use',
+        usage: { input_tokens: 200, output_tokens: 80 },
+        content: [{
+          type: 'tool_use',
+          id: 'p_c1',
+          name: 'preparar_ajuste',
+          input: { id_capa: ent.idCapaAlfa, signo: -1, cajas: 2, motivo: 'RECUENTO', fecha: '2026-12-01' }
+        }]
+      },
+      {
+        model: 'claude-haiku-5-5',
+        stop_reason: 'end_turn',
+        usage: { input_tokens: 260, output_tokens: 50 },
+        content: [{ type: 'text', text: 'Ajuste preparado; falta confirmar.' }]
+      }
+    ]);
+
+    const res = conGlobalesDePrueba({
+      LockService: espia.service,
+      SpreadsheetApp: { getActiveSpreadsheet: () => ent.env.ss, openById: () => ent.env.ss },
+      PropertiesService: { getScriptProperties: () => ent.props },
+      CacheService: { getScriptCache: () => ent.cache },
+      UrlFetchApp: uf
+    }, () => conContextoDePrueba_('EncargadoUno', 'ENCARGADO', () =>
+      codigo.apiPreguntarAgente('Ajusta -2 cajas de Variedad Alfa por recuento', [], { lockService: {}, ordenesAgente: {} })
+    ));
+
+    assert.ok(Array.isArray(res.ordenes) && res.ordenes.length === 1, 'Debe preparar la orden usando OrdenesAgente real');
+    assert.strictEqual(ent.repo.readTable('ORDENES_IA').length, 1, 'Debe guardar la orden en ORDENES_IA');
+    assert.strictEqual(ent.repo.readTable('LOG_IA').length, 1, 'Debe registrar en LOG_IA');
+    assert.ok(espia.cont.adquiridos >= 2, `Debe adquirir el bloqueo real al guardar ORDENES_IA y LOG_IA (obtuvo ${espia.cont.adquiridos})`);
+    assert.strictEqual(espia.cont.liberados, espia.cont.adquiridos, 'Debe liberar todos los bloqueos adquiridos');
+  });
+
   console.log(`\nResultado T-056b: ${passed} superadas, ${failed} fallidas.\n`);
   if (failed > 0) process.exit(1);
 }
