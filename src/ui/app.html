@@ -1024,6 +1024,8 @@
         return '<option value="' + esc(m.id) + '"' + sel + '>' + esc(m.etiqueta || m.id) + '</option>';
       }).join('');
 
+      const gastoTxt = (gasto > 0 && gasto < 1) ? gasto.toFixed(4) : gasto.toFixed(2);
+
       const avisoClave = !tieneClave
         ? '<p class="sl3-banner" role="status">Falta configurar <code>ANTHROPIC_API_KEY</code> en las Propiedades del script del editor de Apps Script.</p>'
         : '<p class="sl3-muted">Clave de API configurada en el editor de Apps Script.</p>';
@@ -1049,7 +1051,7 @@
           '</div>' +
           '<div class="sl3-aj-metric">' +
             '<span><b>Gasto del mes</b><br><span class="sl3-muted">' + esc(pluraliza(preguntas, 'pregunta', 'preguntas')) + ' este mes</span></span>' +
-            '<span class="sl-mono">$' + esc(gasto.toFixed(2)) + ' / $' + esc(tope.toFixed(2)) + '</span>' +
+            '<span class="sl-mono" id="ajIaGastoValor">$' + esc(gastoTxt) + ' / $' + esc(tope.toFixed(2)) + '</span>' +
           '</div>' +
           '<div class="sl3-aj-actions">' +
             '<button type="button" id="btnGuardarAjustesIa" class="sl-btn-primary sl3-aj-save-btn">Guardar cambios</button>' +

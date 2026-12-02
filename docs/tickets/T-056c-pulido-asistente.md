@@ -50,6 +50,7 @@ Primera pregunta real al asistente (02/12, 16:04): contestó bien (117 cajas de 
   - los textos pequeños de la app pasan a un mínimo de 13 px;
   - por debajo de 1.600 px **no cambia nada**.
 - **Controles de formulario en Ajustes** (desplegable, número, casilla), empezando por la sección «Asistente»: **estilo oscuro V3** con los tokens de siempre (fondo, borde, texto y foco visible), 44 px de alto y nada de blanco del navegador. Usa una clase común para que sirva en las demás secciones de Ajustes.
+- **Gasto del mes** (Ajustes → Asistente, añadido a las 16:30): con 3 preguntas y 0,0036 $ gastados se ve «$0.00 / $5.00». Por debajo de 1 $, enséñalo con 4 decimales («$0.0036 / $5.00»). Por encima, con 2. El coste de cada respuesta para el propietario, igual.
 - Sigue la rúbrica (`tickets/RUBRICA_DISENO.md`): sin tarjetas antiguas, sin `style="…"` con colores o tamaños fijos.
 
 ## Aceptación (`test/t056c_pulido_asistente.test.js`)

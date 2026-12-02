@@ -35,16 +35,18 @@ const UI_DIR = path.resolve(__dirname, '..', 'src', 'ui');
 
 let passed = 0;
 let failed = 0;
+const promesas = [];
 
 function runTest(name, fn) {
-  try {
-    fn();
+  const p = Promise.resolve().then(() => fn()).then(() => {
     console.log(`  ✅ ${name}`);
     passed++;
-  } catch (err) {
+  }).catch(err => {
     console.error(`  ❌ ${name}: ${err.message}`);
     failed++;
-  }
+  });
+  promesas.push(p);
+  return p;
 }
 
 function crearPropsMock(inicial = {}) {
@@ -658,7 +660,7 @@ runTest('4. Pantalla ancha (>= 1600 px): .sl2-nav-link = 15px, sin tamaños < 13
 // ---------------------------------------------------------------------------
 // 5. Controles oscuros V3 en Ajustes (CSS + auditoría estática + VM con apiEstadoAgente real)
 // ---------------------------------------------------------------------------
-runTest('5. Controles oscuros V3: .sl3-control en estilos.html, en Ajustes·Asistente (VM real) y en todo <select>/<input> de Ajustes', () => {
+runTest('5. Controles oscuros V3: .sl3-control en estilos.html, en Ajustes·Asistente (VM real) y en todo <select>/<input> de Ajustes', async () => {
   const css = fs.readFileSync(path.join(UI_DIR, 'estilos.html'), 'utf8');
   assert.ok(/\.sl3-control\s*\{[^}]*color-scheme\s*:\s*dark/i.test(css), '.sl3-control debe fijar color-scheme: dark');
   assert.ok(/\.sl3-control\s*\{[^}]*min-height\s*:\s*44px/i.test(css), '.sl3-control debe tener min-height: 44px');
@@ -686,22 +688,53 @@ runTest('5. Controles oscuros V3: .sl3-control en estilos.html, en Ajustes·Asis
   }
   assert.ok(totalControlesAuditados >= 15, `Debe auditar todos los select/input de Ajustes (auditados: ${totalControlesAuditados})`);
 
-  // VM con objeto real devuelto por apiEstadoAgente
-  const { repo, props, reloj } = sembrarEscenario();
+  // VM con objeto real devuelto por apiEstadoAgente (incluyendo gasto < 1$ con 4 decimales)
+  const { env: envAj, repo, props, cache, reloj } = sembrarEscenario();
+  props.setProperty('AGENTE_TOPE_USD_MES', '5');
+  // Simulamos una pregunta real para generar un gasto real < 1$ en LOG_IA
+  const ufCoste = crearUrlFetchSecuencia([{
+    model: 'claude-haiku-5-5',
+    stop_reason: 'end_turn',
+    usage: { input_tokens: 16000, output_tokens: 4000 }, // 16k*0.10/1M + 4k*0.50/1M = $0.0036
+    content: [{ type: 'text', text: 'Respuesta de prueba.\nFUENTES: ficha:VARIEDAD-X' }]
+  }]);
+  conContextoDePrueba_('PropietarioUno', 'ADMIN', () =>
+    codigo.apiPreguntarAgente('¿Cuánto hay?', [], {
+      repository: repo,
+      propertiesService: props,
+      cacheService: cache,
+      lockService: envAj.lock,
+      urlFetchApp: ufCoste,
+      reloj
+    })
+  );
   const estadoReal = conContextoDePrueba_('PropietarioUno', 'ADMIN', () =>
     codigo.apiEstadoAgente({ repository: repo, propertiesService: props, reloj })
   );
-  const vmEnv = crearEntornoVm((api) => (api === 'apiEstadoAgente' ? estadoReal : null));
-  vmEnv.sandbox.window.SLApp.abrirAjustesAsistente && null;
-  // Invocamos el render con el estado real obtenido del servidor
-  const ctx = vmEnv.sandbox;
-  ctx.window.SLBridge.call('apiEstadoAgente');
-  // Comprobar que el panel HTML generado por renderAjustesAsistente incluye los 4 controles con sl3-control
+  assert.strictEqual(estadoReal.gasto_mes_usd, 0.0036);
   const panelAsistenteMatch = appSrc.slice(appSrc.indexOf('function renderAjustesAsistente'), appSrc.indexOf('function guardarAjustesAsistente'));
   assert.ok(panelAsistenteMatch.includes('id="ajIaActivo" class="sl3-control sl3-control-check"'));
   assert.ok(panelAsistenteMatch.includes('id="ajIaModelo" class="sl3-control"'));
   assert.ok(panelAsistenteMatch.includes('id="ajIaModeloRevision" class="sl3-control"'));
   assert.ok(panelAsistenteMatch.includes('id="ajIaTope" class="sl3-control"'));
+
+  // Ejecutar renderAjustesAsistente en VM mediante SLApp.aplicarRol('ADMIN') + SLApp.abrirAjustesAsistente()
+  const vmEnvAj = crearEntornoVm((api) => (api === 'apiEstadoAgente' ? estadoReal : null));
+  vmEnvAj.sandbox.window.SLApp.aplicarRol('ADMIN');
+  vmEnvAj.sandbox.window.SLApp.abrirAjustesAsistente();
+  await new Promise(r => setTimeout(r, 0));
+  const htmlPanelAj = vmEnvAj.nodos.get('panelAjAsistente').innerHTML;
+  assert.ok(htmlPanelAj.includes('$0.0036 / $5.00'), `Con gasto < 1$ debe mostrar 4 decimales ($0.0036 / $5.00), obtuvo: ${htmlPanelAj}`);
+  assert.ok(htmlPanelAj.includes('class="sl3-control"'), 'El panel real pintado en VM debe usar .sl3-control');
+
+  // Y con gasto >= 1$, vuelve a 2 decimales
+  const estadoMayor = Object.assign({}, estadoReal, { gasto_mes_usd: 1.25 });
+  const vmEnvAj2 = crearEntornoVm((api) => (api === 'apiEstadoAgente' ? estadoMayor : null));
+  vmEnvAj2.sandbox.window.SLApp.aplicarRol('ADMIN');
+  vmEnvAj2.sandbox.window.SLApp.abrirAjustesAsistente();
+  await new Promise(r => setTimeout(r, 0));
+  const htmlPanelAjMayor = vmEnvAj2.nodos.get('panelAjAsistente').innerHTML;
+  assert.ok(htmlPanelAjMayor.includes('$1.25 / $5.00'), `Con gasto >= 1$ debe mostrar 2 decimales ($1.25 / $5.00), obtuvo: ${htmlPanelAjMayor}`);
 });
 
 // ---------------------------------------------------------------------------
@@ -761,5 +794,7 @@ runTest('7. Pantalla (vm) con objetos reales: Inicio y Cierre siguen pintándose
   assert.ok(vmEnv.nodos.get('inicioVariedadesBody').innerHTML.length > 0, 'Inicio debe pintar las variedades reales con cierre: null');
 });
 
-console.log(`\nResultado T-056c: ${passed} superadas, ${failed} fallidas.\n`);
-if (failed > 0) process.exit(1);
+Promise.all(promesas).then(() => {
+  console.log(`\nResultado T-056c: ${passed} superadas, ${failed} fallidas.\n`);
+  if (failed > 0) process.exit(1);
+});
