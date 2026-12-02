@@ -49,3 +49,17 @@ c0bd575 T-056c: pulido del asistente (Markdown seguro, buscar por palabras, fuen
 - **Aceptación 2c (`test/t056c_pulido_asistente.test.js`):** probados 65 movimientos del mismo artículo en 2 días (incluyendo albarán mixto con otro artículo y saldo previo FIFO de 200 cj); la lista visible se recorta a 50, `totales` cuadra al céntimo con la suma directa sobre `MOVIMIENTOS` por día y tipo (salidas del 30/11 = `-225`, sin contaminar con las 120 cj del otro artículo), `saldo_final === sum(CAPAS_FIFO)` y las 3 reglas están en `PROMPT_SISTEMA_`.
 - **`node test/run_all.js`:** **67 suites, 667 pruebas superadas, 0 fallos** (`logs/T-056c/tests.txt`).
 - **Dudas (B3):** ninguna fuera de «Archivos previstos»; el archivo local `docs/tickets/T-056c-pulido-asistente.md` no tenía todavía escrita la sección B3 en disco en el momento de ejecutar este cambio, así que se aplicó exactamente la especificación recibida en el mensaje.
+
+
+## Corrección 1
+Corregido el orden de filtrado de texto en `src/agente/HerramientasAgente.js` (`movimientos` —lista y `totales`— y `partidas`) para que un calibre corto como `G` nunca atrape `GG` ni `II G`:
+
+- **Orden aplicado (`(a) -> (b) -> (c)`):**
+  - **(a) Artículo exacto:** si el texto, sin tildes ni espacios de más (`_agenteNormTextoPlano_`), coincide exactamente con el nombre (o nombre legible) de un artículo (`_agenteBuscarArticuloExacto_`), se filtra exclusivamente ese artículo y `totales` incluye siempre `saldo_inicial` y `saldo_final` (= `CAPAS_FIFO`).
+  - **(b) Palabras enteras:** si no es artículo exacto, se filtra por palabras enteras (`_agenteCoincidePalabrasEnteras_`).
+  - **(c) Trozo de texto solo fuera del artículo:** como último recurso, coincidencia parcial solo en cliente/entidad, documento, motivo, usuario u observaciones (nunca sobre `codigo_articulo`).
+- **Lista de `OperacionesService.listarMovimientos`:** se vuelve a filtrar su resultado con la misma regla `(a) -> (b) -> (c)` sin tocar `OperacionesService.js` (y en albaranes mixtos con varios artículos se muestran solo las líneas y cajas del artículo coincidente).
+- **Ticket actualizado:** añadida la sección B3 en `docs/tickets/T-056c-pulido-asistente.md`.
+- **Prueba nueva (2d en `test/t056c_pulido_asistente.test.js`):** escenario con `TOMATE VARIEDAD-X I G`, `TOMATE VARIEDAD-X I GG` y `TOMATE VARIEDAD-X II G` con entradas, salidas (incluido albarán mixto) y ajustes en varios días; verificados totales, lista visible, `saldo_inicial`, `saldo_final === CAPAS_FIFO` y `partidas` para cada uno (tanto por nombre exacto como por palabras), además del caso (c) por trozo de cliente.
+- **`node test/run_all.js`:** **67 suites, 668 pruebas superadas, 0 fallos** (`logs/T-056c/tests.txt`).
+- **Dudas (Corrección 1):** ninguna fuera de lo pedido.

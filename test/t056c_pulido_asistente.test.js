@@ -653,6 +653,173 @@ runTest('2c. B3: totales por día y tipo con >50 movimientos cuadran con MOVIMIE
 });
 
 // ---------------------------------------------------------------------------
+// 2d. Corrección 1: aislamiento exacto entre «… I G», «… I GG» y «… II G» en movimientos (lista y totales) y partidas
+// ---------------------------------------------------------------------------
+runTest('2d. Corrección 1: «… I G», «… I GG» y «… II G» no se mezclan en movimientos (lista y totales), partidas ni saldo_final', () => {
+  const env = crearEntorno();
+  const repo = env.repo;
+  const mov = new MovementService({ repository: repo, lockService: env.lock });
+
+  const artIG = 'TOMATE VARIEDAD-X I G';
+  const artIGG = 'TOMATE VARIEDAD-X I GG';
+  const artIIG = 'TOMATE VARIEDAD-X II G';
+  const envGen = 'CAJA GENERICA';
+
+  // Día previo (2026-11-29): saldo inicial distinto para cada uno
+  mov.registrarEntrada(
+    { tipo_documento: 'ENTRADA', serie: 'REC', numero: '1', fecha_documento: '2026-11-29', entidad_nombre: 'HUERTA A', total_cajas: 100 },
+    [{ codigo_articulo: artIG, codigo_envase: envGen, cajas: 100 }],
+    'ENC'
+  );
+  mov.registrarEntrada(
+    { tipo_documento: 'ENTRADA', serie: 'REC', numero: '2', fecha_documento: '2026-11-29', entidad_nombre: 'HUERTA B', total_cajas: 250 },
+    [{ codigo_articulo: artIGG, codigo_envase: envGen, cajas: 250 }],
+    'ENC'
+  );
+  mov.registrarEntrada(
+    { tipo_documento: 'ENTRADA', serie: 'REC', numero: '3', fecha_documento: '2026-11-29', entidad_nombre: 'HUERTA C', total_cajas: 80 },
+    [{ codigo_articulo: artIIG, codigo_envase: envGen, cajas: 80 }],
+    'ENC'
+  );
+
+  // Día 1 del periodo (2026-11-30): entradas, salidas (incluyendo albarán mixto con los 3) y ajustes
+  mov.registrarEntrada(
+    { tipo_documento: 'ENTRADA', serie: 'REC', numero: '4', fecha_documento: '2026-11-30', entidad_nombre: 'HUERTA A', total_cajas: 40 },
+    [{ codigo_articulo: artIG, codigo_envase: envGen, cajas: 40 }],
+    'ENC'
+  );
+  mov.registrarEntrada(
+    { tipo_documento: 'ENTRADA', serie: 'REC', numero: '5', fecha_documento: '2026-11-30', entidad_nombre: 'HUERTA B', total_cajas: 90 },
+    [{ codigo_articulo: artIGG, codigo_envase: envGen, cajas: 90 }],
+    'ENC'
+  );
+  mov.registrarEntrada(
+    { tipo_documento: 'ENTRADA', serie: 'REC', numero: '6', fecha_documento: '2026-11-30', entidad_nombre: 'HUERTA C', total_cajas: 30 },
+    [{ codigo_articulo: artIIG, codigo_envase: envGen, cajas: 30 }],
+    'ENC'
+  );
+  // Albarán mixto con los 3 artículos a la vez
+  mov.registrarSalida(
+    { tipo_documento: 'SALIDA', serie: 'AVT27', numero: '701', fecha_documento: '2026-11-30', dia_carga: '2026-11-30', entidad_nombre: 'MERCADO MIXTO SUR', total_cajas: 195 },
+    [
+      { codigo_articulo: artIG, codigo_envase: envGen, cajas: 25 },
+      { codigo_articulo: artIGG, codigo_envase: envGen, cajas: 150 },
+      { codigo_articulo: artIIG, codigo_envase: envGen, cajas: 20 }
+    ],
+    'ENC'
+  );
+
+  // Día 2 del periodo (2026-12-01): salidas individuales + ajustes distintos por artículo
+  mov.registrarSalida(
+    { tipo_documento: 'SALIDA', serie: 'AVT27', numero: '702', fecha_documento: '2026-12-01', dia_carga: '2026-12-01', entidad_nombre: 'CLIENTE UNO', total_cajas: 15 },
+    [{ codigo_articulo: artIG, codigo_envase: envGen, cajas: 15 }],
+    'ENC'
+  );
+  mov.registrarSalida(
+    { tipo_documento: 'SALIDA', serie: 'AVT27', numero: '703', fecha_documento: '2026-12-01', dia_carga: '2026-12-01', entidad_nombre: 'CLIENTE DOS', total_cajas: 60 },
+    [{ codigo_articulo: artIGG, codigo_envase: envGen, cajas: 60 }],
+    'ENC'
+  );
+  mov.registrarSalida(
+    { tipo_documento: 'SALIDA', serie: 'AVT27', numero: '704', fecha_documento: '2026-12-01', dia_carga: '2026-12-01', entidad_nombre: 'CLIENTE TRES', total_cajas: 12 },
+    [{ codigo_articulo: artIIG, codigo_envase: envGen, cajas: 12 }],
+    'ENC'
+  );
+
+  for (const [art, cjAj] of [[artIG, 4], [artIGG, 7], [artIIG, 3]]) {
+    const capa = repo.getCapasFifo().find(c => c.codigo_articulo === art && Number(c.cajas_restantes) >= cjAj);
+    mov.registrarAjuste({
+      codigo_articulo: art,
+      codigo_envase: envGen,
+      cajas: cjAj,
+      signo: -1,
+      motivo: 'DESTRIO',
+      observaciones: `Destrío ${art}`,
+      fecha: '2026-12-01',
+      id_capa_objetivo: capa.id_capa
+    }, 'ENC');
+  }
+
+  const herr = new HerramientasAgente({ repository: repo, lockService: env.lock, reloj: new Date('2026-12-02T17:50:00Z') });
+
+  const comprobarArticulo = (artNombre, consulta) => {
+    const resMov = conContextoDePrueba_('ComercialUno', 'CONSULTA', () =>
+      herr.ejecutar('movimientos', { texto: consulta, desde: '30/11' })
+    );
+
+    // Suma directa sobre MOVIMIENTOS únicamente de ese artículo
+    const filasPeriodo = repo.getMovimientos().filter(m =>
+      m && String(m.estado || '').toUpperCase() === 'CONFIRMADO' && m.codigo_articulo === artNombre && String(m.fecha_negocio || '').slice(0, 10) >= '2026-11-30'
+    );
+    const esperadoTipo = { entradas: 0, salidas: 0, ajustes: 0, cambios: 0 };
+    const esperadoDiaMap = new Map();
+    for (const m of filasPeriodo) {
+      const f = String(m.fecha_negocio).slice(0, 10);
+      const d = esperadoDiaMap.get(f) || { fecha: f, entradas: 0, salidas: 0, ajustes: 0, cambios: 0, neto: 0, movimientos: 0 };
+      const delta = Number(m.signo) * Math.abs(Number(m.cajas));
+      const b = m.tipo_movimiento === 'ENTRADA' ? 'entradas' : (m.tipo_movimiento === 'SALIDA' ? 'salidas' : 'ajustes');
+      d[b] += delta;
+      d.neto += delta;
+      d.movimientos += 1;
+      esperadoDiaMap.set(f, d);
+      esperadoTipo[b] += delta;
+    }
+
+    assert.deepStrictEqual(resMov.totales.por_tipo, esperadoTipo, `[${consulta}] totales.por_tipo no cuadra con MOVIMIENTOS de ${artNombre}`);
+    assert.deepStrictEqual(
+      resMov.totales.por_dia,
+      Array.from(esperadoDiaMap.values()).sort((a, b) => a.fecha.localeCompare(b.fecha)),
+      `[${consulta}] totales.por_dia no cuadra con MOVIMIENTOS de ${artNombre}`
+    );
+
+    const saldoCapas = repo.getCapasFifo()
+      .filter(c => c && c.codigo_articulo === artNombre && String(c.estado_capa || '').toUpperCase() === 'ACTIVA')
+      .reduce((acc, c) => acc + Number(c.cajas_restantes || 0), 0);
+    assert.strictEqual(typeof resMov.totales.saldo_inicial, 'number', `[${consulta}] debe incluir saldo_inicial`);
+    assert.strictEqual(typeof resMov.totales.saldo_final, 'number', `[${consulta}] debe incluir saldo_final`);
+    assert.strictEqual(resMov.totales.saldo_inicial + resMov.totales.neto, resMov.totales.saldo_final, `[${consulta}] saldo_inicial + neto === saldo_final`);
+    assert.strictEqual(resMov.totales.saldo_final, saldoCapas, `[${consulta}] saldo_final (${resMov.totales.saldo_final}) !== CAPAS_FIFO (${saldoCapas})`);
+
+    // La lista visible solo contiene movimientos de ESE artículo (sin mezclar G, GG ni II G)
+    assert.strictEqual(resMov.movimientos.length, filasPeriodo.length, `[${consulta}] la lista visible debe contener exactamente los movimientos de ${artNombre}`);
+    for (const item of resMov.movimientos) {
+      assert.strictEqual(item.articulo, artNombre, `[${consulta}] movimiento contaminado con otro artículo: ${item.articulo}`);
+    }
+
+    // partidas con el mismo filtro solo devuelve capas de ESE artículo
+    const resPart = conContextoDePrueba_('ComercialUno', 'CONSULTA', () =>
+      herr.ejecutar('partidas', { articulo: consulta })
+    );
+    assert.strictEqual(resPart.total_cajas, saldoCapas, `[${consulta}] partidas.total_cajas debe igualar CAPAS_FIFO`);
+    assert.strictEqual(resPart.partidas.every(p => p.articulo === artNombre), true, `[${consulta}] partidas no debe mezclar otros calibres`);
+
+    const resPartTxt = conContextoDePrueba_('ComercialUno', 'CONSULTA', () =>
+      herr.ejecutar('partidas', { texto: consulta })
+    );
+    assert.strictEqual(resPartTxt.total_cajas, saldoCapas, `[${consulta}] partidas(texto) debe igualar CAPAS_FIFO`);
+    assert.strictEqual(resPartTxt.partidas.every(p => p.articulo === artNombre), true);
+  };
+
+  // Caso (a): nombre exacto (incluso con espacios de más o sin mayúsculas)
+  comprobarArticulo(artIG, 'TOMATE VARIEDAD-X I G');
+  comprobarArticulo(artIG, '  tomate   variedad-x  i  g  ');
+  comprobarArticulo(artIGG, 'TOMATE VARIEDAD-X I GG');
+  comprobarArticulo(artIIG, 'TOMATE VARIEDAD-X II G');
+
+  // Caso (b): búsqueda por palabras enteras sin «TOMATE»
+  comprobarArticulo(artIG, 'variedad-x i g');
+  comprobarArticulo(artIGG, 'variedad-x i gg');
+  comprobarArticulo(artIIG, 'variedad-x ii g');
+
+  // Caso (c): trozo solo para cliente/documento/motivo (p. ej. 'MIXTO' -> cliente MERCADO MIXTO SUR)
+  const resCli = conContextoDePrueba_('ComercialUno', 'CONSULTA', () =>
+    herr.ejecutar('movimientos', { texto: 'MIXTO', desde: '30/11' })
+  );
+  assert.strictEqual(resCli.movimientos.length, 1, 'El caso (c) debe seguir encontrando por trozo de cliente');
+  assert.strictEqual(resCli.movimientos[0].documento, 'AVT27/701');
+});
+
+// ---------------------------------------------------------------------------
 // 3. Fuentes legibles (preguntar, revisión del día y panel VM)
 // ---------------------------------------------------------------------------
 runTest('3. Fuentes legibles: partida con dd/mm+proveedor, ajuste, doc con entidad+dd/mm, no encontrada, sin CAPA- y pintadas en VM', () => {

@@ -125,6 +125,10 @@ function _agenteSinAcentos_(valor) {
     .trim();
 }
 
+function _agenteNormTextoPlano_(valor) {
+  return _agenteSinAcentos_(valor).replace(/\s+/g, ' ').trim();
+}
+
 function _agenteExtraerPalabras_(valor) {
   return _agenteSinAcentos_(valor)
     .split(/[^a-z0-9/-]+/)
@@ -137,6 +141,21 @@ function _agenteCoincidePalabrasEnteras_(textoObjetivo, consulta) {
   if (palabrasConsulta.length === 0) return false;
   const palabrasObj = new Set(_agenteExtraerPalabras_(textoObjetivo));
   return palabrasConsulta.every(w => palabrasObj.has(w));
+}
+
+function _agenteBuscarArticuloExacto_(consulta, registros) {
+  const plano = _agenteNormTextoPlano_(consulta);
+  if (!plano || !Array.isArray(registros)) return '';
+  for (let i = 0; i < registros.length; i++) {
+    const r = registros[i];
+    if (!r || !r.codigo_articulo) continue;
+    const rawArt = String(r.codigo_articulo).trim();
+    if (!rawArt) continue;
+    if (_agenteNormTextoPlano_(rawArt) === plano || _agenteNormTextoPlano_(_agenteNombreLegible_(rawArt)) === plano) {
+      return _agenteHerrNorm_(rawArt);
+    }
+  }
+  return '';
 }
 
 function _agenteNombreLegible_(valor) {
@@ -788,11 +807,17 @@ class HerramientasAgente {
     if (texto !== undefined && texto !== null && typeof texto !== 'string') {
       return { error: 'El filtro «texto» debe ser texto.' };
     }
-    const artNorm = _agenteSinAcentos_(articulo);
-    const txtNorm = _agenteSinAcentos_(texto);
+    const artNorm = _agenteNormTextoPlano_(articulo);
+    const txtNorm = _agenteNormTextoPlano_(texto);
     const hoy = _agenteHoy_(this.reloj);
 
     const capas = _agenteLeerSeguro_(() => this.repo.getCapasFifo());
+    const activas = capas.filter(c => (
+      c
+      && String(c.estado_capa || 'ACTIVA').trim().toUpperCase() === 'ACTIVA'
+      && Number(c.cajas_restantes || 0) > 0
+    ));
+
     const mapearCapa = (c) => {
       const fecha = _agenteFechaNorm_(c.fecha_capa);
       return {
@@ -812,42 +837,42 @@ class HerramientasAgente {
       };
     };
 
-    const filtrarCapas = (porPalabras) => {
-      const res = [];
-      for (const c of capas) {
-        if (!c) continue;
-        const estado = String(c.estado_capa || 'ACTIVA').trim().toUpperCase();
-        const restantes = Number(c.cajas_restantes || 0);
-        if (estado !== 'ACTIVA' || restantes <= 0) continue;
-
-        if (artNorm) {
-          const artCampo = `${c.codigo_articulo || ''} ${_agenteNombreLegible_(c.codigo_articulo)}`;
-          const okArt = porPalabras
-            ? _agenteCoincidePalabrasEnteras_(artCampo, articulo)
-            : _agenteSinAcentos_(artCampo).includes(artNorm);
-          if (!okArt) continue;
-        }
-        if (txtNorm) {
-          const hayCampo = [
-            c.id_capa, c.codigo_articulo, _agenteNombreLegible_(c.codigo_articulo),
-            c.codigo_envase, _agenteNombreLegible_(c.codigo_envase),
-            c.proveedor, c.partida, c.documento_ref, c.fecha_capa
-          ].join(' ');
-          const okTxt = porPalabras
-            ? _agenteCoincidePalabrasEnteras_(hayCampo, texto)
-            : _agenteSinAcentos_(hayCampo).includes(txtNorm);
-          if (!okTxt) continue;
-        }
-        res.push(mapearCapa(c));
+    // Orden de filtro (T-056c Corrección 1): (a) artículo exacto -> (b) palabras enteras -> (c) trozo solo en campos no-artículo
+    let candidatas = activas;
+    if (artNorm) {
+      const artExacto = _agenteBuscarArticuloExacto_(articulo, candidatas);
+      if (artExacto) {
+        candidatas = candidatas.filter(c => _agenteHerrNorm_(c.codigo_articulo) === artExacto);
+      } else {
+        candidatas = candidatas.filter(c => _agenteCoincidePalabrasEnteras_(
+          `${c.codigo_articulo || ''} ${_agenteNombreLegible_(c.codigo_articulo)}`,
+          articulo
+        ));
       }
-      return res;
-    };
-
-    let vivas = filtrarCapas(false);
-    // T-056c (B2): si el filtro de texto no devuelve nada, segunda búsqueda por palabras enteras
-    if (vivas.length === 0 && (artNorm || txtNorm)) {
-      vivas = filtrarCapas(true);
     }
+
+    if (txtNorm) {
+      const artExactoTxt = _agenteBuscarArticuloExacto_(texto, candidatas);
+      if (artExactoTxt) {
+        candidatas = candidatas.filter(c => _agenteHerrNorm_(c.codigo_articulo) === artExactoTxt);
+      } else {
+        const porPalabras = candidatas.filter(c => _agenteCoincidePalabrasEnteras_([
+          c.id_capa, c.codigo_articulo, _agenteNombreLegible_(c.codigo_articulo),
+          c.codigo_envase, _agenteNombreLegible_(c.codigo_envase),
+          c.proveedor, c.partida, c.documento_ref, c.fecha_capa
+        ].join(' '), texto));
+        if (porPalabras.length > 0) {
+          candidatas = porPalabras;
+        } else {
+          candidatas = candidatas.filter(c => _agenteSinAcentos_([
+            c.id_capa, c.codigo_envase, _agenteNombreLegible_(c.codigo_envase),
+            c.proveedor, c.partida, c.documento_ref, c.fecha_capa
+          ].join(' ')).includes(txtNorm));
+        }
+      }
+    }
+
+    const vivas = candidatas.map(mapearCapa);
 
     vivas.sort((a, b) => {
       if (a.fecha !== b.fecha) return a.fecha < b.fecha ? -1 : 1;
@@ -896,69 +921,114 @@ class HerramientasAgente {
       const clave = String((el && el.id) || '').trim();
       if (clave && movPorId.has(clave)) return [movPorId.get(clave)];
       if (clave && movsPorDoc.has(clave)) return movsPorDoc.get(clave);
+      if (clave && movsPorDoc.has('REPROCESO:' + clave)) return movsPorDoc.get('REPROCESO:' + clave);
       return [];
     };
 
     const textoLimpio = typeof texto === 'string' ? texto.trim() : '';
-    const textoNorm = _agenteSinAcentos_(textoLimpio);
+    const textoNorm = _agenteNormTextoPlano_(textoLimpio);
     const tipoLimpio = typeof tipo === 'string' ? tipo.trim() : '';
 
-    // Primero consultamos OperacionesService (sin texto si el texto podría ser un código de motivo no indexado)
-    let res = this._operaciones_().listarMovimientos({
-      texto: textoLimpio || undefined,
+    const textoDeMov = (m) => {
+      const mot = String(m.motivo_ajuste || '').trim();
+      return [
+        m.codigo_articulo || '', _agenteNombreLegible_(m.codigo_articulo),
+        m.codigo_envase || '', _agenteNombreLegible_(m.codigo_envase),
+        m.entidad_nombre || '', m.id_documento_ref || '',
+        mot, mot ? _agenteMotivoLegible_(mot) : '',
+        m.usuario || '', m.observaciones || ''
+      ].join(' ');
+    };
+    const textoNoArticuloMov = (m) => {
+      const mot = String(m.motivo_ajuste || '').trim();
+      return [
+        m.entidad_nombre || '', m.id_documento_ref || '',
+        mot, mot ? _agenteMotivoLegible_(mot) : '',
+        m.usuario || '', m.observaciones || ''
+      ].join(' ');
+    };
+
+    // Resolver modo de filtro (a) exacto -> (b) palabras enteras -> (c) trozo solo en cliente/doc/motivo (T-056c Corrección 1)
+    const confirmados = rawMovs.filter(m => m && String(m.estado || '').trim().toUpperCase() === 'CONFIRMADO');
+    let modoFiltro = 'NINGUNO';
+    let articuloExacto = '';
+    if (textoNorm) {
+      articuloExacto = _agenteBuscarArticuloExacto_(textoLimpio, confirmados);
+      if (!articuloExacto) {
+        const capas = _agenteLeerSeguro_(() => this.repo.getCapasFifo());
+        articuloExacto = _agenteBuscarArticuloExacto_(textoLimpio, capas);
+      }
+      if (articuloExacto) {
+        modoFiltro = 'EXACTO';
+      } else if (confirmados.some(m => _agenteCoincidePalabrasEnteras_(textoDeMov(m), textoLimpio))) {
+        modoFiltro = 'PALABRAS';
+      } else {
+        modoFiltro = 'TROZO_NO_ARTICULO';
+      }
+    }
+
+    const coincideRaw = (m) => {
+      if (!m) return false;
+      if (modoFiltro === 'NINGUNO') return true;
+      if (modoFiltro === 'EXACTO') return _agenteHerrNorm_(m.codigo_articulo) === articuloExacto;
+      if (modoFiltro === 'PALABRAS') return _agenteCoincidePalabrasEnteras_(textoDeMov(m), textoLimpio);
+      return _agenteSinAcentos_(textoNoArticuloMov(m)).includes(textoNorm);
+    };
+
+    // Consultamos OperacionesService y volvemos a filtrar su resultado con la regla (a) -> (b) -> (c), sin tocar OperacionesService
+    const res = this._operaciones_().listarMovimientos({
       tipo: tipoLimpio || undefined,
       desde: pDesde.fecha || undefined,
       hasta: pHasta.fecha || undefined,
-      limite: 50
+      limite: textoNorm ? 250 : 50
     });
 
-    let elementos = [];
+    const elementosBrutos = [];
     for (const g of (Array.isArray(res && res.grupos) ? res.grupos : [])) {
       for (const el of (Array.isArray(g && g.elementos) ? g.elementos : [])) {
-        elementos.push(el);
+        elementosBrutos.push(el);
       }
     }
 
-    // Si el filtro texto no devolvió nada, probamos por motivo crudo o búsqueda por palabras enteras (T-056c B2).
-    if (textoNorm && elementos.length === 0) {
-      const amplio = this._operaciones_().listarMovimientos({
-        tipo: tipoLimpio || undefined,
-        desde: pDesde.fecha || undefined,
-        hasta: pHasta.fecha || undefined,
-        limite: 250
-      });
-      const candidatos = [];
-      for (const g of (Array.isArray(amplio && amplio.grupos) ? amplio.grupos : [])) {
-        for (const el of (Array.isArray(g && g.elementos) ? g.elementos : [])) {
-          const raws = rawRelacionados(el);
-          const partes = [el.nombre, el.texto, el.detalle, el.documento, el.usuario];
-          for (const raw of raws) {
-            const motivoRaw = String(raw.motivo_ajuste || '').trim();
-            partes.push(
-              raw.codigo_articulo || '', _agenteNombreLegible_(raw.codigo_articulo),
-              raw.codigo_envase || '', _agenteNombreLegible_(raw.codigo_envase),
-              motivoRaw, _agenteMotivoLegible_(motivoRaw),
-              raw.entidad_nombre || '', raw.observaciones || ''
-            );
-          }
-          const hayCrudo = partes.join(' ');
-          if (_agenteSinAcentos_(hayCrudo).includes(textoNorm) || _agenteCoincidePalabrasEnteras_(hayCrudo, textoLimpio)) {
-            candidatos.push(el);
-          }
+    const elementosFiltrados = [];
+    for (const el of elementosBrutos) {
+      const raws = rawRelacionados(el);
+      if (modoFiltro === 'NINGUNO') {
+        elementosFiltrados.push({ el, raws });
+        continue;
+      }
+      if (raws.length > 0) {
+        const coincidentes = raws.filter(coincideRaw);
+        if (coincidentes.length > 0) {
+          elementosFiltrados.push({ el, raws: coincidentes });
+        }
+      } else if (modoFiltro === 'PALABRAS') {
+        const hayEl = [el.nombre, el.texto, el.detalle, el.documento, el.usuario].join(' ');
+        if (_agenteCoincidePalabrasEnteras_(hayEl, textoLimpio)) {
+          elementosFiltrados.push({ el, raws: [] });
+        }
+      } else if (modoFiltro === 'TROZO_NO_ARTICULO') {
+        const hayNoArt = [el.documento, el.usuario].join(' ');
+        if (_agenteSinAcentos_(hayNoArt).includes(textoNorm)) {
+          elementosFiltrados.push({ el, raws: [] });
         }
       }
-      elementos = candidatos.slice(0, 50);
-      res = { total: candidatos.length };
     }
 
-    const lista = elementos.slice(0, 50).map(el => {
-      const raws = rawRelacionados(el);
+    const lista = elementosFiltrados.slice(0, 50).map(({ el, raws }) => {
       const raw = raws[0] || null;
       const motivoRaw = raw ? String(raw.motivo_ajuste || '').trim().toUpperCase() : '';
       const entidad = raw ? String(raw.entidad_nombre || '').trim() : '';
       const articulosUnicos = Array.from(new Set(raws.map(r => String(r.codigo_articulo || '').trim()).filter(Boolean)));
       const articuloStr = articulosUnicos.join(', ');
       const articuloLeg = articulosUnicos.map(a => _agenteNombreLegible_(a)).filter(Boolean).join(', ');
+      let cajasElem = Number(el.cajas || 0);
+      if (modoFiltro !== 'NINGUNO' && raws.length > 0 && raws.length < rawRelacionados(el).length) {
+        cajasElem = raws.reduce((acc, r) => {
+          const s = Number(r.signo) || (String(r.tipo_movimiento || '').toUpperCase() === 'ENTRADA' ? 1 : -1);
+          return acc + (s * Math.abs(Number(r.cajas || 0)));
+        }, 0);
+      }
       return {
         id: el.id || '',
         fecha: el.fecha_negocio || '',
@@ -966,7 +1036,7 @@ class HerramientasAgente {
         nombre: el.nombre || el.texto || '',
         articulo: articuloStr,
         articulo_legible: articuloLeg,
-        cajas: Number(el.cajas || 0),
+        cajas: cajasElem,
         documento: el.documento || '',
         entidad: entidad || '',
         usuario: el.usuario || '',
@@ -977,9 +1047,13 @@ class HerramientasAgente {
     });
 
     const filtroRef = [textoLimpio, tipoLimpio, pDesde.fecha, pHasta.fecha].filter(Boolean).join(' ') || 'todos';
-    const totales = this._calcularTotalesMovimientos_(rawMovs, movPorId, textoLimpio, tipoLimpio, pDesde.fecha, pHasta.fecha);
+    const totales = this._calcularTotalesMovimientos_(rawMovs, movPorId, textoLimpio, tipoLimpio, pDesde.fecha, pHasta.fecha, {
+      modoFiltro,
+      articuloExacto,
+      coincideRaw
+    });
     return {
-      total: Math.max(Number(res && res.total !== undefined ? res.total : lista.length), totales.total_movimientos),
+      total: Math.max(elementosFiltrados.length, totales.total_movimientos),
       mostrados: lista.length,
       movimientos: lista,
       totales,
@@ -993,7 +1067,7 @@ class HerramientasAgente {
    * recorte a 50). Si el filtro corresponde a un único artículo, añade saldo_inicial y saldo_final (T-056c B3).
    * @private
    */
-  _calcularTotalesMovimientos_(rawMovs, movPorId, textoLimpio, tipoLimpio, fechaDesde, fechaHasta) {
+  _calcularTotalesMovimientos_(rawMovs, movPorId, textoLimpio, tipoLimpio, fechaDesde, fechaHasta, filtroCtx) {
     const docs = _agenteLeerSeguro_(() => this.repo.getDocumentos());
     const diaCargaPorDoc = new Map();
     for (const d of docs) {
@@ -1058,25 +1132,39 @@ class HerramientasAgente {
       m && String(m.estado || '').trim().toUpperCase() === 'CONFIRMADO'
     ));
 
-    const textoNorm = _agenteSinAcentos_(textoLimpio);
+    const textoNorm = _agenteNormTextoPlano_(textoLimpio);
     const tipoBucket = normalizarTipoFiltro(tipoLimpio);
-
-    const textoDeMov = (m) => {
-      const mot = String(m.motivo_ajuste || '').trim();
-      return [
-        m.codigo_articulo || '', _agenteNombreLegible_(m.codigo_articulo),
-        m.codigo_envase || '', _agenteNombreLegible_(m.codigo_envase),
-        m.entidad_nombre || '', m.id_documento_ref || '',
-        mot, mot ? _agenteMotivoLegible_(mot) : '',
-        m.usuario || '', m.observaciones || ''
-      ].join(' ');
-    };
+    const ctx = filtroCtx && typeof filtroCtx === 'object' ? filtroCtx : null;
+    const articuloExacto = ctx && ctx.articuloExacto ? ctx.articuloExacto : '';
 
     let filtradosTexto = confirmados;
-    if (textoNorm) {
-      filtradosTexto = confirmados.filter(m => _agenteSinAcentos_(textoDeMov(m)).includes(textoNorm));
-      if (filtradosTexto.length === 0) {
-        filtradosTexto = confirmados.filter(m => _agenteCoincidePalabrasEnteras_(textoDeMov(m), textoLimpio));
+    if (ctx && typeof ctx.coincideRaw === 'function') {
+      filtradosTexto = confirmados.filter(ctx.coincideRaw);
+    } else if (textoNorm) {
+      const artEx = _agenteBuscarArticuloExacto_(textoLimpio, confirmados);
+      if (artEx) {
+        filtradosTexto = confirmados.filter(m => _agenteHerrNorm_(m.codigo_articulo) === artEx);
+      } else {
+        const textoDeMov = (m) => {
+          const mot = String(m.motivo_ajuste || '').trim();
+          return [
+            m.codigo_articulo || '', _agenteNombreLegible_(m.codigo_articulo),
+            m.codigo_envase || '', _agenteNombreLegible_(m.codigo_envase),
+            m.entidad_nombre || '', m.id_documento_ref || '',
+            mot, mot ? _agenteMotivoLegible_(mot) : '',
+            m.usuario || '', m.observaciones || ''
+          ].join(' ');
+        };
+        const porPalabras = confirmados.filter(m => _agenteCoincidePalabrasEnteras_(textoDeMov(m), textoLimpio));
+        if (porPalabras.length > 0) {
+          filtradosTexto = porPalabras;
+        } else {
+          filtradosTexto = confirmados.filter(m => {
+            const mot = String(m.motivo_ajuste || '').trim();
+            const noArt = [m.entidad_nombre || '', m.id_documento_ref || '', mot, mot ? _agenteMotivoLegible_(mot) : '', m.usuario || '', m.observaciones || ''].join(' ');
+            return _agenteSinAcentos_(noArt).includes(textoNorm);
+          });
+        }
       }
     }
 
@@ -1125,10 +1213,10 @@ class HerramientasAgente {
       por_dia: porDia
     };
 
-    // Si el filtro corresponde a un único artículo, añadir saldo al principio y al final del periodo
-    const articulosUnicos = Array.from(new Set(
-      filtradosTexto.map(m => _agenteHerrNorm_(m.codigo_articulo)).filter(Boolean)
-    ));
+    // Si el filtro corresponde a un único artículo (o caso (a) artículo exacto), añadir saldo al principio y al final del periodo
+    const articulosUnicos = articuloExacto
+      ? [articuloExacto]
+      : Array.from(new Set(filtradosTexto.map(m => _agenteHerrNorm_(m.codigo_articulo)).filter(Boolean)));
     if (articulosUnicos.length === 1) {
       const artUnico = articulosUnicos[0];
       let saldoInicial = 0;

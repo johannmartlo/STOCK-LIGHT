@@ -29,6 +29,15 @@ Primera pregunta real al asistente (02/12, 16:04): contestó bien (117 cajas de 
 - **Fechas:** `desde` y `hasta` aceptan también `dd/mm` sin año (se entiende el año en curso, y el anterior si la fecha quedaría en el futuro).
 - **Aceptación nueva (2b):** con datos inventados, `movimientos({ texto: 'variedad-x gg', desde: '30/11' })` devuelve los movimientos del artículo «… I GG» desde esa fecha. Un modelo simulado que primero recibe vacío de `movimientos`, llama a `buscar` y repite con el nombre exacto, obtiene los movimientos.
 
+### B3. Totales calculados en el servidor en `movimientos` y reglas de cálculo (añadido a las 16:40)
+- En una pregunta real, el asistente dijo que el 30/11 salieron 877 cajas de Moresco GG cuando fueron 225.
+- **`movimientos`:** añade un bloque `totales` calculado en el servidor, por día y por tipo (entradas, salidas, ajustes y cambios), con las cajas con su signo. Debe cubrir todo el periodo, aunque la lista se recorte a 50. Si el filtro es de un solo artículo, incluye también el saldo al principio y al final del periodo.
+- **`PROMPT_SISTEMA_`:** añade las tres reglas: no sumar ni restar por su cuenta, cada pregunta es independiente y una salida mayor que la entrada del día es normal por el FIFO.
+- **Aceptación nueva (2c):**
+  - con más de 50 movimientos, los totales cuadran con la suma directa sobre `MOVIMIENTOS` por día y tipo;
+  - el saldo final coincide con `CAPAS_FIFO`;
+  - el prompt contiene las tres reglas.
+
 ### C. Fuentes legibles (`src/agente/AgenteService.js` y `src/ui/comun.html`)
 - Después de la conversación, el servidor añade a cada fuente una `etiqueta` legible, consultando las hojas (solo lectura):
 
