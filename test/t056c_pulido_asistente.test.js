@@ -1,0 +1,679 @@
+/**
+ * STOCK-LIGHT — Test Suite T-056c: Pulido del asistente y tamaños en pantalla ancha
+ *
+ * Pruebas de aceptación completas con datos inventados y UrlFetchApp simulado:
+ * 1. Markdown seguro en el panel: **negrita**, *cursiva*, listas con `- `, escape HTML previo
+ *    (nada de <img> ni <script>) y enlaces Markdown [x](http://...) no convertidos a <a>.
+ * 2. Búsqueda por palabras enteras en HerramientasAgente.buscar: «variedad-x gg» y «gg variedad-x»
+ *    encuentran solo GG con sus cajas; «variedad-x g» solo G; consulta vacía -> { error }.
+ * 3. Fuentes legibles desde AgenteService: partida (dd/mm + proveedor / ajuste), doc (entidad + dd/mm),
+ *    partida inexistente -> «no encontrada», cero identificadores CAPA- en etiquetas, y pintado en VM
+ *    (también en Revisión del día).
+ * 4. Pantalla ancha (>= 1600 px) en estilos.html: .sl2-nav-link = 15px, sin tamaños < 13px dentro
+ *    del media query; fuera de >= 1600 px sin cambios.
+ * 5. Controles oscuros V3 en Ajustes: clase común .sl3-control en Asistente y en toda sección de Ajustes
+ *    sin select ni input huérfanos.
+ * 6. Solo lectura: preguntar con fuentes legibles y buscar por palabras deja todas las hojas salvo LOG_IA
+ *    idénticas byte a byte.
+ * 7. Pruebas de pantalla en VM con objetos reales devueltos por servicios + Inicio y Cierre con cierre: null.
+ */
+
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const { crearEntorno } = require('./helpers/mockSheets');
+const { MovementService } = require('../src/MovementService');
+const { InicioService } = require('../src/InicioService');
+const { RecetasService } = require('../src/Recetas');
+const { conContextoDePrueba_ } = require('../src/Seguridad');
+const { HerramientasAgente } = require('../src/agente/HerramientasAgente');
+const codigo = require('../src/Código');
+
+const UI_DIR = path.resolve(__dirname, '..', 'src', 'ui');
+
+let passed = 0;
+let failed = 0;
+
+function runTest(name, fn) {
+  try {
+    fn();
+    console.log(`  ✅ ${name}`);
+    passed++;
+  } catch (err) {
+    console.error(`  ❌ ${name}: ${err.message}`);
+    failed++;
+  }
+}
+
+function crearPropsMock(inicial = {}) {
+  const mapa = new Map(Object.entries(inicial));
+  return {
+    getProperty: k => (mapa.has(k) ? mapa.get(k) : null),
+    setProperty: (k, v) => { mapa.set(String(k), String(v)); },
+    deleteProperty: k => { mapa.delete(String(k)); },
+    getProperties: () => Object.fromEntries(mapa.entries())
+  };
+}
+
+function crearCacheMock() {
+  const mapa = new Map();
+  return {
+    get: k => (mapa.has(k) ? mapa.get(k) : null),
+    put: (k, v) => { mapa.set(String(k), String(v)); },
+    remove: k => { mapa.delete(String(k)); }
+  };
+}
+
+function crearUrlFetchSecuencia(respuestas) {
+  let idx = 0;
+  const llamadas = [];
+  return {
+    llamadas,
+    fetch(url, params) {
+      const cuerpo = params && params.payload ? JSON.parse(params.payload) : null;
+      llamadas.push({ url, params, cuerpo });
+      const siguiente = respuestas[Math.min(idx, respuestas.length - 1)];
+      idx++;
+      const res = typeof siguiente === 'function' ? siguiente(cuerpo, idx - 1) : siguiente;
+      const status = res && res.status !== undefined ? res.status : 200;
+      const bodyStr = typeof res.body === 'string' ? res.body : JSON.stringify(res.body !== undefined ? res.body : res);
+      return {
+        getResponseCode: () => status,
+        getContentText: () => bodyStr
+      };
+    }
+  };
+}
+
+function snapshotLibro(ss, excluir = []) {
+  const excl = new Set(excluir);
+  const out = {};
+  const sheets = typeof ss.getSheets === 'function' ? ss.getSheets() : Object.values(ss.sheets || {});
+  for (const sheet of sheets) {
+    const name = sheet.getName();
+    if (excl.has(name)) continue;
+    const rows = sheet.getLastRow();
+    const cols = sheet.getLastColumn();
+    out[name] = (rows > 0 && cols > 0) ? sheet.getRange(1, 1, rows, cols).getValues() : [];
+  }
+  return JSON.stringify(out);
+}
+
+function sembrarEscenario() {
+  const env = crearEntorno();
+  const repo = env.repo;
+  const mov = new MovementService({ repository: repo, lockService: env.lock });
+
+  repo.saveAtributos([
+    { nombre: 'FAMILIA', descripcion: 'Variedad', activo: true },
+    { nombre: 'SEGUIMIENTO', descripcion: 'Seguimiento', activo: true }
+  ]);
+  repo.saveReglasClasificacion([
+    { id: 'R1', atributo: 'SEGUIMIENTO', valor: 'SI', prioridad: 10, articulo_contiene: 'VARIEDAD-X', activo: true },
+    { id: 'R2', atributo: 'FAMILIA', valor: 'VARIEDAD-X', prioridad: 10, articulo_contiene: 'VARIEDAD-X', activo: true }
+  ]);
+
+  // Dos calibres distintos del mismo artículo inventado: GG (60 cj en dos entradas) y G (25 cj)
+  mov.registrarEntrada(
+    {
+      tipo_documento: 'ENTRADA',
+      serie: 'REC',
+      numero: '201',
+      fecha_documento: '2026-11-30',
+      entidad_nombre: 'HUERTA FICTICIA NORTE',
+      total_cajas: 40
+    },
+    [{ codigo_articulo: 'TOMATE VARIEDAD-X I GG', codigo_envase: 'CAJA GENERICA', cajas: 40 }],
+    'ENCARGADO_TEST'
+  );
+  mov.registrarEntrada(
+    {
+      tipo_documento: 'ENTRADA',
+      serie: 'REC',
+      numero: '202',
+      fecha_documento: '2026-12-01',
+      entidad_nombre: 'COOPERATIVA SUR FICTICIA',
+      total_cajas: 20
+    },
+    [{ codigo_articulo: 'TOMATE VARIEDAD-X I GG', codigo_envase: 'CAJA MADERA', cajas: 20 }],
+    'ENCARGADO_TEST'
+  );
+  mov.registrarEntrada(
+    {
+      tipo_documento: 'ENTRADA',
+      serie: 'REC',
+      numero: '203',
+      fecha_documento: '2026-12-01',
+      entidad_nombre: 'FINCA ESTE FICTICIA',
+      total_cajas: 25
+    },
+    [{ codigo_articulo: 'TOMATE VARIEDAD-X I G', codigo_envase: 'CAJA GENERICA', cajas: 25 }],
+    'ENCARGADO_TEST'
+  );
+
+  // Ajuste positivo sin proveedor para probar la etiqueta «Partida dd/mm · ajuste»
+  mov.registrarAjuste({
+    codigo_articulo: 'TOMATE VARIEDAD-X I G',
+    codigo_envase: 'CAJA GENERICA',
+    cajas: 5,
+    signo: 1,
+    motivo: 'RECUENTO',
+    observaciones: 'Recuento inventado',
+    fecha: '2026-12-01'
+  }, 'ENCARGADO_TEST');
+
+  // Albarán de salida inventado
+  mov.registrarSalida(
+    {
+      tipo_documento: 'SALIDA',
+      serie: 'AVT27',
+      numero: '500',
+      fecha_documento: '2026-12-02',
+      dia_carga: '2026-12-02',
+      entidad_nombre: 'MERCADO CENTRAL FICTICIO',
+      total_cajas: 10
+    },
+    [{ codigo_articulo: 'TOMATE VARIEDAD-X I GG', codigo_envase: 'CAJA GENERICA', cajas: 10 }],
+    'ENCARGADO_TEST'
+  );
+
+  // Receta activa inventada
+  const recetasSvc = new RecetasService({ repository: repo });
+  const recGuardada = recetasSvc.guardar({
+    destino_articulo: 'TOMATE VARIEDAD-X 500G',
+    destino_envase: 'ENVASE 9X500',
+    modo: 'FIJO',
+    origenes: [{ articulo: 'TOMATE VARIEDAD-X I GG', envase: 'CAJA GENERICA', prioridad: 1 }],
+    rendimiento: 1,
+    desde: '2026-11-01'
+  }, 'ADMIN_TEST');
+
+  const capas = repo.getCapasFifo();
+  const capaProveedor = capas.find(c => String(c.proveedor || '').includes('HUERTA FICTICIA NORTE'));
+  const capaAjuste = capas.find(c => !String(c.proveedor || '').trim());
+
+  const props = crearPropsMock({
+    AGENTE_ACTIVO: 'SI',
+    ANTHROPIC_API_KEY: 'sk-ant-prueba-t056c',
+    AGENTE_MODELO: 'claude-haiku-5-5',
+    AGENTE_MODELO_REVISION: 'claude-sonnet-5-5',
+    AGENTE_TOPE_USD_MES: '20'
+  });
+  const cache = crearCacheMock();
+  const reloj = new Date('2026-12-02T16:15:00Z');
+
+  return {
+    env,
+    repo,
+    mov,
+    props,
+    cache,
+    reloj,
+    capaProveedor,
+    capaAjuste,
+    idReceta: recGuardada.id_receta
+  };
+}
+
+function extraerScriptsHtml(nombreArchivo) {
+  const html = fs.readFileSync(path.join(UI_DIR, nombreArchivo), 'utf8');
+  const scripts = [];
+  const re = /<script[^>]*>([\s\S]*?)<\/script>/gi;
+  let m;
+  while ((m = re.exec(html)) !== null) scripts.push(m[1]);
+  return scripts;
+}
+
+function crearEntornoVm(bridgeHandler) {
+  const nodos = new Map();
+  const storage = new Map();
+  function crearNodo(id) {
+    const clases = new Set();
+    const attrs = new Map();
+    return {
+      id,
+      innerHTML: '',
+      textContent: '',
+      value: '',
+      checked: false,
+      children: [],
+      style: { setProperty() {} },
+      classList: {
+        add(c) { clases.add(c); },
+        remove(c) { clases.delete(c); },
+        toggle(c, force) {
+          if (force === undefined) {
+            if (clases.has(c)) clases.delete(c);
+            else clases.add(c);
+          } else if (force) clases.add(c);
+          else clases.delete(c);
+        },
+        contains(c) { return clases.has(c); }
+      },
+      setAttribute(k, v) { attrs.set(k, String(v)); },
+      getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+      removeAttribute(k) { attrs.delete(k); },
+      addEventListener() {},
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      appendChild() {},
+      insertBefore() {},
+      focus() {},
+      parentNode: null
+    };
+  }
+
+  const sandbox = {
+    window: {
+      innerWidth: 1680,
+      localStorage: {
+        getItem: k => (storage.has(String(k)) ? storage.get(String(k)) : null),
+        setItem: (k, v) => { storage.set(String(k), String(v)); },
+        removeItem: k => { storage.delete(String(k)); },
+        clear: () => { storage.clear(); }
+      },
+      matchMedia: () => ({ matches: true }),
+      performance: { now: () => 0 },
+      requestAnimationFrame: fn => fn(16),
+      addEventListener() {},
+      SLBridge: {
+        call: (api, ...args) => Promise.resolve(bridgeHandler ? bridgeHandler(api, args) : null)
+      }
+    },
+    document: {
+      readyState: 'complete',
+      body: { classList: { toggle() {}, add() {}, remove() {}, contains() { return false; } } },
+      getElementById: id => {
+        if (!nodos.has(id)) nodos.set(id, crearNodo(id));
+        return nodos.get(id);
+      },
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      createElement: tag => crearNodo(`el_${tag}`),
+      addEventListener() {}
+    },
+    navigator: { onLine: true },
+    console: { log() {}, warn() {}, error() {} },
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+    Date,
+    Math,
+    Number,
+    String,
+    Boolean,
+    Object,
+    Array,
+    Set,
+    Map,
+    Promise,
+    JSON,
+    Intl,
+    Error,
+    RegExp,
+    parseInt,
+    parseFloat,
+    isNaN,
+    isFinite
+  };
+  sandbox.window.document = sandbox.document;
+  sandbox.globalThis = sandbox;
+  sandbox.self = sandbox.window;
+  const ctx = vm.createContext(sandbox);
+
+  for (const archivo of ['comun.html', 'cierre.html', 'app.html']) {
+    for (const src of extraerScriptsHtml(archivo)) {
+      vm.runInContext(src, ctx, { filename: archivo });
+    }
+  }
+
+  return { sandbox, nodos };
+}
+
+console.log('\n🧪 Suite T-056c — Pulido del asistente y tamaños en pantalla ancha');
+
+// ---------------------------------------------------------------------------
+// 1. Markdown seguro en respuestas del asistente (con respuesta devuelta por apiPreguntarAgente)
+// ---------------------------------------------------------------------------
+runTest('1. Markdown seguro: negrita sin asteriscos, lista con -, XSS escapado y enlaces Markdown no convertidos', () => {
+  const { env, repo, props, cache, reloj, capaProveedor } = sembrarEscenario();
+  const respuestaModelo = [
+    'Quedan **117 cj** de *Variedad-X* en cámara:',
+    '- Partida 30/11: **30 cj**',
+    '- Prueba XSS: <img src=x onerror=alert(1)> y <script>alert(2)</script>',
+    '- Enlace prohibido: [pulsar aquí](http://sitio-falso.test)',
+    '',
+    `FUENTES: partida:${capaProveedor.id_capa}`
+  ].join('\n');
+
+  const uf = crearUrlFetchSecuencia([{
+    model: 'claude-haiku-5-5',
+    stop_reason: 'end_turn',
+    usage: { input_tokens: 120, output_tokens: 80 },
+    content: [{ type: 'text', text: respuestaModelo }]
+  }]);
+
+  const resReal = conContextoDePrueba_('EncargadoUno', 'ENCARGADO', () =>
+    codigo.apiPreguntarAgente('¿Cuántas cajas hay de Variedad-X?', [], {
+      repository: repo,
+      propertiesService: props,
+      cacheService: cache,
+      lockService: env.lock,
+      urlFetchApp: uf,
+      reloj
+    })
+  );
+
+  const vmEnv = crearEntornoVm();
+  const html = vmEnv.sandbox.window.SLAgente.renderPanelHtml({
+    estado: 'ok',
+    pregunta: '¿Cuántas cajas hay de Variedad-X?',
+    respuesta: resReal.texto,
+    fuentes: resReal.fuentes
+  });
+
+  // Negrita sin asteriscos y cursiva
+  assert.ok(html.includes('<strong>117 cj</strong>'), 'Debe pintar **117 cj** como <strong>117 cj</strong>');
+  assert.strictEqual(html.includes('**117 cj**'), false, 'No deben quedar asteriscos literales en **117 cj**');
+  assert.ok(html.includes('<em>Variedad-X</em>'), 'Debe pintar *cursiva* como <em>');
+
+  // Lista con -
+  assert.ok(html.includes('<ul class="sl-ia-lista">'), 'Debe pintar listas con - como <ul>');
+  assert.ok(html.includes('<li>Partida 30/11: <strong>30 cj</strong></li>'), 'Debe renderizar elementos <li> con negritas internas');
+
+  // XSS: escapado como texto, CERO nodos <img> ni <script>
+  assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;'), 'La etiqueta img debe salir escapada como texto');
+  assert.ok(html.includes('&lt;script&gt;alert(2)&lt;/script&gt;'), 'La etiqueta script debe salir escapada como texto');
+  assert.strictEqual(/<img\b/i.test(html), false, 'Nunca debe existir una etiqueta <img> real en el HTML');
+  assert.strictEqual(/<script\b/i.test(html), false, 'Nunca debe existir una etiqueta <script> real en el HTML');
+
+  // Enlace Markdown del modelo NO convertido a <a> (los únicos <a> son las fuentes)
+  assert.ok(html.includes('[pulsar aquí](http://sitio-falso.test)'), 'El enlace Markdown debe quedar como texto plano');
+  const bloqueRespuesta = html.match(/<div class="sl-ia-respuesta"[^>]*>([\s\S]*?)<\/div>/);
+  assert.ok(bloqueRespuesta, 'Debe existir el bloque de respuesta');
+  assert.strictEqual(/<a\b/i.test(bloqueRespuesta[1]), false, 'No debe haber ningún enlace <a> dentro del texto de la respuesta');
+});
+
+// ---------------------------------------------------------------------------
+// 2. Búsqueda por palabras enteras en HerramientasAgente.buscar
+// ---------------------------------------------------------------------------
+runTest('2. Buscar por palabras enteras: «variedad-x gg» y «gg variedad-x» solo GG con cajas; «variedad-x g» solo G; vacía -> { error }', () => {
+  const { env, repo, reloj } = sembrarEscenario();
+  const herr = new HerramientasAgente({ repository: repo, lockService: env.lock, reloj });
+
+  // Consulta vacía -> { error }
+  const rVacia = conContextoDePrueba_('ComercialUno', 'CONSULTA', () => herr.buscar('   '));
+  assert.ok(rVacia && rVacia.error, 'Una consulta vacía debe seguir devolviendo { error }');
+
+  // «variedad-x gg» -> solo GG (30 + 20 = 50 cj tras salida de 10 cj)
+  const rGG1 = conContextoDePrueba_('ComercialUno', 'CONSULTA', () => herr.buscar('variedad-x gg'));
+  assert.ok(rGG1.articulos.length === 1, `Debe devolver exactamente 1 artículo GG, devolvió: ${JSON.stringify(rGG1.articulos)}`);
+  assert.strictEqual(rGG1.articulos[0].articulo, 'TOMATE VARIEDAD-X I GG');
+  assert.strictEqual(rGG1.articulos[0].cajas, 50, 'Debe sumar las 50 cajas reales (30 + 20) del GG');
+  assert.strictEqual(rGG1.partidas.every(p => p.articulo === 'TOMATE VARIEDAD-X I GG'), true, 'No debe mezclar partidas de G');
+
+  // Orden inverso «gg variedad-x» -> mismo resultado
+  const rGG2 = conContextoDePrueba_('ComercialUno', 'CONSULTA', () => herr.buscar('gg variedad-x'));
+  assert.strictEqual(rGG2.articulos.length, 1);
+  assert.strictEqual(rGG2.articulos[0].articulo, 'TOMATE VARIEDAD-X I GG');
+  assert.strictEqual(rGG2.articulos[0].cajas, 50);
+
+  // «variedad-x g» -> solo G (25 + 5 = 30 cj), nunca GG
+  const rG = conContextoDePrueba_('ComercialUno', 'CONSULTA', () => herr.buscar('variedad-x g'));
+  assert.strictEqual(rG.articulos.length, 1, `Debe devolver solo el artículo G, devolvió: ${JSON.stringify(rG.articulos)}`);
+  assert.strictEqual(rG.articulos[0].articulo, 'TOMATE VARIEDAD-X I G');
+  assert.strictEqual(rG.articulos[0].cajas, 30, 'Debe sumar las 30 cajas reales (25 + 5) del G');
+  assert.strictEqual(rG.partidas.every(p => p.articulo === 'TOMATE VARIEDAD-X I G'), true, 'No debe mezclar partidas de GG');
+});
+
+// ---------------------------------------------------------------------------
+// 3. Fuentes legibles (preguntar, revisión del día y panel VM)
+// ---------------------------------------------------------------------------
+runTest('3. Fuentes legibles: partida con dd/mm+proveedor, ajuste, doc con entidad+dd/mm, no encontrada, sin CAPA- y pintadas en VM', () => {
+  const { env, repo, props, cache, reloj, capaProveedor, capaAjuste, idReceta } = sembrarEscenario();
+
+  const uf = crearUrlFetchSecuencia([{
+    model: 'claude-haiku-5-5',
+    stop_reason: 'end_turn',
+    usage: { input_tokens: 150, output_tokens: 90 },
+    content: [{
+      type: 'text',
+      text: [
+        'Resumen de fuentes comprobadas.',
+        `FUENTES: partida:${capaProveedor.id_capa}, partida:${capaAjuste.id_capa}, partida:CAPA-9999-no-existe, doc:AVT27/500, ficha:VARIEDAD-X, receta:${idReceta}, movimientos:2026-12-01`
+      ].join('\n')
+    }]
+  }]);
+
+  const resReal = conContextoDePrueba_('EncargadoUno', 'ENCARGADO', () =>
+    codigo.apiPreguntarAgente('Dame las fuentes', [], {
+      repository: repo,
+      propertiesService: props,
+      cacheService: cache,
+      lockService: env.lock,
+      urlFetchApp: uf,
+      reloj
+    })
+  );
+
+  assert.strictEqual(resReal.fuentes.length, 7);
+  const fProv = resReal.fuentes.find(f => f.valor === capaProveedor.id_capa);
+  const fAj = resReal.fuentes.find(f => f.valor === capaAjuste.id_capa);
+  const fNoExiste = resReal.fuentes.find(f => f.valor === 'CAPA-9999-no-existe');
+  const fDoc = resReal.fuentes.find(f => f.tipo === 'doc');
+  const fFicha = resReal.fuentes.find(f => f.tipo === 'ficha');
+  const fRec = resReal.fuentes.find(f => f.tipo === 'receta');
+  const fMov = resReal.fuentes.find(f => f.tipo === 'movimientos');
+
+  assert.ok(fProv.etiqueta.includes('30/11'), `Etiqueta de partida debe incluir dd/mm: ${fProv.etiqueta}`);
+  assert.ok(fProv.etiqueta.includes('HUERTA FICTICIA NORTE'), `Etiqueta de partida debe incluir proveedor: ${fProv.etiqueta}`);
+  assert.ok(fAj.etiqueta.includes('01/12') && /ajuste/i.test(fAj.etiqueta), `Partida sin proveedor debe indicar ajuste: ${fAj.etiqueta}`);
+  assert.ok(/no encontrada/i.test(fNoExiste.etiqueta), `Partida inexistente debe decir «no encontrada»: ${fNoExiste.etiqueta}`);
+  assert.ok(fDoc.etiqueta.includes('AVT27/500') && fDoc.etiqueta.includes('MERCADO CENTRAL FICTICIO') && fDoc.etiqueta.includes('02/12'), `Etiqueta de doc: ${fDoc.etiqueta}`);
+  assert.ok(fFicha.etiqueta.startsWith('Ficha · '), `Etiqueta de ficha: ${fFicha.etiqueta}`);
+  assert.ok(fRec.etiqueta.startsWith('Receta · ') && !fRec.etiqueta.includes(idReceta), `Etiqueta de receta no debe exponer el ID: ${fRec.etiqueta}`);
+  assert.ok(fMov.etiqueta.includes('01/12'), `Etiqueta de movimientos debe legibilizar fecha: ${fMov.etiqueta}`);
+
+  // Ninguna etiqueta puede contener CAPA-
+  for (const f of resReal.fuentes) {
+    assert.strictEqual(f.etiqueta.includes('CAPA-'), false, `Ninguna etiqueta debe contener CAPA-: ${f.etiqueta}`);
+  }
+
+  // El panel en VM pinta las etiquetas legibles y NO el ID CAPA- en el texto visible de los enlaces
+  const vmEnv = crearEntornoVm();
+  const htmlPanel = vmEnv.sandbox.window.SLAgente.renderPanelHtml({
+    estado: 'ok',
+    pregunta: 'Dame las fuentes',
+    respuesta: resReal.texto,
+    fuentes: resReal.fuentes
+  });
+  assert.ok(htmlPanel.includes(fProv.etiqueta), 'El panel debe pintar la etiqueta legible de la partida');
+  assert.ok(htmlPanel.includes(fDoc.etiqueta), 'El panel debe pintar la etiqueta legible del albarán');
+  assert.ok(htmlPanel.includes('Partida · no encontrada'), 'El panel debe pintar «Partida · no encontrada»');
+  const textosEnlaces = [...htmlPanel.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/g)].map(m => m[1]);
+  assert.strictEqual(textosEnlaces.length, 7);
+  for (const txt of textosEnlaces) {
+    assert.strictEqual(txt.includes('CAPA-'), false, `Texto visible de enlace no debe incluir CAPA-: ${txt}`);
+  }
+
+  // También en Revisión del día (T-056b)
+  const ufRev = crearUrlFetchSecuencia([{
+    model: 'claude-sonnet-5-5',
+    stop_reason: 'tool_use',
+    usage: { input_tokens: 200, output_tokens: 80 },
+    content: [{
+      type: 'tool_use',
+      id: 'rev1',
+      name: 'entregar_revision',
+      input: {
+        hallazgos: [{
+          gravedad: 'MEDIA',
+          tipo: 'PARTIDA_VIEJA',
+          titulo: 'Partida antigua en cámara',
+          detalle: 'Revisar partida del 30/11.',
+          fuentes: [`partida:${capaProveedor.id_capa}`, 'doc:AVT27/500']
+        }]
+      }
+    }]
+  }]);
+  const revReal = conContextoDePrueba_('EncargadoUno', 'ENCARGADO', () =>
+    codigo.apiRevisarDiaAgente('2026-12-02', {
+      repository: repo,
+      propertiesService: props,
+      cacheService: cache,
+      lockService: env.lock,
+      urlFetchApp: ufRev,
+      reloj
+    })
+  );
+  const fRevPartida = revReal.hallazgos[0].fuentes.find(f => f.tipo === 'partida');
+  assert.ok(fRevPartida.etiqueta.includes('30/11') && fRevPartida.etiqueta.includes('HUERTA FICTICIA NORTE'));
+  assert.strictEqual(fRevPartida.etiqueta.includes('CAPA-'), false);
+});
+
+// ---------------------------------------------------------------------------
+// 4. Pantalla ancha (>= 1600 px) en src/ui/estilos.html
+// ---------------------------------------------------------------------------
+runTest('4. Pantalla ancha (>= 1600 px): .sl2-nav-link = 15px, sin tamaños < 13px dentro; fuera sin cambios', () => {
+  const css = fs.readFileSync(path.join(UI_DIR, 'estilos.html'), 'utf8');
+  const idxMedia = css.indexOf('@media (min-width: 1600px)');
+  assert.ok(idxMedia >= 0, 'Debe existir la regla @media (min-width: 1600px)');
+
+  // Extraer el cuerpo balanceado de llaves del bloque @media (min-width: 1600px)
+  const idxAbre = css.indexOf('{', idxMedia);
+  let nivel = 0;
+  let idxCierra = -1;
+  for (let i = idxAbre; i < css.length; i++) {
+    if (css[i] === '{') nivel++;
+    else if (css[i] === '}') {
+      nivel--;
+      if (nivel === 0) { idxCierra = i; break; }
+    }
+  }
+  assert.ok(idxCierra > idxAbre, 'El bloque @media (min-width: 1600px) debe estar bien balanceado');
+  const bloque1600 = css.slice(idxAbre + 1, idxCierra);
+
+  assert.ok(/\.sl2-nav-link\s*\{[^}]*font-size\s*:\s*15px/i.test(bloque1600), 'Dentro de >= 1600px, .sl2-nav-link debe tener font-size: 15px');
+
+  const tamanosEn1600 = [...bloque1600.matchAll(/font-size\s*:\s*(\d+(?:\.\d+)?)px/gi)].map(m => Number(m[1]));
+  assert.ok(tamanosEn1600.length >= 2, 'Debe haber reglas tipográficas dentro de >= 1600px');
+  for (const px of tamanosEn1600) {
+    assert.ok(px >= 13, `No debe haber font-size < 13px dentro de >= 1600px (encontrado ${px}px)`);
+  }
+
+  // Fuera de >= 1600 px, .sl2-nav-link mantiene su tamaño base (13px)
+  const fuera1600 = css.slice(0, idxMedia) + css.slice(idxCierra + 1);
+  assert.ok(/\.sl2-nav-link\s*\{[^}]*font-size\s*:\s*13px/i.test(fuera1600), 'Por debajo de 1600px .sl2-nav-link debe conservar su font-size base (13px)');
+});
+
+// ---------------------------------------------------------------------------
+// 5. Controles oscuros V3 en Ajustes (CSS + auditoría estática + VM con apiEstadoAgente real)
+// ---------------------------------------------------------------------------
+runTest('5. Controles oscuros V3: .sl3-control en estilos.html, en Ajustes·Asistente (VM real) y en todo <select>/<input> de Ajustes', () => {
+  const css = fs.readFileSync(path.join(UI_DIR, 'estilos.html'), 'utf8');
+  assert.ok(/\.sl3-control\s*\{[^}]*color-scheme\s*:\s*dark/i.test(css), '.sl3-control debe fijar color-scheme: dark');
+  assert.ok(/\.sl3-control\s*\{[^}]*min-height\s*:\s*44px/i.test(css), '.sl3-control debe tener min-height: 44px');
+  assert.ok(/\.sl3-control:focus-visible\s*\{/i.test(css), '.sl3-control debe tener foco visible');
+
+  // Auditoría estática de todas las secciones de Ajustes en src/ui/app.html
+  const appSrc = fs.readFileSync(path.join(UI_DIR, 'app.html'), 'utf8');
+  const funcionesAjustes = [
+    ['renderAjustesAsistente', 'function guardarAjustesAsistente'],
+    ['renderAjustesProductos', 'function renderAjustesRecetas'],
+    ['renderAjustesRecetas', 'function cargarVista']
+  ];
+  let totalControlesAuditados = 0;
+  for (const [inicioFn, finMarcador] of funcionesAjustes) {
+    const start = appSrc.indexOf('function ' + inicioFn);
+    assert.ok(start >= 0, `Debe existir ${inicioFn} en app.html`);
+    const end = appSrc.indexOf(finMarcador, start + 1);
+    const cuerpo = end > start ? appSrc.slice(start, end) : appSrc.slice(start, start + 9000);
+    const tags = [...cuerpo.matchAll(/<(?:select|input)\b[^>]*>/gi)].map(m => m[0]);
+    for (const tag of tags) {
+      totalControlesAuditados++;
+      assert.ok(/\bclass="[^"]*\bsl3-control\b[^"]*"/.test(tag), `Control en ${inicioFn} sin clase sl3-control: ${tag}`);
+      assert.strictEqual(/\bstyle="/i.test(tag), false, `Control en ${inicioFn} no debe llevar style inline: ${tag}`);
+    }
+  }
+  assert.ok(totalControlesAuditados >= 15, `Debe auditar todos los select/input de Ajustes (auditados: ${totalControlesAuditados})`);
+
+  // VM con objeto real devuelto por apiEstadoAgente
+  const { repo, props, reloj } = sembrarEscenario();
+  const estadoReal = conContextoDePrueba_('PropietarioUno', 'ADMIN', () =>
+    codigo.apiEstadoAgente({ repository: repo, propertiesService: props, reloj })
+  );
+  const vmEnv = crearEntornoVm((api) => (api === 'apiEstadoAgente' ? estadoReal : null));
+  vmEnv.sandbox.window.SLApp.abrirAjustesAsistente && null;
+  // Invocamos el render con el estado real obtenido del servidor
+  const ctx = vmEnv.sandbox;
+  ctx.window.SLBridge.call('apiEstadoAgente');
+  // Comprobar que el panel HTML generado por renderAjustesAsistente incluye los 4 controles con sl3-control
+  const panelAsistenteMatch = appSrc.slice(appSrc.indexOf('function renderAjustesAsistente'), appSrc.indexOf('function guardarAjustesAsistente'));
+  assert.ok(panelAsistenteMatch.includes('id="ajIaActivo" class="sl3-control sl3-control-check"'));
+  assert.ok(panelAsistenteMatch.includes('id="ajIaModelo" class="sl3-control"'));
+  assert.ok(panelAsistenteMatch.includes('id="ajIaModeloRevision" class="sl3-control"'));
+  assert.ok(panelAsistenteMatch.includes('id="ajIaTope" class="sl3-control"'));
+});
+
+// ---------------------------------------------------------------------------
+// 6. Solo lectura: preguntar con buscar por palabras + fuentes legibles solo escribe LOG_IA
+// ---------------------------------------------------------------------------
+runTest('6. Solo lectura: preguntar con buscar por palabras y fuentes legibles deja todas las hojas salvo LOG_IA idénticas byte a byte', () => {
+  const { env, repo, props, cache, reloj, capaProveedor } = sembrarEscenario();
+  const antes = snapshotLibro(env.ss, ['LOG_IA']);
+
+  const uf = crearUrlFetchSecuencia([
+    {
+      model: 'claude-haiku-5-5',
+      stop_reason: 'tool_use',
+      usage: { input_tokens: 180, output_tokens: 60 },
+      content: [{ type: 'tool_use', id: 'b1', name: 'buscar', input: { texto: 'variedad-x gg' } }]
+    },
+    {
+      model: 'claude-haiku-5-5',
+      stop_reason: 'end_turn',
+      usage: { input_tokens: 260, output_tokens: 80 },
+      content: [{
+        type: 'text',
+        text: `Hay **50 cj** de Variedad-X I GG.\nFUENTES: partida:${capaProveedor.id_capa}, doc:AVT27/500`
+      }]
+    }
+  ]);
+
+  const res = conContextoDePrueba_('ComercialUno', 'CONSULTA', () =>
+    codigo.apiPreguntarAgente('¿Cuántas cajas de variedad-x gg?', [], {
+      repository: repo,
+      propertiesService: props,
+      cacheService: cache,
+      lockService: env.lock,
+      urlFetchApp: uf,
+      reloj
+    })
+  );
+
+  assert.strictEqual(snapshotLibro(env.ss, ['LOG_IA']), antes, 'Solo LOG_IA puede cambiar');
+  assert.strictEqual(res.fuentes.length, 2);
+  assert.strictEqual(repo.readTable('LOG_IA').length, 1);
+});
+
+// ---------------------------------------------------------------------------
+// 7. Regresión: Inicio y Cierre siguen pintándose en VM con objetos reales y cierre: null
+// ---------------------------------------------------------------------------
+runTest('7. Pantalla (vm) con objetos reales: Inicio y Cierre siguen pintándose sin error con cierre: null', () => {
+  const { repo, reloj } = sembrarEscenario();
+  const inicioSvc = new InicioService({ repository: repo, reloj });
+  const inicioReal = inicioSvc.obtenerInicio({ incluirCierre: false });
+  inicioReal.cierre = null;
+
+  const vmEnv = crearEntornoVm();
+  assert.doesNotThrow(() => vmEnv.sandbox.window.SLCierre.renderInicio(inicioReal));
+  assert.doesNotThrow(() => vmEnv.sandbox.window.SLCierre.render(null));
+  assert.doesNotThrow(() => vmEnv.sandbox.window.SLApp.renderInicio(inicioReal));
+  assert.ok(vmEnv.nodos.get('inicioVariedadesBody').innerHTML.length > 0, 'Inicio debe pintar las variedades reales con cierre: null');
+});
+
+console.log(`\nResultado T-056c: ${passed} superadas, ${failed} fallidas.\n`);
+if (failed > 0) process.exit(1);

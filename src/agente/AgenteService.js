@@ -16,6 +16,7 @@ const AGENTE_SVC_MODS_NODE_ = (typeof module !== 'undefined' && module.exports) 
   repo: require('../Repository'),
   seguridad: require('../Seguridad'),
   fechas: require('../Fechas'),
+  nombres: require('../NombresLegibles'),
   ids: require('../Ids')
 } : null;
 
@@ -194,6 +195,39 @@ function _agenteValidarFechaIso_(fecha, reloj) {
     return { ok: false, error: 'Fecha no válida (usa AAAA-MM-DD).' };
   }
   return { ok: true, fecha: s };
+}
+
+function _agenteSvcNombreLegible_(valor) {
+  const fn = typeof nombreLegible_ === 'function'
+    ? nombreLegible_
+    : (AGENTE_SVC_MODS_NODE_ && AGENTE_SVC_MODS_NODE_.nombres ? AGENTE_SVC_MODS_NODE_.nombres.nombreLegible_ : null);
+  return fn ? fn(valor) : String(valor || '').trim();
+}
+
+function _agenteSvcSinAcentos_(valor) {
+  return String(valor === null || valor === undefined ? '' : valor)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+function _agenteSvcDdMm_(valor) {
+  if (valor === undefined || valor === null || valor === '') return '';
+  let iso = '';
+  if (valor instanceof Date && !isNaN(valor.getTime())) {
+    iso = valor.toISOString().slice(0, 10);
+  } else {
+    const normFn = typeof normalizarFechaNegocio === 'function'
+      ? normalizarFechaNegocio
+      : (AGENTE_SVC_MODS_NODE_ && AGENTE_SVC_MODS_NODE_.fechas ? AGENTE_SVC_MODS_NODE_.fechas.normalizarFechaNegocio : null);
+    if (normFn) {
+      try { iso = String(normFn(valor) || '').trim(); } catch (e) {}
+    }
+    if (!iso) iso = String(valor).trim();
+  }
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}/${m[2]}` : '';
 }
 
 /**
@@ -585,6 +619,126 @@ class AgenteService {
   }
 
   /**
+   * Enriquece una lista de fuentes con etiquetas legibles consultando las hojas en modo solo lectura (T-056c).
+   * Nunca deja identificadores internos (CAPA-, REC-…) en la etiqueta visible.
+   *
+   * @param {Array<Object|string>} fuentes
+   * @param {Object} [cacheHojas]
+   * @returns {Array<Object>}
+   */
+  _enriquecerFuentes_(fuentes, cacheHojas) {
+    const lista = Array.isArray(fuentes) ? fuentes : [];
+    if (lista.length === 0) return [];
+    const ctx = cacheHojas || {};
+    const leerCapas = () => {
+      if (!ctx.capas) {
+        try { ctx.capas = typeof this.repo.getCapasFifo === 'function' ? (this.repo.getCapasFifo() || []) : []; }
+        catch (e) { ctx.capas = []; }
+      }
+      return ctx.capas;
+    };
+    const leerDocs = () => {
+      if (!ctx.docs) {
+        try { ctx.docs = typeof this.repo.getDocumentos === 'function' ? (this.repo.getDocumentos() || []) : []; }
+        catch (e) { ctx.docs = []; }
+      }
+      return ctx.docs;
+    };
+    const leerRecetas = () => {
+      if (!ctx.recetas) {
+        try {
+          const ss = this.repo.getSpreadsheet();
+          ctx.recetas = (ss && ss.getSheetByName('RECETAS')) ? (this.repo.readTable('RECETAS') || []) : [];
+        } catch (e) {
+          ctx.recetas = [];
+        }
+      }
+      return ctx.recetas;
+    };
+
+    const parsearFn = typeof parsearFuenteReferencia_ === 'function'
+      ? parsearFuenteReferencia_
+      : (AGENTE_SVC_MODS_NODE_ && AGENTE_SVC_MODS_NODE_.nucleo ? AGENTE_SVC_MODS_NODE_.nucleo.parsearFuenteReferencia_ : null);
+
+    return lista.map(raw => {
+      const f = (raw && typeof raw === 'object' && raw.tipo && raw.valor)
+        ? Object.assign({}, raw)
+        : (parsearFn ? parsearFn(raw) : null);
+      if (!f || !f.tipo) return raw;
+
+      const tipo = String(f.tipo || '').trim().toLowerCase();
+      const valor = String(f.valor || '').trim();
+      const referencia = String(f.referencia || `${tipo}:${valor}`);
+      let etiqueta = '';
+
+      if (tipo === 'partida') {
+        const capa = leerCapas().find(c => c && String(c.id_capa || '').trim() === valor) || null;
+        if (!capa) {
+          etiqueta = 'Partida · no encontrada';
+        } else {
+          const ddmm = _agenteSvcDdMm_(capa.fecha_capa);
+          const prov = String(capa.proveedor || '').trim();
+          const artLeg = _agenteSvcNombreLegible_(capa.codigo_articulo);
+          const cabeza = ddmm ? `Partida ${ddmm}` : 'Partida';
+          if (!prov) {
+            etiqueta = `${cabeza} · ajuste`;
+          } else {
+            etiqueta = [cabeza, prov, artLeg].filter(Boolean).join(' · ');
+          }
+        }
+      } else if (tipo === 'doc') {
+        const partes = valor.split('/');
+        const sBusq = _agenteSvcSinAcentos_(partes[0] || '');
+        const nBusq = _agenteSvcSinAcentos_(partes.slice(1).join('/'));
+        const nNum = Number(nBusq);
+        const doc = (sBusq && nBusq)
+          ? (leerDocs().find(d => {
+            if (!d || _agenteSvcSinAcentos_(d.serie) !== sBusq) return false;
+            const vStr = _agenteSvcSinAcentos_(d.numero);
+            if (vStr === nBusq) return true;
+            const vNum = Number(String(d.numero || '').trim());
+            return Number.isFinite(nNum) && Number.isFinite(vNum) && String(d.numero || '').trim() !== '' && vNum === nNum;
+          }) || null)
+          : null;
+        if (!doc) {
+          etiqueta = 'Albarán · no encontrado';
+        } else {
+          const refDoc = `${String(doc.serie || '').trim()}/${String(doc.numero || '').trim()}`;
+          const ent = String(doc.entidad_nombre || '').trim();
+          const ddmm = _agenteSvcDdMm_(doc.fecha_documento || doc.dia_carga);
+          etiqueta = [`Albarán ${refDoc}`, ent, ddmm].filter(Boolean).join(' · ');
+        }
+      } else if (tipo === 'ficha') {
+        const varLeg = _agenteSvcNombreLegible_(valor) || valor;
+        etiqueta = varLeg ? `Ficha · ${varLeg}` : 'Ficha';
+      } else if (tipo === 'movimientos') {
+        if (!valor || _agenteSvcSinAcentos_(valor) === 'todos') {
+          etiqueta = 'Movimientos · todos';
+        } else {
+          const filtroLeg = valor
+            .replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, '$3/$2')
+            .trim();
+          etiqueta = `Movimientos · ${filtroLeg}`;
+        }
+      } else if (tipo === 'receta') {
+        const rec = leerRecetas().find(r => r && String(r.id_receta || '').trim() === valor) || null;
+        if (!rec) {
+          etiqueta = 'Receta · no encontrada';
+        } else {
+          const destLeg = [_agenteSvcNombreLegible_(rec.destino_articulo), _agenteSvcNombreLegible_(rec.destino_envase)]
+            .filter(Boolean)
+            .join(' · ');
+          etiqueta = destLeg ? `Receta · ${destLeg}` : 'Receta · sin destino';
+        }
+      } else {
+        etiqueta = String(f.etiqueta || tipo);
+      }
+
+      return { tipo, valor, referencia, etiqueta };
+    });
+  }
+
+  /**
    * Estado del asistente para Ajustes (solo propietario / ADMIN).
    * Nunca devuelve la clave de la API.
    */
@@ -791,7 +945,7 @@ class AgenteService {
 
       const salida = {
         texto: textoSeguro,
-        fuentes: Array.isArray(resConv.fuentes) ? resConv.fuentes : [],
+        fuentes: this._enriquecerFuentes_(Array.isArray(resConv.fuentes) ? resConv.fuentes : []),
         herramientas_usadas: Array.isArray(resConv.herramientas_usadas) ? resConv.herramientas_usadas : [],
         vueltas: Number(resConv.vueltas || 0),
         coste_usd: costeUsd,
@@ -1006,10 +1160,12 @@ class AgenteService {
         descartados = val.descartados;
       }
 
+      const cacheFuentesRev = {};
       const hallazgosSeguros = hallazgos.map(h => {
         const copia = Object.assign({}, h, {
           titulo: _agenteSanitizarSinClave_(h.titulo, cfg._apiKey),
-          detalle: _agenteSanitizarSinClave_(h.detalle, cfg._apiKey)
+          detalle: _agenteSanitizarSinClave_(h.detalle, cfg._apiKey),
+          fuentes: this._enriquecerFuentes_(Array.isArray(h.fuentes) ? h.fuentes : [], cacheFuentesRev)
         });
         if (copia.orden_sugerida) {
           copia.orden_sugerida = _agenteSanitizarSinClave_(copia.orden_sugerida, cfg._apiKey);
@@ -1157,13 +1313,19 @@ class AgenteService {
     } catch (e) {
       hallazgos = [];
     }
+    const cacheFuentesObt = {};
+    const hallazgosLegibles = hallazgos.map(h => (
+      h && typeof h === 'object'
+        ? Object.assign({}, h, { fuentes: this._enriquecerFuentes_(Array.isArray(h.fuentes) ? h.fuentes : [], cacheFuentesObt) })
+        : h
+    ));
 
     return {
       fecha: fechaObjetivo,
       fecha_hora: String(ultima.fecha_hora || ''),
       usuario: String(ultima.usuario || ''),
       modelo: String(ultima.modelo || ''),
-      hallazgos,
+      hallazgos: hallazgosLegibles,
       descartados: Number(ultima.descartados || 0),
       coste_usd: Number(ultima.coste_usd || 0),
       error: String(ultima.error || ''),

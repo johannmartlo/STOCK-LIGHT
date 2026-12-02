@@ -1030,29 +1030,29 @@
 
       panel.innerHTML =
         avisoClave +
-        '<div style="display:flex;flex-direction:column;gap:14px;border-top:1px solid var(--sl-line);padding-top:14px">' +
-          '<label style="display:flex;align-items:center;justify-content:space-between;min-height:44px;cursor:pointer;gap:12px">' +
+        '<div class="sl3-aj-stack">' +
+          '<label class="sl3-aj-toggle">' +
             '<span><b>Activar asistente</b><br><span class="sl3-muted">Permite preguntar desde el buscador, revisar el día y preparar órdenes con confirmación.</span></span>' +
-            '<input type="checkbox" id="ajIaActivo"' + (activo ? ' checked' : '') + ' style="width:22px;height:22px">' +
+            '<input type="checkbox" id="ajIaActivo" class="sl3-control sl3-control-check"' + (activo ? ' checked' : '') + '>' +
           '</label>' +
-          '<div style="display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--sl-line);padding-top:12px">' +
+          '<div class="sl3-aj-field">' +
             '<label for="ajIaModelo"><b>Modelo</b></label>' +
-            '<select id="ajIaModelo" class="sl-input" style="min-height:44px">' + opcionesModelo + '</select>' +
+            '<select id="ajIaModelo" class="sl3-control">' + opcionesModelo + '</select>' +
           '</div>' +
-          '<div style="display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--sl-line);padding-top:12px">' +
+          '<div class="sl3-aj-field">' +
             '<label for="ajIaModeloRevision"><b>Modelo de revisión del día</b></label>' +
-            '<select id="ajIaModeloRevision" class="sl-input" style="min-height:44px">' + opcionesModeloRevision + '</select>' +
+            '<select id="ajIaModeloRevision" class="sl3-control">' + opcionesModeloRevision + '</select>' +
           '</div>' +
-          '<div style="display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--sl-line);padding-top:12px">' +
+          '<div class="sl3-aj-field">' +
             '<label for="ajIaTope"><b>Tope mensual (USD)</b></label>' +
-            '<input type="number" id="ajIaTope" class="sl-input" min="0" step="1" value="' + esc(tope) + '" style="min-height:44px">' +
+            '<input type="number" id="ajIaTope" class="sl3-control" min="0" step="1" value="' + esc(tope) + '">' +
           '</div>' +
-          '<div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--sl-line);padding-top:12px;gap:12px">' +
+          '<div class="sl3-aj-metric">' +
             '<span><b>Gasto del mes</b><br><span class="sl3-muted">' + esc(pluraliza(preguntas, 'pregunta', 'preguntas')) + ' este mes</span></span>' +
             '<span class="sl-mono">$' + esc(gasto.toFixed(2)) + ' / $' + esc(tope.toFixed(2)) + '</span>' +
           '</div>' +
-          '<div style="padding-top:8px">' +
-            '<button type="button" id="btnGuardarAjustesIa" class="sl-btn-primary" style="min-height:44px;padding:0 18px">Guardar cambios</button>' +
+          '<div class="sl3-aj-actions">' +
+            '<button type="button" id="btnGuardarAjustesIa" class="sl-btn-primary sl3-aj-save-btn">Guardar cambios</button>' +
           '</div>' +
         '</div>';
 
@@ -1196,8 +1196,8 @@
           return (
             '<div class="sl3-aj-form" data-aj-fam-form="' + f.index + '">' +
               '<div class="sl3-aj-form-grid">' +
-                '<label class="sl3-alta-field"><span>Nombre de familia</span><input type="text" class="sl3-conf-note" data-fam-nombre value="' + esc(f.grupo) + '" aria-label="Nombre de familia"></label>' +
-                '<label class="sl3-alta-field"><span>Orden</span><input type="number" min="1" step="1" class="sl3-conf-note" data-fam-orden value="' + esc(f.orden) + '" aria-label="Orden de familia"></label>' +
+                '<label class="sl3-alta-field"><span>Nombre de familia</span><input type="text" class="sl3-control sl3-conf-note" data-fam-nombre value="' + esc(f.grupo) + '" aria-label="Nombre de familia"></label>' +
+                '<label class="sl3-alta-field"><span>Orden</span><input type="number" min="1" step="1" class="sl3-control sl3-conf-note" data-fam-orden value="' + esc(f.orden) + '" aria-label="Orden de familia"></label>' +
               '</div>' +
               '<div class="sl3-aj-row-actions">' +
                 '<button type="button" class="sl3-btn sl3-btn-primary sl3-btn-sm" data-fam-guardar="' + f.index + '">Guardar</button>' +
@@ -1224,8 +1224,8 @@
         ? (
           '<div class="sl3-aj-form" id="formNuevaFamiliaAj">' +
             '<div class="sl3-aj-form-grid">' +
-              '<label class="sl3-alta-field"><span>Nombre</span><input type="text" id="inpNuevaFamNombre" class="sl3-conf-note" placeholder="Ej. Tomate Ficticio" aria-label="Nombre de la nueva familia"></label>' +
-              '<label class="sl3-alta-field"><span>Orden</span><input type="number" id="inpNuevaFamOrden" min="1" step="1" class="sl3-conf-note" value="' + ((d.familias || []).length + 1) + '" aria-label="Orden de la nueva familia"></label>' +
+              '<label class="sl3-alta-field"><span>Nombre</span><input type="text" id="inpNuevaFamNombre" class="sl3-control sl3-conf-note" placeholder="Ej. Tomate Ficticio" aria-label="Nombre de la nueva familia"></label>' +
+              '<label class="sl3-alta-field"><span>Orden</span><input type="number" id="inpNuevaFamOrden" min="1" step="1" class="sl3-control sl3-conf-note" value="' + ((d.familias || []).length + 1) + '" aria-label="Orden de la nueva familia"></label>' +
             '</div>' +
             '<div class="sl3-aj-row-actions">' +
               '<button type="button" class="sl3-btn sl3-btn-primary sl3-btn-sm" id="btnGuardarNuevaFamAj">Guardar familia</button>' +
@@ -1243,8 +1243,8 @@
           return (
             '<div class="sl3-aj-form" data-aj-tipo-form="' + idx + '" data-tipo-fam="' + esc(t.familia) + '" data-tipo-ant="' + esc(t.tipo) + '" data-tipo-color="' + esc(t.color || paleta[0]) + '">' +
               '<div class="sl3-aj-form-grid">' +
-                '<label class="sl3-alta-field"><span>Nombre del tipo</span><input type="text" class="sl3-conf-note" data-tipo-nombre value="' + esc(t.tipo) + '" aria-label="Nombre del tipo"></label>' +
-                '<label class="sl3-alta-field"><span>Orden</span><input type="number" min="1" step="1" class="sl3-conf-note" data-tipo-orden value="' + esc(t.orden) + '" aria-label="Orden del tipo"></label>' +
+                '<label class="sl3-alta-field"><span>Nombre del tipo</span><input type="text" class="sl3-control sl3-conf-note" data-tipo-nombre value="' + esc(t.tipo) + '" aria-label="Nombre del tipo"></label>' +
+                '<label class="sl3-alta-field"><span>Orden</span><input type="number" min="1" step="1" class="sl3-control sl3-conf-note" data-tipo-orden value="' + esc(t.orden) + '" aria-label="Orden del tipo"></label>' +
               '</div>' +
               '<div><span class="sl3-muted">Color</span>' + renderSwatches(t.color || paleta[0], 'data-tipo-sw') + '</div>' +
               '<div class="sl3-aj-row-actions">' +
@@ -1274,12 +1274,12 @@
           return (
             '<div class="sl3-aj-form" data-aj-regla-form="' + r.index + '" data-regla-color="' + esc(r.color || paleta[0]) + '">' +
               '<div class="sl3-aj-form-grid">' +
-                '<label class="sl3-alta-field"><span>Familia</span><input type="text" class="sl3-conf-note" data-reg-fam value="' + esc(r.familia) + '" aria-label="Familia de la regla"></label>' +
-                '<label class="sl3-alta-field"><span>Tipo</span><input type="text" class="sl3-conf-note" data-reg-tipo value="' + esc(r.tipo) + '" aria-label="Tipo de la regla"></label>' +
-                '<label class="sl3-alta-field"><span>Etiqueta</span><input type="text" class="sl3-conf-note" data-reg-etq value="' + esc(r.etiqueta) + '" aria-label="Etiqueta de la regla"></label>' +
-                '<label class="sl3-alta-field"><span>Orden</span><input type="number" min="1" step="1" class="sl3-conf-note" data-reg-orden value="' + esc(r.orden) + '" aria-label="Orden de la regla"></label>' +
-                '<label class="sl3-alta-field"><span>Artículo contiene</span><input type="text" class="sl3-conf-note" data-reg-art value="' + esc(r.articulo_contiene) + '" aria-label="Artículo contiene"></label>' +
-                '<label class="sl3-alta-field"><span>Envase contiene</span><input type="text" class="sl3-conf-note" data-reg-env value="' + esc(r.envase_contiene) + '" aria-label="Envase contiene"></label>' +
+                '<label class="sl3-alta-field"><span>Familia</span><input type="text" class="sl3-control sl3-conf-note" data-reg-fam value="' + esc(r.familia) + '" aria-label="Familia de la regla"></label>' +
+                '<label class="sl3-alta-field"><span>Tipo</span><input type="text" class="sl3-control sl3-conf-note" data-reg-tipo value="' + esc(r.tipo) + '" aria-label="Tipo de la regla"></label>' +
+                '<label class="sl3-alta-field"><span>Etiqueta</span><input type="text" class="sl3-control sl3-conf-note" data-reg-etq value="' + esc(r.etiqueta) + '" aria-label="Etiqueta de la regla"></label>' +
+                '<label class="sl3-alta-field"><span>Orden</span><input type="number" min="1" step="1" class="sl3-control sl3-conf-note" data-reg-orden value="' + esc(r.orden) + '" aria-label="Orden de la regla"></label>' +
+                '<label class="sl3-alta-field"><span>Artículo contiene</span><input type="text" class="sl3-control sl3-conf-note" data-reg-art value="' + esc(r.articulo_contiene) + '" aria-label="Artículo contiene"></label>' +
+                '<label class="sl3-alta-field"><span>Envase contiene</span><input type="text" class="sl3-control sl3-conf-note" data-reg-env value="' + esc(r.envase_contiene) + '" aria-label="Envase contiene"></label>' +
               '</div>' +
               '<div><span class="sl3-muted">Color</span>' + renderSwatches(r.color || paleta[0], 'data-reg-sw') + '</div>' +
               '<div class="sl3-aj-row-actions">' +
@@ -1307,12 +1307,12 @@
         ? (
           '<div class="sl3-aj-form" id="formNuevaReglaAj" data-regla-color="' + esc(paleta[0]) + '">' +
             '<div class="sl3-aj-form-grid">' +
-              '<label class="sl3-alta-field"><span>Familia</span><input type="text" class="sl3-conf-note" data-reg-fam placeholder="Familia" aria-label="Familia"></label>' +
-              '<label class="sl3-alta-field"><span>Tipo</span><input type="text" class="sl3-conf-note" data-reg-tipo placeholder="Nombre del tipo" aria-label="Tipo"></label>' +
-              '<label class="sl3-alta-field"><span>Etiqueta en el parte</span><input type="text" class="sl3-conf-note" data-reg-etq placeholder="Etiqueta" aria-label="Etiqueta"></label>' +
-              '<label class="sl3-alta-field"><span>Orden</span><input type="number" min="1" step="1" class="sl3-conf-note" data-reg-orden value="' + ((d.reglas_parte || []).length + 1) + '" aria-label="Orden"></label>' +
-              '<label class="sl3-alta-field"><span>Artículo contiene</span><input type="text" class="sl3-conf-note" data-reg-art placeholder="Texto del artículo" aria-label="Artículo contiene"></label>' +
-              '<label class="sl3-alta-field"><span>Envase contiene (opcional)</span><input type="text" class="sl3-conf-note" data-reg-env placeholder="Opcional" aria-label="Envase contiene"></label>' +
+              '<label class="sl3-alta-field"><span>Familia</span><input type="text" class="sl3-control sl3-conf-note" data-reg-fam placeholder="Familia" aria-label="Familia"></label>' +
+              '<label class="sl3-alta-field"><span>Tipo</span><input type="text" class="sl3-control sl3-conf-note" data-reg-tipo placeholder="Nombre del tipo" aria-label="Tipo"></label>' +
+              '<label class="sl3-alta-field"><span>Etiqueta en el parte</span><input type="text" class="sl3-control sl3-conf-note" data-reg-etq placeholder="Etiqueta" aria-label="Etiqueta"></label>' +
+              '<label class="sl3-alta-field"><span>Orden</span><input type="number" min="1" step="1" class="sl3-control sl3-conf-note" data-reg-orden value="' + ((d.reglas_parte || []).length + 1) + '" aria-label="Orden"></label>' +
+              '<label class="sl3-alta-field"><span>Artículo contiene</span><input type="text" class="sl3-control sl3-conf-note" data-reg-art placeholder="Texto del artículo" aria-label="Artículo contiene"></label>' +
+              '<label class="sl3-alta-field"><span>Envase contiene (opcional)</span><input type="text" class="sl3-control sl3-conf-note" data-reg-env placeholder="Opcional" aria-label="Envase contiene"></label>' +
             '</div>' +
             '<div><span class="sl3-muted">Color</span>' + renderSwatches(paleta[0], 'data-reg-sw') + '</div>' +
             '<div class="sl3-aj-row-actions">' +
@@ -1499,7 +1499,7 @@
           '<div class="sl3-aj-form" id="formNuevaRecetaAj">' +
             '<div class="sl3-receta-q">' +
               '<label class="sl3-receta-q-title" for="selRecetaDestino">1. ¿Qué sale?</label>' +
-              '<select id="selRecetaDestino" class="sl-select-inline" aria-label="Producto que sale">' +
+              '<select id="selRecetaDestino" class="sl3-control sl-select-inline" aria-label="Producto que sale">' +
                 opcionesComboHtml(rf.destino, '') +
               '</select>' +
             '</div>' +
@@ -1508,7 +1508,7 @@
               (rf.origenes || ['']).map(function (origVal, idx) {
                 return (
                   '<div class="sl3-receta-orig-row">' +
-                    '<select class="sl-select-inline" data-rec-orig-idx="' + idx + '" aria-label="Origen ' + (idx + 1) + '">' +
+                    '<select class="sl3-control sl-select-inline" data-rec-orig-idx="' + idx + '" aria-label="Origen ' + (idx + 1) + '">' +
                       opcionesComboHtml(origVal, rf.destino) +
                     '</select>' +
                     ((rf.origenes.length > 1)
@@ -1521,18 +1521,18 @@
             '</div>' +
             '<div class="sl3-receta-q">' +
               '<label class="sl3-receta-q-title" for="inpRecetaRend">3. ¿Cuántas cajas salen de una?</label>' +
-              '<input type="number" id="inpRecetaRend" min="0.01" step="0.01" class="sl3-conf-note" value="' + esc(rf.modo === 'EQUIVALENTE' ? '1' : rf.rendimiento) + '"' + (rf.modo === 'EQUIVALENTE' ? ' disabled' : '') + ' aria-label="Rendimiento cajas de destino por caja de origen">' +
+              '<input type="number" id="inpRecetaRend" min="0.01" step="0.01" class="sl3-control sl3-conf-note" value="' + esc(rf.modo === 'EQUIVALENTE' ? '1' : rf.rendimiento) + '"' + (rf.modo === 'EQUIVALENTE' ? ' disabled' : '') + ' aria-label="Rendimiento cajas de destino por caja de origen">' +
             '</div>' +
             '<div class="sl3-receta-q">' +
               '<div class="sl3-receta-q-title">4. ¿Siempre del mismo origen o te pregunto?</div>' +
-              '<label class="sl3-receta-radio"><input type="radio" name="recModo" value="FIJO"' + (rf.modo === 'FIJO' ? ' checked' : '') + '><span>Siempre del mismo origen (descuenta al importar)</span></label>' +
-              '<label class="sl3-receta-radio"><input type="radio" name="recModo" value="PREGUNTAR"' + (rf.modo === 'PREGUNTAR' ? ' checked' : '') + '><span>Preguntarme en el cierre</span></label>' +
+              '<label class="sl3-receta-radio"><input type="radio" class="sl3-control sl3-control-radio" name="recModo" value="FIJO"' + (rf.modo === 'FIJO' ? ' checked' : '') + '><span>Siempre del mismo origen (descuenta al importar)</span></label>' +
+              '<label class="sl3-receta-radio"><input type="radio" class="sl3-control sl3-control-radio" name="recModo" value="PREGUNTAR"' + (rf.modo === 'PREGUNTAR' ? ' checked' : '') + '><span>Preguntarme en el cierre</span></label>' +
               (permiteEquiv
-                ? '<label class="sl3-receta-radio"><input type="radio" name="recModo" value="EQUIVALENTE"' + (rf.modo === 'EQUIVALENTE' ? ' checked' : '') + '><span>Es el mismo producto en otra caja</span></label>'
+                ? '<label class="sl3-receta-radio"><input type="radio" class="sl3-control sl3-control-radio" name="recModo" value="EQUIVALENTE"' + (rf.modo === 'EQUIVALENTE' ? ' checked' : '') + '><span>Es el mismo producto en otra caja</span></label>'
                 : '') +
             '</div>' +
             '<div class="sl3-aj-form-grid">' +
-              '<label class="sl3-alta-field"><span>Vigente desde</span><input type="date" id="inpRecetaDesde" class="sl3-conf-note" value="' + esc(rf.desde) + '" aria-label="Fecha desde"></label>' +
+              '<label class="sl3-alta-field"><span>Vigente desde</span><input type="date" id="inpRecetaDesde" class="sl3-control sl3-conf-note" value="' + esc(rf.desde) + '" aria-label="Fecha desde"></label>' +
             '</div>' +
             '<div class="sl3-aj-row-actions">' +
               '<button type="button" id="btnGuardarRecetaAj" class="sl3-btn sl3-btn-primary">Guardar receta</button>' +

@@ -503,9 +503,88 @@ class HerramientasAgente {
     const clientes = Array.from(clientesSet).slice(0, 8);
     const proveedores = Array.from(proveedoresSet).slice(0, 8);
 
+    // T-056c (B): si OperacionesService.buscar no devolvió nada, segunda búsqueda por palabras enteras
+    const extraerPalabras = (txt) => _agenteSinAcentos_(txt)
+      .split(/[^a-z0-9/-]+/)
+      .map(w => w.replace(/^[-/]+|[-/]+$/g, ''))
+      .filter(Boolean);
+
+    const articulosMap = new Map();
+    const sumarArticulo = (art, env, cj) => {
+      const clave = String(art || '').trim();
+      if (!clave) return;
+      const actual = articulosMap.get(clave) || {
+        articulo: clave,
+        articulo_legible: _agenteNombreLegible_(clave),
+        cajas: 0,
+        partidas: 0,
+        envases: new Set()
+      };
+      actual.cajas += Number(cj || 0);
+      actual.partidas += 1;
+      if (env) actual.envases.add(_agenteNombreLegible_(env));
+      articulosMap.set(clave, actual);
+    };
+
+    const sinResultadosBase = Number(base.total || 0) === 0 && variedades.length === 0 && partidas.length === 0;
+    if (sinResultadosBase) {
+      const palabrasConsulta = extraerPalabras(consulta);
+      if (palabrasConsulta.length > 0) {
+        const partidasFallback = [];
+        for (const c of capas) {
+          if (!c) continue;
+          const estado = String(c.estado_capa || 'ACTIVA').trim().toUpperCase();
+          const restantes = Number(c.cajas_restantes || 0);
+          if (estado !== 'ACTIVA' || restantes <= 0) continue;
+          const artStr = String(c.codigo_articulo || '').trim();
+          const palabrasArt = new Set(extraerPalabras(`${artStr} ${_agenteNombreLegible_(artStr)}`));
+          if (!palabrasConsulta.every(w => palabrasArt.has(w))) continue;
+          const idCapa = String(c.id_capa || '').trim();
+          partidasFallback.push({
+            id_capa: idCapa,
+            articulo: artStr,
+            articulo_legible: _agenteNombreLegible_(artStr),
+            envase: String(c.codigo_envase || '').trim(),
+            envase_legible: _agenteNombreLegible_(c.codigo_envase),
+            proveedor: String(c.proveedor || '').trim(),
+            fecha: _agenteFechaNorm_(c.fecha_capa),
+            cajas: restantes,
+            referencia: idCapa ? `partida:${idCapa}` : ''
+          });
+        }
+        partidasFallback.sort((a, b) => {
+          if (a.fecha !== b.fecha) return a.fecha < b.fecha ? -1 : 1;
+          return a.id_capa.localeCompare(b.id_capa);
+        });
+        for (const pf of partidasFallback) {
+          partidas.push(pf);
+        }
+      }
+    }
+
+    for (const p of partidas) {
+      sumarArticulo(p.articulo, p.envase, p.cajas);
+    }
+
+    const articulos = Array.from(articulosMap.values())
+      .map(a => ({
+        articulo: a.articulo,
+        articulo_legible: a.articulo_legible,
+        cajas: a.cajas,
+        partidas: a.partidas,
+        envases: Array.from(a.envases)
+      }))
+      .sort((a, b) => b.cajas - a.cajas || a.articulo.localeCompare(b.articulo));
+
+    const totalBase = Math.max(
+      Number(base.total || 0),
+      variedades.length + partidas.length + albaranes.length + cambios.length
+    );
+
     return {
       consulta,
-      total: Number(base.total || 0) + clientes.length + proveedores.length,
+      total: totalBase + clientes.length + proveedores.length,
+      articulos,
       variedades,
       partidas,
       albaranes,

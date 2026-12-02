@@ -486,8 +486,27 @@
     font-size: 15px;
     line-height: 1.6;
     color: var(--sl-text, #EDEDEF);
-    white-space: pre-wrap;
     word-break: break-word;
+  }
+  .sl-ia-parrafo {
+    margin: 0 0 8px;
+  }
+  .sl-ia-parrafo:last-child {
+    margin-bottom: 0;
+  }
+  .sl-ia-lista {
+    margin: 6px 0 8px 20px;
+    padding: 0;
+  }
+  .sl-ia-lista:last-child {
+    margin-bottom: 0;
+  }
+  .sl-ia-lista li {
+    margin-bottom: 4px;
+  }
+  .sl-ia-respuesta strong {
+    font-weight: 600;
+    color: #FFFFFF;
   }
   .sl-ia-estado {
     padding: 12px 0;
@@ -847,6 +866,89 @@
       return '<div class="sl-ia-ordenes" aria-label="Órdenes preparadas">' + bloques + '</div>';
     }
 
+    function aplicarInlineMarkdownSeguroIa(lineaEscapada) {
+      var s = String(lineaEscapada || '');
+      // La entrada YA viene escapada con escIa(); solo se aplican **negrita** y *cursiva*.
+      // Nunca se convierten enlaces [texto](url), imágenes ni etiquetas HTML.
+      s = s.replace(/\*\*([^*\n]+?)\*\*/g, '<strong>$1</strong>');
+      s = s.replace(/(^|[^*])\*([^*\n]+?)\*(?!\*)/g, '$1<em>$2</em>');
+      return s;
+    }
+
+    function renderMarkdownSeguroIa(texto) {
+      var crudo = String(texto === null || texto === undefined ? '' : texto);
+      if (!crudo.trim()) return '';
+      // 1. Escapar TODO el HTML primero.
+      var escapado = escIa(crudo);
+      var lineas = escapado.split(/\r?\n/);
+      var bloques = [];
+      var parrafo = [];
+      var listaTipo = '';
+      var listaItems = [];
+
+      function cerrarParrafo() {
+        if (parrafo.length === 0) return;
+        bloques.push('<p class="sl-ia-parrafo">' + parrafo.join('<br>') + '</p>');
+        parrafo = [];
+      }
+
+      function cerrarLista() {
+        if (!listaTipo || listaItems.length === 0) {
+          listaTipo = '';
+          listaItems = [];
+          return;
+        }
+        bloques.push('<' + listaTipo + ' class="sl-ia-lista">' + listaItems.map(function (it) {
+          return '<li>' + it + '</li>';
+        }).join('') + '</' + listaTipo + '>');
+        listaTipo = '';
+        listaItems = [];
+      }
+
+      for (var i = 0; i < lineas.length; i++) {
+        var linea = lineas[i];
+        var limpia = linea.trim();
+        if (!limpia) {
+          cerrarParrafo();
+          cerrarLista();
+          continue;
+        }
+        var mUl = limpia.match(/^[-•]\s+(.+)$/);
+        if (mUl) {
+          cerrarParrafo();
+          if (listaTipo && listaTipo !== 'ul') cerrarLista();
+          listaTipo = 'ul';
+          listaItems.push(aplicarInlineMarkdownSeguroIa(mUl[1]));
+          continue;
+        }
+        var mOl = limpia.match(/^\d+\.\s+(.+)$/);
+        if (mOl) {
+          cerrarParrafo();
+          if (listaTipo && listaTipo !== 'ol') cerrarLista();
+          listaTipo = 'ol';
+          listaItems.push(aplicarInlineMarkdownSeguroIa(mOl[1]));
+          continue;
+        }
+        cerrarLista();
+        parrafo.push(aplicarInlineMarkdownSeguroIa(limpia));
+      }
+      cerrarParrafo();
+      cerrarLista();
+      return bloques.join('');
+    }
+
+    function etiquetaSeguraFuenteIa(f, tipo, valor, ref) {
+      var etq = (typeof f === 'object' && f && f.etiqueta) ? String(f.etiqueta).trim() : '';
+      if (etq && !/\bCAPA-[a-z0-9-]+/i.test(etq)) return etq;
+      var t = String(tipo || '').toLowerCase();
+      if (t === 'partida') return 'Partida';
+      if (t === 'receta') return 'Receta';
+      if (t === 'doc') return valor ? ('Albarán ' + valor) : 'Albarán';
+      if (t === 'ficha') return valor ? ('Ficha · ' + valor) : 'Ficha';
+      if (t === 'movimientos') return valor ? ('Movimientos · ' + valor) : 'Movimientos';
+      return etq || ref || valor || 'Fuente';
+    }
+
     function renderFuentesHtml(fuentes) {
       var lista = Array.isArray(fuentes) ? fuentes : [];
       if (lista.length === 0) return '';
@@ -854,9 +956,10 @@
         var ref = typeof f === 'string' ? f : String((f && f.referencia) || '');
         var tipo = typeof f === 'object' && f && f.tipo ? String(f.tipo) : (ref.split(':')[0] || '');
         var valor = typeof f === 'object' && f && f.valor ? String(f.valor) : ref.slice(tipo.length + 1);
-        var etiqueta = (typeof f === 'object' && f && f.etiqueta) ? String(f.etiqueta) : (ref || valor);
+        var etiqueta = etiquetaSeguraFuenteIa(f, tipo, valor, ref);
+        var attrTitle = ref ? (' title="' + escIa(ref) + '"') : '';
         return (
-          '<a href="#fuente-' + escIa(idx) + '" class="sl-ia-fuente-link" data-ia-fuente-tipo="' + escIa(tipo) + '" data-ia-fuente-valor="' + escIa(valor) + '" data-ia-fuente-ref="' + escIa(ref) + '">' +
+          '<a href="#fuente-' + escIa(idx) + '" class="sl-ia-fuente-link" data-ia-fuente-tipo="' + escIa(tipo) + '" data-ia-fuente-valor="' + escIa(valor) + '" data-ia-fuente-ref="' + escIa(ref) + '"' + attrTitle + '>' +
           escIa(etiqueta) + ' →' +
           '</a>'
         );
@@ -895,7 +998,7 @@
       } else if (s.estado === 'sin_datos') {
         partes.push('<div class="sl-ia-estado" data-ia-estado="sin_datos">' + escIa(s.respuesta || 'No hay datos disponibles para responder a esa pregunta.') + '</div>');
       } else if (s.respuesta) {
-        partes.push('<div class="sl-ia-respuesta" data-ia-estado="ok">' + escIa(s.respuesta) + '</div>');
+        partes.push('<div class="sl-ia-respuesta" data-ia-estado="ok">' + renderMarkdownSeguroIa(s.respuesta) + '</div>');
         if (s.aviso) {
           partes.push('<div class="sl-ia-estado is-aviso">' + escIa(s.aviso) + '</div>');
         }
@@ -1231,6 +1334,7 @@
         preguntar: preguntarIa,
         confirmarOrden: confirmarOrdenIa,
         rechazarOrden: rechazarOrdenIa,
+        renderMarkdown: renderMarkdownSeguroIa,
         renderPanelHtml: renderPanelHtml,
         renderOrdenesHtml: renderOrdenesHtml,
         renderFuentesHtml: renderFuentesHtml,
