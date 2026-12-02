@@ -430,6 +430,92 @@ runTest('2. Buscar por palabras enteras: «variedad-x gg» y «gg variedad-x» s
 });
 
 // ---------------------------------------------------------------------------
+// 2b. Búsqueda por palabras en movimientos y partidas, fechas dd/mm sin año y regla de prompt
+// ---------------------------------------------------------------------------
+runTest('2b. Movimientos y partidas por palabras enteras, fechas dd/mm sin año y recuperación con buscar', () => {
+  const { env, repo, props, cache, reloj } = sembrarEscenario();
+  const herr = new HerramientasAgente({ repository: repo, lockService: env.lock, reloj });
+
+  // movimientos({ texto: 'variedad-x gg', desde: '30/11' }) devuelve los movimientos del GG desde 2026-11-30
+  const rMovGG = conContextoDePrueba_('ComercialUno', 'CONSULTA', () =>
+    herr.ejecutar('movimientos', { texto: 'variedad-x gg', desde: '30/11' })
+  );
+  assert.strictEqual(rMovGG.movimientos.length, 3, `Debe encontrar exactamente los 3 movimientos del GG desde 30/11 (obtuvo ${rMovGG.movimientos.length})`);
+  assert.strictEqual(rMovGG.movimientos.every(m => String(m.fecha) >= '2026-11-30'), true, 'Todos deben ser >= 2026-11-30');
+  assert.strictEqual(rMovGG.movimientos.every(m => m.articulo === 'TOMATE VARIEDAD-X I GG'), true, 'Solo debe devolver movimientos del calibre GG');
+
+  // partidas por palabras enteras (en cualquier orden)
+  const rPartGG = conContextoDePrueba_('ComercialUno', 'CONSULTA', () =>
+    herr.ejecutar('partidas', { articulo: 'gg variedad-x' })
+  );
+  assert.strictEqual(rPartGG.total_partidas, 2, 'Debe encontrar las 2 partidas activas de GG');
+  assert.strictEqual(rPartGG.total_cajas, 50);
+  assert.strictEqual(rPartGG.partidas.every(p => p.articulo === 'TOMATE VARIEDAD-X I GG'), true);
+
+  // Fecha dd/mm que caería en el futuro respecto al reloj se interpreta del año anterior
+  const herrEnero = new HerramientasAgente({ repository: repo, lockService: env.lock, reloj: new Date('2027-01-10T10:00:00Z') });
+  const rMovAnioAnt = conContextoDePrueba_('ComercialUno', 'CONSULTA', () =>
+    herrEnero.ejecutar('movimientos', { texto: 'variedad-x gg', desde: '30/11', hasta: '02/12' })
+  );
+  assert.ok(rMovAnioAnt.movimientos.length >= 3, 'En enero 2027, 30/11..02/12 debe resolver a nov-dic 2026');
+  assert.ok(rMovAnioAnt.referencia.includes('2026-11-30') && rMovAnioAnt.referencia.includes('2026-12-02'));
+
+  // Modelo simulado que primero recibe vacío de movimientos, llama a buscar y repite con el nombre exacto
+  const ufRecupera = crearUrlFetchSecuencia([
+    {
+      model: 'claude-haiku-5-5',
+      stop_reason: 'tool_use',
+      usage: { input_tokens: 120, output_tokens: 50 },
+      content: [{ type: 'tool_use', id: 'm1', name: 'movimientos', input: { texto: 'variedad-inexistente-qq', desde: '30/11' } }]
+    },
+    {
+      model: 'claude-haiku-5-5',
+      stop_reason: 'tool_use',
+      usage: { input_tokens: 180, output_tokens: 50 },
+      content: [{ type: 'tool_use', id: 'b1', name: 'buscar', input: { texto: 'variedad-x gg' } }]
+    },
+    (cuerpo) => {
+      // Comprobar que el resultado de buscar le entregó el nombre exacto TOMATE VARIEDAD-X I GG
+      const txtPrevio = JSON.stringify(cuerpo.messages);
+      assert.ok(txtPrevio.includes('TOMATE VARIEDAD-X I GG'), 'buscar debe devolver el nombre exacto al modelo');
+      return {
+        model: 'claude-haiku-5-5',
+        stop_reason: 'tool_use',
+        usage: { input_tokens: 240, output_tokens: 60 },
+        content: [{ type: 'tool_use', id: 'm2', name: 'movimientos', input: { texto: 'TOMATE VARIEDAD-X I GG', desde: '30/11' } }]
+      };
+    },
+    (cuerpo) => {
+      const txtPrevio = JSON.stringify(cuerpo.messages);
+      assert.ok(txtPrevio.includes('MERCADO CENTRAL FICTICIO'), 'El segundo movimientos con nombre exacto debe traer los movimientos');
+      return {
+        model: 'claude-haiku-5-5',
+        stop_reason: 'end_turn',
+        usage: { input_tokens: 300, output_tokens: 60 },
+        content: [{ type: 'text', text: 'Se registraron entradas y una salida a Mercado Central Ficticio.\nFUENTES: movimientos:TOMATE VARIEDAD-X I GG 2026-11-30' }]
+      };
+    }
+  ]);
+
+  const resRec = conContextoDePrueba_('ComercialUno', 'CONSULTA', () =>
+    codigo.apiPreguntarAgente('¿Qué movimientos ha tenido variedad-x gg desde el 30/11?', [], {
+      repository: repo,
+      propertiesService: props,
+      cacheService: cache,
+      lockService: env.lock,
+      urlFetchApp: ufRecupera,
+      reloj
+    })
+  );
+  assert.ok(resRec.texto.includes('Mercado Central Ficticio'));
+  assert.ok(resRec.herramientas_usadas.includes('buscar') && resRec.herramientas_usadas.includes('movimientos'));
+
+  // PROMPT_SISTEMA_ contiene la regla B2
+  const { PROMPT_SISTEMA_ } = require('../src/agente/AgenteNucleo');
+  assert.ok(/buscar/i.test(PROMPT_SISTEMA_) && /vac[ií]o/i.test(PROMPT_SISTEMA_), 'PROMPT_SISTEMA_ debe indicar usar buscar cuando una herramienta devuelve vacío');
+});
+
+// ---------------------------------------------------------------------------
 // 3. Fuentes legibles (preguntar, revisión del día y panel VM)
 // ---------------------------------------------------------------------------
 runTest('3. Fuentes legibles: partida con dd/mm+proveedor, ajuste, doc con entidad+dd/mm, no encontrada, sin CAPA- y pintadas en VM', () => {

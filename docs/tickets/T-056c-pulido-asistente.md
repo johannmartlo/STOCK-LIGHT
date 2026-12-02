@@ -22,6 +22,13 @@ Primera pregunta real al asistente (02/12, 16:04): contestó bien (117 cajas de 
 - Devuelve también el total de cajas de cada artículo encontrado, para que el agente no necesite otra vuelta.
 - **No toques `OperacionesService`.** Si crees que el buscador general de la app también debería hacerlo, dilo en «Dudas».
 
+### B2. La misma búsqueda por palabras en `movimientos` y `partidas` (añadido a las 16:25)
+- Segunda pregunta real (02/12, 16:15): «¿Qué movimientos ha tenido el Moresco GG desde el 30/11?» → «No tengo datos suficientes». En `LOG_IA` se ve que solo usó `movimientos` y se rindió: el filtro `texto` busca «Moresco GG» como texto seguido y el artículo es «TOMATE MORESCO I GG».
+- En las herramientas `movimientos` y `partidas`, si el filtro de texto no da nada, aplica la **misma búsqueda por palabras** de B (palabras enteras, en cualquier orden y sin tildes). Hazlo en `HerramientasAgente.js`, sin tocar `OperacionesService`.
+- **Prompt** (`PROMPT_SISTEMA_`): si una herramienta devuelve vacío al buscar por un nombre, primero usa `buscar` para conseguir el nombre exacto del artículo y vuelve a intentarlo. Solo después dice que no tiene el dato.
+- **Fechas:** `desde` y `hasta` aceptan también `dd/mm` sin año (se entiende el año en curso, y el anterior si la fecha quedaría en el futuro).
+- **Aceptación nueva (2b):** con datos inventados, `movimientos({ texto: 'variedad-x gg', desde: '30/11' })` devuelve los movimientos del artículo «… I GG» desde esa fecha. Un modelo simulado que primero recibe vacío de `movimientos`, llama a `buscar` y repite con el nombre exacto, obtiene los movimientos.
+
 ### C. Fuentes legibles (`src/agente/AgenteService.js` y `src/ui/comun.html`)
 - Después de la conversación, el servidor añade a cada fuente una `etiqueta` legible, consultando las hojas (solo lectura):
 
@@ -69,7 +76,7 @@ Primera pregunta real al asistente (02/12, 16:04): contestó bien (117 cajas de 
 
 ## Archivos previstos
 - `src/ui/comun.html` (respuesta y fuentes del panel), `src/ui/estilos.html` (tamaños en pantalla ancha y controles) y `src/ui/app.html` (solo las clases de los controles de Ajustes).
-- `src/agente/HerramientasAgente.js` (solo `buscar`) y `src/agente/AgenteService.js` (solo las etiquetas de las fuentes).
+- `src/agente/HerramientasAgente.js` (solo `buscar`, `movimientos`, `partidas` y la lectura de fechas `dd/mm`), `src/agente/AgenteNucleo.js` (solo la regla nueva del prompt, B2) y `src/agente/AgenteService.js` (solo las etiquetas de las fuentes).
 - **Nuevo:** `test/t056c_pulido_asistente.test.js`.
 - `logs/T-056c/*`.
 - **No toques** `OperacionesService`, `MovementService`, `OrdenesAgente`, `cierre.html` ni ninguna `api*`.

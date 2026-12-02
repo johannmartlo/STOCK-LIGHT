@@ -125,6 +125,20 @@ function _agenteSinAcentos_(valor) {
     .trim();
 }
 
+function _agenteExtraerPalabras_(valor) {
+  return _agenteSinAcentos_(valor)
+    .split(/[^a-z0-9/-]+/)
+    .map(w => w.replace(/^[-/]+|[-/]+$/g, ''))
+    .filter(Boolean);
+}
+
+function _agenteCoincidePalabrasEnteras_(textoObjetivo, consulta) {
+  const palabrasConsulta = _agenteExtraerPalabras_(consulta);
+  if (palabrasConsulta.length === 0) return false;
+  const palabrasObj = new Set(_agenteExtraerPalabras_(textoObjetivo));
+  return palabrasConsulta.every(w => palabrasObj.has(w));
+}
+
 function _agenteNombreLegible_(valor) {
   const fn = typeof nombreLegible_ === 'function'
     ? nombreLegible_
@@ -155,12 +169,12 @@ function _agenteHoy_(reloj) {
   return d.toISOString().slice(0, 10);
 }
 
-function _agenteParsearFechaOpcional_(valor) {
+function _agenteParsearFechaOpcional_(valor, reloj) {
   if (valor === undefined || valor === null || valor === '') {
     return { ok: true, fecha: '' };
   }
   if (typeof valor !== 'string' && !(valor instanceof Date)) {
-    return { ok: false, error: 'La fecha debe ser un texto con formato YYYY-MM-DD o dd/mm/yyyy.' };
+    return { ok: false, error: 'La fecha debe ser un texto con formato YYYY-MM-DD, dd/mm/yyyy o dd/mm.' };
   }
   const s = valor instanceof Date ? _agenteHoy_(valor) : String(valor).trim();
   if (!s) return { ok: true, fecha: '' };
@@ -183,7 +197,31 @@ function _agenteParsearFechaOpcional_(valor) {
     }
     return { ok: false, error: `Fecha no válida: «${s}».` };
   }
-  return { ok: false, error: `Formato de fecha no reconocido: «${s}». Usa YYYY-MM-DD o dd/mm/yyyy.` };
+  const mDm = s.match(/^(\d{1,2})\/(\d{1,2})$/);
+  if (mDm) {
+    const d = Number(mDm[1]);
+    const m = Number(mDm[2]);
+    const hoyIso = _agenteHoy_(reloj);
+    const anioBase = Number(String(hoyIso || '').slice(0, 4)) || new Date().getUTCFullYear();
+    const construir = (anio) => {
+      const dt = new Date(Date.UTC(anio, m - 1, d));
+      if (dt.getUTCFullYear() !== anio || dt.getUTCMonth() + 1 !== m || dt.getUTCDate() !== d) return '';
+      return `${anio}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    };
+    let iso = construir(anioBase);
+    if (!iso) {
+      // p. ej. 29/02 en año no bisiesto: probar año anterior si lo fue
+      iso = construir(anioBase - 1);
+      if (!iso) return { ok: false, error: `Fecha no válida: «${s}».` };
+      return { ok: true, fecha: iso };
+    }
+    if (hoyIso && iso > hoyIso) {
+      const isoAnterior = construir(anioBase - 1);
+      if (isoAnterior) iso = isoAnterior;
+    }
+    return { ok: true, fecha: iso };
+  }
+  return { ok: false, error: `Formato de fecha no reconocido: «${s}». Usa YYYY-MM-DD, dd/mm/yyyy o dd/mm.` };
 }
 
 function _agenteDiasEntre_(fechaAntigua, fechaReciente) {
@@ -755,28 +793,9 @@ class HerramientasAgente {
     const hoy = _agenteHoy_(this.reloj);
 
     const capas = _agenteLeerSeguro_(() => this.repo.getCapasFifo());
-    const vivas = [];
-    for (const c of capas) {
-      if (!c) continue;
-      const estado = String(c.estado_capa || 'ACTIVA').trim().toUpperCase();
-      const restantes = Number(c.cajas_restantes || 0);
-      if (estado !== 'ACTIVA' || restantes <= 0) continue;
-
-      if (artNorm) {
-        const artCampo = _agenteSinAcentos_(`${c.codigo_articulo || ''} ${_agenteNombreLegible_(c.codigo_articulo)}`);
-        if (!artCampo.includes(artNorm)) continue;
-      }
-      if (txtNorm) {
-        const hay = _agenteSinAcentos_([
-          c.id_capa, c.codigo_articulo, _agenteNombreLegible_(c.codigo_articulo),
-          c.codigo_envase, _agenteNombreLegible_(c.codigo_envase),
-          c.proveedor, c.partida, c.documento_ref, c.fecha_capa
-        ].join(' '));
-        if (!hay.includes(txtNorm)) continue;
-      }
-
+    const mapearCapa = (c) => {
       const fecha = _agenteFechaNorm_(c.fecha_capa);
-      vivas.push({
+      return {
         id_capa: String(c.id_capa || '').trim(),
         articulo: String(c.codigo_articulo || '').trim(),
         articulo_legible: _agenteNombreLegible_(c.codigo_articulo),
@@ -785,12 +804,49 @@ class HerramientasAgente {
         fecha,
         proveedor: String(c.proveedor || '').trim(),
         cajas_iniciales: Number(c.cajas_iniciales || 0),
-        cajas_restantes: restantes,
+        cajas_restantes: Number(c.cajas_restantes || 0),
         dias: fecha ? _agenteDiasEntre_(fecha, hoy) : 0,
         documento_ref: String(c.documento_ref || '').trim(),
         partida: String(c.partida || '').trim(),
         referencia: `partida:${String(c.id_capa || '').trim()}`
-      });
+      };
+    };
+
+    const filtrarCapas = (porPalabras) => {
+      const res = [];
+      for (const c of capas) {
+        if (!c) continue;
+        const estado = String(c.estado_capa || 'ACTIVA').trim().toUpperCase();
+        const restantes = Number(c.cajas_restantes || 0);
+        if (estado !== 'ACTIVA' || restantes <= 0) continue;
+
+        if (artNorm) {
+          const artCampo = `${c.codigo_articulo || ''} ${_agenteNombreLegible_(c.codigo_articulo)}`;
+          const okArt = porPalabras
+            ? _agenteCoincidePalabrasEnteras_(artCampo, articulo)
+            : _agenteSinAcentos_(artCampo).includes(artNorm);
+          if (!okArt) continue;
+        }
+        if (txtNorm) {
+          const hayCampo = [
+            c.id_capa, c.codigo_articulo, _agenteNombreLegible_(c.codigo_articulo),
+            c.codigo_envase, _agenteNombreLegible_(c.codigo_envase),
+            c.proveedor, c.partida, c.documento_ref, c.fecha_capa
+          ].join(' ');
+          const okTxt = porPalabras
+            ? _agenteCoincidePalabrasEnteras_(hayCampo, texto)
+            : _agenteSinAcentos_(hayCampo).includes(txtNorm);
+          if (!okTxt) continue;
+        }
+        res.push(mapearCapa(c));
+      }
+      return res;
+    };
+
+    let vivas = filtrarCapas(false);
+    // T-056c (B2): si el filtro de texto no devuelve nada, segunda búsqueda por palabras enteras
+    if (vivas.length === 0 && (artNorm || txtNorm)) {
+      vivas = filtrarCapas(true);
     }
 
     vivas.sort((a, b) => {
@@ -819,16 +875,29 @@ class HerramientasAgente {
     if (tipo !== undefined && tipo !== null && typeof tipo !== 'string') {
       return { error: 'El filtro «tipo» debe ser texto.' };
     }
-    const pDesde = _agenteParsearFechaOpcional_(desde);
+    const pDesde = _agenteParsearFechaOpcional_(desde, this.reloj);
     if (!pDesde.ok) return { error: pDesde.error };
-    const pHasta = _agenteParsearFechaOpcional_(hasta);
+    const pHasta = _agenteParsearFechaOpcional_(hasta, this.reloj);
     if (!pHasta.ok) return { error: pHasta.error };
 
     const rawMovs = _agenteLeerSeguro_(() => this.repo.getMovimientos());
     const movPorId = new Map();
+    const movsPorDoc = new Map();
     for (const m of rawMovs) {
-      if (m && m.id_movimiento) movPorId.set(String(m.id_movimiento).trim(), m);
+      if (!m) continue;
+      if (m.id_movimiento) movPorId.set(String(m.id_movimiento).trim(), m);
+      const docRef = String(m.id_documento_ref || '').trim();
+      if (docRef) {
+        if (!movsPorDoc.has(docRef)) movsPorDoc.set(docRef, []);
+        movsPorDoc.get(docRef).push(m);
+      }
     }
+    const rawRelacionados = (el) => {
+      const clave = String((el && el.id) || '').trim();
+      if (clave && movPorId.has(clave)) return [movPorId.get(clave)];
+      if (clave && movsPorDoc.has(clave)) return movsPorDoc.get(clave);
+      return [];
+    };
 
     const textoLimpio = typeof texto === 'string' ? texto.trim() : '';
     const textoNorm = _agenteSinAcentos_(textoLimpio);
@@ -850,8 +919,7 @@ class HerramientasAgente {
       }
     }
 
-    // Si el filtro texto parece un motivo crudo (p. ej. A_CONFECCION, CONFECCION, RECUENTO) y no devolvió nada,
-    // filtramos sobre la lista ampliada con motivo_ajuste incluido.
+    // Si el filtro texto no devolvió nada, probamos por motivo crudo o búsqueda por palabras enteras (T-056c B2).
     if (textoNorm && elementos.length === 0) {
       const amplio = this._operaciones_().listarMovimientos({
         tipo: tipoLimpio || undefined,
@@ -862,15 +930,21 @@ class HerramientasAgente {
       const candidatos = [];
       for (const g of (Array.isArray(amplio && amplio.grupos) ? amplio.grupos : [])) {
         for (const el of (Array.isArray(g && g.elementos) ? g.elementos : [])) {
-          const raw = movPorId.get(String(el.id || '').trim()) || null;
-          const motivoRaw = raw ? String(raw.motivo_ajuste || '').trim() : '';
-          const hay = _agenteSinAcentos_([
-            el.nombre, el.texto, el.detalle, el.documento, el.usuario,
-            motivoRaw, _agenteMotivoLegible_(motivoRaw),
-            raw ? raw.entidad_nombre : '',
-            raw ? raw.observaciones : ''
-          ].join(' '));
-          if (hay.includes(textoNorm)) candidatos.push(el);
+          const raws = rawRelacionados(el);
+          const partes = [el.nombre, el.texto, el.detalle, el.documento, el.usuario];
+          for (const raw of raws) {
+            const motivoRaw = String(raw.motivo_ajuste || '').trim();
+            partes.push(
+              raw.codigo_articulo || '', _agenteNombreLegible_(raw.codigo_articulo),
+              raw.codigo_envase || '', _agenteNombreLegible_(raw.codigo_envase),
+              motivoRaw, _agenteMotivoLegible_(motivoRaw),
+              raw.entidad_nombre || '', raw.observaciones || ''
+            );
+          }
+          const hayCrudo = partes.join(' ');
+          if (_agenteSinAcentos_(hayCrudo).includes(textoNorm) || _agenteCoincidePalabrasEnteras_(hayCrudo, textoLimpio)) {
+            candidatos.push(el);
+          }
         }
       }
       elementos = candidatos.slice(0, 50);
@@ -878,14 +952,20 @@ class HerramientasAgente {
     }
 
     const lista = elementos.slice(0, 50).map(el => {
-      const raw = movPorId.get(String(el.id || '').trim()) || null;
+      const raws = rawRelacionados(el);
+      const raw = raws[0] || null;
       const motivoRaw = raw ? String(raw.motivo_ajuste || '').trim().toUpperCase() : '';
       const entidad = raw ? String(raw.entidad_nombre || '').trim() : '';
+      const articulosUnicos = Array.from(new Set(raws.map(r => String(r.codigo_articulo || '').trim()).filter(Boolean)));
+      const articuloStr = articulosUnicos.join(', ');
+      const articuloLeg = articulosUnicos.map(a => _agenteNombreLegible_(a)).filter(Boolean).join(', ');
       return {
         id: el.id || '',
         fecha: el.fecha_negocio || '',
         tipo: el.tipo || '',
         nombre: el.nombre || el.texto || '',
+        articulo: articuloStr,
+        articulo_legible: articuloLeg,
         cajas: Number(el.cajas || 0),
         documento: el.documento || '',
         entidad: entidad || '',
