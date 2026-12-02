@@ -584,13 +584,13 @@
       var badge = el('navCierreBadge');
       if (!badge) return;
       var cierre = datos || estado.datos;
-      if (!cierre) {
+      if (!cierre || typeof cierre !== 'object') {
         badge.classList.add('sl-hidden');
         return;
       }
-      var totalNav = cierre && Array.isArray(cierre.pasos) && cierre.pasos.length > 0
+      var totalNav = Array.isArray(cierre.pasos) && cierre.pasos.length > 0
         ? cierre.pasos.length
-        : Number(cierre && cierre.total_pasos || 6);
+        : Number(cierre.total_pasos || 6);
       var hechosNav = typeof cierre.hechos === 'number'
         ? cierre.hechos
         : (Array.isArray(cierre.pasos) ? contarHechos(cierre.pasos) : 0);
@@ -641,25 +641,22 @@
       if (typeof document === 'undefined') return;
       var linea = document.getElementById('inicioCierreLinea');
       var badgeMob = document.getElementById('navMobCierreBadge');
-      var totalPasos = cierre && Array.isArray(cierre.pasos) && cierre.pasos.length > 0
-        ? cierre.pasos.length
-        : Number(cierre && cierre.total_pasos || 6);
-      var hechos = typeof cierre.hechos === 'number'
-        ? cierre.hechos
-        : (cierre && Array.isArray(cierre.pasos) ? contarHechos(cierre.pasos) : 0);
-      if (badgeMob) {
-        if (consulta || !cierre) {
-          badgeMob.classList.add('sl-hidden');
-        } else {
-          badgeMob.textContent = hechos + '/' + totalPasos;
-          badgeMob.classList.remove('sl-hidden');
-        }
-      }
-      if (!linea) return;
-      if (consulta || !cierre) {
-        linea.classList.add('sl-hidden');
+      if (consulta || !cierre || typeof cierre !== 'object') {
+        if (badgeMob) badgeMob.classList.add('sl-hidden');
+        if (linea) linea.classList.add('sl-hidden');
         return;
       }
+      var totalPasos = Array.isArray(cierre.pasos) && cierre.pasos.length > 0
+        ? cierre.pasos.length
+        : Number(cierre.total_pasos || 6);
+      var hechos = typeof cierre.hechos === 'number'
+        ? cierre.hechos
+        : (Array.isArray(cierre.pasos) ? contarHechos(cierre.pasos) : 0);
+      if (badgeMob) {
+        badgeMob.textContent = hechos + '/' + totalPasos;
+        badgeMob.classList.remove('sl-hidden');
+      }
+      if (!linea) return;
       var tit = document.getElementById('inicioCierreTitulo');
       var sub = document.getElementById('inicioCierreSub');
       var segs = document.getElementById('inicioCierreSegs');
@@ -673,7 +670,7 @@
         var pasos = Array.isArray(cierre.pasos) && cierre.pasos.length === totalPasos ? cierre.pasos : null;
         var htmlSegs = '';
         for (var i = 0; i < totalPasos; i++) {
-          var st = pasos ? String(pasos[i].estado || '').toUpperCase() : '';
+          var st = pasos && pasos[i] ? String(pasos[i].estado || '').toUpperCase() : '';
           var done = pasos ? (st === 'HECHO' || st === 'SALTADO') : (i < hechos);
           htmlSegs += '<span class="sl3-cierre-seg' + (done ? ' is-done' : '') + '"></span>';
         }
@@ -757,6 +754,7 @@
         cargarTarjetaSegundoPlano: cargarTarjetaSegundoPlano,
         render: render,
         renderInicio: renderInicio,
+        actualizarLineaCierreV3: actualizarLineaCierreV3,
         renderSello: renderSello,
         textoSello: textoSello,
         abrirCierre: abrirCierre,

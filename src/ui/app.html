@@ -31,7 +31,7 @@
       if (datos.rol) SL.rol = String(datos.rol).trim().toUpperCase();
     }
 
-    const INICIO_CACHE_ESQUEMA = '5';
+    const INICIO_CACHE_ESQUEMA = '6';
 
     function claveCacheInicioLocal(esquema) {
       let nombre = SL.usuarioNombre;
@@ -71,6 +71,14 @@
           guardadoEn: new Date().toISOString(),
           data: data
         }));
+      } catch (e) {}
+    }
+
+    function borrarCacheInicioLocal() {
+      const clave = claveCacheInicioLocal();
+      if (!clave) return;
+      try {
+        window.localStorage.removeItem(clave);
       } catch (e) {}
     }
 
@@ -4065,9 +4073,18 @@
       if (!silencioso) {
         const cacheLocal = leerCacheInicioLocal();
         if (cacheLocal && cacheLocal.data) {
-          renderInicio(cacheLocal.data, { silencioso: false });
-          renderSelloActualizando(true, cacheLocal.guardadoEn);
-          pintoCache = true;
+          try {
+            renderInicio(cacheLocal.data, { silencioso: false });
+            renderSelloActualizando(true, cacheLocal.guardadoEn);
+            pintoCache = true;
+          } catch (errCache) {
+            borrarCacheInicioLocal();
+            if (typeof console !== 'undefined' && typeof console.error === 'function') {
+              console.error('[Stock Light] Error pintando copia guardada de Inicio:', errCache);
+            }
+            pintoCache = false;
+            mostrarEstadoExistencias('cargando');
+          }
         } else {
           mostrarEstadoExistencias('cargando');
         }
@@ -4081,8 +4098,18 @@
       return window.SLBridge.call('apiObtenerInicio')
         .then(function (data) {
           renderSelloActualizando(false);
+          try {
+            renderInicio(data, { silencioso: silencioso });
+          } catch (errRender) {
+            if (typeof console !== 'undefined' && typeof console.error === 'function') {
+              console.error('[Stock Light] Error pintando datos frescos de Inicio:', errRender);
+            }
+            if (!silencioso) {
+              mostrarEstadoExistencias('error', 'No se ha podido mostrar Inicio. Avisa al responsable.');
+            }
+            return;
+          }
           guardarCacheInicioLocal(data);
-          renderInicio(data, { silencioso: silencioso });
           // Regla 7 (T-045): pedir el cierre después de pintar Inicio y actualizar la tarjeta
           if (window.SLCierre && typeof window.SLCierre.cargarTarjetaSegundoPlano === 'function' && SL.rol !== 'CONSULTA') {
             window.SLCierre.cargarTarjetaSegundoPlano();
@@ -4094,8 +4121,13 @@
           if (msg === 'SESION_INVALIDA' || silencioso) return;
           if (/network|fetch|conexi[oó]n|offline|failed/i.test(msg)) {
             mostrarEstadoExistencias(SL.inicio ? 'sin_conexion_con_datos' : 'sin_conexion');
-          } else if (!pintoCache) {
-            mostrarEstadoExistencias('error', msg);
+          } else {
+            if (typeof console !== 'undefined' && typeof console.error === 'function') {
+              console.error('[Stock Light] Error cargando Inicio:', err);
+            }
+            if (!pintoCache) {
+              mostrarEstadoExistencias('error', msg);
+            }
           }
         });
     }
