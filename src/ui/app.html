@@ -666,6 +666,7 @@
       if (window.SLCuadre) window.SLCuadre.setVisible(vista === 'cuadre');
       if (window.SLDescuadres) window.SLDescuadres.setVisible(vista === 'descuadres');
       if (window.SLCierre) window.SLCierre.setVisible(vista === 'cierre');
+      if (window.SLFiabilidad) window.SLFiabilidad.setVisible(vista === 'fiabilidad');
       if (window.SLParte) window.SLParte.setVisible(vista === 'parte');
       if (window.SLFicha) window.SLFicha.setVisible(vista === 'ficha');
       actualizarNavActivo(vista);
@@ -759,6 +760,49 @@
       if (SL.rol === 'CONSULTA') return;
       mostrarVista('cierre');
       if (window.SLCierre) window.SLCierre.cargar();
+    }
+
+    function abrirFiabilidad() {
+      if (SL.rol === 'CONSULTA') return;
+      mostrarVista('fiabilidad');
+      if (window.SLFiabilidad) window.SLFiabilidad.cargar();
+    }
+
+    function inyectarAccesoFiabilidad() {
+      if (typeof document === 'undefined') return;
+      const menuDesk = document.getElementById('menuAjustesDesk');
+      if (menuDesk && !document.getElementById('btnAjustesFiabilidad')) {
+        const btnDesk = document.createElement('button');
+        btnDesk.type = 'button';
+        btnDesk.id = 'btnAjustesFiabilidad';
+        btnDesk.className = 'sl3-settings-item';
+        btnDesk.setAttribute('role', 'menuitem');
+        btnDesk.setAttribute('data-solo-escritura', '1');
+        btnDesk.textContent = 'Fiabilidad';
+        btnDesk.addEventListener('click', function () {
+          menuDesk.classList.add('sl-hidden');
+          const trig = document.getElementById('btnAjustesDesk');
+          if (trig) trig.setAttribute('aria-expanded', 'false');
+          abrirFiabilidad();
+        });
+        menuDesk.appendChild(btnDesk);
+      }
+      const listaMas = document.querySelector('#hojaMas .sl2-more-list');
+      if (listaMas && !document.getElementById('masFiabilidad')) {
+        const btnMas = document.createElement('button');
+        btnMas.type = 'button';
+        btnMas.id = 'masFiabilidad';
+        btnMas.className = 'sl2-more-row';
+        btnMas.setAttribute('data-solo-escritura', '1');
+        btnMas.innerHTML =
+          '<span class="sl2-more-row-left">Fiabilidad</span>' +
+          '<span class="sl2-more-row-sub">Racha de noches en regla</span>';
+        btnMas.addEventListener('click', function () {
+          cerrarHojaMas();
+          abrirFiabilidad();
+        });
+        listaMas.appendChild(btnMas);
+      }
     }
 
     /**
@@ -4314,6 +4358,13 @@
       inyectarAccionCuadreMovil();
       inyectarAjustesProductosYRecetas();
       inyectarAjustesAsistente();
+      inyectarAccesoFiabilidad();
+
+      window.addEventListener('hashchange', function () {
+        if (window.location && window.location.hash === '#fiabilidad') {
+          abrirFiabilidad();
+        }
+      });
 
       document.addEventListener('keydown', function (e) {
         const tecla = String(e.key || '').toLowerCase();
@@ -4614,6 +4665,7 @@
       abrirCuadre,
       abrirDescuadres,
       abrirCierre,
+      abrirFiabilidad,
       abrirProductosYRecetas,
       abrirAjustesAsistente,
       abrirBuscar,

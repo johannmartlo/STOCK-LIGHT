@@ -27,6 +27,7 @@ const AGENTE_HERR_MODS_NODE_ = (typeof module !== 'undefined' && module.exports)
   recetas: require('../Recetas'),
   catalogo: require('../CatalogoService'),
   descuadre: require('../DescuadreService'),
+  fiabilidad: require('../FiabilidadService'),
   nucleo: require('./AgenteNucleo'),
   ordenes: require('./OrdenesAgente')
 } : null;
@@ -40,6 +41,7 @@ const AGENTE_ETIQUETAS_PROGRESO_ = {
   documento: 'Consultando albarán…',
   pendientes: 'Revisando pendientes…',
   cierre: 'Comprobando el cierre del día…',
+  fiabilidad: 'Comprobando fiabilidad y racha…',
   recetas: 'Consultando recetas…',
   confecciones: 'Revisando confecciones pendientes…',
   descuadre: 'Analizando descuadres del día…',
@@ -311,6 +313,7 @@ class HerramientasAgente {
     this._recetasService = opts.recetasService || null;
     this._movementService = opts.movementService || null;
     this._descuadreService = opts.descuadreService || null;
+    this._fiabilidadService = opts.fiabilidadService || null;
     this._correccionService = opts.correccionService || null;
     this._ordenesAgente = opts.ordenesAgente || null;
   }
@@ -434,6 +437,21 @@ class HerramientasAgente {
     return this._descuadreService;
   }
 
+  _fiabilidad_() {
+    if (this._fiabilidadService) return this._fiabilidadService;
+    const Cls = typeof FiabilidadService !== 'undefined'
+      ? FiabilidadService
+      : (AGENTE_HERR_MODS_NODE_ && AGENTE_HERR_MODS_NODE_.fiabilidad ? AGENTE_HERR_MODS_NODE_.fiabilidad.FiabilidadService : null);
+    if (!Cls) throw new Error('FiabilidadService no está disponible.');
+    this._fiabilidadService = new Cls({
+      repository: this.repo,
+      propertiesService: this.propertiesService,
+      lockService: this.lockService,
+      reloj: this.reloj
+    });
+    return this._fiabilidadService;
+  }
+
   _ordenes_() {
     if (this._ordenesAgente) return this._ordenesAgente;
     const Cls = typeof OrdenesAgente !== 'undefined'
@@ -471,6 +489,7 @@ class HerramientasAgente {
         case 'documento': return this.documento(args.serie, args.numero);
         case 'pendientes': return this.pendientes();
         case 'cierre': return this.cierre(args.fecha);
+        case 'fiabilidad': return this.fiabilidad(args.dias);
         case 'recetas': return this.recetas(args.destino);
         case 'confecciones': return this.confecciones(args.fecha);
         case 'descuadre': return this.descuadre(args.fecha);
@@ -1872,6 +1891,34 @@ class HerramientasAgente {
     const ctx = this._contextoOrden_('ADMIN');
     if (!ctx.permitido) return { error: ctx.error };
     return this._ordenes_().prepararDiaCarga(args, ctx);
+  }
+
+  /**
+   * 20. fiabilidad(dias?) — T-060 (solo lectura)
+   */
+  fiabilidad(dias) {
+    _agenteExigirSesion_();
+    const res = this._fiabilidad_().obtenerFiabilidad({ dias });
+    return {
+      racha: res.racha,
+      umbrales: res.umbrales,
+      dias: res.dias,
+      noches: (res.noches || []).map(n => ({
+        fecha: n.fecha,
+        cumple: Boolean(n.cumple),
+        pct: n.pct,
+        cajas_contadas: n.cajas_contadas,
+        cajas_diferencia: n.cajas_diferencia,
+        pendientes_viejos: n.pendientes_viejos,
+        duracion_cierre_min: n.duracion_cierre_min,
+        familias_con_diferencia: (n.familias || []).filter(f => f.cajas_diferencia > 0).map(f => ({
+          familia: f.familia,
+          cajas_diferencia: f.cajas_diferencia,
+          cajas_sin_causa: f.cajas_sin_causa
+        })),
+        condiciones: n.condiciones
+      }))
+    };
   }
 }
 

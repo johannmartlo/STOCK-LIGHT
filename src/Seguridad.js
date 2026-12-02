@@ -74,6 +74,7 @@ const PERMISOS_API = {
   apiObtenerParte: 'CONSULTA',
   apiObtenerCuadre: 'ENCARGADO',
   apiObtenerCierre: 'ENCARGADO',
+  apiObtenerFiabilidad: 'ENCARGADO',
   apiAnalizarDescuadres: 'ENCARGADO',
   apiListarConfeccionesPendientes: 'ENCARGADO',
   apiSugerirAltaProducto: 'ENCARGADO',
@@ -131,6 +132,7 @@ const PERMISOS_API = {
   apiObtenerRevisionAgente: 'ENCARGADO',
   apiConfirmarOrdenAgente: 'ENCARGADO',
   apiRechazarOrdenAgente: 'ENCARGADO',
+  apiExplicarDiferencia: 'ENCARGADO',
 
   // ESCRITURA de configuración y usuarios — ADMIN
   apiUpsertReglaClasificacion: 'ADMIN',

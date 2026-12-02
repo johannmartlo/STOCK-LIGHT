@@ -4090,6 +4090,68 @@ function apiRechazarOrdenAgente(id_orden, options = {}) {
   return _resolveAgenteService_(opts).rechazarOrden(id_orden);
 }
 
+/**
+ * Resuelve FiabilidadService con las dependencias de la ejecución (T-060).
+ * Función interna: no se expone en docs/API_PUBLICA.md.
+ * @param {Object} [options={}]
+ * @returns {FiabilidadService}
+ */
+function _resolveFiabilidadService_(options = {}) {
+  const SvcClass = typeof FiabilidadService !== 'undefined'
+    ? FiabilidadService
+    : (typeof require !== 'undefined' ? require('./FiabilidadService').FiabilidadService : null);
+  if (!SvcClass) throw new Error('FiabilidadService no está disponible en este entorno de ejecución.');
+  const opts = options && typeof options === 'object' ? options : {};
+  const repo = _obtenerRepoPeticion_(opts);
+  return new SvcClass({
+    repository: repo,
+    propertiesService: opts.propertiesService,
+    lockService: opts.lockService,
+    reloj: opts.reloj || opts.clock
+  });
+}
+
+/**
+ * Devuelve la racha, los umbrales y el histórico diario de fiabilidad (solo lectura) (T-060).
+ * Categoría: LECTURA (rol mínimo ENCARGADO).
+ *
+ * @param {{ dias?: number }|number} [params={}]
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function apiObtenerFiabilidad(params = {}, options = {}) {
+  exigirSesionApi_();
+  if (!rolAlcanza_(rolActual_(), 'ENCARGADO')) {
+    throw new Error('Permiso denegado');
+  }
+  const opts = _extraerOpcionesInfraAgente_(options);
+  const dias = (params && typeof params === 'object' && !Array.isArray(params))
+    ? params.dias
+    : (typeof params === 'number' || typeof params === 'string' ? params : undefined);
+  return _resolveFiabilidadService_(opts).obtenerFiabilidad({ dias });
+}
+
+/**
+ * Guarda la causa y la nota de una diferencia en una línea de CUADRE_LINEAS (T-060).
+ * No modifica el stock ni otras columnas.
+ * Categoría: ESCRITURA (rol mínimo ENCARGADO).
+ *
+ * @param {string} id_linea_cuadre
+ * @param {string} causa
+ * @param {string} [nota='']
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function apiExplicarDiferencia(id_linea_cuadre, causa, nota = '', options = {}) {
+  exigirSesionApi_();
+  if (!rolAlcanza_(rolActual_(), 'ENCARGADO')) {
+    throw new Error('Permiso denegado');
+  }
+  const opts = _extraerOpcionesInfraAgente_(options);
+  const user = usuarioActual_();
+  return _resolveFiabilidadService_(opts).explicarDiferencia(id_linea_cuadre, causa, nota, user);
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     initDatabase,
@@ -4246,6 +4308,8 @@ if (typeof module !== 'undefined' && module.exports) {
     apiCorregirFechaPartida,
     apiObtenerCierre,
     apiMarcarPasoCierre,
+    apiObtenerFiabilidad,
+    apiExplicarDiferencia,
     apiObtenerPartida,
     apiObtenerFichaVariedad,
     apiListarExclusiones,

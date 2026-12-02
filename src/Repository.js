@@ -310,7 +310,7 @@ const SCHEMA_DEFINITIONS = {
     'cajas_diferencia',
     'ids_ajustes'
   ],
-  // Líneas contadas del cuadre para revisión de descuadres (T-046).
+  // Líneas contadas del cuadre para revisión de descuadres (T-046) y causas de fiabilidad (T-060).
   CUADRE_LINEAS: [
     'id_linea_cuadre',
     'id_cuadre',
@@ -328,7 +328,9 @@ const SCHEMA_DEFINITIONS = {
     'ids_movimientos',
     'id_reproceso',
     'fecha_hora',
-    'usuario'
+    'usuario',
+    'causa',
+    'nota_causa'
   ],
   // Marcas manuales del cierre del día (T-043). Solo añadir.
   CIERRE_DIA: [

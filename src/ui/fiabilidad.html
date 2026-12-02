@@ -1,0 +1,777 @@
+<style>
+  .sl3-fiab-resumen {
+    padding: 14px 16px;
+    border: 1px solid var(--sl-line, rgba(255, 255, 255, .08));
+    border-radius: 12px;
+    background: var(--sl-surface-1, #131316);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+  .sl3-fiab-resumen.is-listo {
+    border-color: rgba(74, 222, 128, .45);
+    background: rgba(22, 101, 52, .16);
+  }
+  .sl3-fiab-resumen-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .sl3-fiab-racha-titulo {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--sl-text, #EDEDEF);
+    margin: 0;
+  }
+  .sl3-fiab-resumen.is-listo .sl3-fiab-racha-titulo {
+    color: #86EFAC;
+  }
+  .sl3-fiab-racha-meta {
+    font-size: 13px;
+    color: var(--sl-text-muted, #A1A1AA);
+  }
+  .sl3-fiab-chart-box {
+    padding: 12px 14px;
+    border: 1px solid var(--sl-line, rgba(255, 255, 255, .08));
+    border-radius: 12px;
+    background: var(--sl-surface-1, #131316);
+    margin-bottom: 16px;
+  }
+  .sl3-fiab-chart-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .sl3-fiab-chart-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--sl-text, #EDEDEF);
+  }
+  .sl3-fiab-chart-sub {
+    font-size: 12px;
+    color: var(--sl-text-label, #71757E);
+  }
+  .sl3-fiab-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 180px;
+  }
+  .sl3-fiab-lista {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .sl3-fiab-noche {
+    border: 1px solid var(--sl-line, rgba(255, 255, 255, .08));
+    border-radius: 12px;
+    background: var(--sl-surface-1, #131316);
+    overflow: hidden;
+  }
+  .sl3-fiab-noche-btn {
+    width: 100%;
+    min-height: 52px;
+    padding: 12px 14px;
+    background: transparent;
+    border: 0;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .sl3-fiab-noche-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+  }
+  .sl3-fiab-noche-fecha {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--sl-text, #EDEDEF);
+  }
+  .sl3-fiab-noche-metricas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    font-size: 13px;
+    color: var(--sl-text-muted, #A1A1AA);
+  }
+  .sl3-fiab-badge {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--sl-line-strong, rgba(255, 255, 255, .14));
+  }
+  .sl3-fiab-badge.is-ok {
+    color: #86EFAC;
+    border-color: rgba(74, 222, 128, .4);
+    background: rgba(22, 101, 52, .22);
+  }
+  .sl3-fiab-badge.is-fail {
+    color: #FCA5A5;
+    border-color: rgba(248, 113, 113, .4);
+    background: rgba(127, 29, 29, .22);
+  }
+  .sl3-fiab-badge.is-nodata {
+    color: var(--sl-text-muted, #A1A1AA);
+    border-color: var(--sl-line-strong, rgba(255, 255, 255, .14));
+  }
+  .sl3-fiab-conds {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .sl3-fiab-cond {
+    font-size: 12px;
+    padding: 3px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--sl-line, rgba(255, 255, 255, .08));
+    color: var(--sl-text-muted, #A1A1AA);
+  }
+  .sl3-fiab-cond.is-ok {
+    color: #86EFAC;
+    border-color: rgba(74, 222, 128, .3);
+  }
+  .sl3-fiab-cond.is-fail {
+    color: #FCA5A5;
+    border-color: rgba(248, 113, 113, .35);
+  }
+  .sl3-fiab-cond.is-nodata {
+    color: #FCD34D;
+    border-color: rgba(252, 211, 77, .3);
+  }
+  .sl3-fiab-detalle {
+    padding: 12px 14px 14px;
+    border-top: 1px solid var(--sl-line, rgba(255, 255, 255, .08));
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .sl3-fiab-motivos {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 13px;
+    color: var(--sl-text-muted, #A1A1AA);
+  }
+  .sl3-fiab-fam {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--sl-line, rgba(255, 255, 255, .08));
+  }
+  .sl3-fiab-fam-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--sl-text, #EDEDEF);
+  }
+  .sl3-fiab-linea {
+    padding: 10px 12px;
+    border: 1px solid var(--sl-line, rgba(255, 255, 255, .08));
+    border-radius: 10px;
+    background: var(--sl-surface-2, #1A1A1F);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .sl3-fiab-linea-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13.5px;
+    color: var(--sl-text, #EDEDEF);
+  }
+  .sl3-fiab-linea-meta {
+    font-size: 12.5px;
+    color: var(--sl-text-muted, #A1A1AA);
+  }
+  .sl3-fiab-causa-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .sl3-fiab-select {
+    min-height: 44px;
+    flex: 1 1 190px;
+    font-size: 13.5px;
+  }
+  .sl3-fiab-nota {
+    min-height: 44px;
+    flex: 1 1 200px;
+    font-size: 13.5px;
+  }
+  .sl3-fiab-guardar {
+    min-height: 44px;
+    padding: 0 14px;
+    font-size: 13.5px;
+  }
+  .sl3-fiab-causa-ok {
+    font-size: 13px;
+    color: #86EFAC;
+  }
+</style>
+
+<section id="viewFiabilidad" class="sl3-view sl-hidden" aria-label="Panel de fiabilidad">
+  <div class="sl3-shell sl3-task-page">
+    <header class="sl3-head-bar">
+      <button type="button" id="btnFiabilidadVolver" class="sl3-icon-btn" aria-label="Volver al cierre">←</button>
+      <span class="sl3-muted">Cierre</span>
+      <span id="fiabilidadRachaPill" class="sl3-muted" aria-live="polite">0 de 7 noches</span>
+    </header>
+
+    <div class="sl3-page-head">
+      <div>
+        <h1 class="sl3-page-title">Fiabilidad</h1>
+        <p class="sl3-page-sub">Seguimiento diario para saber cuándo dejar el Excel.</p>
+      </div>
+    </div>
+
+    <div id="fiabilidadError" class="sl3-banner is-red sl-hidden" role="alert"></div>
+    <div id="fiabilidadEstado" class="sl3-banner is-green sl-hidden" role="status" aria-live="polite"></div>
+
+    <div id="fiabilidadCargando" class="sl3-skel-block sl-hidden" aria-busy="true">
+      <span class="sl2-skeleton sl2-skeleton-line"></span>
+      <span class="sl2-skeleton sl2-skeleton-row"></span>
+      <span class="sl2-skeleton sl2-skeleton-row"></span>
+    </div>
+
+    <div id="fiabilidadContenido" class="sl-hidden" aria-live="polite">
+      <div id="fiabilidadResumen" class="sl3-fiab-resumen"></div>
+      <div id="fiabilidadGrafico" class="sl3-fiab-chart-box sl-hidden"></div>
+      <div id="fiabilidadVacio" class="sl3-state-block sl-hidden">
+        <h2 class="sl3-section-title">Todavía no hay cuadres</h2>
+        <p class="sl3-page-sub">Cuando confirmes el primer cuadre nocturno aparecerá aquí el histórico de fiabilidad.</p>
+      </div>
+      <div id="fiabilidadLista" class="sl3-fiab-lista" aria-label="Histórico diario de fiabilidad"></div>
+    </div>
+  </div>
+</section>
+
+<script>
+  (function () {
+    'use strict';
+
+    var CAUSAS_CATALOGO = [
+      { id: 'ENVASE_HISPATEC', label: 'Envase o artículo mal puesto en Hispatec' },
+      { id: 'GRUPAJE_DIA_CARGA', label: 'Grupaje o día de carga' },
+      { id: 'CONFECCION_SIN_APUNTAR', label: 'Confección sin apuntar' },
+      { id: 'ERROR_CARGA', label: 'Error de carga' },
+      { id: 'RECUENTO_ANTERIOR', label: 'El recuento anterior estaba mal' },
+      { id: 'CONFIG_APP', label: 'Configuración de la app' },
+      { id: 'OTRA', label: 'Otra (con nota obligatoria)' }
+    ];
+
+    var ETIQUETA_CAUSA = {};
+    for (var ci = 0; ci < CAUSAS_CATALOGO.length; ci++) {
+      ETIQUETA_CAUSA[CAUSAS_CATALOGO[ci].id] = CAUSAS_CATALOGO[ci].label;
+    }
+
+    var estado = {
+      datos: null,
+      cargando: false,
+      guardandoId: '',
+      dias: 30,
+      expandidas: {}
+    };
+
+    function el(id) {
+      return typeof document === 'undefined' ? null : document.getElementById(id);
+    }
+
+    function esc(valor) {
+      if (typeof window !== 'undefined' && window.SLComun && typeof window.SLComun.esc === 'function') {
+        return window.SLComun.esc(valor);
+      }
+      if (valor === null || valor === undefined) return '';
+      return String(valor)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function fmtDdMm(iso) {
+      var m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+      return m ? (m[3] + '/' + m[2]) : String(iso || '');
+    }
+
+    function fmtPct(pct) {
+      if (pct === null || pct === undefined || !isFinite(Number(pct))) return '—';
+      return Number(pct).toFixed(2).replace('.', ',') + ' %';
+    }
+
+    function fmtSigned(n) {
+      var v = Math.round(Number(n) || 0);
+      if (v > 0) return '+' + v;
+      if (v < 0) return '−' + Math.abs(v);
+      return '0';
+    }
+
+    function claseCondicion(est) {
+      var e = String(est || '').toUpperCase();
+      if (e === 'CUMPLE') return 'is-ok';
+      if (e === 'NO_CUMPLE') return 'is-fail';
+      return 'is-nodata';
+    }
+
+    function simboloCondicion(est) {
+      var e = String(est || '').toUpperCase();
+      if (e === 'CUMPLE') return '✓';
+      if (e === 'NO_CUMPLE') return '✕';
+      return '·';
+    }
+
+    function mostrarError(msg) {
+      var box = el('fiabilidadError');
+      if (!box) return;
+      box.textContent = msg || 'No se pudo cargar la fiabilidad.';
+      box.classList.remove('sl-hidden');
+    }
+
+    function ocultarError() {
+      var box = el('fiabilidadError');
+      if (box) box.classList.add('sl-hidden');
+    }
+
+    function mostrarEstadoOk(msg) {
+      var box = el('fiabilidadEstado');
+      if (!box) return;
+      box.textContent = msg || '';
+      box.classList.toggle('sl-hidden', !msg);
+    }
+
+    function renderGraficoSvg(noches, umbralPct) {
+      var lista = Array.isArray(noches) ? noches.slice().reverse() : [];
+      var puntos = [];
+      for (var i = 0; i < lista.length; i++) {
+        if (lista[i] && lista[i].pct !== null && lista[i].pct !== undefined && isFinite(Number(lista[i].pct))) {
+          puntos.push({
+            fecha: lista[i].fecha,
+            pct: Number(lista[i].pct),
+            cumple: Boolean(lista[i].cumple)
+          });
+        }
+      }
+      if (puntos.length === 0) return '';
+
+      var umb = isFinite(Number(umbralPct)) && Number(umbralPct) > 0 ? Number(umbralPct) : 1;
+      var maxVal = umb * 1.5;
+      for (var j = 0; j < puntos.length; j++) {
+        if (puntos[j].pct > maxVal) maxVal = puntos[j].pct;
+      }
+      maxVal = Math.max(maxVal * 1.15, 2);
+
+      var w = 640;
+      var h = 156;
+      var padL = 42;
+      var padR = 16;
+      var padT = 16;
+      var padB = 28;
+      var plotW = w - padL - padR;
+      var plotH = h - padT - padB;
+
+      function xPos(idx) {
+        if (puntos.length === 1) return padL + plotW / 2;
+        return padL + (idx / (puntos.length - 1)) * plotW;
+      }
+      function yPos(val) {
+        var clamped = Math.max(0, Math.min(maxVal, val));
+        return padT + plotH - (clamped / maxVal) * plotH;
+      }
+
+      var yUmb = yPos(umb);
+      var poly = puntos.map(function (p, idx) {
+        return xPos(idx).toFixed(1) + ',' + yPos(p.pct).toFixed(1);
+      }).join(' ');
+
+      var circulos = puntos.map(function (p, idx) {
+        var cx = xPos(idx).toFixed(1);
+        var cy = yPos(p.pct).toFixed(1);
+        var color = p.cumple ? '#4ADE80' : '#F87171';
+        var label = esc(fmtDdMm(p.fecha) + ': ' + fmtPct(p.pct));
+        return '<circle cx="' + cx + '" cy="' + cy + '" r="4.5" fill="' + color + '"><title>' + label + '</title></circle>';
+      }).join('');
+
+      var firstLbl = fmtDdMm(puntos[0].fecha);
+      var lastLbl = fmtDdMm(puntos[puntos.length - 1].fecha);
+
+      return (
+        '<svg class="sl3-fiab-svg" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="Evolución del porcentaje de diferencia por noche">' +
+          '<line x1="' + padL + '" y1="' + (padT + plotH) + '" x2="' + (w - padR) + '" y2="' + (padT + plotH) + '" stroke="rgba(255,255,255,0.12)" stroke-width="1"></line>' +
+          '<line x1="' + padL + '" y1="' + yUmb.toFixed(1) + '" x2="' + (w - padR) + '" y2="' + yUmb.toFixed(1) + '" stroke="#FBBF24" stroke-width="1.2" stroke-dasharray="4 4"></line>' +
+          '<text x="' + (padL - 6) + '" y="' + (yUmb + 4).toFixed(1) + '" text-anchor="end" fill="#FBBF24" font-size="12">' + esc(umb + '%') + '</text>' +
+          '<text x="' + (padL - 6) + '" y="' + (padT + plotH + 4) + '" text-anchor="end" fill="#A1A1AA" font-size="12">0%</text>' +
+          (puntos.length > 1
+            ? '<polyline fill="none" stroke="#93C5FD" stroke-width="2" points="' + poly + '"></polyline>'
+            : '') +
+          circulos +
+          '<text x="' + padL + '" y="' + (h - 6) + '" text-anchor="start" fill="#A1A1AA" font-size="12">' + esc(firstLbl) + '</text>' +
+          (puntos.length > 1
+            ? '<text x="' + (w - padR) + '" y="' + (h - 6) + '" text-anchor="end" fill="#A1A1AA" font-size="12">' + esc(lastLbl) + '</text>'
+            : '') +
+        '</svg>'
+      );
+    }
+
+    function renderLineaCierreHtml(datos) {
+      if (!datos || typeof datos !== 'object') return '';
+      var racha = datos.racha || { noches_seguidas: 0, objetivo: 7, listo_para_dejar_excel: false };
+      var objetivo = Number(racha.objetivo || 7);
+      var noches = Array.isArray(datos.noches) ? datos.noches.slice(0, objetivo).reverse() : [];
+      var actual = Number(racha.noches_seguidas || 0);
+      var listo = Boolean(racha.listo_para_dejar_excel);
+
+      var titulo = listo
+        ? (actual + ' de ' + objetivo + ': ya podéis dejar el Excel')
+        : ('Fiabilidad · ' + actual + ' de ' + objetivo + ' noches');
+
+      var puntosHtml = '';
+      var faltan = Math.max(0, objetivo - noches.length);
+      for (var g = 0; g < faltan; g++) {
+        puntosHtml += '<span class="sl3-fiab-dot is-nodata" title="Sin dato"></span>';
+      }
+      for (var i = 0; i < noches.length; i++) {
+        var n = noches[i];
+        var cls = n && n.cumple ? 'is-ok' : 'is-fail';
+        var tip = n ? (fmtDdMm(n.fecha) + ' · ' + (n.cumple ? 'Cumple' : 'No cumple')) : 'Sin dato';
+        puntosHtml += '<span class="sl3-fiab-dot ' + cls + '" title="' + esc(tip) + '"></span>';
+      }
+
+      return (
+        '<div class="sl3-cierre-fiab-inner' + (listo ? ' is-listo' : '') + '">' +
+          '<div class="sl3-cierre-fiab-left">' +
+            '<span class="sl3-cierre-fiab-title">' + esc(titulo) + '</span>' +
+            '<span class="sl3-cierre-fiab-dots" aria-hidden="true">' + puntosHtml + '</span>' +
+          '</div>' +
+          '<button type="button" class="sl3-btn-ghost sl3-cierre-fiab-link" data-cierre-abrir-fiabilidad="1">Ver detalle</button>' +
+        '</div>'
+      );
+    }
+
+    function renderLineaDetalle(linea) {
+      var idLinea = String(linea.id_linea_cuadre || '');
+      var diffTxt = fmtSigned(linea.diferencia) + ' cj';
+      var causaHtml = '';
+      if (linea.causa) {
+        var etiqueta = linea.causa_etiqueta || ETIQUETA_CAUSA[linea.causa] || linea.causa;
+        var sufijoAuto = linea.causa_automatica ? ' (automática)' : '';
+        var notaTxt = linea.nota_causa ? (' · ' + linea.nota_causa) : '';
+        causaHtml = '<div class="sl3-fiab-causa-ok">Causa: ' + esc(etiqueta + sufijoAuto + notaTxt) + '</div>';
+      } else {
+        var opciones = '<option value="">Elige causa…</option>' + CAUSAS_CATALOGO.map(function (c) {
+          return '<option value="' + esc(c.id) + '">' + esc(c.label) + '</option>';
+        }).join('');
+        causaHtml = (
+          '<div class="sl3-fiab-causa-form" data-fiab-form="' + esc(idLinea) + '">' +
+            '<select class="sl3-control sl3-fiab-select" aria-label="Causa de la diferencia" data-fiab-causa="' + esc(idLinea) + '">' + opciones + '</select>' +
+            '<input type="text" class="sl3-control sl3-fiab-nota" maxlength="200" aria-label="Nota de la causa" placeholder="Nota (obligatoria si eliges Otra)" data-fiab-nota="' + esc(idLinea) + '">' +
+            '<button type="button" class="sl3-btn sl3-btn-primary sl3-fiab-guardar" data-fiab-guardar="' + esc(idLinea) + '">Guardar causa</button>' +
+          '</div>'
+        );
+      }
+
+      return (
+        '<div class="sl3-fiab-linea" data-fiab-linea="' + esc(idLinea) + '">' +
+          '<div class="sl3-fiab-linea-top">' +
+            '<strong>' + esc(linea.articulo_legible || linea.articulo || '') + '</strong>' +
+            '<span>' + esc(diffTxt) + '</span>' +
+          '</div>' +
+          '<div class="sl3-fiab-linea-meta">' +
+            esc((linea.envase_legible || linea.envase || '') + ' · Debería ' + linea.deberia + ' · Hay ' + linea.hay) +
+          '</div>' +
+          causaHtml +
+        '</div>'
+      );
+    }
+
+    function renderNocheHtml(noche) {
+      var fecha = String(noche.fecha || '');
+      var abierta = Boolean(estado.expandidas[fecha]);
+      var badgeCls = noche.cumple ? 'is-ok' : 'is-fail';
+      var badgeTxt = noche.cumple ? 'Cumple' : 'No cumple';
+      var condsMap = {};
+      if (Array.isArray(noche.condiciones)) {
+        for (var ci = 0; ci < noche.condiciones.length; ci++) {
+          var item = noche.condiciones[ci];
+          if (item && item.clave) condsMap[item.clave] = item;
+        }
+      } else if (noche.condiciones && typeof noche.condiciones === 'object') {
+        condsMap = noche.condiciones;
+      }
+      var condItems = [
+        { k: 'porcentaje', lbl: '% dif.' },
+        { k: 'familias', lbl: 'Familias' },
+        { k: 'pendientes', lbl: 'Pendientes' },
+        { k: 'cierre', lbl: 'Cierre' }
+      ];
+      var pillsHtml = condItems.map(function (c) {
+        var obj = condsMap[c.k] || { estado: 'SIN_DATO', motivo: '' };
+        return '<span class="sl3-fiab-cond ' + claseCondicion(obj.estado) + '" title="' + esc(obj.motivo) + '">' +
+          esc(simboloCondicion(obj.estado) + ' ' + c.lbl) + '</span>';
+      }).join('');
+
+      var cierreTxt = noche.duracion_cierre_min === null || noche.duracion_cierre_min === undefined
+        ? 'Cierre: sin dato'
+        : ('Cierre: ' + noche.duracion_cierre_min + ' min');
+
+      var detalleHtml = '';
+      if (abierta) {
+        var motivosHtml = condItems.map(function (c) {
+          var obj = condsMap[c.k] || { estado: 'SIN_DATO', motivo: '' };
+          return '<div>' + esc(simboloCondicion(obj.estado) + ' ' + c.lbl + ': ' + (obj.motivo || 'Sin dato')) + '</div>';
+        }).join('');
+
+        var famsConDif = (Array.isArray(noche.familias) ? noche.familias : []).filter(function (f) {
+          return Number(f.cajas_diferencia || 0) > 0;
+        });
+
+        var famsHtml = famsConDif.length === 0
+          ? '<div class="sl3-muted">Sin diferencias en las familias de este cuadre.</div>'
+          : famsConDif.map(function (fam) {
+            var lineasDif = (Array.isArray(fam.lineas) ? fam.lineas : []).filter(function (l) {
+              return Math.abs(Number(l.diferencia || 0)) > 0;
+            });
+            var sinCausaCj = Number(fam.cajas_sin_causa || 0);
+            return (
+              '<div class="sl3-fiab-fam">' +
+                '<div class="sl3-fiab-fam-head">' +
+                  '<span>' + esc(fam.familia_legible || fam.familia || 'Sin familia') + '</span>' +
+                  '<span class="sl3-muted">' + esc(fam.cajas_diferencia + ' cj dif.' + (sinCausaCj > 0 ? (' · ' + sinCausaCj + ' cj sin causa') : ' · explicada')) + '</span>' +
+                '</div>' +
+                lineasDif.map(renderLineaDetalle).join('') +
+              '</div>'
+            );
+          }).join('');
+
+        detalleHtml = (
+          '<div class="sl3-fiab-detalle">' +
+            '<div class="sl3-fiab-motivos">' + motivosHtml + '</div>' +
+            famsHtml +
+          '</div>'
+        );
+      }
+
+      return (
+        '<article class="sl3-fiab-noche" data-fiab-fecha="' + esc(fecha) + '">' +
+          '<button type="button" class="sl3-fiab-noche-btn" data-fiab-toggle="' + esc(fecha) + '" aria-expanded="' + (abierta ? 'true' : 'false') + '">' +
+            '<div class="sl3-fiab-noche-top">' +
+              '<span class="sl3-fiab-noche-fecha">' + esc(fmtDdMm(fecha) + ' (' + fecha + ')') + '</span>' +
+              '<span class="sl3-fiab-badge ' + badgeCls + '">' + esc(badgeTxt) + '</span>' +
+            '</div>' +
+            '<div class="sl3-fiab-noche-metricas">' +
+              '<span>Diferencia: ' + esc(fmtPct(noche.pct)) + ' (' + esc(noche.cajas_diferencia + '/' + noche.cajas_contadas + ' cj') + ')</span>' +
+              '<span>Pendientes &gt;24h: ' + esc(String(noche.pendientes_viejos || 0)) + '</span>' +
+              '<span>' + esc(cierreTxt) + '</span>' +
+            '</div>' +
+            '<div class="sl3-fiab-conds">' + pillsHtml + '</div>' +
+          '</button>' +
+          detalleHtml +
+        '</article>'
+      );
+    }
+
+    function render(datos) {
+      if (datos !== undefined) estado.datos = datos;
+      if (typeof document === 'undefined') return;
+
+      var cargando = el('fiabilidadCargando');
+      var contenido = el('fiabilidadContenido');
+      if (cargando) cargando.classList.add('sl-hidden');
+      if (contenido) contenido.classList.remove('sl-hidden');
+
+      var d = estado.datos || {};
+      var racha = d.racha || { noches_seguidas: 0, objetivo: 7, listo_para_dejar_excel: false };
+      var umbrales = d.umbrales || { pct: 1, cajas_familia: 5, horas_pendiente: 24, minutos_cierre: 10, noches: 7 };
+      var noches = Array.isArray(d.noches) ? d.noches : [];
+      var actual = Number(racha.noches_seguidas || 0);
+      var objetivo = Number(racha.objetivo || umbrales.noches || 7);
+
+      var pill = el('fiabilidadRachaPill');
+      if (pill) pill.textContent = actual + ' de ' + objetivo + ' noches';
+
+      var resumen = el('fiabilidadResumen');
+      if (resumen) {
+        resumen.classList.toggle('is-listo', Boolean(racha.listo_para_dejar_excel));
+        var tit = racha.listo_para_dejar_excel
+          ? (actual + ' de ' + objetivo + ': ya podéis dejar el Excel')
+          : ('Racha actual: ' + actual + ' de ' + objetivo + ' noches');
+        var meta = 'Umbrales: <' + umbrales.pct + ' % dif., ≤' + umbrales.cajas_familia +
+          ' cj sin causa/familia, 0 pendientes >' + umbrales.horas_pendiente +
+          'h, cierre <' + umbrales.minutos_cierre + ' min.';
+        resumen.innerHTML =
+          '<div class="sl3-fiab-resumen-head">' +
+            '<h2 class="sl3-fiab-racha-titulo">' + esc(tit) + '</h2>' +
+          '</div>' +
+          '<div class="sl3-fiab-racha-meta">' + esc(meta) + '</div>';
+      }
+
+      var grafico = el('fiabilidadGrafico');
+      var vacio = el('fiabilidadVacio');
+      var lista = el('fiabilidadLista');
+
+      if (noches.length === 0) {
+        if (grafico) { grafico.innerHTML = ''; grafico.classList.add('sl-hidden'); }
+        if (vacio) vacio.classList.remove('sl-hidden');
+        if (lista) lista.innerHTML = '';
+        return;
+      }
+
+      if (vacio) vacio.classList.add('sl-hidden');
+      if (grafico) {
+        var svgHtml = renderGraficoSvg(noches, umbrales.pct);
+        if (svgHtml) {
+          grafico.innerHTML =
+            '<div class="sl3-fiab-chart-head">' +
+              '<span class="sl3-fiab-chart-title">Porcentaje de diferencia por noche</span>' +
+              '<span class="sl3-fiab-chart-sub">Línea amarilla: umbral ' + esc(umbrales.pct + ' %') + '</span>' +
+            '</div>' + svgHtml;
+          grafico.classList.remove('sl-hidden');
+        } else {
+          grafico.innerHTML = '';
+          grafico.classList.add('sl-hidden');
+        }
+      }
+
+      if (lista) {
+        lista.innerHTML = noches.map(renderNocheHtml).join('');
+        lista.querySelectorAll('[data-fiab-toggle]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var f = btn.getAttribute('data-fiab-toggle');
+            abrirNoche(f);
+          });
+        });
+        lista.querySelectorAll('[data-fiab-guardar]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var idLinea = btn.getAttribute('data-fiab-guardar');
+            var sel = lista.querySelector('[data-fiab-causa="' + idLinea + '"]');
+            var inp = lista.querySelector('[data-fiab-nota="' + idLinea + '"]');
+            guardarCausa(idLinea, sel ? sel.value : '', inp ? inp.value : '');
+          });
+        });
+      }
+    }
+
+    function abrirNoche(fecha) {
+      var f = String(fecha || '');
+      if (!f) return;
+      estado.expandidas[f] = !estado.expandidas[f];
+      render();
+    }
+
+    function guardarCausa(idLinea, causa, nota) {
+      ocultarError();
+      mostrarEstadoOk('');
+      if (!causa) {
+        mostrarError('Elige una causa antes de guardar.');
+        return Promise.resolve(null);
+      }
+      if (String(causa).toUpperCase() === 'OTRA' && !String(nota || '').trim()) {
+        mostrarError('Si eliges «Otra», escribe una nota breve explicando el motivo.');
+        return Promise.resolve(null);
+      }
+      if (typeof window === 'undefined' || !window.SLBridge || typeof window.SLBridge.call !== 'function') {
+        mostrarError('No hay conexión con el servidor.');
+        return Promise.resolve(null);
+      }
+      estado.guardandoId = idLinea;
+      return window.SLBridge.call('apiExplicarDiferencia', idLinea, causa, nota || '').then(function (res) {
+        estado.guardandoId = '';
+        mostrarEstadoOk('Causa guardada.');
+        return cargar(estado.dias).then(function () { return res; });
+      }).catch(function (err) {
+        estado.guardandoId = '';
+        mostrarError(err && err.message ? err.message : String(err));
+        return null;
+      });
+    }
+
+    function cargar(dias) {
+      if (dias !== undefined && dias !== null && isFinite(Number(dias))) {
+        estado.dias = Number(dias);
+      }
+      if (typeof window === 'undefined' || !window.SLBridge || typeof window.SLBridge.call !== 'function') {
+        mostrarError('No hay conexión con el servidor.');
+        return Promise.resolve(null);
+      }
+      estado.cargando = true;
+      ocultarError();
+      var cargando = el('fiabilidadCargando');
+      var contenido = el('fiabilidadContenido');
+      if (cargando) cargando.classList.remove('sl-hidden');
+      if (contenido && !estado.datos) contenido.classList.add('sl-hidden');
+
+      return window.SLBridge.call('apiObtenerFiabilidad', { dias: estado.dias }).then(function (datos) {
+        estado.cargando = false;
+        estado.datos = datos || null;
+        render();
+        return estado.datos;
+      }).catch(function (err) {
+        estado.cargando = false;
+        if (cargando) cargando.classList.add('sl-hidden');
+        mostrarError(err && err.message ? err.message : String(err));
+        return null;
+      });
+    }
+
+    function setVisible(visible) {
+      if (typeof document === 'undefined') return;
+      var sec = el('viewFiabilidad');
+      if (sec) sec.classList.toggle('sl-hidden', !visible);
+    }
+
+    function inicializar() {
+      if (typeof document === 'undefined') return;
+      var btnVolver = el('btnFiabilidadVolver');
+      if (btnVolver) {
+        btnVolver.addEventListener('click', function () {
+          if (window.SLApp && typeof window.SLApp.abrirCierre === 'function') {
+            window.SLApp.abrirCierre();
+          } else if (window.SLApp && typeof window.SLApp.volverAExistencias === 'function') {
+            window.SLApp.volverAExistencias();
+          }
+        });
+      }
+    }
+
+    if (typeof window !== 'undefined') {
+      window.SLFiabilidad = {
+        setVisible: setVisible,
+        cargar: cargar,
+        render: render,
+        renderGraficoSvg: renderGraficoSvg,
+        renderLineaCierreHtml: renderLineaCierreHtml,
+        abrirNoche: abrirNoche,
+        guardarCausa: guardarCausa,
+        CAUSAS_CATALOGO: CAUSAS_CATALOGO,
+        _estado: estado
+      };
+    }
+
+    if (typeof document !== 'undefined' && document.addEventListener) {
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', inicializar);
+      else inicializar();
+    }
+  })();
+</script>

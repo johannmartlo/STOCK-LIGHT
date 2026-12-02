@@ -153,6 +153,20 @@ Desde la búsqueda global (`/` en el ordenador o el botón **Buscar** en el móv
 3. En Stock Light, abre **Ajustes → Asistente** (o **Más → Asistente** en el móvil), activa el interruptor **Activar asistente**, elige el **Modelo** de consultas, el **Modelo de revisión del día** (por defecto Sonnet) y revisa el **tope mensual** en USD (por defecto, 20 USD; mientras esté en `NO`, el asistente responde «El asistente no está activado» sin realizar llamadas externas).
 4. En la misma pantalla puedes consultar en todo momento el **gasto del mes** y el número de preguntas registradas. Si se alcanza el tope mensual, el asistente deja de llamar a la API automáticamente hasta el mes siguiente o hasta que subas el tope.
 
+### Panel «Fiabilidad» (cuándo dejar el Excel)
+
+En la parte superior de **Cierre** aparece una línea fija con la racha actual (**«Fiabilidad · N de 7 noches»**) y un punto por cada noche (verde si cumple, rojo si falla, gris si no hay dato). Cuando se alcanzan **7 noches seguidas en regla**, muestra **«7 de 7: ya podéis dejar el Excel»**.
+
+Al tocar **Ver detalle** (o desde **Ajustes → Fiabilidad** / **Más → Fiabilidad**), se abre el histórico diario (hasta 60 días) con el gráfico del porcentaje de diferencia frente al umbral del 1 % y el estado de las cuatro condiciones de cada noche:
+1. **Diferencia total** menor o igual al **1 %** sobre las cajas contadas.
+2. **Familias**: ninguna familia con más de **5 cajas** de diferencia sin causa explicada.
+3. **Pendientes**: ningún pendiente abierto con más de **24 horas** al final de ese día.
+4. **Duración del cierre**: **10 minutos** o menos entre el primer y el último paso del cierre (si faltan horas, aparece como *sin dato* y la noche no suma a la racha).
+
+Los días con albaranes importados pero sin cuadre rompen la racha; los festivos o domingos sin albaranes ni cuadre no la rompen ni la suman.
+
+Para explicar una diferencia, despliega cualquier noche y, en las líneas sin causa, elige una de las causas de la lista (**Envase o artículo mal puesto en Hispatec**, **Grupaje o día de carga**, **Confección sin apuntar**, **Error de carga**, **El recuento anterior estaba mal**, **Configuración de la app** u **Otra** con nota obligatoria) y pulsa **Guardar causa**. Esto solo anota el motivo en el cuadre y nunca modifica el stock.
+
 El contador del menú se actualiza solo. Si un dato cambia (por ejemplo, entra un pendiente nuevo), el paso vuelve a **Pendiente**. Los pasos automáticos no se marcan a mano; solo se marcan **Hoy no hubo entradas**, **Está todo apuntado** y el envío del parte.
 
 

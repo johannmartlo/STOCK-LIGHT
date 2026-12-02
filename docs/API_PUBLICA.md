@@ -141,6 +141,8 @@ no las expone.
 | `apiCorregirFechaPartida` | `src/Código.js` | ESCRITURA | Corrige `fecha_capa` en `CAPAS_FIFO` y `fecha_negocio` del movimiento creador (única excepción a D-022), rechaza si hay consumos anteriores y revierte si `comprobarConsistencia()` falla; usuario del servidor; rol ADMIN (T-054). |
 | `apiObtenerCierre` | `src/Código.js` | LECTURA | Devuelve el estado de los pasos del cierre del día (incluyendo «Revisar descuadres» tras el cuadre cuando hay descuadres o confección), las tareas apuntadas y los avisos de orden; rol ENCARGADO (T-043, T-046). |
 | `apiMarcarPasoCierre` | `src/Código.js` | ESCRITURA | Marca a mano un paso del cierre (recepciones saltado, cambios hecho o parte hecho); usuario del servidor; rol ENCARGADO (T-043). |
+| `apiObtenerFiabilidad` | `src/Código.js` | LECTURA | Devuelve la racha de noches en regla, los umbrales y el histórico diario de fiabilidad (máximo 60 días, solo lectura); rol ENCARGADO (T-060). |
+| `apiExplicarDiferencia` | `src/Código.js` | ESCRITURA | Guarda la causa y la nota opcional de una diferencia en una línea de `CUADRE_LINEAS` sin tocar el stock; usuario del servidor; rol ENCARGADO (T-060). |
 | `apiObtenerPartida` | `src/Código.js` | LECTURA | Devuelve origen, consumos y destinos de reproceso de una partida; rol CONSULTA (T-024). |
 | `apiObtenerFichaVariedad` | `src/Código.js` | LECTURA | Devuelve el total, calibres, matriz por fecha, partidas vivas, últimos días y movimientos de una variedad; rol CONSULTA (T-050). |
 | `apiListarExclusiones` | `src/Código.js` | LECTURA | Lista clientes excluidos y nombres comerciales fuera; rol CONSULTA (T-031). |
