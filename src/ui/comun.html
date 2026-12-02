@@ -1011,7 +1011,9 @@
       }
 
       if (mostrarCoste && s.estado === 'ok' && s.coste_usd !== null && s.coste_usd !== undefined && Number.isFinite(Number(s.coste_usd))) {
-        partes.push('<div class="sl-ia-coste">Coste aproximado: $' + Number(s.coste_usd).toFixed(4) + '</div>');
+        var costeNum = Number(s.coste_usd);
+        var costeTxt = (costeNum > 0 && costeNum < 1) ? costeNum.toFixed(4) : costeNum.toFixed(2);
+        partes.push('<div class="sl-ia-coste">Coste aproximado: $' + costeTxt + '</div>');
       }
 
       if (s.estado !== 'cargando' && s.estado !== 'inicial') {

@@ -735,6 +735,16 @@ runTest('5. Controles oscuros V3: .sl3-control en estilos.html, en Ajustes·Asis
   await new Promise(r => setTimeout(r, 0));
   const htmlPanelAjMayor = vmEnvAj2.nodos.get('panelAjAsistente').innerHTML;
   assert.ok(htmlPanelAjMayor.includes('$1.25 / $5.00'), `Con gasto >= 1$ debe mostrar 2 decimales ($1.25 / $5.00), obtuvo: ${htmlPanelAjMayor}`);
+
+  // Misma regla para el coste aproximado por respuesta del propietario en comun.html
+  const htmlCosteBajo = vmEnvAj.sandbox.window.SLAgente.renderPanelHtml({
+    estado: 'ok', pregunta: 'P1', respuesta: 'R1', fuentes: [], coste_usd: 0.0036
+  }, { esAdmin: true });
+  assert.ok(htmlCosteBajo.includes('$0.0036'), 'Coste de respuesta < 1$ debe mostrarse con 4 decimales');
+  const htmlCosteAlto = vmEnvAj.sandbox.window.SLAgente.renderPanelHtml({
+    estado: 'ok', pregunta: 'P2', respuesta: 'R2', fuentes: [], coste_usd: 1.5
+  }, { esAdmin: true });
+  assert.ok(htmlCosteAlto.includes('$1.50') && !htmlCosteAlto.includes('$1.5000'), 'Coste de respuesta >= 1$ debe mostrarse con 2 decimales');
 });
 
 // ---------------------------------------------------------------------------
