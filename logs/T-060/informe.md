@@ -40,3 +40,15 @@ No se ha tocado ningún archivo fuera de «Archivos previstos». Pequeños detal
 1. **`src/agente/AgenteNucleo.js`:** para no alterar `ESQUEMAS_HERRAMIENTAS_.length === 10` (aserciones existentes en `t056a_preguntale.test.js`), el esquema de `fiabilidad` se define aparte como `ESQUEMA_HERRAMIENTA_FIABILIDAD_` y se añade en `obtenerEsquemasPorRol_` tanto para `preguntar` como para `revision`. Además se añadió `fiabilidad` a la lista de herramientas mencionadas en `PROMPT_REVISION_`.
 2. **`src/FiabilidadService.js`:** para garantizar que `apiObtenerFiabilidad` y la herramienta `fiabilidad` sean 100 % solo lectura incluso sobre una hoja `CUADRE_LINEAS` antigua de 17 columnas (sin escribir cabeceras), las lecturas usan `_leerSoloLectura_` en lugar de `readTable`; al escribir con `explicarDiferencia`, `Repository.actualizarCampo_` añade las 2 columnas al final de la fila 1 sin mover las filas existentes.
 3. **`src/ui/app.html`:** el acceso a «Fiabilidad» se inyecta tanto en el menú «Ajustes» de escritorio (`#menuAjustesDesk`) como en la hoja móvil «Más» (`#hojaMas`) con `data-solo-escritura="1"` (visible para `ENCARGADO` y `ADMIN`, oculto para `CONSULTA`), además de la ruta `#fiabilidad` y el enlace «Ver detalle» de la línea fija en Cierre.
+
+## Corrección 1
+- **Motivo:** en DEV, `CIERRE_DIA` solo guarda la fila manual del paso `parte`, mientras que las horas de importación y cuadre están en `IMPORTACIONES.fecha_hora` y `CUADRES.fecha_hora`.
+- **Cambio en `src/FiabilidadService.js`:**
+  - Añadido `_fiabFechaMadrid_` y adaptado `_fiabMinutosHora_` a `Europe/Madrid` (reutilizando la misma lógica de `Utilities.formatDate` / `Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Madrid' })` que `CierreService`, sin tocar `CierreService.js`).
+  - `calcularNoches`, `racha` y `obtenerFiabilidad` leen `IMPORTACIONES` y `CUADRES` en solo lectura mediante `_leerSoloLectura_`.
+  - La condición `cierre` calcula `inicio` como la primera fila de `IMPORTACIONES` con `estado === 'CONFIRMADA'` de esa fecha (en hora de Madrid) y `fin` como la última hora entre `CUADRES.fecha_hora` y `CIERRE_DIA.hora` de esa fecha. Las filas de `IMPORTACIONES` cuyo estado no sea `CONFIRMADA` se ignoran; si falta el inicio o el fin, devuelve `SIN_DATO`.
+- **Cambio en `test/t060_fiabilidad.test.js`:**
+  - Actualizado `poblarNochePerfecta` y las noches 7 y 8 de la prueba 1 para usar el formato real (`IMPORTACIONES` `CONFIRMADA`, `CUADRES` y `CIERRE_DIA` solo con `parte`).
+  - Añadida prueba 10 con los 4 casos exigidos: 19:02/19:09/19:11 → 9 min y `CUMPLE`; solo `parte` sin importación → `SIN_DATO`; `estado !== 'CONFIRMADA'` ignorado; horas en UTC (`...Z`) convertidas a hora de Madrid tanto en invierno (CET) como en verano (CEST).
+- **Pruebas:** `node test/run_all.js` → **68/68 suites, 678/678 pruebas superadas, 0 fallos** (`logs/T-060/tests.txt`).
+- **Dudas (Corrección 1):** ninguna; solo se tocaron `src/FiabilidadService.js`, `test/t060_fiabilidad.test.js` y `logs/T-060/*`.

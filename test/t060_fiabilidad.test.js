@@ -117,11 +117,28 @@ function poblarNochePerfecta(env, fecha, sufijo, opts = {}) {
   const causa = opts.causa !== undefined ? opts.causa : '';
   const notaCausa = opts.notaCausa !== undefined ? opts.notaCausa : '';
   const tipoResolucion = opts.tipoResolucion !== undefined ? opts.tipoResolucion : '';
+  // Por defecto formato real DEV: IMPORTACIONES CONFIRMADA a las 19:02 Madrid (18:02Z en invierno),
+  // CUADRES a las 19:08 Madrid (18:08Z) y CIERRE_DIA solo con parte a las 19:10.
+  const horaImp = opts.horaImportacion !== undefined ? opts.horaImportacion : `${fecha}T18:02:00Z`;
+  const horaCuadre = opts.horaCuadre !== undefined ? opts.horaCuadre : `${fecha}T18:08:00Z`;
+  const horaParte = opts.horaParte !== undefined ? opts.horaParte : '19:10';
+
+  if (opts.sinImportacion !== true && horaImp) {
+    anadirFilaTabla(env, 'IMPORTACIONES', {
+      id_importacion: `IMP_${sufijo}`,
+      fecha_hora: horaImp,
+      usuario: 'Encargado Demo',
+      tipo_csv: 'VENTAS',
+      hash: `HASH_${sufijo}`,
+      documentos_nuevos: 1,
+      estado: opts.estadoImportacion !== undefined ? opts.estadoImportacion : 'CONFIRMADA'
+    });
+  }
 
   anadirFilaTabla(env, 'CUADRES', {
     id_cuadre: idCuadre,
     familia,
-    fecha_hora: `${fecha}T19:08:00Z`,
+    fecha_hora: horaCuadre,
     usuario: 'Encargado Demo',
     lineas_contadas: 1,
     lineas_con_diferencia: dif !== 0 ? 1 : 0,
@@ -145,29 +162,21 @@ function poblarNochePerfecta(env, fecha, sufijo, opts = {}) {
     tipo_resolucion: tipoResolucion,
     ids_movimientos: '',
     id_reproceso: '',
-    fecha_hora: `${fecha}T19:08:00Z`,
+    fecha_hora: horaCuadre,
     usuario: 'Encargado Demo',
     causa,
     nota_causa: notaCausa
   });
 
-  if (opts.sinCierre !== true) {
-    const pasos = opts.pasosCierre || [
-      { paso: 'recepciones', hora: '19:01' },
-      { paso: 'ventas', hora: '19:03' },
-      { paso: 'cuadre', hora: '19:07' },
-      { paso: 'parte', hora: '19:09' }
-    ];
-    for (const p of pasos) {
-      anadirFilaTabla(env, 'CIERRE_DIA', {
-        fecha,
-        paso: p.paso,
-        estado: 'HECHO',
-        usuario: 'Encargado Demo',
-        hora: p.hora,
-        nota: ''
-      });
-    }
+  if (opts.sinCierre !== true && horaParte) {
+    anadirFilaTabla(env, 'CIERRE_DIA', {
+      fecha,
+      paso: 'parte',
+      estado: 'HECHO',
+      usuario: 'Encargado Demo',
+      hora: horaParte,
+      nota: ''
+    });
   }
 }
 
@@ -311,20 +320,20 @@ test('1. Histórico de 10 noches: pct, familias (sin causa / escrita / auto), pe
   });
   // Noche 6 (26): el pendiente se resolvió el 26 a las 10:00Z (antes de las 23:59 del 26) -> no cuenta (CUMPLE)
   poblarNochePerfecta(env, '2026-11-26', 'N6', { cajasContadas: 1000, dif: 0 });
-  // Noche 7 (27): cierre de 12 min (> 10 min) -> NO_CUMPLE
+  // Noche 7 (27): cierre de 12 min (IMPORTACIONES 19:00 Madrid -> parte 19:12) -> NO_CUMPLE
   poblarNochePerfecta(env, '2026-11-27', 'N7', {
     cajasContadas: 1000,
     dif: 0,
-    pasosCierre: [
-      { paso: 'recepciones', hora: '19:00' },
-      { paso: 'parte', hora: '19:12' }
-    ]
+    horaImportacion: '2026-11-27T18:00:00Z',
+    horaCuadre: '2026-11-27T18:10:00Z',
+    horaParte: '19:12'
   });
-  // Noche 8 (28): cierre con un solo paso con hora -> SIN_DATO y cumple=false
+  // Noche 8 (28): solo parte en CIERRE_DIA y sin IMPORTACIONES -> SIN_DATO y cumple=false
   poblarNochePerfecta(env, '2026-11-28', 'N8', {
     cajasContadas: 1000,
     dif: 0,
-    pasosCierre: [{ paso: 'cuadre', hora: '19:05' }]
+    sinImportacion: true,
+    horaParte: '19:11'
   });
   // Noche 9 (29): porcentaje >= 1% (20 / 1000 = 2%) -> NO_CUMPLE
   poblarNochePerfecta(env, '2026-11-29', 'N9', { cajasContadas: 1000, dif: 20, causa: 'ERROR_CARGA' });
@@ -793,6 +802,96 @@ test('9. FiabilidadService sin static fields y AgenteNucleo sin referencias a AP
   for (const api of apisGoogle) {
     assert.strictEqual(srcNucleo.includes(api), false, `AgenteNucleo.js no debe referenciar ${api}`);
   }
+});
+
+// ---------------------------------------------------------------------------
+// 10. Corrección 1: duración del cierre con horas reales (IMPORTACIONES, CUADRES, CIERRE_DIA en Madrid)
+// ---------------------------------------------------------------------------
+test('10. Corrección 1: horas reales (IMPORTACIONES 19:02, CUADRES 19:09, parte 19:11 -> 9 min), sin importación -> SIN_DATO, estado != CONFIRMADA ignorado y UTC->Madrid', () => {
+  const env = crearEntorno();
+
+  // Caso A (invierno CET = UTC+1): IMPORTACIONES 19:02 (18:02Z), CUADRES 19:09 (18:09Z), CIERRE_DIA solo parte 19:11 -> 9 min y CUMPLE
+  poblarNochePerfecta(env, '2026-11-26', 'C1A', {
+    horaImportacion: '2026-11-26T18:02:00Z',
+    horaCuadre: '2026-11-26T18:09:00Z',
+    horaParte: '19:11'
+  });
+
+  // Caso B: solo fila de parte en CIERRE_DIA y sin IMPORTACIONES -> SIN_DATO
+  poblarNochePerfecta(env, '2026-11-27', 'C1B', {
+    sinImportacion: true,
+    horaCuadre: '2026-11-27T18:09:00Z',
+    horaParte: '19:11'
+  });
+
+  // Caso C: importación con estado != CONFIRMADA (fila desplazada/error) se ignora -> si es la única, SIN_DATO
+  poblarNochePerfecta(env, '2026-11-28', 'C1C', {
+    horaImportacion: '2026-11-28T18:02:00Z',
+    estadoImportacion: 'BORRADOR',
+    horaCuadre: '2026-11-28T18:09:00Z',
+    horaParte: '19:11'
+  });
+
+  // Caso D: fila anterior con estado != CONFIRMADA a las 17:00 Madrid se ignora y se usa la CONFIRMADA de las 19:02 Madrid -> 9 min y CUMPLE
+  anadirFilaTabla(env, 'IMPORTACIONES', {
+    id_importacion: 'IMP_DESPLAZADA',
+    fecha_hora: '2026-11-29T16:00:00Z',
+    usuario: 'Encargado Demo',
+    tipo_csv: 'COMPRAS',
+    hash: 'H_DESC',
+    documentos_nuevos: 0,
+    estado: 'ERROR'
+  });
+  poblarNochePerfecta(env, '2026-11-29', 'C1D', {
+    horaImportacion: '2026-11-29T18:02:00Z',
+    horaCuadre: '2026-11-29T18:09:00Z',
+    horaParte: '19:11'
+  });
+
+  // Caso E (verano CEST = UTC+2): 17:02Z = 19:02 Madrid, 17:09Z = 19:09 Madrid, parte 19:11 -> 9 min y CUMPLE
+  poblarNochePerfecta(env, '2026-07-15', 'C1E', {
+    horaImportacion: '2026-07-15T17:02:00Z',
+    horaCuadre: '2026-07-15T17:09:00Z',
+    horaParte: '19:11'
+  });
+
+  const snapAntes = snapshotSpreadsheet(env.ss);
+  const svc = new FiabilidadService({
+    repository: env.repo,
+    propertiesService: crearPropiedadesMock({}),
+    reloj: () => new Date('2026-11-30T21:00:00Z')
+  });
+  const noches = svc.calcularNoches();
+  const porFecha = {};
+  for (const n of noches) porFecha[n.fecha] = n;
+
+  // Caso A
+  assert.strictEqual(porFecha['2026-11-26'].duracion_cierre_min, 9);
+  assert.strictEqual(buscarCond(porFecha['2026-11-26'], 'cierre').estado, 'CUMPLE');
+  assert.strictEqual(porFecha['2026-11-26'].cumple, true);
+
+  // Caso B
+  assert.strictEqual(porFecha['2026-11-27'].duracion_cierre_min, null);
+  assert.strictEqual(buscarCond(porFecha['2026-11-27'], 'cierre').estado, 'SIN_DATO');
+  assert.strictEqual(porFecha['2026-11-27'].cumple, false);
+
+  // Caso C
+  assert.strictEqual(porFecha['2026-11-28'].duracion_cierre_min, null);
+  assert.strictEqual(buscarCond(porFecha['2026-11-28'], 'cierre').estado, 'SIN_DATO');
+  assert.strictEqual(porFecha['2026-11-28'].cumple, false);
+
+  // Caso D
+  assert.strictEqual(porFecha['2026-11-29'].duracion_cierre_min, 9);
+  assert.strictEqual(buscarCond(porFecha['2026-11-29'], 'cierre').estado, 'CUMPLE');
+  assert.strictEqual(porFecha['2026-11-29'].cumple, true);
+
+  // Caso E (verano CEST)
+  assert.strictEqual(porFecha['2026-07-15'].duracion_cierre_min, 9);
+  assert.strictEqual(buscarCond(porFecha['2026-07-15'], 'cierre').estado, 'CUMPLE');
+  assert.strictEqual(porFecha['2026-07-15'].cumple, true);
+
+  // Solo lectura verificada
+  assert.strictEqual(snapshotSpreadsheet(env.ss), snapAntes, 'Leer IMPORTACIONES y CUADRES debe ser solo lectura');
 });
 
 console.log(`\nT-060 completado: ${pasadas} pruebas superadas.\n`);

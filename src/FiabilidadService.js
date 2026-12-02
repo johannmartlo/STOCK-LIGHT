@@ -75,27 +75,82 @@ function _fiabRestarDia_(iso) {
   return dt.toISOString().slice(0, 10);
 }
 
-function _fiabMinutosHora_(valor) {
-  if (valor === undefined || valor === null || valor === '') return null;
-  if (valor instanceof Date && !isNaN(valor.getTime())) {
-    return valor.getUTCHours() * 60 + valor.getUTCMinutes() + valor.getUTCSeconds() / 60;
+function _fiabFechaMadrid_(valor) {
+  if (valor === undefined || valor === null || valor === '') return '';
+  if (valor instanceof Date) {
+    if (isNaN(valor.getTime())) return '';
+    if (typeof Utilities !== 'undefined' && Utilities && typeof Utilities.formatDate === 'function') {
+      return Utilities.formatDate(valor, 'Europe/Madrid', 'yyyy-MM-dd');
+    }
+    try {
+      return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Europe/Madrid',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }).format(valor);
+    } catch (e) {
+      return _fiabFechaNorm_(valor);
+    }
   }
   const s = String(valor).trim();
-  const mHm = s.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
-  if (mHm) {
-    const hh = Number(mHm[1]);
-    const mm = Number(mHm[2]);
-    const ss = Number(mHm[3] || 0);
-    if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59 && ss >= 0 && ss <= 59) {
-      return hh * 60 + mm + ss / 60;
+  if (!s) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const mEsp = s.match(/^(\d{4})-(\d{2})-(\d{2})[ T]\d{1,2}:\d{2}(?::\d{2})?$/);
+  if (mEsp) return `${mEsp[1]}-${mEsp[2]}-${mEsp[3]}`;
+  const mBarras = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?$/);
+  if (mBarras) {
+    return `${mBarras[3]}-${String(Number(mBarras[2])).padStart(2, '0')}-${String(Number(mBarras[1])).padStart(2, '0')}`;
+  }
+  const dt = new Date(s);
+  if (!isNaN(dt.getTime())) return _fiabFechaMadrid_(dt);
+  return _fiabFechaNorm_(s);
+}
+
+function _fiabMinutosHora_(valor) {
+  if (valor === undefined || valor === null || valor === '') return null;
+  if (typeof valor === 'string') {
+    const s = valor.trim();
+    if (!s) return null;
+    const mHm = s.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+    if (mHm) {
+      const hh = Number(mHm[1]);
+      const mm = Number(mHm[2]);
+      const ss = Number(mHm[3] || 0);
+      if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59 && ss >= 0 && ss <= 59) {
+        return hh * 60 + mm + ss / 60;
+      }
+      return null;
     }
+    const mEsp = s.match(/^\d{4}-\d{2}-\d{2}\s+(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+    if (mEsp) {
+      return Number(mEsp[1]) * 60 + Number(mEsp[2]) + Number(mEsp[3] || 0) / 60;
+    }
+    const mBarras = s.match(/^\d{1,2}\/\d{1,2}\/\d{4}\s+(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+    if (mBarras) {
+      return Number(mBarras[1]) * 60 + Number(mBarras[2]) + Number(mBarras[3] || 0) / 60;
+    }
+  }
+  const dt = valor instanceof Date ? valor : new Date(valor);
+  if (isNaN(dt.getTime())) return null;
+  if (typeof Utilities !== 'undefined' && Utilities && typeof Utilities.formatDate === 'function') {
+    const hms = Utilities.formatDate(dt, 'Europe/Madrid', 'HH:mm:ss');
+    const p = hms.split(':');
+    return Number(p[0]) * 60 + Number(p[1]) + Number(p[2] || 0) / 60;
+  }
+  try {
+    const partes = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Europe/Madrid',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23'
+    }).formatToParts(dt);
+    const get = t => Number((partes.find(p => p.type === t) || {}).value || 0);
+    return (get('hour') % 24) * 60 + get('minute') + get('second') / 60;
+  } catch (e) {
     return null;
   }
-  const mIso = s.match(/T(\d{2}):(\d{2})(?::(\d{2}))?/);
-  if (mIso) {
-    return Number(mIso[1]) * 60 + Number(mIso[2]) + Number(mIso[3] || 0) / 60;
-  }
-  return null;
 }
 
 function _fiabTimestamp_(valor, finDeDiaSiFechaSola) {
@@ -271,6 +326,30 @@ function calcularNochesFiabilidadPuro_(datos, opciones = {}) {
     cierrePorFecha.get(f).push(c);
   }
 
+  const importacionesPorFecha = new Map();
+  for (const imp of (Array.isArray(src.importaciones) ? src.importaciones : [])) {
+    if (!imp) continue;
+    const estadoImp = String(imp.estado || '').trim().toUpperCase();
+    if (estadoImp !== 'CONFIRMADA') continue;
+    const f = _fiabFechaMadrid_(imp.fecha_hora);
+    if (!f) continue;
+    const m = _fiabMinutosHora_(imp.fecha_hora);
+    if (m === null) continue;
+    if (!importacionesPorFecha.has(f)) importacionesPorFecha.set(f, []);
+    importacionesPorFecha.get(f).push(m);
+  }
+
+  const cuadresPorFecha = new Map();
+  for (const cu of (Array.isArray(src.cuadres) ? src.cuadres : [])) {
+    if (!cu) continue;
+    const f = _fiabFechaMadrid_(cu.fecha_hora);
+    if (!f) continue;
+    const m = _fiabMinutosHora_(cu.fecha_hora);
+    if (m === null) continue;
+    if (!cuadresPorFecha.has(f)) cuadresPorFecha.set(f, []);
+    cuadresPorFecha.get(f).push(m);
+  }
+
   const pendientesLista = Array.isArray(src.pendientes) ? src.pendientes : [];
   const noches = [];
 
@@ -383,16 +462,19 @@ function calcularNochesFiabilidadPuro_(datos, opciones = {}) {
         : `${pendientesViejos} ${pendientesViejos === 1 ? 'pendiente' : 'pendientes'} con más de ${umbrales.horas_pendiente} h`
     };
 
-    // Condición 4: duración del cierre según CIERRE_DIA
+    // Condición 4: duración del cierre en hora de Madrid
+    // inicio = primera IMPORTACIONES CONFIRMADA de esa fecha;
+    // fin = último entre CUADRES.fecha_hora y CIERRE_DIA.hora de esa fecha.
+    const minutosInicio = importacionesPorFecha.get(fecha) || [];
+    const minutosFin = (cuadresPorFecha.get(fecha) || []).slice();
     const pasosCierre = cierrePorFecha.get(fecha) || [];
-    const minutosPasos = [];
     for (const pc of pasosCierre) {
       const m = _fiabMinutosHora_(pc && pc.hora);
-      if (m !== null) minutosPasos.push(m);
+      if (m !== null) minutosFin.push(m);
     }
     let duracionCierreMin = null;
     let condCierre;
-    if (minutosPasos.length < 2) {
+    if (minutosInicio.length === 0 || minutosFin.length === 0) {
       condCierre = {
         clave: 'cierre',
         titulo: 'Duración del cierre',
@@ -400,9 +482,9 @@ function calcularNochesFiabilidadPuro_(datos, opciones = {}) {
         motivo: 'Sin dato suficiente de horas en el cierre'
       };
     } else {
-      const minM = Math.min.apply(null, minutosPasos);
-      const maxM = Math.max.apply(null, minutosPasos);
-      duracionCierreMin = Math.round(((maxM - minM) + Number.EPSILON) * 10) / 10;
+      const inicioM = Math.min.apply(null, minutosInicio);
+      const finM = Math.max.apply(null, minutosFin);
+      duracionCierreMin = Math.max(0, Math.round(((finM - inicioM) + Number.EPSILON) * 10) / 10);
       const okCierre = duracionCierreMin < umbrales.minutos_cierre;
       condCierre = {
         clave: 'cierre',
@@ -582,7 +664,9 @@ class FiabilidadService {
     return calcularNochesFiabilidadPuro_({
       cuadreLineas: this._leerSoloLectura_('CUADRE_LINEAS'),
       cierreDia: this._leerSoloLectura_('CIERRE_DIA'),
-      pendientes: this._leerSoloLectura_('PENDIENTES')
+      pendientes: this._leerSoloLectura_('PENDIENTES'),
+      importaciones: this._leerSoloLectura_('IMPORTACIONES'),
+      cuadres: this._leerSoloLectura_('CUADRES')
     }, {
       umbrales,
       desde: opts.desde,
@@ -598,7 +682,9 @@ class FiabilidadService {
     const noches = calcularNochesFiabilidadPuro_({
       cuadreLineas: this._leerSoloLectura_('CUADRE_LINEAS'),
       cierreDia: this._leerSoloLectura_('CIERRE_DIA'),
-      pendientes: this._leerSoloLectura_('PENDIENTES')
+      pendientes: this._leerSoloLectura_('PENDIENTES'),
+      importaciones: this._leerSoloLectura_('IMPORTACIONES'),
+      cuadres: this._leerSoloLectura_('CUADRES')
     }, { umbrales });
     const docs = this._leerSoloLectura_('DOCUMENTOS');
     return calcularRachaFiabilidadPuro_(noches, docs, umbrales);
@@ -618,7 +704,9 @@ class FiabilidadService {
     const todasNoches = calcularNochesFiabilidadPuro_({
       cuadreLineas: this._leerSoloLectura_('CUADRE_LINEAS'),
       cierreDia: this._leerSoloLectura_('CIERRE_DIA'),
-      pendientes: this._leerSoloLectura_('PENDIENTES')
+      pendientes: this._leerSoloLectura_('PENDIENTES'),
+      importaciones: this._leerSoloLectura_('IMPORTACIONES'),
+      cuadres: this._leerSoloLectura_('CUADRES')
     }, { umbrales });
     const docs = this._leerSoloLectura_('DOCUMENTOS');
     const rachaInfo = calcularRachaFiabilidadPuro_(todasNoches, docs, umbrales);
