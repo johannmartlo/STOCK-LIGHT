@@ -16,6 +16,7 @@ const AGENTE_HERR_MODS_NODE_ = (typeof module !== 'undefined' && module.exports)
   seguridad: require('../Seguridad'),
   repo: require('../Repository'),
   fechas: require('../Fechas'),
+  norm: require('../Normalizacion'),
   nombres: require('../NombresLegibles'),
   calibre: require('../CalibreCategoria'),
   inicio: require('../InicioService'),
@@ -24,7 +25,10 @@ const AGENTE_HERR_MODS_NODE_ = (typeof module !== 'undefined' && module.exports)
   pendientes: require('../importacion/PendientesService'),
   cierre: require('../CierreService'),
   recetas: require('../Recetas'),
-  catalogo: require('../CatalogoService')
+  catalogo: require('../CatalogoService'),
+  descuadre: require('../DescuadreService'),
+  nucleo: require('./AgenteNucleo'),
+  ordenes: require('./OrdenesAgente')
 } : null;
 
 const AGENTE_ETIQUETAS_PROGRESO_ = {
@@ -37,7 +41,16 @@ const AGENTE_ETIQUETAS_PROGRESO_ = {
   pendientes: 'Revisando pendientes…',
   cierre: 'Comprobando el cierre del día…',
   recetas: 'Consultando recetas…',
-  confecciones: 'Revisando confecciones pendientes…'
+  confecciones: 'Revisando confecciones pendientes…',
+  descuadre: 'Analizando descuadres del día…',
+  vecinos_albaran: 'Comprobando albaranes vecinos…',
+  cobertura_entrega: 'Revisando cobertura de entregas…',
+  novedades_catalogo: 'Buscando novedades de catálogo…',
+  entregar_revision: 'Preparando resumen de la revisión…',
+  preparar_cambio: 'Preparando propuesta de cambio…',
+  preparar_ajuste: 'Preparando propuesta de ajuste…',
+  preparar_anular: 'Preparando propuesta de anulación…',
+  preparar_dia_carga: 'Preparando propuesta de día de carga…'
 };
 
 function _agenteExigirSesion_() {
@@ -50,6 +63,58 @@ function _agenteExigirSesion_() {
     return;
   }
   throw new Error('Acceso no autorizado');
+}
+
+function _agenteHerrUsuarioActual_() {
+  if (typeof usuarioActual_ === 'function') return usuarioActual_();
+  if (AGENTE_HERR_MODS_NODE_ && AGENTE_HERR_MODS_NODE_.seguridad && typeof AGENTE_HERR_MODS_NODE_.seguridad.usuarioActual_ === 'function') {
+    return AGENTE_HERR_MODS_NODE_.seguridad.usuarioActual_();
+  }
+  return 'SIN_IDENTIFICAR';
+}
+
+function _agenteHerrRolActual_() {
+  if (typeof rolActual_ === 'function') return rolActual_();
+  if (AGENTE_HERR_MODS_NODE_ && AGENTE_HERR_MODS_NODE_.seguridad && typeof AGENTE_HERR_MODS_NODE_.seguridad.rolActual_ === 'function') {
+    return AGENTE_HERR_MODS_NODE_.seguridad.rolActual_();
+  }
+  return '';
+}
+
+function _agenteHerrRolAlcanza_(rolActual, rolMinimo) {
+  if (typeof rolAlcanza_ === 'function') return rolAlcanza_(rolActual, rolMinimo);
+  if (AGENTE_HERR_MODS_NODE_ && AGENTE_HERR_MODS_NODE_.seguridad && typeof AGENTE_HERR_MODS_NODE_.seguridad.rolAlcanza_ === 'function') {
+    return AGENTE_HERR_MODS_NODE_.seguridad.rolAlcanza_(rolActual, rolMinimo);
+  }
+  const mapa = { CONSULTA: 1, ENCARGADO: 2, ADMIN: 3 };
+  return (mapa[String(rolActual || '').toUpperCase()] || 0) >= (mapa[String(rolMinimo || '').toUpperCase()] || 99);
+}
+
+function _agenteHerrProps_(propsInyectadas) {
+  if (propsInyectadas && typeof propsInyectadas.getProperty === 'function') {
+    return propsInyectadas;
+  }
+  try {
+    if (typeof PropertiesService !== 'undefined' && PropertiesService && typeof PropertiesService.getScriptProperties === 'function') {
+      return PropertiesService.getScriptProperties();
+    }
+  } catch (e) {}
+  return null;
+}
+
+function _agenteHerrNorm_(valor) {
+  const fn = typeof normalizarNombre === 'function'
+    ? normalizarNombre
+    : (AGENTE_HERR_MODS_NODE_ && AGENTE_HERR_MODS_NODE_.norm ? AGENTE_HERR_MODS_NODE_.norm.normalizarNombre : null);
+  if (fn) return fn(valor);
+  return String(valor === null || valor === undefined ? '' : valor).trim().replace(/\s+/g, ' ').toUpperCase();
+}
+
+function _agenteHerrSumarDias_(iso, dias) {
+  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return '';
+  const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + Number(dias || 0)));
+  return dt.toISOString().slice(0, 10);
 }
 
 function _agenteSinAcentos_(valor) {
@@ -175,6 +240,8 @@ class HerramientasAgente {
       throw new Error('SheetsRepository no está disponible en HerramientasAgente.');
     }
     this.cacheService = opts.cacheService !== undefined ? opts.cacheService : null;
+    this.propertiesService = _agenteHerrProps_(opts.propertiesService);
+    this.lockService = opts.lockService !== undefined ? opts.lockService : null;
     this.reloj = opts.reloj !== undefined ? opts.reloj : (opts.clock || null);
     this.configCatalogo = opts.configCatalogo || null;
 
@@ -186,6 +253,9 @@ class HerramientasAgente {
     this._cierreService = opts.cierreService || null;
     this._recetasService = opts.recetasService || null;
     this._movementService = opts.movementService || null;
+    this._descuadreService = opts.descuadreService || null;
+    this._correccionService = opts.correccionService || null;
+    this._ordenesAgente = opts.ordenesAgente || null;
   }
 
   _catalogo_() {
@@ -292,6 +362,38 @@ class HerramientasAgente {
     return this._recetasService;
   }
 
+  _descuadre_() {
+    if (this._descuadreService) return this._descuadreService;
+    const Cls = typeof DescuadreService !== 'undefined'
+      ? DescuadreService
+      : (AGENTE_HERR_MODS_NODE_ && AGENTE_HERR_MODS_NODE_.descuadre ? AGENTE_HERR_MODS_NODE_.descuadre.DescuadreService : null);
+    if (!Cls) throw new Error('DescuadreService no está disponible.');
+    this._descuadreService = new Cls({
+      repository: this.repo,
+      movementService: this._movementService,
+      catalogoService: this._catalogo_(),
+      reloj: this.reloj
+    });
+    return this._descuadreService;
+  }
+
+  _ordenes_() {
+    if (this._ordenesAgente) return this._ordenesAgente;
+    const Cls = typeof OrdenesAgente !== 'undefined'
+      ? OrdenesAgente
+      : (AGENTE_HERR_MODS_NODE_ && AGENTE_HERR_MODS_NODE_.ordenes ? AGENTE_HERR_MODS_NODE_.ordenes.OrdenesAgente : null);
+    if (!Cls) throw new Error('OrdenesAgente no está disponible.');
+    this._ordenesAgente = new Cls({
+      repository: this.repo,
+      lockService: this.lockService,
+      reloj: this.reloj,
+      movementService: this._movementService,
+      operacionesService: this._operacionesService,
+      correccionService: this._correccionService
+    });
+    return this._ordenesAgente;
+  }
+
   /**
    * Despacha una herramienta por nombre. Exige sesión válida y nunca lanza por datos inválidos.
    * @param {string} nombre
@@ -314,6 +416,15 @@ class HerramientasAgente {
         case 'cierre': return this.cierre(args.fecha);
         case 'recetas': return this.recetas(args.destino);
         case 'confecciones': return this.confecciones(args.fecha);
+        case 'descuadre': return this.descuadre(args.fecha);
+        case 'vecinos_albaran': return this.vecinosAlbaran(args.serie, args.numero);
+        case 'cobertura_entrega': return this.coberturaEntrega(args.fecha);
+        case 'novedades_catalogo': return this.novedadesCatalogo(args.fecha);
+        case 'entregar_revision': return this.entregarRevision(args.hallazgos);
+        case 'preparar_cambio': return this.prepararCambio(args);
+        case 'preparar_ajuste': return this.prepararAjuste(args);
+        case 'preparar_anular': return this.prepararAnular(args);
+        case 'preparar_dia_carga': return this.prepararDiaCarga(args);
         default:
           return { error: `Herramienta desconocida: «${clave || '(vacía)'}».` };
       }
@@ -983,6 +1094,369 @@ class HerramientasAgente {
         referencia: c.id_receta ? `receta:${c.id_receta}` : ''
       }))
     };
+  }
+
+  /**
+   * 11. descuadre(fecha) — T-056b (solo lectura)
+   */
+  descuadre(fecha) {
+    _agenteExigirSesion_();
+    const parsed = _agenteParsearFechaOpcional_(fecha);
+    if (!parsed.ok) return { error: parsed.error };
+    const fechaObjetivo = parsed.fecha || _agenteHoy_(this.reloj);
+    const res = this._descuadre_().analizar(fechaObjetivo) || {};
+    const recortarPropuesta = (p) => ({
+      tipo: p.tipo || '',
+      familia: p.familia || '',
+      articulo: p.articulo || '',
+      articulo_legible: p.articulo_legible || _agenteNombreLegible_(p.articulo),
+      envase: p.envase || '',
+      envase_legible: p.envase_legible || _agenteNombreLegible_(p.envase),
+      diferencia: Number(p.diferencia !== undefined ? p.diferencia : (p.cajas || 0)),
+      deberia: p.deberia !== undefined ? Number(p.deberia) : undefined,
+      hay: p.hay !== undefined ? Number(p.hay) : undefined,
+      texto: String(p.texto || p.titulo || '').slice(0, 200),
+      accion_principal: p.accion_principal || '',
+      id_capa: p.id_capa || '',
+      referencia: p.id_capa ? `partida:${p.id_capa}` : (p.familia ? `ficha:${p.familia}` : '')
+    });
+    const confeccion = (Array.isArray(res.confeccion) ? res.confeccion : []).slice(0, 25).map(recortarPropuesta);
+    const sinExplicacion = (Array.isArray(res.sin_explicacion) ? res.sin_explicacion : []).slice(0, 25).map(recortarPropuesta);
+    const avisos = (Array.isArray(res.avisos) ? res.avisos : []).slice(0, 25).map(a => (
+      typeof a === 'string'
+        ? { texto: a }
+        : {
+          tipo: a.tipo || '',
+          texto: String(a.texto || a.titulo || a.mensaje || '').slice(0, 200),
+          articulo: a.articulo || '',
+          envase: a.envase || '',
+          cajas: a.cajas !== undefined ? Number(a.cajas) : undefined,
+          referencia: a.referencia || (a.familia ? `ficha:${a.familia}` : '')
+        }
+    ));
+    return {
+      fecha: res.fecha || fechaObjetivo,
+      total_lineas_cuadre: Number(res.total_lineas_cuadre || 0),
+      confirmadas: Number(res.confirmadas || 0),
+      quedan: Number(res.quedan || 0),
+      confeccion,
+      sin_explicacion: sinExplicacion,
+      avisos,
+      resumen_confeccion: res.resumen_confeccion ? String(res.resumen_confeccion.texto || '') : ''
+    };
+  }
+
+  /**
+   * 12. vecinos_albaran(serie, numero) — T-056b (solo lectura)
+   */
+  vecinosAlbaran(serie, numero) {
+    _agenteExigirSesion_();
+    let s = typeof serie === 'string' ? serie.trim() : '';
+    let n = (typeof numero === 'string' || typeof numero === 'number') ? String(numero).trim() : '';
+    if (s && !n && s.indexOf('/') > 0) {
+      const partes = s.split('/');
+      s = partes[0].trim();
+      n = partes.slice(1).join('/').trim();
+    }
+    if (!s || !n) {
+      return { error: 'Indica serie y número del albarán para buscar sus vecinos.' };
+    }
+    const sNorm = _agenteSinAcentos_(s);
+    const numOrden = (val) => {
+      const m = String(val === null || val === undefined ? '' : val).match(/\d+/);
+      return m ? Number(m[0]) : NaN;
+    };
+    const objetivoNum = numOrden(n);
+    const docs = _agenteLeerSeguro_(() => this.repo.getDocumentos());
+    const mismaSerie = docs
+      .filter(d => d && _agenteSinAcentos_(d.serie) === sNorm)
+      .map(d => ({
+        id_documento: String(d.id_documento || '').trim(),
+        serie: String(d.serie || '').trim(),
+        numero: String(d.numero || '').trim(),
+        _num: numOrden(d.numero),
+        tipo_documento: String(d.tipo_documento || '').trim(),
+        fecha_documento: _agenteFechaNorm_(d.fecha_documento),
+        dia_carga: _agenteFechaNorm_(d.dia_carga) || _agenteFechaNorm_(d.fecha_documento),
+        entidad: String(d.entidad_nombre || '').trim(),
+        estado: String(d.estado_proceso || '').trim(),
+        total_cajas: Number(d.total_cajas || 0),
+        referencia: `doc:${String(d.serie || '').trim()}/${String(d.numero || '').trim()}`
+      }))
+      .sort((a, b) => {
+        if (Number.isFinite(a._num) && Number.isFinite(b._num) && a._num !== b._num) {
+          return a._num - b._num;
+        }
+        return a.numero.localeCompare(b.numero);
+      });
+
+    if (mismaSerie.length === 0) {
+      return { error: `No hay documentos en la serie «${s}».` };
+    }
+
+    const limpiar = (item) => {
+      if (!item) return null;
+      const copia = Object.assign({}, item);
+      delete copia._num;
+      return copia;
+    };
+
+    const nNorm = _agenteSinAcentos_(n);
+    let idx = mismaSerie.findIndex(d => _agenteSinAcentos_(d.numero) === nNorm || (Number.isFinite(objetivoNum) && d._num === objetivoNum));
+    let objetivo = null;
+    let anteriores = [];
+    let posteriores = [];
+
+    if (idx >= 0) {
+      objetivo = limpiar(mismaSerie[idx]);
+      anteriores = mismaSerie.slice(Math.max(0, idx - 2), idx).map(limpiar);
+      posteriores = mismaSerie.slice(idx + 1, idx + 3).map(limpiar);
+    } else if (Number.isFinite(objetivoNum)) {
+      anteriores = mismaSerie.filter(d => Number.isFinite(d._num) && d._num < objetivoNum).slice(-2).map(limpiar);
+      posteriores = mismaSerie.filter(d => Number.isFinite(d._num) && d._num > objetivoNum).slice(0, 2).map(limpiar);
+    }
+
+    return {
+      serie: mismaSerie[0].serie,
+      numero: n,
+      encontrado: Boolean(objetivo),
+      objetivo,
+      anteriores,
+      posteriores
+    };
+  }
+
+  /**
+   * 13. cobertura_entrega(fecha) — T-056b (solo lectura)
+   */
+  coberturaEntrega(fecha) {
+    _agenteExigirSesion_();
+    const parsed = _agenteParsearFechaOpcional_(fecha);
+    if (!parsed.ok) return { error: parsed.error };
+    const fechaBase = parsed.fecha || _agenteHoy_(this.reloj);
+    const manana = _agenteHerrSumarDias_(fechaBase, 1);
+    const pasado = _agenteHerrSumarDias_(fechaBase, 2);
+
+    let clientes = [];
+    if (this.propertiesService && typeof this.propertiesService.getProperty === 'function') {
+      try {
+        const raw = this.propertiesService.getProperty('CLIENTES_FECHA_ENTREGA');
+        if (raw && String(raw).trim() !== '') {
+          const parsedProp = JSON.parse(raw);
+          if (Array.isArray(parsedProp)) {
+            clientes = parsedProp.map(x => String(x || '').trim()).filter(Boolean);
+          } else {
+            clientes = String(raw).split(/[\n,;]+/).map(x => x.trim()).filter(Boolean);
+          }
+        }
+      } catch (e) {
+        try {
+          const rawFallback = this.propertiesService.getProperty('CLIENTES_FECHA_ENTREGA');
+          clientes = String(rawFallback || '').split(/[\n,;]+/).map(x => x.trim()).filter(Boolean);
+        } catch (e2) {
+          clientes = [];
+        }
+      }
+    }
+
+    const docs = _agenteLeerSeguro_(() => this.repo.getDocumentos()).filter(d => {
+      if (!d) return false;
+      const tipo = String(d.tipo_documento || '').trim().toUpperCase();
+      return tipo === 'SALIDA' || tipo === 'VENTA';
+    });
+
+    const detalle = [];
+    const avisos = [];
+    for (const cliente of clientes) {
+      const cliNorm = _agenteSinAcentos_(cliente);
+      const delCliente = docs.filter(d => _agenteSinAcentos_(d.entidad_nombre).includes(cliNorm));
+      const docsManana = delCliente.filter(d => _agenteFechaNorm_(d.fecha_documento) === manana);
+      const docsPasado = delCliente.filter(d => _agenteFechaNorm_(d.fecha_documento) === pasado);
+      const faltaManana = docsManana.length === 0;
+      const faltaPasado = docsPasado.length === 0;
+      let aviso = '';
+      if (faltaManana && faltaPasado) {
+        aviso = `Sin albaranes de ${cliente} para mañana (${manana}) ni pasado (${pasado}). ¿Has exportado hasta pasado mañana?`;
+      } else if (faltaPasado) {
+        aviso = `Sin albaranes de ${cliente} para pasado (${pasado}). ¿Has exportado hasta pasado mañana?`;
+      } else if (faltaManana) {
+        aviso = `Sin albaranes de ${cliente} para mañana (${manana}). ¿Has exportado hasta pasado mañana?`;
+      }
+      if (aviso) avisos.push(aviso);
+      detalle.push({
+        cliente,
+        albaranes_manana: docsManana.length,
+        albaranes_pasado: docsPasado.length,
+        referencias_manana: docsManana.slice(0, 5).map(d => `doc:${d.serie}/${d.numero}`),
+        referencias_pasado: docsPasado.slice(0, 5).map(d => `doc:${d.serie}/${d.numero}`),
+        aviso
+      });
+    }
+
+    return {
+      fecha: fechaBase,
+      manana,
+      pasado,
+      clientes_configurados: clientes.length,
+      clientes: detalle,
+      avisos
+    };
+  }
+
+  /**
+   * 14. novedades_catalogo(fecha) — T-056b (solo lectura)
+   */
+  novedadesCatalogo(fecha) {
+    _agenteExigirSesion_();
+    const parsed = _agenteParsearFechaOpcional_(fecha);
+    if (!parsed.ok) return { error: parsed.error };
+    const fechaObjetivo = parsed.fecha || _agenteHoy_(this.reloj);
+
+    const primeraVista = new Map();
+    const registrar = (artRaw, envRaw, fechaRaw, ref) => {
+      const art = _agenteHerrNorm_(artRaw);
+      const env = _agenteHerrNorm_(envRaw);
+      const f = _agenteFechaNorm_(fechaRaw);
+      if (!art || !env || !f) return;
+      const clave = `${art}|${env}`;
+      const prev = primeraVista.get(clave);
+      if (!prev || f < prev.primera_fecha) {
+        primeraVista.set(clave, { articulo: art, envase: env, primera_fecha: f, referencia: ref || '' });
+      }
+    };
+
+    const movs = _agenteLeerSeguro_(() => this.repo.getMovimientos());
+    for (const m of movs) {
+      if (!m) continue;
+      registrar(m.codigo_articulo, m.codigo_envase, m.fecha_negocio || m.fecha_hora, m.id_documento_ref ? String(m.id_documento_ref) : '');
+    }
+    const pends = _agenteLeerSeguro_(() => this.repo.getPendientes());
+    for (const p of pends) {
+      if (!p) continue;
+      const ref = (p.serie && p.numero) ? `doc:${p.serie}/${p.numero}` : '';
+      registrar(p.articulo, p.envase, p.fecha_negocio || p.fecha_alta, ref);
+    }
+
+    let recetasActivas = [];
+    try {
+      recetasActivas = this._recetas_().listar({ soloActivas: true }) || [];
+    } catch (e) {
+      recetasActivas = [];
+    }
+    const clavesConReceta = new Map();
+    for (const r of recetasActivas) {
+      if (!r) continue;
+      const kDest = `${_agenteHerrNorm_(r.destino_articulo)}|${_agenteHerrNorm_(r.destino_envase)}`;
+      if (kDest !== '|') clavesConReceta.set(kDest, String(r.id_receta || ''));
+    }
+
+    const catSvc = this._catalogo_();
+    const novedades = [];
+    for (const item of primeraVista.values()) {
+      if (item.primera_fecha !== fechaObjetivo) continue;
+      let seguimiento = '';
+      let grupo = '';
+      let tieneDecision = false;
+      if (catSvc && typeof catSvc.clasificar === 'function') {
+        try {
+          const cl = catSvc.clasificar(item.articulo, item.envase) || {};
+          seguimiento = String(cl.seguimiento || cl.SEGUIMIENTO || '').trim();
+          grupo = String(cl.grupo || cl.FAMILIA || cl.familia || '').trim();
+          tieneDecision = Boolean(seguimiento && seguimiento.toUpperCase() !== 'PENDIENTE' && seguimiento.toUpperCase() !== 'SIN_CLASIFICAR');
+        } catch (e) {}
+      }
+      const clave = `${item.articulo}|${item.envase}`;
+      const idReceta = clavesConReceta.get(clave) || '';
+      novedades.push({
+        articulo: item.articulo,
+        articulo_legible: _agenteNombreLegible_(item.articulo),
+        envase: item.envase,
+        envase_legible: _agenteNombreLegible_(item.envase),
+        primera_fecha: item.primera_fecha,
+        seguimiento: seguimiento || 'SIN_DECISION',
+        grupo,
+        tiene_decision_catalogo: tieneDecision,
+        tiene_receta: Boolean(idReceta),
+        id_receta: idReceta,
+        referencia: idReceta ? `receta:${idReceta}` : (grupo ? `ficha:${grupo}` : item.referencia)
+      });
+    }
+
+    return {
+      fecha: fechaObjetivo,
+      total: novedades.length,
+      novedades: novedades.slice(0, 40)
+    };
+  }
+
+  /**
+   * 15. entregar_revision(hallazgos) — T-056b (valida formato de entrega estructurada)
+   */
+  entregarRevision(hallazgos) {
+    _agenteExigirSesion_();
+    const validarFn = typeof validarHallazgosRevision_ === 'function'
+      ? validarHallazgosRevision_
+      : (AGENTE_HERR_MODS_NODE_ && AGENTE_HERR_MODS_NODE_.nucleo ? AGENTE_HERR_MODS_NODE_.nucleo.validarHallazgosRevision_ : null);
+    if (!validarFn) {
+      return { ok: true, hallazgos: [], descartados: 0 };
+    }
+    const validado = validarFn(hallazgos);
+    return {
+      ok: true,
+      hallazgos: validado.hallazgos,
+      descartados: validado.descartados
+    };
+  }
+
+  _contextoOrden_(rolMinimo) {
+    _agenteExigirSesion_();
+    const usuario = _agenteHerrUsuarioActual_();
+    const rol = _agenteHerrRolActual_();
+    if (!_agenteHerrRolAlcanza_(rol, rolMinimo)) {
+      return {
+        permitido: false,
+        error: rolMinimo === 'ADMIN'
+          ? 'Operación reservada al administrador: solo el propietario puede preparar un cambio de día de carga.'
+          : 'Permiso denegado: tu perfil no puede preparar órdenes.'
+      };
+    }
+    return { permitido: true, usuario, rol };
+  }
+
+  /**
+   * 16. preparar_cambio(args) — T-056b (solo escribe en ORDENES_IA)
+   */
+  prepararCambio(args) {
+    const ctx = this._contextoOrden_('ENCARGADO');
+    if (!ctx.permitido) return { error: ctx.error };
+    return this._ordenes_().prepararCambio(args, ctx);
+  }
+
+  /**
+   * 17. preparar_ajuste(args) — T-056b (solo escribe en ORDENES_IA)
+   */
+  prepararAjuste(args) {
+    const ctx = this._contextoOrden_('ENCARGADO');
+    if (!ctx.permitido) return { error: ctx.error };
+    return this._ordenes_().prepararAjuste(args, ctx);
+  }
+
+  /**
+   * 18. preparar_anular(args) — T-056b (solo escribe en ORDENES_IA)
+   */
+  prepararAnular(args) {
+    const ctx = this._contextoOrden_('ENCARGADO');
+    if (!ctx.permitido) return { error: ctx.error };
+    return this._ordenes_().prepararAnular(args, ctx);
+  }
+
+  /**
+   * 19. preparar_dia_carga(args) — T-056b (solo ADMIN; solo escribe en ORDENES_IA)
+   */
+  prepararDiaCarga(args) {
+    const ctx = this._contextoOrden_('ADMIN');
+    if (!ctx.permitido) return { error: ctx.error };
+    return this._ordenes_().prepararDiaCarga(args, ctx);
   }
 }
 

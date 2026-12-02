@@ -572,6 +572,95 @@
   .sl-ia-btn:hover {
     background: rgba(255, 255, 255, .14);
   }
+  .sl-ia-ordenes {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    border-top: 1px solid var(--sl-line, rgba(255, 255, 255, .08));
+    padding-top: 12px;
+  }
+  .sl-ia-orden {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    border-top: 1px solid var(--sl-line-strong, rgba(255, 255, 255, .14));
+    padding-top: 10px;
+  }
+  .sl-ia-orden:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
+  .sl-ia-orden-resumen {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--sl-text, #EDEDEF);
+    line-height: 1.4;
+  }
+  .sl-ia-orden-meta {
+    font-size: 12px;
+    color: var(--sl-text-label, #71757E);
+  }
+  .sl-ia-orden-tabla {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  .sl-ia-orden-tabla th,
+  .sl-ia-orden-tabla td {
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--sl-line, rgba(255, 255, 255, .08));
+    text-align: left;
+  }
+  .sl-ia-orden-tabla th {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--sl-text-label, #71757E);
+  }
+  .sl-ia-orden-tabla td.is-num,
+  .sl-ia-orden-tabla th.is-num {
+    text-align: right;
+    font-family: var(--sl-mono, monospace);
+    white-space: nowrap;
+  }
+  .sl-ia-orden-acciones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .sl-ia-btn-confirmar {
+    min-height: 44px;
+    padding: 0 16px;
+    border: 1px solid var(--sl-green, #22C55E);
+    border-radius: 8px;
+    background: var(--sl-green, #22C55E);
+    color: #0B0D10;
+    font: 600 14px var(--sl-font, sans-serif);
+    cursor: pointer;
+  }
+  .sl-ia-btn-rechazar {
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--sl-line-strong, rgba(255, 255, 255, .14));
+    border-radius: 8px;
+    background: transparent;
+    color: var(--sl-text, #EDEDEF);
+    font: 500 14px var(--sl-font, sans-serif);
+    cursor: pointer;
+  }
+  .sl-ia-orden-resultado {
+    font-size: 13.5px;
+    line-height: 1.45;
+  }
+  .sl-ia-orden-resultado.is-ok {
+    color: var(--sl-green, #22C55E);
+  }
+  .sl-ia-orden-resultado.is-aviso {
+    color: #FCD34D;
+  }
+  .sl-ia-orden-resultado.is-error {
+    color: #FCA5A5;
+  }
   @media (max-width: 560px) {
     .sl-ia-overlay {
       padding: 8px;
@@ -613,6 +702,7 @@
       progreso: '',
       respuesta: '',
       fuentes: [],
+      ordenes: [],
       coste_usd: null,
       estado: 'inicial', // inicial | cargando | ok | desactivado | tope | error | sin_datos
       aviso: '',
@@ -633,14 +723,128 @@
         .replace(/'/g, '&#039;');
     }
 
-    function esPropietarioIa() {
+    function rolActualIa(opciones) {
+      if (opciones && opciones.rol) return String(opciones.rol).toUpperCase();
       try {
         if (window.SLApp && typeof window.SLApp.obtenerEstadoActual === 'function') {
           var est = window.SLApp.obtenerEstadoActual();
-          return String((est && est.rol) || '').toUpperCase() === 'ADMIN';
+          return String((est && est.rol) || '').toUpperCase();
         }
       } catch (e) {}
-      return false;
+      return '';
+    }
+
+    function esPropietarioIa() {
+      return rolActualIa() === 'ADMIN';
+    }
+
+    function esConsultaIa(opciones) {
+      return rolActualIa(opciones) === 'CONSULTA';
+    }
+
+    function ordenEstaCaducadaIa(orden, ahoraMs) {
+      if (!orden) return false;
+      if (String(orden.estado || '').toUpperCase() === 'CADUCADA') return true;
+      if (!orden.caduca) return false;
+      var ts = Date.parse(orden.caduca);
+      if (isNaN(ts)) return false;
+      var ref = ahoraMs !== undefined ? Number(ahoraMs) : Date.now();
+      return ref > ts;
+    }
+
+    function formatearHoraCaducaIa(iso) {
+      if (!iso) return '';
+      var d = new Date(iso);
+      if (isNaN(d.getTime())) return '';
+      try {
+        return d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+      } catch (e) {
+        return String(iso).slice(11, 16);
+      }
+    }
+
+    function renderTablaOrdenIa(orden) {
+      var antes = Array.isArray(orden && orden.antes) ? orden.antes : [];
+      var despues = Array.isArray(orden && orden.despues) ? orden.despues : [];
+      if (antes.length === 0 && despues.length === 0) return '';
+      var filas = [];
+      var maxLen = Math.max(antes.length, despues.length);
+      for (var i = 0; i < maxLen; i++) {
+        var a = antes[i] || {};
+        var b = despues[i] || {};
+        var concepto = a.etiqueta || b.etiqueta || ((a.articulo || b.articulo || '') + (a.envase || b.envase ? ' · ' + (a.envase || b.envase) : ''));
+        var valAntes = a.valor !== undefined ? String(a.valor) : (a.cajas !== undefined ? String(a.cajas) + ' cj' : '—');
+        var valDespues = b.valor !== undefined ? String(b.valor) : (b.cajas !== undefined ? String(b.cajas) + ' cj' : '—');
+        filas.push(
+          '<tr>' +
+          '<td>' + escIa(concepto || 'Afectado') + '</td>' +
+          '<td class="is-num">' + escIa(valAntes) + '</td>' +
+          '<td class="is-num">' + escIa(valDespues) + '</td>' +
+          '</tr>'
+        );
+      }
+      return (
+        '<table class="sl-ia-orden-tabla" aria-label="Resumen antes y después">' +
+        '<thead><tr><th>Concepto</th><th class="is-num">Antes</th><th class="is-num">Después</th></tr></thead>' +
+        '<tbody>' + filas.join('') + '</tbody>' +
+        '</table>'
+      );
+    }
+
+    function renderOrdenesHtml(ordenes, opciones) {
+      var opts = opciones || {};
+      if (esConsultaIa(opts)) return '';
+      var lista = Array.isArray(ordenes) ? ordenes : [];
+      if (lista.length === 0) return '';
+      var ahoraMs = opts.ahoraMs !== undefined ? Number(opts.ahoraMs) : Date.now();
+
+      var bloques = lista.map(function (ord) {
+        if (!ord || !ord.id_orden) return '';
+        var id = String(ord.id_orden);
+        var estRaw = String(ord.estado || 'PREPARADA').toUpperCase();
+        var caducada = estRaw === 'PREPARADA' && ordenEstaCaducadaIa(ord, ahoraMs);
+        var est = caducada ? 'CADUCADA' : estRaw;
+        var tablaHtml = renderTablaOrdenIa(ord);
+        var pieHtml = '';
+
+        if (est === 'EN_CURSO') {
+          pieHtml = '<div class="sl-ia-orden-resultado" role="status" aria-live="polite">Aplicando orden…</div>';
+        } else if (est === 'CONFIRMADA') {
+          var enlaceMov = '<a href="#movimientos" class="sl-ia-fuente-link" data-ia-fuente-tipo="movimientos" data-ia-fuente-valor="todos" data-ia-fuente-ref="movimientos:todos">Ver en Movimientos →</a>';
+          pieHtml =
+            '<div class="sl-ia-orden-resultado is-ok" role="status" aria-live="polite">' +
+            escIa(ord.mensaje_resultado || 'Orden confirmada y aplicada.') +
+            '</div>' +
+            '<div class="sl-ia-orden-acciones">' + enlaceMov + '</div>';
+        } else if (est === 'RECHAZADA') {
+          pieHtml = '<div class="sl-ia-orden-resultado" role="status" aria-live="polite">Orden rechazada. No se ha cambiado nada.</div>';
+        } else if (est === 'CADUCADA') {
+          pieHtml = '<div class="sl-ia-orden-resultado is-aviso" role="status" aria-live="polite">La orden ha caducado; vuelve a pedirla.</div>';
+        } else if (est === 'ERROR') {
+          pieHtml = '<div class="sl-ia-orden-resultado is-error" role="alert" aria-live="polite">' +
+            escIa(ord.mensaje_resultado || 'No se pudo confirmar la orden.') +
+            '</div>';
+        } else {
+          var horaCad = formatearHoraCaducaIa(ord.caduca);
+          pieHtml =
+            (horaCad ? '<div class="sl-ia-orden-meta">Pendiente de confirmación · caduca a las ' + escIa(horaCad) + '</div>' : '<div class="sl-ia-orden-meta">Pendiente de confirmación</div>') +
+            '<div class="sl-ia-orden-acciones">' +
+            '<button type="button" class="sl-ia-btn-confirmar" data-ia-orden-confirmar="' + escIa(id) + '">Confirmar</button>' +
+            '<button type="button" class="sl-ia-btn-rechazar" data-ia-orden-rechazar="' + escIa(id) + '">Rechazar</button>' +
+            '</div>';
+        }
+
+        return (
+          '<article class="sl-ia-orden" data-ia-orden-id="' + escIa(id) + '" data-ia-orden-estado="' + escIa(est) + '">' +
+          '<div class="sl-ia-orden-resumen">' + escIa(ord.resumen || id) + '</div>' +
+          tablaHtml +
+          pieHtml +
+          '</article>'
+        );
+      }).filter(Boolean).join('');
+
+      if (!bloques) return '';
+      return '<div class="sl-ia-ordenes" aria-label="Órdenes preparadas">' + bloques + '</div>';
     }
 
     function renderFuentesHtml(fuentes) {
@@ -695,6 +899,8 @@
         if (s.aviso) {
           partes.push('<div class="sl-ia-estado is-aviso">' + escIa(s.aviso) + '</div>');
         }
+        var htmlOrdenes = renderOrdenesHtml(s.ordenes, opts);
+        if (htmlOrdenes) partes.push(htmlOrdenes);
         var htmlFuentes = renderFuentesHtml(s.fuentes);
         if (htmlFuentes) partes.push(htmlFuentes);
       } else {
@@ -793,6 +999,7 @@
       estadoIa.progreso = 'Pensando la consulta…';
       estadoIa.respuesta = '';
       estadoIa.fuentes = [];
+      estadoIa.ordenes = [];
       estadoIa.coste_usd = null;
       estadoIa.aviso = '';
       estadoIa.estado = 'cargando';
@@ -856,6 +1063,7 @@
             estadoIa.estado = 'ok';
             estadoIa.respuesta = String(datos.texto);
             estadoIa.fuentes = Array.isArray(datos.fuentes) ? datos.fuentes : [];
+            estadoIa.ordenes = esConsultaIa() ? [] : (Array.isArray(datos.ordenes) ? datos.ordenes.slice() : []);
             estadoIa.coste_usd = datos.coste_usd !== undefined ? Number(datos.coste_usd) : null;
             estadoIa.aviso = datos.aviso ? String(datos.aviso) : '';
             estadoIa.historial.push({ pregunta: texto, respuesta: estadoIa.respuesta });
@@ -872,6 +1080,83 @@
           estadoIa.estado = 'error';
           estadoIa.respuesta = (err && err.message) ? String(err.message) : 'La IA no ha podido contestar.';
           estadoIa.fuentes = [];
+          pintarPanelIa();
+          return null;
+        });
+    }
+
+    function buscarOrdenIa(idOrden) {
+      var lista = Array.isArray(estadoIa.ordenes) ? estadoIa.ordenes : [];
+      for (var i = 0; i < lista.length; i++) {
+        if (lista[i] && String(lista[i].id_orden || '') === String(idOrden || '')) return lista[i];
+      }
+      return null;
+    }
+
+    function confirmarOrdenIa(idOrden) {
+      var id = String(idOrden || '').trim();
+      if (!id || !window.SLBridge || typeof window.SLBridge.call !== 'function') return Promise.resolve(null);
+      var ord = buscarOrdenIa(id);
+      if (ord) {
+        ord.estado = 'EN_CURSO';
+        pintarPanelIa();
+      }
+      // Regla innegociable: solo se envía id_orden, nunca parámetros de la operación.
+      return window.SLBridge.call('apiConfirmarOrdenAgente', id)
+        .then(function (res) {
+          var datos = res || {};
+          if (ord) {
+            if (datos.ok) {
+              ord.estado = 'CONFIRMADA';
+              var nMovs = Array.isArray(datos.ids_movimientos) ? datos.ids_movimientos.length : 0;
+              ord.mensaje_resultado = nMovs > 0
+                ? 'Confirmada y aplicada (' + nMovs + (nMovs === 1 ? ' movimiento).' : ' movimientos).')
+                : 'Confirmada y aplicada.';
+            } else {
+              ord.estado = String(datos.estado || 'ERROR').toUpperCase();
+              ord.mensaje_resultado = datos.error || 'No se pudo confirmar la orden.';
+            }
+          }
+          pintarPanelIa();
+          return datos;
+        })
+        .catch(function (err) {
+          if (ord) {
+            ord.estado = 'ERROR';
+            ord.mensaje_resultado = (err && err.message) ? String(err.message) : 'No se pudo confirmar la orden.';
+          }
+          pintarPanelIa();
+          return null;
+        });
+    }
+
+    function rechazarOrdenIa(idOrden) {
+      var id = String(idOrden || '').trim();
+      if (!id || !window.SLBridge || typeof window.SLBridge.call !== 'function') return Promise.resolve(null);
+      var ord = buscarOrdenIa(id);
+      if (ord) {
+        ord.estado = 'EN_CURSO';
+        pintarPanelIa();
+      }
+      return window.SLBridge.call('apiRechazarOrdenAgente', id)
+        .then(function (res) {
+          var datos = res || {};
+          if (ord) {
+            if (datos.ok) {
+              ord.estado = 'RECHAZADA';
+            } else {
+              ord.estado = String(datos.estado || 'ERROR').toUpperCase();
+              ord.mensaje_resultado = datos.error || 'No se pudo rechazar la orden.';
+            }
+          }
+          pintarPanelIa();
+          return datos;
+        })
+        .catch(function (err) {
+          if (ord) {
+            ord.estado = 'ERROR';
+            ord.mensaje_resultado = (err && err.message) ? String(err.message) : 'No se pudo rechazar la orden.';
+          }
           pintarPanelIa();
           return null;
         });
@@ -900,6 +1185,18 @@
       }
       if (cuerpo) {
         cuerpo.addEventListener('click', function (e) {
+          var btnConf = e.target && e.target.closest ? e.target.closest('[data-ia-orden-confirmar]') : null;
+          if (btnConf) {
+            e.preventDefault();
+            confirmarOrdenIa(btnConf.getAttribute('data-ia-orden-confirmar'));
+            return;
+          }
+          var btnRech = e.target && e.target.closest ? e.target.closest('[data-ia-orden-rechazar]') : null;
+          if (btnRech) {
+            e.preventDefault();
+            rechazarOrdenIa(btnRech.getAttribute('data-ia-orden-rechazar'));
+            return;
+          }
           var enlace = e.target && e.target.closest ? e.target.closest('[data-ia-fuente-tipo]') : null;
           if (enlace) {
             e.preventDefault();
@@ -932,7 +1229,10 @@
         abrir: abrirPanelIa,
         cerrar: cerrarPanelIa,
         preguntar: preguntarIa,
+        confirmarOrden: confirmarOrdenIa,
+        rechazarOrden: rechazarOrdenIa,
         renderPanelHtml: renderPanelHtml,
+        renderOrdenesHtml: renderOrdenesHtml,
         renderFuentesHtml: renderFuentesHtml,
         abrirFuente: abrirFuente,
         limpiarHistorial: function () { estadoIa.historial = []; },

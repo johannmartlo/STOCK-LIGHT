@@ -12,6 +12,7 @@
 const AGENTE_SVC_MODS_NODE_ = (typeof module !== 'undefined' && module.exports) ? {
   nucleo: require('./AgenteNucleo'),
   herramientas: require('./HerramientasAgente'),
+  ordenes: require('./OrdenesAgente'),
   repo: require('../Repository'),
   seguridad: require('../Seguridad'),
   fechas: require('../Fechas'),
@@ -21,6 +22,7 @@ const AGENTE_SVC_MODS_NODE_ = (typeof module !== 'undefined' && module.exports) 
 const AGENTE_API_URL_ = 'https://api.anthropic.com/v1/messages';
 const AGENTE_ANTHROPIC_VERSION_ = '2023-06-01';
 const AGENTE_MODELO_DEFECTO_ = 'claude-haiku-5-5';
+const AGENTE_MODELO_REVISION_DEFECTO_ = 'claude-sonnet-5-5';
 const AGENTE_MODELOS_DISPONIBLES_ = [
   { id: 'claude-haiku-5-5', etiqueta: 'Haiku (rápido y económico)' },
   { id: 'claude-sonnet-5-5', etiqueta: 'Sonnet (más profundo)' }
@@ -60,7 +62,9 @@ function _agenteResolverCache_(cacheInyectada) {
 
 function _agenteResolverLock_(lockInyectado) {
   if (lockInyectado !== undefined && lockInyectado !== null) {
-    return lockInyectado;
+    return typeof lockInyectado.getScriptLock === 'function'
+      ? lockInyectado.getScriptLock()
+      : lockInyectado;
   }
   try {
     if (typeof LockService !== 'undefined' && LockService && typeof LockService.getScriptLock === 'function') {
@@ -153,6 +157,37 @@ function _agenteAhoraDate_(reloj) {
   const val = typeof relojValido === 'function' ? relojValido() : relojValido;
   const d = val instanceof Date ? val : new Date(val);
   return isNaN(d.getTime()) ? new Date() : d;
+}
+
+function _agenteHoyIso_(reloj) {
+  const relojValido = _agenteRelojValido_(reloj);
+  const hoyFn = typeof hoyMadrid === 'function'
+    ? hoyMadrid
+    : (AGENTE_SVC_MODS_NODE_ && AGENTE_SVC_MODS_NODE_.fechas ? AGENTE_SVC_MODS_NODE_.fechas.hoyMadrid : null);
+  if (hoyFn) return String(hoyFn(relojValido || undefined) || '').slice(0, 10);
+  return _agenteAhoraDate_(relojValido).toISOString().slice(0, 10);
+}
+
+function _agenteValidarFechaIso_(fecha, reloj) {
+  if (fecha === undefined || fecha === null || String(fecha).trim() === '') {
+    return { ok: true, fecha: _agenteHoyIso_(reloj) };
+  }
+  if (typeof fecha !== 'string') {
+    return { ok: false, error: 'Fecha no válida (usa AAAA-MM-DD).' };
+  }
+  const s = fecha.trim();
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) {
+    return { ok: false, error: 'Fecha no válida (usa AAAA-MM-DD).' };
+  }
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() + 1 !== mo || dt.getUTCDate() !== d) {
+    return { ok: false, error: 'Fecha no válida (usa AAAA-MM-DD).' };
+  }
+  return { ok: true, fecha: s };
 }
 
 /**
@@ -325,9 +360,24 @@ class AgenteService {
     const HerrClass = typeof HerramientasAgente !== 'undefined'
       ? HerramientasAgente
       : (AGENTE_SVC_MODS_NODE_ && AGENTE_SVC_MODS_NODE_.herramientas ? AGENTE_SVC_MODS_NODE_.herramientas.HerramientasAgente : null);
+    const OrdenesClass = typeof OrdenesAgente !== 'undefined'
+      ? OrdenesAgente
+      : (AGENTE_SVC_MODS_NODE_ && AGENTE_SVC_MODS_NODE_.ordenes ? AGENTE_SVC_MODS_NODE_.ordenes.OrdenesAgente : null);
+
+    this.ordenes = opts.ordenesAgente || (OrdenesClass ? new OrdenesClass({
+      repository: this.repo,
+      lockService: this.lockService,
+      reloj: this.reloj,
+      movementService: opts.movementService,
+      operacionesService: opts.operacionesService,
+      correccionService: opts.correccionService
+    }) : null);
+
     this.herramientas = opts.herramientas || (HerrClass ? new HerrClass({
       repository: this.repo,
       cacheService: this.cacheService,
+      propertiesService: this.propertiesService,
+      lockService: this.lockService,
       reloj: this.reloj,
       catalogoService: opts.catalogoService,
       inicioService: opts.inicioService,
@@ -337,6 +387,9 @@ class AgenteService {
       cierreService: opts.cierreService,
       recetasService: opts.recetasService,
       movementService: opts.movementService,
+      descuadreService: opts.descuadreService,
+      correccionService: opts.correccionService,
+      ordenesAgente: this.ordenes,
       configCatalogo: opts.configCatalogo
     }) : null);
   }
@@ -357,6 +410,7 @@ class AgenteService {
   _leerConfig_() {
     const activo = _agenteEsSi_(this._prop_('AGENTE_ACTIVO', 'NO'));
     const modelo = this._prop_('AGENTE_MODELO', AGENTE_MODELO_DEFECTO_);
+    const modeloRevision = this._prop_('AGENTE_MODELO_REVISION', AGENTE_MODELO_REVISION_DEFECTO_);
     const topeRaw = Number(this._prop_('AGENTE_TOPE_USD_MES', String(AGENTE_TOPE_DEFECTO_USD_)));
     const tope = Number.isFinite(topeRaw) && topeRaw >= 0 ? topeRaw : AGENTE_TOPE_DEFECTO_USD_;
     const maxHoraRaw = Number(this._prop_('AGENTE_MAX_PREGUNTAS_HORA', String(AGENTE_MAX_HORA_DEFECTO_)));
@@ -368,6 +422,7 @@ class AgenteService {
       tiene_clave: Boolean(apiKey),
       _apiKey: apiKey,
       modelo,
+      modelo_revision: modeloRevision,
       tope_usd_mes: tope,
       max_preguntas_hora: maxHora,
       precios
@@ -534,6 +589,7 @@ class AgenteService {
       activo: cfg.activo,
       tiene_clave: cfg.tiene_clave,
       modelo: cfg.modelo,
+      modelo_revision: cfg.modelo_revision,
       modelos_disponibles: AGENTE_MODELOS_DISPONIBLES_.slice(),
       tope_usd_mes: cfg.tope_usd_mes,
       gasto_mes_usd: mes.gasto_mes_usd,
@@ -544,10 +600,10 @@ class AgenteService {
   }
 
   /**
-   * Configura activo, modelo y tope mensual (solo propietario / ADMIN).
+   * Configura activo, modelo, modelo de revisión y tope mensual (solo propietario / ADMIN).
    * La clave de la API nunca se acepta ni guarda desde aquí.
    *
-   * @param {{ activo?: boolean|string, modelo?: string, tope?: number, tope_usd_mes?: number }} config
+   * @param {{ activo?: boolean|string, modelo?: string, modelo_revision?: string, tope?: number, tope_usd_mes?: number }} config
    */
   configurar(config) {
     const datos = config && typeof config === 'object' ? config : {};
@@ -567,6 +623,15 @@ class AgenteService {
         throw new Error('Modelo no permitido');
       }
       this.propertiesService.setProperty('AGENTE_MODELO', mod);
+    }
+
+    if (datos.modelo_revision !== undefined) {
+      const modRev = String(datos.modelo_revision || '').trim();
+      const permitidos = AGENTE_MODELOS_DISPONIBLES_.map(m => m.id);
+      if (!modRev || !permitidos.includes(modRev)) {
+        throw new Error('Modelo no permitido');
+      }
+      this.propertiesService.setProperty('AGENTE_MODELO_REVISION', modRev);
     }
 
     const topeEntrada = datos.tope !== undefined ? datos.tope : datos.tope_usd_mes;
@@ -655,6 +720,11 @@ class AgenteService {
       throw new Error('AgenteNucleo no está disponible.');
     }
 
+    const esquemasPorRolFn = typeof obtenerEsquemasPorRol_ === 'function'
+      ? obtenerEsquemasPorRol_
+      : (AGENTE_SVC_MODS_NODE_ && AGENTE_SVC_MODS_NODE_.nucleo ? AGENTE_SVC_MODS_NODE_.nucleo.obtenerEsquemasPorRol_ : null);
+    const herramientasPermitidas = esquemasPorRolFn ? esquemasPorRolFn(rol, 'preguntar') : undefined;
+
     const etiquetaProgFn = typeof etiquetaProgresoHerramienta_ === 'function'
       ? etiquetaProgresoHerramienta_
       : (AGENTE_SVC_MODS_NODE_ && AGENTE_SVC_MODS_NODE_.herramientas ? AGENTE_SVC_MODS_NODE_.herramientas.etiquetaProgresoHerramienta_ : () => 'Consultando…');
@@ -665,6 +735,7 @@ class AgenteService {
       const resConv = ejecutarConvFn({
         pregunta: textoPregunta,
         historial,
+        tools: herramientasPermitidas,
         limites: opts.limites || this.limites || undefined,
         ahoraMs: opts.ahoraMs || (this.reloj ? () => _agenteAhoraDate_(this.reloj).getTime() : undefined),
         onProgreso: (ev) => {
@@ -690,6 +761,9 @@ class AgenteService {
       const modeloUsado = resConv.modelo || cfg.modelo;
       const costeUsd = calcularCosteAgente_(modeloUsado, resConv.tokens_entrada, resConv.tokens_salida, cfg.precios);
       const textoSeguro = _agenteSanitizarSinClave_(resConv.texto, cfg._apiKey);
+      const ordenesPreparadas = String(rol || '').toUpperCase() === 'CONSULTA'
+        ? []
+        : (Array.isArray(resConv.ordenes_preparadas) ? resConv.ordenes_preparadas : []);
 
       this._registrarLogIa_({
         fecha_hora: _agenteAhoraDate_(this.reloj).toISOString(),
@@ -718,6 +792,7 @@ class AgenteService {
         modelo: modeloUsado,
         id_pregunta: idPregunta
       };
+      if (ordenesPreparadas.length > 0) salida.ordenes = ordenesPreparadas;
       if (resConv.aviso) salida.aviso = _agenteSanitizarSinClave_(resConv.aviso, cfg._apiKey);
       return salida;
     } catch (err) {
@@ -759,6 +834,370 @@ class AgenteService {
       };
     }
   }
+
+  _asegurarHojaRevisiones_() {
+    const ss = this.repo.getSpreadsheet();
+    if (!ss) return false;
+    let sheet = ss.getSheetByName('REVISIONES_IA');
+    if (sheet) return true;
+    const schema = (typeof SCHEMA_DEFINITIONS !== 'undefined' && SCHEMA_DEFINITIONS.REVISIONES_IA)
+      ? SCHEMA_DEFINITIONS.REVISIONES_IA
+      : (AGENTE_SVC_MODS_NODE_ && AGENTE_SVC_MODS_NODE_.repo && AGENTE_SVC_MODS_NODE_.repo.SCHEMA_DEFINITIONS
+        ? AGENTE_SVC_MODS_NODE_.repo.SCHEMA_DEFINITIONS.REVISIONES_IA
+        : ['fecha', 'fecha_hora', 'usuario', 'modelo', 'hallazgos', 'descartados', 'coste_usd', 'error']);
+    sheet = ss.insertSheet('REVISIONES_IA');
+    sheet.getRange(1, 1, 1, schema.length).setValues([schema]);
+    if (typeof sheet.setFrozenRows === 'function') sheet.setFrozenRows(1);
+    return true;
+  }
+
+  _leerRevisionesIa_() {
+    try {
+      const ss = this.repo.getSpreadsheet();
+      if (!ss || !ss.getSheetByName('REVISIONES_IA')) return [];
+      return this.repo.readTable('REVISIONES_IA') || [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  _registrarRevisionIa_(registro, apiKey) {
+    const hallazgosJson = _agenteSanitizarSinClave_(
+      typeof registro.hallazgos === 'string' ? registro.hallazgos : JSON.stringify(registro.hallazgos || []),
+      apiKey
+    );
+    const fila = {
+      fecha: String(registro.fecha || ''),
+      fecha_hora: registro.fecha_hora || _agenteAhoraDate_(this.reloj).toISOString(),
+      usuario: String(registro.usuario || ''),
+      modelo: String(registro.modelo || ''),
+      hallazgos: hallazgosJson,
+      descartados: Number(registro.descartados || 0),
+      coste_usd: Number(registro.coste_usd || 0),
+      error: _agenteSanitizarSinClave_(String(registro.error || '').slice(0, 500), apiKey)
+    };
+    this._conBloqueo_(() => {
+      this._asegurarHojaRevisiones_();
+      this.repo.appendRecords('REVISIONES_IA', [fila]);
+    });
+    return fila;
+  }
+
+  /**
+   * Ejecuta la «Revisión del día» de solo lectura y guarda el resultado en REVISIONES_IA y LOG_IA (T-056b).
+   *
+   * @param {string} [fecha]
+   * @param {Object} [options={}]
+   * @returns {Object}
+   */
+  revisarDia(fecha, options = {}) {
+    const opts = options || {};
+    const validFecha = _agenteValidarFechaIso_(fecha, this.reloj);
+    if (!validFecha.ok) {
+      return {
+        error: true,
+        texto: validFecha.error,
+        aviso: validFecha.error,
+        hallazgos: [],
+        descartados: 0,
+        coste_usd: 0
+      };
+    }
+    const fechaObjetivo = validFecha.fecha;
+    const cfg = this._leerConfig_();
+
+    if (!cfg.activo || !cfg.tiene_clave) {
+      return {
+        desactivado: true,
+        fecha: fechaObjetivo,
+        texto: 'El asistente no está activado',
+        hallazgos: [],
+        descartados: 0,
+        coste_usd: 0
+      };
+    }
+
+    const usuario = _agenteUsuarioActual_();
+    const rol = _agenteRolActual_();
+    const inicioMs = _agenteAhoraDate_(this.reloj).getTime();
+
+    const resumenMes = this._resumenMesLog_();
+    if (resumenMes.gasto_mes_usd >= cfg.tope_usd_mes) {
+      const avisoTope = 'Se ha alcanzado el tope de gasto de este mes.';
+      return {
+        fecha: fechaObjetivo,
+        texto: avisoTope,
+        aviso: avisoTope,
+        tope_alcanzado: true,
+        hallazgos: [],
+        descartados: 0,
+        coste_usd: 0
+      };
+    }
+
+    const controlHora = this._comprobarYContarHora_(usuario, cfg.max_preguntas_hora);
+    if (!controlHora.permitido) {
+      const avisoHora = `Has alcanzado el límite de ${cfg.max_preguntas_hora} preguntas por hora. Prueba en un rato.`;
+      return {
+        fecha: fechaObjetivo,
+        texto: avisoHora,
+        aviso: avisoHora,
+        limite_hora: true,
+        hallazgos: [],
+        descartados: 0,
+        coste_usd: 0
+      };
+    }
+
+    const nucleoMod = AGENTE_SVC_MODS_NODE_ && AGENTE_SVC_MODS_NODE_.nucleo ? AGENTE_SVC_MODS_NODE_.nucleo : null;
+    const ejecutarConvFn = typeof ejecutarConversacion_ === 'function' ? ejecutarConversacion_ : (nucleoMod && nucleoMod.ejecutarConversacion_);
+    const esquemasPorRolFn = typeof obtenerEsquemasPorRol_ === 'function' ? obtenerEsquemasPorRol_ : (nucleoMod && nucleoMod.obtenerEsquemasPorRol_);
+    const promptRev = typeof PROMPT_REVISION_ !== 'undefined' ? PROMPT_REVISION_ : (nucleoMod && nucleoMod.PROMPT_REVISION_);
+    const limitesRev = typeof AGENTE_LIMITES_REVISION_ !== 'undefined' ? AGENTE_LIMITES_REVISION_ : (nucleoMod && nucleoMod.AGENTE_LIMITES_REVISION_);
+    const validarHallazgosFn = typeof validarHallazgosRevision_ === 'function' ? validarHallazgosRevision_ : (nucleoMod && nucleoMod.validarHallazgosRevision_);
+    if (!ejecutarConvFn) {
+      throw new Error('AgenteNucleo no está disponible.');
+    }
+
+    const modeloPermitido = AGENTE_MODELOS_DISPONIBLES_.some(m => m.id === cfg.modelo_revision)
+      ? cfg.modelo_revision
+      : AGENTE_MODELO_REVISION_DEFECTO_;
+
+    try {
+      const resConv = ejecutarConvFn({
+        pregunta: `Revisa el día ${fechaObjetivo}. Comprueba descuadres, pendientes, grupajes de albaranes vecinos, cobertura de entregas, confecciones bajo pedido, novedades de catálogo y partidas antiguas. Termina llamando a entregar_revision.`,
+        historial: [],
+        system: promptRev,
+        tools: esquemasPorRolFn ? esquemasPorRolFn(rol, 'revision') : undefined,
+        limitesBase: limitesRev,
+        limites: opts.limites || this.limites || undefined,
+        capturarHerramientaFinal: 'entregar_revision',
+        ahoraMs: opts.ahoraMs || (this.reloj ? () => _agenteAhoraDate_(this.reloj).getTime() : undefined),
+        llamarModelo: (payload) => llamarModelo_(
+          Object.assign({ model: modeloPermitido }, payload),
+          { propertiesService: this.propertiesService, urlFetchApp: this.urlFetchApp }
+        ),
+        ejecutarHerramienta: (nombre, input) => this.herramientas.ejecutar(nombre, input)
+      });
+
+      const duracionMs = Math.max(0, _agenteAhoraDate_(this.reloj).getTime() - inicioMs);
+      const modeloUsado = resConv.modelo || modeloPermitido;
+      const costeUsd = calcularCosteAgente_(modeloUsado, resConv.tokens_entrada, resConv.tokens_salida, cfg.precios);
+      const ahoraIso = _agenteAhoraDate_(this.reloj).toISOString();
+
+      let hallazgos = [];
+      let descartados = 0;
+      if (resConv.entrega_final && Array.isArray(resConv.entrega_final.hallazgos)) {
+        hallazgos = resConv.entrega_final.hallazgos;
+        descartados = Number(resConv.entrega_final.descartados || 0);
+      } else if (resConv.entrega_final && resConv.entrega_final.resultado) {
+        const resEntrega = resConv.entrega_final.resultado;
+        hallazgos = Array.isArray(resEntrega.hallazgos) ? resEntrega.hallazgos : [];
+        descartados = Number(resEntrega.descartados || 0);
+      } else if (resConv.entrega_final && resConv.entrega_final.input && validarHallazgosFn) {
+        const val = validarHallazgosFn(resConv.entrega_final.input.hallazgos);
+        hallazgos = val.hallazgos;
+        descartados = val.descartados;
+      }
+
+      const hallazgosSeguros = hallazgos.map(h => {
+        const copia = Object.assign({}, h, {
+          titulo: _agenteSanitizarSinClave_(h.titulo, cfg._apiKey),
+          detalle: _agenteSanitizarSinClave_(h.detalle, cfg._apiKey)
+        });
+        if (copia.orden_sugerida) {
+          copia.orden_sugerida = _agenteSanitizarSinClave_(copia.orden_sugerida, cfg._apiKey);
+        }
+        return copia;
+      });
+
+      const errorMarca = resConv.limite_alcanzado ? 'LIMITE_REVISION' : '';
+      this._registrarRevisionIa_({
+        fecha: fechaObjetivo,
+        fecha_hora: ahoraIso,
+        usuario,
+        modelo: modeloUsado,
+        hallazgos: hallazgosSeguros,
+        descartados,
+        coste_usd: costeUsd,
+        error: errorMarca
+      }, cfg._apiKey);
+
+      this._registrarLogIa_({
+        fecha_hora: ahoraIso,
+        usuario,
+        rol,
+        pregunta: `REVISION_DIA:${fechaObjetivo}`,
+        respuesta: `${hallazgosSeguros.length} hallazgos (${descartados} descartados)`,
+        herramientas: resConv.herramientas_usadas,
+        vueltas: resConv.vueltas,
+        tokens_entrada: resConv.tokens_entrada,
+        tokens_salida: resConv.tokens_salida,
+        coste_usd: costeUsd,
+        modelo: modeloUsado,
+        duracion_ms: duracionMs,
+        error: errorMarca
+      }, cfg._apiKey);
+
+      const salida = {
+        fecha: fechaObjetivo,
+        fecha_hora: ahoraIso,
+        usuario,
+        modelo: modeloUsado,
+        hallazgos: hallazgosSeguros,
+        descartados,
+        coste_usd: costeUsd,
+        vueltas: Number(resConv.vueltas || 0),
+        herramientas_usadas: Array.isArray(resConv.herramientas_usadas) ? resConv.herramientas_usadas : []
+      };
+      if (resConv.aviso) salida.aviso = _agenteSanitizarSinClave_(resConv.aviso, cfg._apiKey);
+      return salida;
+    } catch (err) {
+      const duracionMs = Math.max(0, _agenteAhoraDate_(this.reloj).getTime() - inicioMs);
+      const ahoraIso = _agenteAhoraDate_(this.reloj).toISOString();
+      const mensajePersona = _agenteSanitizarSinClave_(
+        (err && err.mensajePersona) || 'La IA no ha podido contestar.',
+        cfg._apiKey
+      );
+      const detalleError = _agenteSanitizarSinClave_(
+        (err && (err.detalleTecnico || err.message)) || String(err),
+        cfg._apiKey
+      );
+
+      this._registrarRevisionIa_({
+        fecha: fechaObjetivo,
+        fecha_hora: ahoraIso,
+        usuario,
+        modelo: modeloPermitido,
+        hallazgos: [],
+        descartados: 0,
+        coste_usd: 0,
+        error: detalleError
+      }, cfg._apiKey);
+
+      this._registrarLogIa_({
+        fecha_hora: ahoraIso,
+        usuario,
+        rol,
+        pregunta: `REVISION_DIA:${fechaObjetivo}`,
+        respuesta: '',
+        herramientas: [],
+        vueltas: 0,
+        tokens_entrada: 0,
+        tokens_salida: 0,
+        coste_usd: 0,
+        modelo: modeloPermitido,
+        duracion_ms: duracionMs,
+        error: detalleError
+      }, cfg._apiKey);
+
+      return {
+        error: true,
+        fecha: fechaObjetivo,
+        texto: mensajePersona,
+        aviso: mensajePersona,
+        hallazgos: [],
+        descartados: 0,
+        coste_usd: 0
+      };
+    }
+  }
+
+  /**
+   * Devuelve la última revisión guardada en REVISIONES_IA para una fecha, sin llamar a UrlFetchApp (T-056b).
+   *
+   * @param {string} [fecha]
+   * @returns {Object}
+   */
+  obtenerRevision(fecha) {
+    const validFecha = _agenteValidarFechaIso_(fecha, this.reloj);
+    if (!validFecha.ok) {
+      return {
+        error: true,
+        texto: validFecha.error,
+        aviso: validFecha.error,
+        hallazgos: [],
+        descartados: 0,
+        coste_usd: 0
+      };
+    }
+    const fechaObjetivo = validFecha.fecha;
+    const cfg = this._leerConfig_();
+    const filas = this._leerRevisionesIa_();
+    let ultima = null;
+    for (let i = filas.length - 1; i >= 0; i--) {
+      if (filas[i] && String(filas[i].fecha || '').trim().slice(0, 10) === fechaObjetivo) {
+        ultima = filas[i];
+        break;
+      }
+    }
+
+    if (!ultima) {
+      return {
+        fecha: fechaObjetivo,
+        hallazgos: [],
+        descartados: 0,
+        coste_usd: 0,
+        sin_revision: true,
+        activo: Boolean(cfg.activo && cfg.tiene_clave),
+        desactivado: !(cfg.activo && cfg.tiene_clave)
+      };
+    }
+
+    let hallazgos = [];
+    try {
+      const parsed = typeof ultima.hallazgos === 'string' ? JSON.parse(ultima.hallazgos || '[]') : ultima.hallazgos;
+      if (Array.isArray(parsed)) hallazgos = parsed;
+    } catch (e) {
+      hallazgos = [];
+    }
+
+    return {
+      fecha: fechaObjetivo,
+      fecha_hora: String(ultima.fecha_hora || ''),
+      usuario: String(ultima.usuario || ''),
+      modelo: String(ultima.modelo || ''),
+      hallazgos,
+      descartados: Number(ultima.descartados || 0),
+      coste_usd: Number(ultima.coste_usd || 0),
+      error: String(ultima.error || ''),
+      sin_revision: false,
+      activo: Boolean(cfg.activo && cfg.tiene_clave),
+      desactivado: !(cfg.activo && cfg.tiene_clave)
+    };
+  }
+
+  /**
+   * Confirma y ejecuta una orden preparada usando únicamente el id_orden guardado en servidor (T-056b).
+   *
+   * @param {string} idOrden
+   * @returns {Object}
+   */
+  confirmarOrden(idOrden) {
+    if (!this.ordenes) {
+      throw new Error('OrdenesAgente no está disponible.');
+    }
+    return this.ordenes.confirmarOrden(idOrden, {
+      usuario: _agenteUsuarioActual_(),
+      rol: _agenteRolActual_()
+    });
+  }
+
+  /**
+   * Rechaza una orden preparada (solo quien la creó) (T-056b).
+   *
+   * @param {string} idOrden
+   * @returns {Object}
+   */
+  rechazarOrden(idOrden) {
+    if (!this.ordenes) {
+      throw new Error('OrdenesAgente no está disponible.');
+    }
+    return this.ordenes.rechazarOrden(idOrden, {
+      usuario: _agenteUsuarioActual_(),
+      rol: _agenteRolActual_()
+    });
+  }
 }
 
 if (typeof module !== 'undefined' && module.exports) {
@@ -766,6 +1205,7 @@ if (typeof module !== 'undefined' && module.exports) {
     AgenteService,
     AGENTE_API_URL_,
     AGENTE_MODELO_DEFECTO_,
+    AGENTE_MODELO_REVISION_DEFECTO_,
     AGENTE_MODELOS_DISPONIBLES_,
     AGENTE_TOPE_DEFECTO_USD_,
     AGENTE_MAX_HORA_DEFECTO_,

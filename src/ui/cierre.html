@@ -1,3 +1,91 @@
+<style>
+  .sl3-rev-bloque {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--sl-line, rgba(255, 255, 255, .08));
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .sl3-rev-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .sl3-rev-titulo {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--sl-text, #EDEDEF);
+  }
+  .sl3-rev-meta {
+    font-size: 12px;
+    color: var(--sl-text-label, #71757E);
+  }
+  .sl3-rev-lista {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .sl3-rev-item {
+    padding-top: 8px;
+    border-top: 1px solid var(--sl-line, rgba(255, 255, 255, .08));
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .sl3-rev-item:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
+  .sl3-rev-item-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .sl3-rev-sev {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: .04em;
+    padding: 2px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--sl-line-strong, rgba(255, 255, 255, .14));
+  }
+  .sl3-rev-sev.is-alta {
+    color: #FCA5A5;
+    border-color: rgba(248, 113, 113, .4);
+  }
+  .sl3-rev-sev.is-media {
+    color: #FCD34D;
+    border-color: rgba(252, 211, 77, .35);
+  }
+  .sl3-rev-sev.is-baja {
+    color: var(--sl-text-label, #71757E);
+  }
+  .sl3-rev-item-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--sl-text, #EDEDEF);
+  }
+  .sl3-rev-item-detalle {
+    font-size: 13.5px;
+    line-height: 1.45;
+    color: var(--sl-text-muted, #A1A1AA);
+  }
+  .sl3-rev-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .sl3-rev-btn {
+    min-height: 44px;
+    padding: 0 14px;
+  }
+</style>
+
 <section id="viewCierre" class="sl3-view sl-hidden" aria-label="Cierre del día">
   <div class="sl3-shell sl3-task-page">
     <header class="sl3-head-bar">
@@ -64,7 +152,9 @@
 
     var estado = {
       datos: null,
-      cargando: false
+      cargando: false,
+      revision: null,
+      revisionCargando: false
     };
 
     function el(id) {
@@ -319,6 +409,162 @@
       return referencia + entidad + ': espera stock';
     }
 
+    function rolActualCierre(opciones) {
+      if (opciones && opciones.rol) return String(opciones.rol).toUpperCase();
+      try {
+        var appEstado = window.SLApp && typeof window.SLApp.obtenerEstadoActual === 'function'
+          ? window.SLApp.obtenerEstadoActual() : null;
+        return String((appEstado && appEstado.rol) || '').toUpperCase();
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function ordenarHallazgosRevision(hallazgos) {
+      var peso = { ALTA: 0, MEDIA: 1, BAJA: 2 };
+      return (Array.isArray(hallazgos) ? hallazgos.slice() : []).sort(function (a, b) {
+        var ga = peso[String(a && a.gravedad || '').toUpperCase()];
+        var gb = peso[String(b && b.gravedad || '').toUpperCase()];
+        return (ga === undefined ? 9 : ga) - (gb === undefined ? 9 : gb);
+      });
+    }
+
+    function renderFuentesRevisionHtml(fuentes) {
+      var lista = Array.isArray(fuentes) ? fuentes : [];
+      if (lista.length === 0) return '';
+      return lista.map(function (f) {
+        var ref = typeof f === 'string' ? f : String((f && f.referencia) || '');
+        var tipo = typeof f === 'object' && f && f.tipo ? String(f.tipo) : (ref.split(':')[0] || '');
+        var valor = typeof f === 'object' && f && f.valor ? String(f.valor) : ref.slice(tipo.length + 1);
+        var etiqueta = (typeof f === 'object' && f && f.etiqueta) ? String(f.etiqueta) : (ref || valor);
+        if (!tipo || !valor) return '';
+        return (
+          '<a href="#rev-fuente" class="sl-ia-fuente-link" data-cierre-rev-fuente-tipo="' + esc(tipo) + '" data-cierre-rev-fuente-valor="' + esc(valor) + '" data-cierre-rev-fuente-ref="' + esc(ref) + '">' +
+          esc(etiqueta) + ' →' +
+          '</a>'
+        );
+      }).filter(Boolean).join('');
+    }
+
+    function renderRevisionDiaHtml(revision, opciones) {
+      var opts = opciones || {};
+      var rol = rolActualCierre(opts);
+      if (rol === 'CONSULTA') return '';
+      var rev = revision !== undefined ? revision : estado.revision;
+      var cargando = opts.cargando !== undefined ? Boolean(opts.cargando) : Boolean(estado.revisionCargando);
+      var desactivado = Boolean(rev && (rev.desactivado === true || rev.activo === false));
+      var hallazgos = ordenarHallazgosRevision(rev && rev.hallazgos);
+
+      var btnHtml = (!desactivado && !cargando)
+        ? '<button type="button" class="sl3-btn sl3-btn-ghost sl3-rev-btn" data-cierre-revisar-dia="1">Revisar el día</button>'
+        : '';
+
+      var cuerpoHtml = '';
+      var estadoAttr = 'vacia';
+      if (cargando) {
+        estadoAttr = 'cargando';
+        cuerpoHtml = '<div class="sl3-muted" role="status">Revisando el día…</div>';
+      } else if (desactivado) {
+        estadoAttr = 'desactivado';
+        cuerpoHtml = '<div class="sl3-muted" role="status">El asistente está desactivado. Puedes continuar con el cuadre normalmente.</div>';
+      } else if (rev && (rev.error === true || rev.tope_alcanzado || rev.limite_hora)) {
+        estadoAttr = 'error';
+        cuerpoHtml = '<div class="sl3-muted" role="status">' + esc(rev.aviso || rev.texto || 'No se pudo completar la revisión del día.') + '</div>';
+      } else if (!rev || rev.sin_revision) {
+        estadoAttr = 'vacia';
+        cuerpoHtml = '<div class="sl3-muted">Todavía no se ha pasado la revisión del día.</div>';
+      } else if (hallazgos.length === 0) {
+        estadoAttr = 'sin_hallazgos';
+        cuerpoHtml = '<div class="sl3-muted">Sin incidencias detectadas en la última revisión.</div>';
+      } else {
+        estadoAttr = 'hallazgos';
+        cuerpoHtml = '<div class="sl3-rev-lista">' + hallazgos.map(function (h) {
+          var grav = String(h && h.gravedad || 'MEDIA').toUpperCase();
+          var clsGrav = grav === 'ALTA' ? 'is-alta' : (grav === 'BAJA' ? 'is-baja' : 'is-media');
+          var fuentesHtml = renderFuentesRevisionHtml(h && h.fuentes);
+          var btnPedir = (h && h.orden_sugerida)
+            ? '<button type="button" class="sl3-btn sl3-btn-primary sl3-rev-btn" data-cierre-pedir-orden="' + esc(h.orden_sugerida) + '">Pedir esto</button>'
+            : '';
+          var barraAcciones = (fuentesHtml || btnPedir)
+            ? '<div class="sl3-rev-actions">' + fuentesHtml + btnPedir + '</div>'
+            : '';
+          return (
+            '<article class="sl3-rev-item" data-rev-gravedad="' + esc(grav) + '" data-rev-tipo="' + esc(h && h.tipo || '') + '">' +
+              '<div class="sl3-rev-item-head">' +
+                '<span class="sl3-rev-sev ' + clsGrav + '">' + esc(grav) + '</span>' +
+                '<span class="sl3-rev-item-title">' + esc(h && h.titulo || '') + '</span>' +
+              '</div>' +
+              '<div class="sl3-rev-item-detalle">' + esc(h && h.detalle || '') + '</div>' +
+              barraAcciones +
+            '</article>'
+          );
+        }).join('') + '</div>';
+      }
+
+      var metaHtml = '';
+      if (rev && !rev.sin_revision && !desactivado && !cargando && rev.fecha_hora) {
+        var sello = textoSello(rev.fecha_hora);
+        var info = sello && sello.texto ? sello.texto : String(rev.fecha_hora).slice(11, 16);
+        metaHtml = '<div class="sl3-rev-meta">Última revisión: ' + esc(info) + (rev.usuario ? ' · ' + esc(rev.usuario) : '') + '</div>';
+      }
+
+      return (
+        '<div class="sl3-rev-bloque" id="cierreRevisionDia" data-revision-estado="' + esc(estadoAttr) + '" aria-live="polite">' +
+          '<div class="sl3-rev-head">' +
+            '<span class="sl3-rev-titulo">Revisión del día</span>' +
+            btnHtml +
+          '</div>' +
+          metaHtml +
+          cuerpoHtml +
+        '</div>'
+      );
+    }
+
+    function cargarRevisionDia(fecha) {
+      if (typeof window === 'undefined' || !window.SLBridge || typeof window.SLBridge.call !== 'function') {
+        return Promise.resolve(null);
+      }
+      if (rolActualCierre() === 'CONSULTA') return Promise.resolve(null);
+      var f = fecha || (estado.datos && estado.datos.fecha) || '';
+      return window.SLBridge.call('apiObtenerRevisionAgente', f)
+        .then(function (rev) {
+          estado.revision = rev || null;
+          if (estado.datos) render();
+          return estado.revision;
+        })
+        .catch(function () {
+          return null;
+        });
+    }
+
+    function revisarDia() {
+      if (estado.revisionCargando) return Promise.resolve(null);
+      if (typeof window === 'undefined' || !window.SLBridge || typeof window.SLBridge.call !== 'function') {
+        return Promise.resolve(null);
+      }
+      if (rolActualCierre() === 'CONSULTA') return Promise.resolve(null);
+      estado.revisionCargando = true;
+      if (estado.datos) render();
+      var f = (estado.datos && estado.datos.fecha) || '';
+      return window.SLBridge.call('apiRevisarDiaAgente', f)
+        .then(function (rev) {
+          estado.revisionCargando = false;
+          estado.revision = rev || null;
+          if (estado.datos) render();
+          return estado.revision;
+        })
+        .catch(function (err) {
+          estado.revisionCargando = false;
+          estado.revision = {
+            error: true,
+            texto: err && err.message ? String(err.message) : 'No se pudo completar la revisión del día.',
+            hallazgos: []
+          };
+          if (estado.datos) render();
+          return estado.revision;
+        });
+    }
+
     function renderTareas() {
       var tareas = estado.datos && estado.datos.tareas_dia ? estado.datos.tareas_dia : {};
       var destrios = tareas.destrios || { apuntes: 0, cajas: 0, ultima_hora: '' };
@@ -424,6 +670,10 @@
           if (paso.clave === 'cambios' && Array.isArray(paso.confecciones_pendientes) && paso.confecciones_pendientes.length > 0) {
             confHtml = renderConfeccionesPendientes(paso);
           }
+          var revisionHtml = '';
+          if (paso.clave === 'cuadre') {
+            revisionHtml = renderRevisionDiaHtml(estado.revision);
+          }
           var accionesHtml = '';
           if (esActual) {
             var btns = botonesPasoActual(paso);
@@ -440,6 +690,7 @@
             confHtml +
             esperaHtml +
             accionesHtml +
+            revisionHtml +
             '</div>' +
             '</li>'
           );
@@ -513,6 +764,31 @@
               descartarConfeccionUi(id, inp ? inp.value : '');
             });
           });
+          lista.querySelectorAll('[data-cierre-revisar-dia]').forEach(function (boton) {
+            boton.addEventListener('click', function () {
+              revisarDia();
+            });
+          });
+          lista.querySelectorAll('[data-cierre-pedir-orden]').forEach(function (boton) {
+            boton.addEventListener('click', function () {
+              var orden = boton.getAttribute('data-cierre-pedir-orden');
+              if (orden && window.SLAgente && typeof window.SLAgente.preguntar === 'function') {
+                window.SLAgente.preguntar(orden);
+              }
+            });
+          });
+          lista.querySelectorAll('[data-cierre-rev-fuente-tipo]').forEach(function (enlace) {
+            enlace.addEventListener('click', function (e) {
+              e.preventDefault();
+              if (window.SLAgente && typeof window.SLAgente.abrirFuente === 'function') {
+                window.SLAgente.abrirFuente({
+                  tipo: enlace.getAttribute('data-cierre-rev-fuente-tipo'),
+                  valor: enlace.getAttribute('data-cierre-rev-fuente-valor'),
+                  referencia: enlace.getAttribute('data-cierre-rev-fuente-ref')
+                });
+              }
+            });
+          });
         }
       }
 
@@ -539,6 +815,9 @@
         estado.datos = datos || null;
         render();
         actualizarBadgeNav();
+        if (estado.datos && estado.datos.fecha) {
+          cargarRevisionDia(estado.datos.fecha);
+        }
       }).catch(function (err) {
         estado.cargando = false;
         if (cargando) cargando.classList.add('sl-hidden');
@@ -752,6 +1031,9 @@
         setVisible: setVisible,
         cargar: cargar,
         cargarTarjetaSegundoPlano: cargarTarjetaSegundoPlano,
+        cargarRevisionDia: cargarRevisionDia,
+        revisarDia: revisarDia,
+        renderRevisionDiaHtml: renderRevisionDiaHtml,
         render: render,
         renderInicio: renderInicio,
         actualizarLineaCierreV3: actualizarLineaCierreV3,

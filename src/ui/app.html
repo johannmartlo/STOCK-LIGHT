@@ -1002,6 +1002,7 @@
       const d = SLAsistenteAj.datos || {};
       const activo = Boolean(d.activo);
       const modelo = String(d.modelo || 'claude-haiku-5-5');
+      const modeloRevision = String(d.modelo_revision || 'claude-sonnet-5-5');
       const tope = Number(d.tope_usd_mes !== undefined ? d.tope_usd_mes : 20);
       const gasto = Number(d.gasto_mes_usd || 0);
       const preguntas = Number(d.preguntas_mes || 0);
@@ -1018,6 +1019,11 @@
         return '<option value="' + esc(m.id) + '"' + sel + '>' + esc(m.etiqueta || m.id) + '</option>';
       }).join('');
 
+      const opcionesModeloRevision = modelos.map(function (m) {
+        const sel = String(m.id) === modeloRevision ? ' selected' : '';
+        return '<option value="' + esc(m.id) + '"' + sel + '>' + esc(m.etiqueta || m.id) + '</option>';
+      }).join('');
+
       const avisoClave = !tieneClave
         ? '<p class="sl3-banner" role="status">Falta configurar <code>ANTHROPIC_API_KEY</code> en las Propiedades del script del editor de Apps Script.</p>'
         : '<p class="sl3-muted">Clave de API configurada en el editor de Apps Script.</p>';
@@ -1026,12 +1032,16 @@
         avisoClave +
         '<div style="display:flex;flex-direction:column;gap:14px;border-top:1px solid var(--sl-line);padding-top:14px">' +
           '<label style="display:flex;align-items:center;justify-content:space-between;min-height:44px;cursor:pointer;gap:12px">' +
-            '<span><b>Activar asistente</b><br><span class="sl3-muted">Permite preguntar desde el buscador (solo lectura).</span></span>' +
+            '<span><b>Activar asistente</b><br><span class="sl3-muted">Permite preguntar desde el buscador, revisar el día y preparar órdenes con confirmación.</span></span>' +
             '<input type="checkbox" id="ajIaActivo"' + (activo ? ' checked' : '') + ' style="width:22px;height:22px">' +
           '</label>' +
           '<div style="display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--sl-line);padding-top:12px">' +
             '<label for="ajIaModelo"><b>Modelo</b></label>' +
             '<select id="ajIaModelo" class="sl-input" style="min-height:44px">' + opcionesModelo + '</select>' +
+          '</div>' +
+          '<div style="display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--sl-line);padding-top:12px">' +
+            '<label for="ajIaModeloRevision"><b>Modelo de revisión del día</b></label>' +
+            '<select id="ajIaModeloRevision" class="sl-input" style="min-height:44px">' + opcionesModeloRevision + '</select>' +
           '</div>' +
           '<div style="display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--sl-line);padding-top:12px">' +
             '<label for="ajIaTope"><b>Tope mensual (USD)</b></label>' +
@@ -1056,10 +1066,12 @@
       if (SLAsistenteAj.guardando || !window.SLBridge || typeof window.SLBridge.call !== 'function') return;
       const activoEl = document.getElementById('ajIaActivo');
       const modeloEl = document.getElementById('ajIaModelo');
+      const modeloRevEl = document.getElementById('ajIaModeloRevision');
       const topeEl = document.getElementById('ajIaTope');
       const payload = {
         activo: Boolean(activoEl && activoEl.checked),
         modelo: modeloEl ? String(modeloEl.value || '').trim() : 'claude-haiku-5-5',
+        modelo_revision: modeloRevEl ? String(modeloRevEl.value || '').trim() : 'claude-sonnet-5-5',
         tope: topeEl ? Number(topeEl.value) : 20
       };
       SLAsistenteAj.guardando = true;

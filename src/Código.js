@@ -3867,6 +3867,9 @@ function _resolveAgenteService_(options = {}) {
     cierreService: options.cierreService,
     recetasService: options.recetasService,
     movementService: options.movementService,
+    descuadreService: options.descuadreService,
+    correccionService: options.correccionService,
+    ordenesAgente: options.ordenesAgente,
     configCatalogo: options.configCatalogo
   });
 }
@@ -3931,6 +3934,102 @@ function apiConfigurarAgente(config, options = {}) {
   }
   const opts = options && typeof options === 'object' ? options : {};
   return _resolveAgenteService_(opts).configurar(config);
+}
+
+/**
+ * Extrae únicamente opciones de infraestructura (inyección en pruebas) ignorando
+ * cualquier parámetro de operación que pudiera llegar desde el cliente (T-056b).
+ * Función interna: no se expone en docs/API_PUBLICA.md.
+ *
+ * @param {...*} candidatos
+ * @returns {Object}
+ */
+function _extraerOpcionesInfraAgente_() {
+  const clavesInfra = [
+    'repository', 'spreadsheet', 'propertiesService', 'cacheService',
+    'lockService', 'urlFetchApp', 'reloj', 'clock', 'limites',
+    'agenteService', 'herramientas', 'ordenesAgente', 'catalogoService',
+    'inicioService', 'fichaVariedadService', 'operacionesService',
+    'pendientesService', 'cierreService', 'recetasService',
+    'movementService', 'descuadreService', 'correccionService', 'configCatalogo'
+  ];
+  const res = {};
+  for (let i = 0; i < arguments.length; i++) {
+    const cand = arguments[i];
+    if (!cand || typeof cand !== 'object' || Array.isArray(cand)) continue;
+    for (let j = 0; j < clavesInfra.length; j++) {
+      const k = clavesInfra[j];
+      if (cand[k] !== undefined) res[k] = cand[k];
+    }
+  }
+  return res;
+}
+
+/**
+ * Ejecuta la «Revisión del día» con el asistente de IA (solo lectura + REVISIONES_IA y LOG_IA) (T-056b).
+ * Categoría: LECTURA (rol mínimo ENCARGADO).
+ *
+ * @param {string} [fecha]
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function apiRevisarDiaAgente(fecha, options = {}) {
+  exigirSesionApi_();
+  if (!rolAlcanza_(rolActual_(), 'ENCARGADO')) {
+    throw new Error('Permiso denegado');
+  }
+  const opts = _extraerOpcionesInfraAgente_(options);
+  return _resolveAgenteService_(opts).revisarDia(fecha, opts);
+}
+
+/**
+ * Devuelve la última revisión guardada en REVISIONES_IA para una fecha sin llamar a la API (T-056b).
+ * Categoría: LECTURA (rol mínimo ENCARGADO).
+ *
+ * @param {string} [fecha]
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function apiObtenerRevisionAgente(fecha, options = {}) {
+  exigirSesionApi_();
+  if (!rolAlcanza_(rolActual_(), 'ENCARGADO')) {
+    throw new Error('Permiso denegado');
+  }
+  const opts = _extraerOpcionesInfraAgente_(options);
+  return _resolveAgenteService_(opts).obtenerRevision(fecha);
+}
+
+/**
+ * Confirma y ejecuta una orden preparada por el asistente usando únicamente el id_orden (T-056b).
+ * Ignora cualquier otro argumento de operación que llegue desde el cliente.
+ * Categoría: ESCRITURA (rol mínimo ENCARGADO; ADMIN para órdenes de día de carga).
+ *
+ * @param {string} id_orden
+ * @returns {Object}
+ */
+function apiConfirmarOrdenAgente(id_orden, argExtra, options) {
+  exigirSesionApi_();
+  if (!rolAlcanza_(rolActual_(), 'ENCARGADO')) {
+    throw new Error('Permiso denegado');
+  }
+  const opts = _extraerOpcionesInfraAgente_(argExtra, options);
+  return _resolveAgenteService_(opts).confirmarOrden(id_orden);
+}
+
+/**
+ * Rechaza una orden preparada por el asistente (solo quien la pidió) (T-056b).
+ * Categoría: ESCRITURA (rol mínimo ENCARGADO).
+ *
+ * @param {string} id_orden
+ * @returns {Object}
+ */
+function apiRechazarOrdenAgente(id_orden, options = {}) {
+  exigirSesionApi_();
+  if (!rolAlcanza_(rolActual_(), 'ENCARGADO')) {
+    throw new Error('Permiso denegado');
+  }
+  const opts = _extraerOpcionesInfraAgente_(options);
+  return _resolveAgenteService_(opts).rechazarOrden(id_orden);
 }
 
 if (typeof module !== 'undefined' && module.exports) {
@@ -4076,6 +4175,10 @@ if (typeof module !== 'undefined' && module.exports) {
     apiProgresoAgente,
     apiEstadoAgente,
     apiConfigurarAgente,
+    apiRevisarDiaAgente,
+    apiObtenerRevisionAgente,
+    apiConfirmarOrdenAgente,
+    apiRechazarOrdenAgente,
     adminConfigurarClientesFechaEntrega,
     apiAnalizarDescuadres,
     apiConfirmarDescuadre,

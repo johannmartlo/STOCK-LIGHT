@@ -127,6 +127,10 @@ const PERMISOS_API = {
   apiDecidirSeguimiento: 'ENCARGADO',
   apiUpsertGrupoComercial: 'ENCARGADO',
   apiUpsertMatrizArticuloEnvase: 'ENCARGADO',
+  apiRevisarDiaAgente: 'ENCARGADO',
+  apiObtenerRevisionAgente: 'ENCARGADO',
+  apiConfirmarOrdenAgente: 'ENCARGADO',
+  apiRechazarOrdenAgente: 'ENCARGADO',
 
   // ESCRITURA de configuración y usuarios — ADMIN
   apiUpsertReglaClasificacion: 'ADMIN',
