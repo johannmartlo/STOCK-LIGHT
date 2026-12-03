@@ -1,149 +1,3 @@
-<style>
-  .sl3-rev-bloque {
-    margin-top: 12px;
-    padding-top: 10px;
-    border-top: 1px solid var(--sl-line, rgba(255, 255, 255, .08));
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .sl3-rev-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-  .sl3-rev-titulo {
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--sl-text, #EDEDEF);
-  }
-  .sl3-rev-meta {
-    font-size: 12px;
-    color: var(--sl-text-label, #71757E);
-  }
-  .sl3-rev-lista {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-  .sl3-rev-item {
-    padding-top: 8px;
-    border-top: 1px solid var(--sl-line, rgba(255, 255, 255, .08));
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .sl3-rev-item:first-child {
-    border-top: 0;
-    padding-top: 0;
-  }
-  .sl3-rev-item-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-  }
-  .sl3-rev-sev {
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: .04em;
-    padding: 2px 8px;
-    border-radius: 6px;
-    border: 1px solid var(--sl-line-strong, rgba(255, 255, 255, .14));
-  }
-  .sl3-rev-sev.is-alta {
-    color: #FCA5A5;
-    border-color: rgba(248, 113, 113, .4);
-  }
-  .sl3-rev-sev.is-media {
-    color: #FCD34D;
-    border-color: rgba(252, 211, 77, .35);
-  }
-  .sl3-rev-sev.is-baja {
-    color: var(--sl-text-label, #71757E);
-  }
-  .sl3-rev-item-title {
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--sl-text, #EDEDEF);
-  }
-  .sl3-rev-item-detalle {
-    font-size: 13.5px;
-    line-height: 1.45;
-    color: var(--sl-text-muted, #A1A1AA);
-  }
-  .sl3-rev-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-  }
-  .sl3-rev-btn {
-    min-height: 44px;
-    padding: 0 14px;
-  }
-  .sl3-cierre-fiab {
-    margin: 0 0 14px;
-  }
-  .sl3-cierre-fiab-inner {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 10px 14px;
-    border-radius: 12px;
-    border: 1px solid var(--sl-line, rgba(255, 255, 255, .08));
-    background: var(--sl-surface-1, #131316);
-  }
-  .sl3-cierre-fiab-inner.is-listo {
-    border-color: rgba(74, 222, 128, .45);
-    background: rgba(22, 101, 52, .16);
-  }
-  .sl3-cierre-fiab-left {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
-  }
-  .sl3-cierre-fiab-title {
-    font-size: 13.5px;
-    font-weight: 600;
-    color: var(--sl-text, #EDEDEF);
-  }
-  .sl3-cierre-fiab-inner.is-listo .sl3-cierre-fiab-title {
-    color: #86EFAC;
-  }
-  .sl3-cierre-fiab-dots {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .sl3-fiab-dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    display: inline-block;
-    background: var(--sl-line-strong, rgba(255, 255, 255, .18));
-  }
-  .sl3-fiab-dot.is-ok {
-    background: #4ADE80;
-  }
-  .sl3-fiab-dot.is-fail {
-    background: #F87171;
-  }
-  .sl3-fiab-dot.is-nodata {
-    background: #52525B;
-  }
-  .sl3-cierre-fiab-link {
-    min-height: 44px;
-    padding: 0 12px;
-    font-size: 13px;
-  }
-</style>
-
 <section id="viewCierre" class="sl3-view sl-hidden" aria-label="Cierre del día">
   <div class="sl3-shell sl3-task-page">
     <header class="sl3-head-bar">
@@ -373,14 +227,18 @@
             Number(rec.total_avisos || 0) > 0 ? (rec.total_avisos + (Number(rec.total_avisos) === 1 ? ' aviso' : ' avisos')) : ''
           ].filter(Boolean).join(' · '));
 
+      var fmtMetrica = function (v) {
+        var n = Math.round(Number(v) || 0);
+        return n === 0 ? '—' : fmtNum(n);
+      };
       var metricasHtml =
         '<div class="slp-rn-metrics">' +
-          '<div class="slp-rn-metric"><div class="slp-rn-metric-label">Entran</div><div class="slp-rn-metric-val">' + esc(fmtNum(imp.cajas_entran)) + '</div></div>' +
-          '<div class="slp-rn-metric"><div class="slp-rn-metric-label">Salen</div><div class="slp-rn-metric-val">' + esc(fmtNum(imp.cajas_salen)) + '</div></div>' +
-          '<div class="slp-rn-metric"><div class="slp-rn-metric-label">Documentos</div><div class="slp-rn-metric-val">' + esc(fmtNum(imp.documentos)) + '</div></div>' +
-          '<div class="slp-rn-metric"><div class="slp-rn-metric-label">Cajas CSV</div><div class="slp-rn-metric-val">' + esc(fmtNum(imp.cajas_csv)) + '</div></div>' +
-          '<div class="slp-rn-metric"><div class="slp-rn-metric-label">Con deuda</div><div class="slp-rn-metric-val">' + esc(fmtNum(imp.cajas_con_deuda)) + '</div></div>' +
-          '<div class="slp-rn-metric"><div class="slp-rn-metric-label">Saldadas</div><div class="slp-rn-metric-val">' + esc(fmtNum(imp.deudas_saldadas)) + '</div></div>' +
+          '<div class="slp-rn-metric"><div class="slp-rn-metric-label">Entran</div><div class="slp-rn-metric-val">' + esc(fmtMetrica(imp.cajas_entran)) + '</div></div>' +
+          '<div class="slp-rn-metric"><div class="slp-rn-metric-label">Salen</div><div class="slp-rn-metric-val">' + esc(fmtMetrica(imp.cajas_salen)) + '</div></div>' +
+          '<div class="slp-rn-metric"><div class="slp-rn-metric-label">Documentos</div><div class="slp-rn-metric-val">' + esc(fmtMetrica(imp.documentos)) + '</div></div>' +
+          '<div class="slp-rn-metric"><div class="slp-rn-metric-label">Cajas CSV</div><div class="slp-rn-metric-val">' + esc(fmtMetrica(imp.cajas_csv)) + '</div></div>' +
+          '<div class="slp-rn-metric"><div class="slp-rn-metric-label">Con deuda</div><div class="slp-rn-metric-val">' + esc(fmtMetrica(imp.cajas_con_deuda)) + '</div></div>' +
+          '<div class="slp-rn-metric"><div class="slp-rn-metric-label">Saldadas</div><div class="slp-rn-metric-val">' + esc(fmtMetrica(imp.deudas_saldadas)) + '</div></div>' +
         '</div>';
 
       // 2. Lo que el sistema dedujo solo
@@ -457,9 +315,9 @@
             '<span>' + esc(estadoTexto) + '</span>' +
           '</div>' +
           metricasHtml +
-          '<div><h3 class="slp-rn-block-title">Lo que el sistema dedujo solo</h3>' + deducidoHtml + '</div>' +
-          '<div><h3 class="slp-rn-block-title">Deudas</h3>' + deudasHtml + '</div>' +
-          '<div><h3 class="slp-rn-block-title">Avisos</h3>' + avisosHtml + '</div>' +
+          '<div class="slp-rn-block"><h3 class="slp-rn-block-title">Lo que el sistema dedujo solo</h3>' + deducidoHtml + '</div>' +
+          '<div class="slp-rn-block"><h3 class="slp-rn-block-title">Deudas</h3>' + deudasHtml + '</div>' +
+          '<div class="slp-rn-block"><h3 class="slp-rn-block-title">Avisos</h3>' + avisosHtml + '</div>' +
         '</div>'
       );
     }

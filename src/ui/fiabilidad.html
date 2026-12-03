@@ -1,237 +1,3 @@
-<style>
-  .sl3-fiab-resumen {
-    padding: 14px 16px;
-    border: 1px solid var(--sl-line, rgba(255, 255, 255, .08));
-    border-radius: 12px;
-    background: var(--sl-surface-1, #131316);
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin-bottom: 16px;
-  }
-  .sl3-fiab-resumen.is-listo {
-    border-color: rgba(74, 222, 128, .45);
-    background: rgba(22, 101, 52, .16);
-  }
-  .sl3-fiab-resumen-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-  .sl3-fiab-racha-titulo {
-    font-size: 16px;
-    font-weight: 600;
-    color: var(--sl-text, #EDEDEF);
-    margin: 0;
-  }
-  .sl3-fiab-resumen.is-listo .sl3-fiab-racha-titulo {
-    color: #86EFAC;
-  }
-  .sl3-fiab-racha-meta {
-    font-size: 13px;
-    color: var(--sl-text-muted, #A1A1AA);
-  }
-  .sl3-fiab-chart-box {
-    padding: 12px 14px;
-    border: 1px solid var(--sl-line, rgba(255, 255, 255, .08));
-    border-radius: 12px;
-    background: var(--sl-surface-1, #131316);
-    margin-bottom: 16px;
-  }
-  .sl3-fiab-chart-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 8px;
-  }
-  .sl3-fiab-chart-title {
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--sl-text, #EDEDEF);
-  }
-  .sl3-fiab-chart-sub {
-    font-size: 12px;
-    color: var(--sl-text-label, #71757E);
-  }
-  .sl3-fiab-svg {
-    display: block;
-    width: 100%;
-    height: auto;
-    max-height: 180px;
-  }
-  .sl3-fiab-lista {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-  .sl3-fiab-noche {
-    border: 1px solid var(--sl-line, rgba(255, 255, 255, .08));
-    border-radius: 12px;
-    background: var(--sl-surface-1, #131316);
-    overflow: hidden;
-  }
-  .sl3-fiab-noche-btn {
-    width: 100%;
-    min-height: 52px;
-    padding: 12px 14px;
-    background: transparent;
-    border: 0;
-    color: inherit;
-    text-align: left;
-    cursor: pointer;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .sl3-fiab-noche-top {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    width: 100%;
-  }
-  .sl3-fiab-noche-fecha {
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--sl-text, #EDEDEF);
-  }
-  .sl3-fiab-noche-metricas {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    font-size: 13px;
-    color: var(--sl-text-muted, #A1A1AA);
-  }
-  .sl3-fiab-badge {
-    font-size: 12px;
-    font-weight: 600;
-    padding: 3px 9px;
-    border-radius: 999px;
-    border: 1px solid var(--sl-line-strong, rgba(255, 255, 255, .14));
-  }
-  .sl3-fiab-badge.is-ok {
-    color: #86EFAC;
-    border-color: rgba(74, 222, 128, .4);
-    background: rgba(22, 101, 52, .22);
-  }
-  .sl3-fiab-badge.is-fail {
-    color: #FCA5A5;
-    border-color: rgba(248, 113, 113, .4);
-    background: rgba(127, 29, 29, .22);
-  }
-  .sl3-fiab-badge.is-nodata {
-    color: var(--sl-text-muted, #A1A1AA);
-    border-color: var(--sl-line-strong, rgba(255, 255, 255, .14));
-  }
-  .sl3-fiab-conds {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  .sl3-fiab-cond {
-    font-size: 12px;
-    padding: 3px 8px;
-    border-radius: 8px;
-    border: 1px solid var(--sl-line, rgba(255, 255, 255, .08));
-    color: var(--sl-text-muted, #A1A1AA);
-  }
-  .sl3-fiab-cond.is-ok {
-    color: #86EFAC;
-    border-color: rgba(74, 222, 128, .3);
-  }
-  .sl3-fiab-cond.is-fail {
-    color: #FCA5A5;
-    border-color: rgba(248, 113, 113, .35);
-  }
-  .sl3-fiab-cond.is-nodata {
-    color: #FCD34D;
-    border-color: rgba(252, 211, 77, .3);
-  }
-  .sl3-fiab-detalle {
-    padding: 12px 14px 14px;
-    border-top: 1px solid var(--sl-line, rgba(255, 255, 255, .08));
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-  .sl3-fiab-motivos {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    font-size: 13px;
-    color: var(--sl-text-muted, #A1A1AA);
-  }
-  .sl3-fiab-fam {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding-top: 8px;
-    border-top: 1px solid var(--sl-line, rgba(255, 255, 255, .08));
-  }
-  .sl3-fiab-fam-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--sl-text, #EDEDEF);
-  }
-  .sl3-fiab-linea {
-    padding: 10px 12px;
-    border: 1px solid var(--sl-line, rgba(255, 255, 255, .08));
-    border-radius: 10px;
-    background: var(--sl-surface-2, #1A1A1F);
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .sl3-fiab-linea-top {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 8px;
-    font-size: 13.5px;
-    color: var(--sl-text, #EDEDEF);
-  }
-  .sl3-fiab-linea-meta {
-    font-size: 12.5px;
-    color: var(--sl-text-muted, #A1A1AA);
-  }
-  .sl3-fiab-causa-form {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-  }
-  .sl3-fiab-select {
-    min-height: 44px;
-    flex: 1 1 190px;
-    font-size: 13.5px;
-  }
-  .sl3-fiab-nota {
-    min-height: 44px;
-    flex: 1 1 200px;
-    font-size: 13.5px;
-  }
-  .sl3-fiab-guardar {
-    min-height: 44px;
-    padding: 0 14px;
-    font-size: 13.5px;
-  }
-  .sl3-fiab-causa-ok {
-    font-size: 13px;
-    color: #86EFAC;
-  }
-</style>
-
 <section id="viewFiabilidad" class="sl3-view sl-hidden" aria-label="Panel de fiabilidad">
   <div class="sl3-shell sl3-task-page">
     <header class="sl3-head-bar">
@@ -409,27 +175,28 @@
       var circulos = puntos.map(function (p, idx) {
         var cx = xPos(idx).toFixed(1);
         var cy = yPos(p.pct).toFixed(1);
-        var color = p.cumple ? '#4ADE80' : '#F87171';
+        var color = p.cumple ? 'var(--sl-green)' : 'var(--sl-red)';
         var label = esc(fmtDdMm(p.fecha) + ': ' + fmtPct(p.pct));
         return '<circle cx="' + cx + '" cy="' + cy + '" r="4.5" fill="' + color + '"><title>' + label + '</title></circle>';
       }).join('');
 
       var firstLbl = fmtDdMm(puntos[0].fecha);
       var lastLbl = fmtDdMm(puntos[puntos.length - 1].fecha);
+      var colLinea = (typeof window !== 'undefined' && window.SLComun && window.SLComun.PALETA_COLORES_SEGUROS_V3 && window.SLComun.PALETA_COLORES_SEGUROS_V3[1]) || 'var(--sl-text)';
 
       return (
         '<svg class="sl3-fiab-svg" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="Evolución del porcentaje de diferencia por noche">' +
-          '<line x1="' + padL + '" y1="' + (padT + plotH) + '" x2="' + (w - padR) + '" y2="' + (padT + plotH) + '" stroke="rgba(255,255,255,0.12)" stroke-width="1"></line>' +
-          '<line x1="' + padL + '" y1="' + yUmb.toFixed(1) + '" x2="' + (w - padR) + '" y2="' + yUmb.toFixed(1) + '" stroke="#FBBF24" stroke-width="1.2" stroke-dasharray="4 4"></line>' +
-          '<text x="' + (padL - 6) + '" y="' + (yUmb + 4).toFixed(1) + '" text-anchor="end" fill="#FBBF24" font-size="12">' + esc(umb + '%') + '</text>' +
-          '<text x="' + (padL - 6) + '" y="' + (padT + plotH + 4) + '" text-anchor="end" fill="#A1A1AA" font-size="12">0%</text>' +
+          '<line x1="' + padL + '" y1="' + (padT + plotH) + '" x2="' + (w - padR) + '" y2="' + (padT + plotH) + '" stroke="var(--sl-border-strong)" stroke-width="1"></line>' +
+          '<line x1="' + padL + '" y1="' + yUmb.toFixed(1) + '" x2="' + (w - padR) + '" y2="' + yUmb.toFixed(1) + '" stroke="var(--sl-amber)" stroke-width="1.2" stroke-dasharray="4 4"></line>' +
+          '<text x="' + (padL - 6) + '" y="' + (yUmb + 4).toFixed(1) + '" text-anchor="end" fill="var(--sl-amber)" font-size="12">' + esc(umb + '%') + '</text>' +
+          '<text x="' + (padL - 6) + '" y="' + (padT + plotH + 4) + '" text-anchor="end" fill="var(--sl-text-secondary)" font-size="12">0%</text>' +
           (puntos.length > 1
-            ? '<polyline fill="none" stroke="#93C5FD" stroke-width="2" points="' + poly + '"></polyline>'
+            ? '<polyline fill="none" stroke="' + esc(colLinea) + '" stroke-width="2" points="' + poly + '"></polyline>'
             : '') +
           circulos +
-          '<text x="' + padL + '" y="' + (h - 6) + '" text-anchor="start" fill="#A1A1AA" font-size="12">' + esc(firstLbl) + '</text>' +
+          '<text x="' + padL + '" y="' + (h - 6) + '" text-anchor="start" fill="var(--sl-text-secondary)" font-size="12">' + esc(firstLbl) + '</text>' +
           (puntos.length > 1
-            ? '<text x="' + (w - padR) + '" y="' + (h - 6) + '" text-anchor="end" fill="#A1A1AA" font-size="12">' + esc(lastLbl) + '</text>'
+            ? '<text x="' + (w - padR) + '" y="' + (h - 6) + '" text-anchor="end" fill="var(--sl-text-secondary)" font-size="12">' + esc(lastLbl) + '</text>'
             : '') +
         '</svg>'
       );

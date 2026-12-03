@@ -276,7 +276,7 @@
 
       renderProgreso(estado.indice, total);
 
-      var colorFam = String(familia.color || '#71757E');
+      var colorFam = String(familia.color || (window.SLComun && window.SLComun.COLOR_OTROS) || 'var(--sl-text-secondary)');
       var colorEl = el('cuadreFamiliaColor');
       if (colorEl && colorEl.style) colorEl.style.background = colorFam;
       var nombre = el('cuadreFamiliaNombre');

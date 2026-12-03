@@ -72,17 +72,15 @@
         </div>
       </div>
 
-      <!-- Destrío -->
+      <!-- Destrío (campo numérico claro, T-065) -->
       <div class="sl3-chg-destrio-row">
         <div>
-          <div>Destrío</div>
+          <label for="chgDestrioInput">Destrío</label>
           <div id="chgDestrioHint" class="sl3-muted">Cajas que se pierden</div>
         </div>
         <div class="sl3-chg-stepper">
           <button type="button" id="btnChgSinDestrio" class="sl3-btn-ghost sl3-btn-sm">Sin destrío</button>
-          <button type="button" id="btnChgDestrioMenos" class="sl3-chg-step-btn" aria-label="Restar caja de destrío">−</button>
-          <span id="chgDestrioVal" class="sl3-chg-step-val" aria-live="polite">0</span>
-          <button type="button" id="btnChgDestrioMas" class="sl3-chg-step-btn" aria-label="Sumar caja de destrío">+</button>
+          <input id="chgDestrioInput" type="number" min="0" step="1" inputmode="numeric" class="sl3-chg-destrio-input" placeholder="0" aria-label="Cajas de destrío">
         </div>
       </div>
 
@@ -110,6 +108,9 @@
         <button type="button" id="btnChgFechaAyer" class="sl3-btn-ghost sl3-btn-sm">Ayer</button>
         <input id="chgFecha" type="date" class="sl3-input sl-hidden" aria-label="Fecha del cambio">
       </div>
+
+      <!-- Vista previa del resultado antes de confirmar (T-065 · regla 5) -->
+      <div id="chgPreviewBox" class="sl3-chg-preview sl-hidden" role="status" aria-live="polite"></div>
 
       <!-- Botón principal dinámico -->
       <div class="sl3-divider-top">
@@ -382,7 +383,7 @@
       var lista = [];
       vars.forEach(function (v) {
         var umbral = Number(v.umbral_dias || v.dias_aviso || 4);
-        var colorBase = (Array.isArray(v.tipos) && v.tipos[0] && v.tipos[0].color) || v.color || '#71757E';
+        var colorBase = (Array.isArray(v.tipos) && v.tipos[0] && v.tipos[0].color) || v.color || ((window.SLComun && window.SLComun.COLOR_OTROS) || 'var(--sl-text-secondary)');
         (v.partidas || []).forEach(function (p) {
           if (Number(p.cajas || 0) > 0) {
             lista.push({
@@ -530,7 +531,7 @@
         disponibles: Number(p.disponibles || 0),
         cajas: cajas,
         grupo: p.grupo || '',
-        color: p.color || '#71757E'
+        color: p.color || ((window.SLComun && window.SLComun.COLOR_OTROS) || 'var(--sl-text-secondary)')
       }];
       St.campoActivo = 'origen';
       sincronizarCajasDestino();
@@ -600,7 +601,7 @@
           return (
             '<button type="button" class="sl3-chg-list-row" data-pick-orig="' + escHtml(p.id_capa) + '">' +
             '<span class="sl3-chg-pick-left">' +
-            '<span class="sl3-dot" style="background:' + escHtml(p.color || '#71757E') + '" aria-hidden="true"></span>' +
+            '<span class="sl3-dot" style="background:' + escHtml(p.color || ((window.SLComun && window.SLComun.COLOR_OTROS) || 'var(--sl-text-secondary)')) + '" aria-hidden="true"></span>' +
             '<span class="sl3-chg-pick-copy">' +
             '<span class="txt-corte">' + escHtml(nombreLeg(p.articulo)) + '</span>' +
             '<span class="' + fechaCls + ' txt-corte">' + escHtml(nombreLeg(p.envase) + ' · del ' + fmtFechaCorta(p.fecha)) + '</span>' +
@@ -711,7 +712,7 @@
       var oFec = document.getElementById('chgOrigFechas');
       var oDisp = document.getElementById('chgOrigDisp');
       if (o) {
-        if (oDot) { oDot.style.background = o.color || '#71757E'; oDot.classList.remove('sl-hidden'); }
+        if (oDot) { oDot.style.background = o.color || ((window.SLComun && window.SLComun.COLOR_OTROS) || 'var(--sl-text-secondary)'); oDot.classList.remove('sl-hidden'); }
         if (oNom) { oNom.textContent = nombreLeg(o.articulo); oNom.classList.remove('is-empty'); }
         if (oFec) {
           oFec.textContent = nombreLeg(o.envase) + ' · del ' + fmtFechaCorta(o.fecha);
@@ -731,7 +732,7 @@
       var dMeta = document.getElementById('chgDestMeta');
       var dCj = document.getElementById('chgDestCajas');
       if (d) {
-        if (dDot) { dDot.style.background = (o && o.color) || '#71757E'; dDot.classList.remove('sl-hidden'); }
+        if (dDot) { dDot.style.background = (o && o.color) || ((window.SLComun && window.SLComun.COLOR_OTROS) || 'var(--sl-text-secondary)'); dDot.classList.remove('sl-hidden'); }
         if (dNom) { dNom.textContent = nombreLeg(d.articulo); dNom.classList.remove('is-empty'); }
         if (dMeta) dMeta.textContent = nombreLeg(d.envase);
         if (dCj) dCj.textContent = totD > 0 ? (fmtNum(totD) + ' cj') : '';
@@ -763,17 +764,37 @@
       }
 
       // Destrío
-      var dVal = document.getElementById('chgDestrioVal');
+      var dInp = document.getElementById('chgDestrioInput');
       var dHint = document.getElementById('chgDestrioHint');
       var btnSin = document.getElementById('btnChgSinDestrio');
       var hayCambioEnv = cambiaEnvase(St.origenes, St.destinos);
-      if (dVal) dVal.textContent = St.destrioCajasRaw === '' ? '0' : fmtNum(Number(St.destrioCajasRaw));
+      if (dInp && document.activeElement !== dInp) {
+        dInp.value = St.destrioCajasRaw === '' ? '' : String(Number(St.destrioCajasRaw));
+      }
       if (dHint) {
         dHint.textContent = (hayCambioEnv && St.destrioCajasRaw === '')
           ? 'Obligatorio al cambiar de envase (0 vale)'
           : 'Cajas que se pierden';
       }
       if (btnSin) btnSin.classList.toggle('sl-hidden', !hayCambioEnv && St.destrioCajasRaw === '0');
+
+      // Vista previa del resultado antes de confirmar
+      var prevBox = document.getElementById('chgPreviewBox');
+      if (prevBox) {
+        if (o && d && totO > 0 && totD > 0) {
+          var destrioNum = St.destrioCajasRaw !== '' ? Math.max(0, Number(St.destrioCajasRaw) || 0) : 0;
+          var quedanOrig = Math.max(0, Number(o.disponibles || 0) - totO);
+          prevBox.innerHTML =
+            '<div class="sl3-chg-preview-title">Resultado antes de confirmar</div>' +
+            '<div class="sl3-chg-preview-row"><span>Sale: ' + escHtml(nombreLeg(o.articulo) + ' · ' + nombreLeg(o.envase)) + '</span><span class="is-out">−' + escHtml(fmtNum(totO)) + ' cj (quedan ' + escHtml(fmtNum(quedanOrig)) + ')</span></div>' +
+            '<div class="sl3-chg-preview-row"><span>Entra: ' + escHtml(nombreLeg(d.articulo) + ' · ' + nombreLeg(d.envase)) + '</span><span class="is-in">+' + escHtml(fmtNum(totD)) + ' cj</span></div>' +
+            (destrioNum > 0 ? '<div class="sl3-chg-preview-row"><span>Destrío</span><span class="is-loss">−' + escHtml(fmtNum(destrioNum)) + ' cj</span></div>' : '');
+          prevBox.classList.remove('sl-hidden');
+        } else {
+          prevBox.innerHTML = '';
+          prevBox.classList.add('sl-hidden');
+        }
+      }
 
       // Línea gris FIFO + fecha
       var fifo = document.getElementById('chgFifoLinea');
@@ -1093,22 +1114,16 @@
       });
 
       var bSinD = document.getElementById('btnChgSinDestrio');
-      var bDestMen = document.getElementById('btnChgDestrioMenos');
-      var bDestMas = document.getElementById('btnChgDestrioMas');
+      var inpDestrio = document.getElementById('chgDestrioInput');
       if (bSinD) bSinD.addEventListener('click', function () {
         St.destrioCajasRaw = '0';
+        if (inpDestrio) inpDestrio.value = '0';
         sincronizarCajasDestino();
         renderTodo();
       });
-      if (bDestMen) bDestMen.addEventListener('click', function () {
-        var cur = St.destrioCajasRaw === '' ? 0 : Math.max(0, Number(St.destrioCajasRaw) - 1);
-        St.destrioCajasRaw = String(cur);
-        sincronizarCajasDestino();
-        renderTodo();
-      });
-      if (bDestMas) bDestMas.addEventListener('click', function () {
-        var cur = St.destrioCajasRaw === '' ? 1 : (Number(St.destrioCajasRaw) + 1);
-        St.destrioCajasRaw = String(cur);
+      if (inpDestrio) inpDestrio.addEventListener('input', function () {
+        var raw = String(inpDestrio.value || '').trim();
+        St.destrioCajasRaw = raw === '' ? '' : String(Math.max(0, Math.floor(Number(raw) || 0)));
         sincronizarCajasDestino();
         renderTodo();
       });

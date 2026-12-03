@@ -21,17 +21,16 @@ const COLOR_OTROS_TIPO_ = '#71757E';
 
 const PALETA_TIPOS_V3_ = [
   '#4FA37C',
-  '#5B7FD6',
-  '#D9668E',
-  '#E8894A',
-  '#2BBFAE',
-  '#9B8AFB',
-  '#C96A55',
-  '#E58FA8',
-  '#D29A5C',
-  '#3F9A62',
-  '#B7794A',
-  '#60A5FA'
+  '#5B8DEF',
+  '#D473A2',
+  '#2EC4B6',
+  '#A78BFA',
+  '#7DD3FC',
+  '#B87D5B',
+  '#3E8E63',
+  '#818CF8',
+  '#C084FC',
+  '#6EE7B7'
 ];
 
 function _normTextoTipo_(valor) {

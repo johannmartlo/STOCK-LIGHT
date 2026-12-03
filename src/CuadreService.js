@@ -50,14 +50,21 @@ const CUADRE_FAMILIA_SIN_CLASIFICAR_ = 'SIN CLASIFICAR';
 
 // Misma paleta de respaldo que InicioService para que una agrupación sin color no cambie
 // de color entre pantallas. Solo es presentación: nunca interviene en el stock.
-const CUADRE_PALETA_ = [
-  '#4FA37C',
-  '#F2553D',
-  '#2DD4BF',
-  '#F5A3B5',
-  '#EC4899',
-  '#60A5FA'
-];
+const CUADRE_PALETA_ = (typeof PALETA_TIPOS_V3_ !== 'undefined' && Array.isArray(PALETA_TIPOS_V3_))
+  ? PALETA_TIPOS_V3_
+  : [
+      '#4FA37C',
+      '#5B8DEF',
+      '#D473A2',
+      '#2EC4B6',
+      '#A78BFA',
+      '#7DD3FC',
+      '#B87D5B',
+      '#3E8E63',
+      '#818CF8',
+      '#C084FC',
+      '#6EE7B7'
+    ];
 
 /**
  * Normaliza un nombre igual que la clave de stock (D-003).

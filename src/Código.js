@@ -885,7 +885,7 @@ function apiRegistrarAjustePartida(params, options = {}) {
   });
   const user = usuarioActual_(options && options.session);
 
-  return service.registrarAjuste({
+  const resAj = service.registrarAjuste({
     codigo_articulo: capa.codigo_articulo,
     codigo_envase: capa.codigo_envase,
     cajas,
@@ -896,6 +896,8 @@ function apiRegistrarAjustePartida(params, options = {}) {
     kg: kgVal,
     id_capa_objetivo: idCapa
   }, user);
+  _precalcularInicioTrasEscritura_(Object.assign({}, options, { repository: repo }));
+  return resAj;
 }
 
 /**
@@ -1446,7 +1448,9 @@ function apiConfirmarImportacionCsv(textoCsv, hash, options = {}) {
     lockService: options.lockService,
     pendientesService: options.pendientesService
   });
-  return service.confirmar(textoCsv, hash, user);
+  const resImp = service.confirmar(textoCsv, hash, user);
+  _precalcularInicioTrasEscritura_(Object.assign({}, options, { repository: repo }));
+  return resImp;
 }
 
 /**
@@ -1510,7 +1514,9 @@ function apiConfirmarLote(textos, hashLote, options = {}) {
     clientesFechaEntrega: options.clientesFechaEntrega,
     propertiesService: options.propertiesService
   });
-  return service.confirmar(textos, hashLote, user);
+  const resLote = service.confirmar(textos, hashLote, user);
+  _precalcularInicioTrasEscritura_(Object.assign({}, options, { repository: repo }));
+  return resLote;
 }
 
 /**
@@ -1585,10 +1591,12 @@ function apiPrevisualizarStockInicial(textoCsv, options = {}) {
 function apiConfirmarStockInicial(textoCsv, hash, anadir = false, options = {}) {
   exigirSesionApi_();
   const user = usuarioActual_(options && options.session);
-  return _crearStockInicialService_(options).confirmar(textoCsv, hash, user, {
+  const resInit = _crearStockInicialService_(options).confirmar(textoCsv, hash, user, {
     anadir: anadir === true,
     timeoutMs: options.timeoutMs
   });
+  _precalcularInicioTrasEscritura_(options);
+  return resInit;
 }
 
 function _resolvePendientesService_(options = {}) {
@@ -1740,7 +1748,9 @@ function apiAnularEntrada(params, usuario, options = {}) {
   exigirSesionApi_();
   const user = usuarioActual_(options && options.session);
   const service = _resolveOperationalSafetyService(options);
-  return service.anularEntrada(params, user);
+  const res = service.anularEntrada(params, user);
+  _precalcularInicioTrasEscritura_(options);
+  return res;
 }
 
 /**
@@ -1750,7 +1760,9 @@ function apiAnularSalida(params, usuario, options = {}) {
   exigirSesionApi_();
   const user = usuarioActual_(options && options.session);
   const service = _resolveOperationalSafetyService(options);
-  return service.anularSalida(params, user);
+  const res = service.anularSalida(params, user);
+  _precalcularInicioTrasEscritura_(options);
+  return res;
 }
 
 /**
@@ -1808,7 +1820,9 @@ function apiRegistrarReproceso(params, options = {}) {
   exigirSesionApi_();
   const user = usuarioActual_(options && options.session);
   const service = _resolveMovementService_(options);
-  return service.registrarReproceso(params, user);
+  const res = service.registrarReproceso(params, user);
+  _precalcularInicioTrasEscritura_(options);
+  return res;
 }
 
 /**
@@ -1823,7 +1837,9 @@ function apiAnularReproceso(id, options = {}) {
   exigirSesionApi_();
   const user = usuarioActual_(options && options.session);
   const service = _resolveMovementService_(options);
-  return service.anularReproceso(id, user);
+  const res = service.anularReproceso(id, user);
+  _precalcularInicioTrasEscritura_(options);
+  return res;
 }
 
 /**
@@ -2720,6 +2736,25 @@ function _resolveParteService_(options = {}) {
     reloj: options.reloj,
     clock: options.clock
   });
+}
+
+/**
+ * Precalcula y guarda el resumen de Inicio en CacheService tras una escritura o importación
+ * confirmada (T-065 regla 3.2). Silencioso ante fallos de caché para no romper la operación.
+ * @param {Object} [options={}]
+ */
+function _precalcularInicioTrasEscritura_(options = {}) {
+  try {
+    const opts = options && typeof options === 'object' ? options : {};
+    const tieneCache = Boolean(opts.cacheService)
+      || (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function');
+    if (!tieneCache) return null;
+    const service = _resolveInicioService_(opts);
+    if (service && typeof service.precalcularCacheInicio === 'function') {
+      return service.precalcularCacheInicio(opts);
+    }
+  } catch (e) {}
+  return null;
 }
 
 /**

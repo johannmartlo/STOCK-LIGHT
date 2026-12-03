@@ -352,9 +352,19 @@
     }
 
     var PALETA_COLORES_SEGUROS_V3 = [
-      '#4FA37C', '#3F9A62', '#2BBFAE', '#5B7FD6', '#60A5FA',
-      '#9B8AFB', '#D9668E', '#E58FA8', '#71757E'
+      '#4FA37C', '#5B8DEF', '#D473A2', '#2EC4B6', '#A78BFA', '#7DD3FC',
+      '#B87D5B', '#3E8E63', '#818CF8', '#C084FC', '#6EE7B7', '#71757E'
     ];
+
+    function leerTokenCss(prop, respaldo) {
+      if (typeof window !== 'undefined' && typeof document !== 'undefined' && typeof window.getComputedStyle === 'function') {
+        try {
+          var v = window.getComputedStyle(document.documentElement).getPropertyValue(prop);
+          if (v && v.trim()) return v.trim();
+        } catch (e) {}
+      }
+      return respaldo || '';
+    }
 
     function renderSelectorColorV3(colorActual, paleta, attrNombre) {
       var lista = Array.isArray(paleta) && paleta.length > 0 ? paleta : PALETA_COLORES_SEGUROS_V3;
@@ -384,7 +394,9 @@
         renderBarra: renderBarra,
         renderSegmentos: renderSegmentos,
         renderPuntoTipo: renderPuntoTipo,
+        COLOR_OTROS: COLOR_OTROS_V3,
         PALETA_COLORES_SEGUROS_V3: PALETA_COLORES_SEGUROS_V3,
+        leerTokenCss: leerTokenCss,
         renderSelectorColorV3: renderSelectorColorV3
       };
       window.SLAnim = {
@@ -397,301 +409,6 @@
   })();
 </script>
 
-<style>
-  /* T-056a · Panel de respuesta del asistente (sin tarjetas, tokens V3, 44 px) */
-  .sl-ia-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 1010;
-    background: rgba(3, 4, 7, .74);
-    backdrop-filter: blur(6px);
-    display: flex;
-    justify-content: center;
-    align-items: flex-start;
-    padding: max(6vh, 16px) 12px 24px;
-    box-sizing: border-box;
-  }
-  .sl-ia-panel {
-    width: min(680px, 100%);
-    max-height: min(84vh, 760px);
-    background: var(--sl-bg, #0A0A0B);
-    border: 1px solid var(--sl-line-strong, rgba(255, 255, 255, .14));
-    border-radius: 12px;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    color: var(--sl-text, #EDEDEF);
-  }
-  .sl-ia-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 10px 14px;
-    border-bottom: 1px solid var(--sl-line, rgba(255, 255, 255, .08));
-  }
-  .sl-ia-titulo {
-    font-size: 13px;
-    font-weight: 600;
-    letter-spacing: .04em;
-    text-transform: uppercase;
-    color: var(--sl-text-secondary, #A4ACB9);
-    margin: 0;
-  }
-  .sl-ia-btn-cerrar {
-    min-width: 44px;
-    min-height: 44px;
-    border: 0;
-    border-radius: 8px;
-    background: transparent;
-    color: var(--sl-text-secondary, #A4ACB9);
-    font: 600 15px var(--sl-font, sans-serif);
-    cursor: pointer;
-  }
-  .sl-ia-btn-cerrar:hover {
-    background: rgba(255, 255, 255, .06);
-    color: var(--sl-text, #EDEDEF);
-  }
-  .sl-ia-cuerpo {
-    padding: 16px 16px 12px;
-    overflow-y: auto;
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-  .sl-ia-pregunta {
-    font-size: 16px;
-    font-weight: 600;
-    line-height: 1.4;
-    color: var(--sl-text, #EDEDEF);
-    padding-bottom: 10px;
-    border-bottom: 1px solid var(--sl-line, rgba(255, 255, 255, .08));
-  }
-  .sl-ia-progreso {
-    font-size: 14px;
-    color: var(--sl-text-secondary, #A4ACB9);
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .sl-ia-punto-vivo {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: #9B8AFB;
-    flex: none;
-  }
-  .sl-ia-respuesta {
-    font-size: 15px;
-    line-height: 1.6;
-    color: var(--sl-text, #EDEDEF);
-    word-break: break-word;
-  }
-  .sl-ia-parrafo {
-    margin: 0 0 8px;
-  }
-  .sl-ia-parrafo:last-child {
-    margin-bottom: 0;
-  }
-  .sl-ia-lista {
-    margin: 6px 0 8px 20px;
-    padding: 0;
-  }
-  .sl-ia-lista:last-child {
-    margin-bottom: 0;
-  }
-  .sl-ia-lista li {
-    margin-bottom: 4px;
-  }
-  .sl-ia-respuesta strong {
-    font-weight: 600;
-    color: #FFFFFF;
-  }
-  .sl-ia-estado {
-    padding: 12px 0;
-    font-size: 14.5px;
-    line-height: 1.5;
-    color: var(--sl-text-secondary, #A4ACB9);
-  }
-  .sl-ia-estado.is-error {
-    color: #FCA5A5;
-  }
-  .sl-ia-estado.is-aviso {
-    color: #FCD34D;
-  }
-  .sl-ia-fuentes {
-    border-top: 1px solid var(--sl-line, rgba(255, 255, 255, .08));
-    padding-top: 10px;
-  }
-  .sl-ia-fuentes-titulo {
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: .08em;
-    text-transform: uppercase;
-    color: var(--sl-text-label, #71757E);
-    margin-bottom: 8px;
-  }
-  .sl-ia-fuentes-lista {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .sl-ia-fuente-link {
-    min-height: 44px;
-    padding: 8px 12px;
-    border: 1px solid var(--sl-line-strong, rgba(255, 255, 255, .14));
-    border-radius: 8px;
-    background: transparent;
-    color: var(--sl-text, #EDEDEF);
-    font: 500 13.5px var(--sl-font, sans-serif);
-    text-decoration: none;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    cursor: pointer;
-  }
-  .sl-ia-fuente-link:hover {
-    background: rgba(255, 255, 255, .06);
-  }
-  .sl-ia-coste {
-    font-family: var(--sl-mono, monospace);
-    font-size: 12px;
-    color: var(--sl-text-label, #71757E);
-  }
-  .sl-ia-pie {
-    border-top: 1px solid var(--sl-line, rgba(255, 255, 255, .08));
-    padding: 10px 14px;
-    display: flex;
-    gap: 8px;
-    align-items: center;
-  }
-  .sl-ia-input {
-    flex: 1;
-    min-width: 0;
-    min-height: 44px;
-    padding: 0 12px;
-    border: 1px solid var(--sl-line-strong, rgba(255, 255, 255, .14));
-    border-radius: 8px;
-    background: transparent;
-    color: var(--sl-text, #EDEDEF);
-    font: 400 15px var(--sl-font, sans-serif);
-  }
-  .sl-ia-btn {
-    min-height: 44px;
-    padding: 0 14px;
-    border: 1px solid var(--sl-line-strong, rgba(255, 255, 255, .14));
-    border-radius: 8px;
-    background: rgba(255, 255, 255, .08);
-    color: var(--sl-text, #EDEDEF);
-    font: 600 14px var(--sl-font, sans-serif);
-    cursor: pointer;
-    flex: none;
-  }
-  .sl-ia-btn:hover {
-    background: rgba(255, 255, 255, .14);
-  }
-  .sl-ia-ordenes {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    border-top: 1px solid var(--sl-line, rgba(255, 255, 255, .08));
-    padding-top: 12px;
-  }
-  .sl-ia-orden {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    border-top: 1px solid var(--sl-line-strong, rgba(255, 255, 255, .14));
-    padding-top: 10px;
-  }
-  .sl-ia-orden:first-child {
-    border-top: 0;
-    padding-top: 0;
-  }
-  .sl-ia-orden-resumen {
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--sl-text, #EDEDEF);
-    line-height: 1.4;
-  }
-  .sl-ia-orden-meta {
-    font-size: 12px;
-    color: var(--sl-text-label, #71757E);
-  }
-  .sl-ia-orden-tabla {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 13px;
-  }
-  .sl-ia-orden-tabla th,
-  .sl-ia-orden-tabla td {
-    padding: 6px 8px;
-    border-bottom: 1px solid var(--sl-line, rgba(255, 255, 255, .08));
-    text-align: left;
-  }
-  .sl-ia-orden-tabla th {
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--sl-text-label, #71757E);
-  }
-  .sl-ia-orden-tabla td.is-num,
-  .sl-ia-orden-tabla th.is-num {
-    text-align: right;
-    font-family: var(--sl-mono, monospace);
-    white-space: nowrap;
-  }
-  .sl-ia-orden-acciones {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-  }
-  .sl-ia-btn-confirmar {
-    min-height: 44px;
-    padding: 0 16px;
-    border: 1px solid var(--sl-green, #22C55E);
-    border-radius: 8px;
-    background: var(--sl-green, #22C55E);
-    color: #0B0D10;
-    font: 600 14px var(--sl-font, sans-serif);
-    cursor: pointer;
-  }
-  .sl-ia-btn-rechazar {
-    min-height: 44px;
-    padding: 0 14px;
-    border: 1px solid var(--sl-line-strong, rgba(255, 255, 255, .14));
-    border-radius: 8px;
-    background: transparent;
-    color: var(--sl-text, #EDEDEF);
-    font: 500 14px var(--sl-font, sans-serif);
-    cursor: pointer;
-  }
-  .sl-ia-orden-resultado {
-    font-size: 13.5px;
-    line-height: 1.45;
-  }
-  .sl-ia-orden-resultado.is-ok {
-    color: var(--sl-green, #22C55E);
-  }
-  .sl-ia-orden-resultado.is-aviso {
-    color: #FCD34D;
-  }
-  .sl-ia-orden-resultado.is-error {
-    color: #FCA5A5;
-  }
-  @media (max-width: 560px) {
-    .sl-ia-overlay {
-      padding: 8px;
-    }
-    .sl-ia-pie {
-      flex-wrap: wrap;
-    }
-    .sl-ia-input {
-      width: 100%;
-    }
-  }
-</style>
 
 <div id="iaOverlay" class="sl-ia-overlay sl-hidden" role="presentation">
   <section id="iaPanel" class="sl-ia-panel" role="dialog" aria-modal="true" aria-labelledby="iaTitulo">
@@ -782,21 +499,37 @@
       }
     }
 
+    function legibleIa(texto) {
+      var raw = String(texto === null || texto === undefined ? '' : texto);
+      if (!raw) return '';
+      if (typeof window !== 'undefined' && window.SLApp && typeof window.SLApp.nombreLegible === 'function') {
+        return raw.replace(/\bTOMATE\s+[A-ZÁÉÍÓÚÑ0-9 /.-]{2,}/g, function (m) {
+          return window.SLApp.nombreLegible(m);
+        });
+      }
+      return raw;
+    }
+
     function renderTablaOrdenIa(orden) {
       var antes = Array.isArray(orden && orden.antes) ? orden.antes : [];
       var despues = Array.isArray(orden && orden.despues) ? orden.despues : [];
       if (antes.length === 0 && despues.length === 0) return '';
       var filas = [];
       var maxLen = Math.max(antes.length, despues.length);
+      var nomFn = (typeof window !== 'undefined' && window.SLApp && typeof window.SLApp.nombreLegible === 'function')
+        ? window.SLApp.nombreLegible
+        : function (x) { return String(x || ''); };
       for (var i = 0; i < maxLen; i++) {
         var a = antes[i] || {};
         var b = despues[i] || {};
-        var concepto = a.etiqueta || b.etiqueta || ((a.articulo || b.articulo || '') + (a.envase || b.envase ? ' · ' + (a.envase || b.envase) : ''));
+        var artNom = nomFn(a.articulo || b.articulo || '');
+        var envNom = nomFn(a.envase || b.envase || '');
+        var concepto = a.etiqueta || b.etiqueta || (artNom + (envNom ? ' · ' + envNom : ''));
         var valAntes = a.valor !== undefined ? String(a.valor) : (a.cajas !== undefined ? String(a.cajas) + ' cj' : '—');
         var valDespues = b.valor !== undefined ? String(b.valor) : (b.cajas !== undefined ? String(b.cajas) + ' cj' : '—');
         filas.push(
           '<tr>' +
-          '<td>' + escIa(concepto || 'Afectado') + '</td>' +
+          '<td>' + escIa(legibleIa(concepto || 'Afectado')) + '</td>' +
           '<td class="is-num">' + escIa(valAntes) + '</td>' +
           '<td class="is-num">' + escIa(valDespues) + '</td>' +
           '</tr>'

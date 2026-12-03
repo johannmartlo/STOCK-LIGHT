@@ -43,14 +43,21 @@ if (typeof require !== 'undefined') {
   } catch (e) {}
 }
 
-const PALETA_VARIEDADES_INICIO_ = [
-  '#4FA37C',
-  '#F2553D',
-  '#2DD4BF',
-  '#F5A3B5',
-  '#EC4899',
-  '#60A5FA'
-];
+const PALETA_VARIEDADES_INICIO_ = (typeof PALETA_TIPOS_V3_ !== 'undefined' && Array.isArray(PALETA_TIPOS_V3_))
+  ? PALETA_TIPOS_V3_
+  : [
+      '#4FA37C',
+      '#5B8DEF',
+      '#D473A2',
+      '#2EC4B6',
+      '#A78BFA',
+      '#7DD3FC',
+      '#B87D5B',
+      '#3E8E63',
+      '#818CF8',
+      '#C084FC',
+      '#6EE7B7'
+    ];
 
 const MOTIVOS_DESTRIO_INICIO_ = new Set([
   'DESTRIO',
@@ -1376,6 +1383,37 @@ class InicioService {
       _guardarCacheTroceadaInicio_(cache, claveCacheInicio, resultado, CACHE_INICIO_TTL_SEG_);
     }
 
+    return resultado;
+  }
+
+  /**
+   * Precalcula el payload de Inicio y lo guarda en CacheService (troceado si > 90 KB)
+   * bajo la versión actual de datos para todos los roles habituales (T-065 regla 3.2).
+   *
+   * @param {Object} [options={}]
+   * @returns {Object|null}
+   */
+  precalcularCacheInicio(options = {}) {
+    const opts = options && typeof options === 'object' ? options : {};
+    const cache = _resolverCacheInicio_(opts.cacheService || this.cacheService);
+    if (!cache) return null;
+    const fechaClave = opts.hoy ? _normFechaInicio_(opts.hoy) : _hoyInicio_(this.reloj);
+    const datosVersion = (this.repo && typeof this.repo.getDatosVersion === 'function')
+      ? this.repo.getDatosVersion()
+      : '0';
+    const esquema = String(opts.esquema !== undefined ? opts.esquema : INICIO_ESQUEMA);
+    const resultado = this.obtenerInicio(Object.assign({}, opts, {
+      sinCache: true,
+      incluirCierre: true
+    }));
+    const rolesConCierre = ['ADMIN', 'ENCARGADO', 'GENERAL'];
+    for (const r of rolesConCierre) {
+      const clave = `${esquema}:inicio:${datosVersion}:${fechaClave}:${r}`;
+      _guardarCacheTroceadaInicio_(cache, clave, resultado, CACHE_INICIO_TTL_SEG_);
+    }
+    const sinCierre = Object.assign({}, resultado, { cierre: null });
+    const claveConsulta = `${esquema}:inicio:${datosVersion}:${fechaClave}:CONSULTA`;
+    _guardarCacheTroceadaInicio_(cache, claveConsulta, sinCierre, CACHE_INICIO_TTL_SEG_);
     return resultado;
   }
 

@@ -827,18 +827,23 @@ class CatalogoService {
   }
 }
 
-// Paleta de tokens V3 para tipos de producto SIN ámbar ni rojo (T-055 D1 / E1)
-const PALETA_COLORES_V3_CATALOGO_ = [
-  '#4FA37C',
-  '#3F9A62',
-  '#2BBFAE',
-  '#5B7FD6',
-  '#60A5FA',
-  '#9B8AFB',
-  '#D9668E',
-  '#E58FA8',
-  '#71757E'
-];
+// Paleta única de tipos de producto (T-065 · docs/DISENO_PALETA.md)
+const PALETA_COLORES_V3_CATALOGO_ = (typeof PALETA_TIPOS_V3_ !== 'undefined' && Array.isArray(PALETA_TIPOS_V3_))
+  ? PALETA_TIPOS_V3_.concat([typeof COLOR_OTROS_TIPO_ !== 'undefined' ? COLOR_OTROS_TIPO_ : '#71757E'])
+  : [
+      '#4FA37C',
+      '#5B8DEF',
+      '#D473A2',
+      '#2EC4B6',
+      '#A78BFA',
+      '#7DD3FC',
+      '#B87D5B',
+      '#3E8E63',
+      '#818CF8',
+      '#C084FC',
+      '#6EE7B7',
+      '#71757E'
+    ];
 
 const PALABRAS_GENERICAS_CAT_ = new Set([
   'EXTRA', 'CAT', 'CON', 'SIN', 'DEL', 'LAS', 'LOS', 'PARA', 'POR', 'UNA', 'UNO'

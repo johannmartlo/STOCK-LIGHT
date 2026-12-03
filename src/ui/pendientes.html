@@ -67,200 +67,6 @@
 </section>
 
 <!-- T-034 · «Aplicar la versión nueva»: vista previa y confirmación -->
-<style>
-  .sl-ver-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 1000;
-    background: rgba(3, 4, 7, .72);
-    backdrop-filter: blur(5px);
-    display: flex;
-    justify-content: center;
-    align-items: flex-start;
-    padding: max(4vh, 18px) 12px 18px;
-    box-sizing: border-box;
-  }
-  .sl-ver-dialog {
-    width: min(720px, 100%);
-    max-height: min(88vh, 860px);
-    background: var(--sl-panel);
-    border: 1px solid var(--sl-line-strong);
-    border-radius: 16px;
-    box-shadow: 0 40px 90px rgba(0, 0, 0, .6);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
-  .sl-ver-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 14px 16px;
-    border-bottom: 1px solid var(--sl-line);
-    flex: none;
-  }
-  .sl-ver-head h2 {
-    margin: 0;
-    font-size: 16px;
-    font-weight: 700;
-  }
-  .sl-ver-cuerpo {
-    padding: 14px 16px;
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-  .sl-ver-aviso-gris {
-    background: var(--sl-elevated);
-    border: 1px solid var(--sl-line);
-    border-radius: 11px;
-    padding: 10px 12px;
-    color: var(--sl-text-secondary);
-    font-size: 12.5px;
-    font-weight: 600;
-  }
-  .sl-ver-bloque {
-    background: var(--sl-bg);
-    border: 1px solid var(--sl-line);
-    border-radius: 12px;
-    padding: 11px 12px;
-  }
-  .sl-ver-bloque h3 {
-    margin: 0 0 7px;
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: .06em;
-    color: var(--sl-text-label);
-    text-transform: uppercase;
-  }
-  .sl-ver-bloque ul {
-    margin: 0;
-    padding-left: 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    font-size: 12.5px;
-    color: var(--sl-text-secondary);
-  }
-  .sl-ver-bloque li b {
-    color: var(--sl-text);
-  }
-  .sl-ver-bloque.peligro {
-    background: rgba(248, 113, 113, .07);
-    border-color: rgba(248, 113, 113, .35);
-  }
-  .sl-ver-bloque.peligro h3 {
-    color: var(--sl-red);
-  }
-  .sl-ver-bloque.peligro li b {
-    color: var(--sl-red);
-  }
-  .sl-ver-linea {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: 5px 0;
-    border-bottom: 1px solid rgba(255, 255, 255, .05);
-  }
-  .sl-ver-linea:last-child {
-    border-bottom: 0;
-  }
-  .sl-ver-linea .sl-ver-antes {
-    color: var(--sl-text-secondary);
-    text-decoration: line-through;
-  }
-  .sl-ver-linea .sl-ver-despues {
-    color: var(--sl-text);
-    font-weight: 600;
-  }
-  .sl-ver-etiqueta {
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: .05em;
-    color: var(--sl-text-label);
-    text-transform: uppercase;
-  }
-  .sl-ver-venta {
-    display: flex;
-    justify-content: space-between;
-    gap: 10px;
-    font-size: 12.5px;
-    padding: 4px 0;
-  }
-  .sl-ver-venta b {
-    color: var(--sl-text);
-  }
-  .sl-ver-motivo {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    flex: none;
-  }
-  .sl-ver-motivo label {
-    font-size: 12px;
-    font-weight: 600;
-  }
-  .sl-ver-motivo input {
-    width: 100%;
-    height: 40px;
-    padding: 0 11px;
-    border-radius: 10px;
-    border: 1px solid var(--sl-line-strong);
-    background: var(--sl-bg);
-    color: var(--sl-text);
-    font: 500 13px var(--sl-font);
-  }
-  .sl-ver-error {
-    border: 1px solid rgba(248, 113, 113, .35);
-    background: rgba(248, 113, 113, .08);
-    color: var(--sl-red);
-    border-radius: 11px;
-    padding: 10px 12px;
-    font-size: 12.5px;
-    line-height: 1.45;
-  }
-  .sl-ver-pie {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    padding: 12px 16px;
-    border-top: 1px solid var(--sl-line);
-    flex: none;
-  }
-  .sl-ver-boton-peligro {
-    height: 40px;
-    padding: 0 16px;
-    border: 0;
-    border-radius: 10px;
-    background: #EF4444;
-    color: #fff;
-    font: 700 13px var(--sl-font);
-    cursor: pointer;
-  }
-  .sl-ver-boton-peligro:disabled {
-    opacity: .45;
-    cursor: not-allowed;
-  }
-  .sl-ver-cargando {
-    padding: 26px 10px;
-    text-align: center;
-    color: var(--sl-text-secondary);
-    font-size: 13px;
-  }
-  @media (max-width: 560px) {
-    .sl-ver-overlay {
-      padding: 8px;
-    }
-    .sl-ver-dialog {
-      max-height: calc(100vh - 16px);
-      border-radius: 12px;
-    }
-  }
-</style>
-
 <div id="pendVersionOverlay" class="sl-ver-overlay sl-hidden" role="presentation">
   <div class="sl-ver-dialog" role="dialog" aria-modal="true" aria-labelledby="pendVersionTitulo">
     <div class="sl-ver-head">
@@ -342,11 +148,18 @@
       return !!(preview && preview.posible === true && validarMotivo(motivo));
     }
 
+    function nomLegPend(s) {
+      if (typeof window !== 'undefined' && window.SLApp && typeof window.SLApp.nombreLegible === 'function') {
+        return window.SLApp.nombreLegible(s);
+      }
+      return String(s === null || s === undefined ? '' : s).replace(/^TOMATE\s+/i, '').trim();
+    }
+
     function textoLinea(parte) {
       if (!parte) return '—';
       var trozos = [
-        String(parte.articulo || '').trim(),
-        String(parte.envase || '').trim()
+        nomLegPend(parte.articulo || ''),
+        nomLegPend(parte.envase || '')
       ].filter(Boolean);
       var cajas = Number(parte.cajas || 0);
       return trozos.join(' · ') + (trozos.length ? ' · ' : '') + fmt(cajas) + ' cj';

@@ -57,6 +57,14 @@
           <div id="fichaCalibres"></div>
         </section>
 
+        <section id="fichaDesgloseSec" class="sl3-section sl-hidden" aria-labelledby="fichaDesgloseTitulo">
+          <div class="sl3-section-head">
+            <h2 id="fichaDesgloseTitulo" class="sl3-section-title">Por calibre y envase</h2>
+            <span class="sl3-muted">mismo desglose que Inicio</span>
+          </div>
+          <div id="fichaDesgloseEnvases"></div>
+        </section>
+
         <section class="sl3-section" aria-labelledby="fichaMatrizTitulo">
           <div class="sl3-section-head">
             <h2 id="fichaMatrizTitulo" class="sl3-section-title">De cuándo es</h2>
@@ -106,6 +114,30 @@
     'use strict';
     var fichaActual = null;
     var peticionActual = 0;
+    var FICHA_CACHE_ESQUEMA = '8';
+    function colorOtrosFicha() { return (window.SLComun && window.SLComun.COLOR_OTROS) || 'var(--sl-text-secondary)'; }
+    function nombreLegFicha(s) {
+      if (typeof window !== 'undefined' && window.SLApp && typeof window.SLApp.nombreLegible === 'function') {
+        return window.SLApp.nombreLegible(s);
+      }
+      return String(s === null || s === undefined ? '' : s).replace(/^TOMATE\s+/i, '').trim();
+    }
+    function claveCacheFicha(grupo) { return 'sl_ficha_v' + FICHA_CACHE_ESQUEMA + '_' + String(grupo || '').trim().toLowerCase(); }
+    function leerCacheFicha(grupo) {
+      try {
+        if (typeof window === 'undefined' || !window.localStorage) return null;
+        var crudo = window.localStorage.getItem(claveCacheFicha(grupo));
+        if (!crudo) return null;
+        var parsed = JSON.parse(crudo);
+        return parsed && parsed.esquema === FICHA_CACHE_ESQUEMA && parsed.datos ? parsed.datos : null;
+      } catch (e) { return null; }
+    }
+    function guardarCacheFicha(grupo, datos) {
+      try {
+        if (typeof window === 'undefined' || !window.localStorage || !datos) return;
+        window.localStorage.setItem(claveCacheFicha(grupo), JSON.stringify({ esquema: FICHA_CACHE_ESQUEMA, datos: datos }));
+      } catch (e) {}
+    }
     function esc(v) { return window.SLComun ? window.SLComun.esc(v) : String(v === null || v === undefined ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;'); }
     function fmt(v) { if (window.SLComun) return window.SLComun.fmt(v); var n=Math.round(Number(v)||0); var abs=String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g,'.'); return n<0?'\u2212'+abs:abs; }
     function fmtSigned(v) { if (window.SLComun) return window.SLComun.fmtSigned(v); var n=Math.round(Number(v)||0); return n>0?'+'+fmt(n):(n<0?'\u2212'+fmt(Math.abs(n)):'0'); }
@@ -125,7 +157,7 @@
       var renderBarraFn=window.SLComun&&typeof window.SLComun.renderBarra==='function'?window.SLComun.renderBarra:function(){return '';};
       cont.innerHTML=items.map(function(item) {
         var dias=Array.isArray(item.por_dia)?item.por_dia.slice().sort(function(a,b){return String(a.fecha).localeCompare(String(b.fecha));}):[];
-        var colorItem=String(item.color||data.color||'#71757E');
+        var colorItem=String(item.color||data.color||colorOtrosFicha());
         var partes=dias.map(function(d, idx){
           return {
             etiqueta: fechaCorta(d.fecha),
@@ -183,7 +215,7 @@
     function construirDatosCompactosDesdeVariedad(v, fechaRef) {
       if(!v || Array.isArray(v.calibres)) return v;
       var partidas = Array.isArray(v.partidas) ? v.partidas.filter(function(p){ return Number(p && p.cajas || 0) > 0; }) : [];
-      var colorBase = (Array.isArray(v.tipos) && v.tipos[0] && v.tipos[0].color) || v.color || '#71757E';
+      var colorBase = (Array.isArray(v.tipos) && v.tipos[0] && v.tipos[0].color) || v.color || colorOtrosFicha();
       var umbral = Number(v.umbral_dias || v.dias_aviso || 4);
       var porCal = {};
       var fechasMap = {};
@@ -272,7 +304,7 @@
       if (!contenedor || !datosRaw) return;
       var opts = opciones || {};
       var data = construirDatosCompactosDesdeVariedad(datosRaw, opts.fechaReferencia);
-      var colorTipo = (Array.isArray(data.tipos) && data.tipos[0] && data.tipos[0].color) || data.color || '#71757E';
+      var colorTipo = (Array.isArray(data.tipos) && data.tipos[0] && data.tipos[0].color) || data.color || colorOtrosFicha();
       var isOld = Number(data.dias || 0) >= Number(data.umbral_dias || 4);
       var diasNum = Math.max(0, Math.round(Number(data.dias) || 0));
       var fraseEdad = diasNum === 0 ? 'hoy' : ('hace ' + txtDias(diasNum));
@@ -368,16 +400,51 @@
       cont.innerHTML=rows.map(function(m){ return renderFilaMovimientoLocal(m); }).join('');
     }
 
-    function render(data) {
+    function pintarDesgloseEnvases(data) {
+      var sec = document.getElementById('fichaDesgloseSec');
+      var cont = document.getElementById('fichaDesgloseEnvases');
+      if (!sec || !cont) return;
+      var lista = Array.isArray(data && data.desglose_envases) ? data.desglose_envases : [];
+      if (!lista.length) {
+        sec.classList.add('sl-hidden');
+        cont.innerHTML = '';
+        return;
+      }
+      var maxC = Math.max(1, Math.max.apply(null, lista.map(function (x) { return Number(x.cajas || 0); })));
+      var col = (Array.isArray(data.tipos) && data.tipos[0] && data.tipos[0].color) || data.color || colorOtrosFicha();
+      var umbral = Number(data.umbral_dias || 4);
+      cont.innerHTML =
+        '<div class="slp-var-panel-head"><span>Calibre · envase</span><span></span><span>Más antigua</span><span class="slp-right">Cajas</span></div>' +
+        lista.map(function (d) {
+          var pct = Math.max(6, Math.round((Number(d.cajas || 0) / maxC) * 100));
+          var vieja = Boolean(d.es_vieja || Number(d.dias || 0) >= umbral);
+          var fTxt = d.fecha_mas_antigua ? ('del ' + fechaCorta(d.fecha_mas_antigua)) : '—';
+          return (
+            '<div class="slp-var-panel-row">' +
+              '<span class="txt-corte">' + esc(nombreLegFicha(d.articulo)) + (d.envase ? ' · ' + esc(nombreLegFicha(d.envase)) : '') + '</span>' +
+              '<span class="slp-mini-bar" role="img" aria-label="' + esc(fmt(d.cajas) + ' cajas') + '"><span style="width:' + pct + '%;background:' + esc(col) + '"></span></span>' +
+              '<span class="' + (vieja ? 'sl3-amber' : 'sl3-muted') + '">' + esc(fTxt) + '</span>' +
+              '<span class="sl3-num slp-right">' + esc(fmt(d.cajas)) + '</span>' +
+            '</div>'
+          );
+        }).join('');
+      sec.classList.remove('sl-hidden');
+    }
+
+    function render(data, opciones) {
+      var opts = opciones || {};
       fichaActual=data;
       var dot=document.getElementById('fichaIcono');
-      var colorTipo=(Array.isArray(data.tipos)&&data.tipos[0]&&data.tipos[0].color)||data.color||'#71757E';
+      var colorTipo=(Array.isArray(data.tipos)&&data.tipos[0]&&data.tipos[0].color)||data.color||colorOtrosFicha();
       if(dot&&dot.style) dot.style.background=colorTipo;
-      document.getElementById('fichaNombre').textContent=data.nombre||data.grupo||'';
-      var tipoLabel=Array.isArray(data.tipos)&&data.tipos.length===1&&data.tipos[0].tipo&&data.tipos[0].tipo!=='Otros'?data.tipos[0].tipo:'';
-      document.getElementById('fichaEnvase').textContent=[tipoLabel, data.envase_principal||''].filter(Boolean).join(' · ');
+      document.getElementById('fichaNombre').textContent=nombreLegFicha(data.nombre||data.grupo||'');
+      var tipoLabel=Array.isArray(data.tipos)&&data.tipos.length===1&&data.tipos[0].tipo&&data.tipos[0].tipo!=='Otros'?nombreLegFicha(data.tipos[0].tipo):'';
+      document.getElementById('fichaEnvase').textContent=[tipoLabel, nombreLegFicha(data.envase_principal||'')].filter(Boolean).join(' · ');
       var updated=String(data.actualizado||'');var hm=updated.match(/T(\d{2}:\d{2})/);
-      document.getElementById('fichaActualizado').textContent=hm?'Datos de las '+hm[1]:'';
+      var textoHora = hm ? ('Datos de anoche, ' + hm[1]) : '';
+      document.getElementById('fichaActualizado').textContent = opts.desdeCache
+        ? (textoHora ? (textoHora + ' · Actualizando…') : 'Actualizando…')
+        : textoHora;
       var age=document.getElementById('fichaAntiguedad');
       var isOld=Number(data.dias||0)>=Number(data.umbral_dias||4);
       var diasNum=Math.max(0,Math.round(Number(data.dias)||0));
@@ -390,7 +457,7 @@
       } else {
         age.textContent='Sin partidas vivas';
       }
-      pintarCalibres(data);pintarMatriz(data);pintarPartidas(data);pintarDias(data);pintarMovimientos(data);
+      pintarCalibres(data);pintarDesgloseEnvases(data);pintarMatriz(data);pintarPartidas(data);pintarDias(data);pintarMovimientos(data);
       fijarVisible('fichaCargando',false);fijarVisible('fichaError',false);fijarVisible('fichaContenido',true);
       var totalEl=document.getElementById('fichaTotal');
       if(totalEl) {
@@ -402,9 +469,31 @@
 
     function abrir(grupo) {
       var id=String(grupo||'').trim();if(!id)return Promise.resolve();
-      var req=++peticionActual;fijarVisible('viewFichaVariedad',true);fijarVisible('fichaContenido',false);fijarVisible('fichaError',false);fijarVisible('fichaCargando',true);
+      var req=++peticionActual;
+      fijarVisible('viewFichaVariedad',true);
+      fijarVisible('fichaError',false);
+      var cacheada = leerCacheFicha(id);
+      if (cacheada) {
+        render(cacheada, { desdeCache: true });
+      } else {
+        fijarVisible('fichaContenido',false);
+        fijarVisible('fichaCargando',true);
+      }
       if(!window.SLBridge||typeof window.SLBridge.call!=='function'){fijarVisible('fichaCargando',false);return Promise.resolve();}
-      return window.SLBridge.call('apiObtenerFichaVariedad',id).then(function(data){if(req===peticionActual)render(data);return data;}).catch(function(err){if(req===peticionActual){fijarVisible('fichaCargando',false);var error=document.getElementById('fichaError');error.textContent=err&&err.message?err.message:'No se pudo cargar la ficha.';fijarVisible('fichaError',true);} });
+      return window.SLBridge.call('apiObtenerFichaVariedad',id).then(function(data){
+        guardarCacheFicha(id, data);
+        if(req===peticionActual)render(data, { desdeCache: false });
+        return data;
+      }).catch(function(err){
+        if(req===peticionActual){
+          fijarVisible('fichaCargando',false);
+          if(!cacheada){
+            var error=document.getElementById('fichaError');
+            error.textContent=(err&&err.message?err.message:'No se pudo cargar la ficha.') + ' Comprueba la conexión e inténtalo de nuevo.';
+            fijarVisible('fichaError',true);
+          }
+        }
+      });
     }
     function compartir() { if(fichaActual&&window.SLParte&&typeof window.SLParte.compartirFicha==='function') return window.SLParte.compartirFicha(fichaActual); if(window.SLApp)window.SLApp.mostrarAviso('No se pudo preparar la imagen','error'); }
     function inicializar() {

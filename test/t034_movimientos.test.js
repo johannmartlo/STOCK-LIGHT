@@ -402,11 +402,13 @@ runTest('9. La búsqueda agrupa variedades, partidas, albaranes y cambios, y nor
 runTest('10. Index incluye los parciales y la navegación/atajo ⌘K están cableados', () => {
   const index = fs.readFileSync(path.join(SRC_DIR, 'Index.html'), 'utf8');
   const app = leerParcial('app.html');
+  const estilos = leerParcial('estilos.html');
   ['ui/movimientos', 'ui/buscar', 'ui/parte'].forEach((parcial) => {
     assert.ok(index.includes(`include_('${parcial}')`), `Falta include_('${parcial}')`);
     const html = leerParcial(`${parcial.replace('ui/', '')}.html`);
-    assert.ok(html.includes('<style>') && html.includes('<script>'), `${parcial} debe llevar su propio CSS y JS`);
+    assert.ok(html.includes('<script>'), `${parcial} debe llevar su propio JS`);
   });
+  assert.ok(estilos.includes('.sl-hist-panel') && estilos.includes('.sl-buscar-overlay'), 'Los estilos de Movimientos y Buscar viven consolidados en estilos.html (T-065)');
   assert.ok(index.includes('id="navMovimientos"'), 'Debe existir la entrada Movimientos en la barra lateral');
   assert.ok(index.includes('id="navParte"'), 'Debe existir la entrada Parte en la barra lateral');
   assert.ok(index.includes('id="btnBuscarGlobalMob"'), 'Debe existir la lupa móvil');

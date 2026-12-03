@@ -904,6 +904,14 @@
               '<span class="sl3-muted">Ajustes</span>' +
             '</header>' +
             '<h1 class="sl3-page-title">Productos y recetas</h1>' +
+            '<nav class="sl3-aj-index" aria-label="Índice de Ajustes">' +
+              '<button type="button" id="ajIdxProductos" class="sl3-aj-index-link is-active">Catálogo y productos</button>' +
+              '<button type="button" id="ajIdxRecetas" class="sl3-aj-index-link">Recetas</button>' +
+              '<button type="button" id="ajIdxFiabilidad" class="sl3-aj-index-link">Fiabilidad</button>' +
+              '<button type="button" id="ajIdxAsistente" class="sl3-aj-index-link">Asistente</button>' +
+              '<button type="button" id="ajIdxCuadre" class="sl3-aj-index-link">Herramientas · Cuadre</button>' +
+              '<button type="button" id="ajIdxDescuadres" class="sl3-aj-index-link">Herramientas · Descuadres</button>' +
+            '</nav>' +
             '<div class="sl3-aj-tabs" role="tablist" aria-label="Secciones de configuración">' +
               '<button type="button" id="tabAjProductos" class="sl3-aj-tab" role="tab" aria-selected="true" aria-controls="panelAjProductos">Productos</button>' +
               '<button type="button" id="tabAjRecetas" class="sl3-aj-tab" role="tab" aria-selected="false" aria-controls="panelAjRecetas">Recetas</button>' +
@@ -924,6 +932,18 @@
         const tabRec = document.getElementById('tabAjRecetas');
         if (tabProd) tabProd.addEventListener('click', function () { activarTabAjustesProd('productos'); });
         if (tabRec) tabRec.addEventListener('click', function () { activarTabAjustesProd('recetas'); });
+        const idxProd = document.getElementById('ajIdxProductos');
+        const idxRec = document.getElementById('ajIdxRecetas');
+        const idxFiab = document.getElementById('ajIdxFiabilidad');
+        const idxAsist = document.getElementById('ajIdxAsistente');
+        const idxCuadre = document.getElementById('ajIdxCuadre');
+        const idxDesc = document.getElementById('ajIdxDescuadres');
+        if (idxProd) idxProd.addEventListener('click', function () { activarTabAjustesProd('productos'); });
+        if (idxRec) idxRec.addEventListener('click', function () { activarTabAjustesProd('recetas'); });
+        if (idxFiab) idxFiab.addEventListener('click', function () { const b = document.getElementById('btnAjustesFiabilidad'); if (b) b.click(); });
+        if (idxAsist) idxAsist.addEventListener('click', function () { const b = document.getElementById('btnAjustesAsistente'); if (b) b.click(); });
+        if (idxCuadre) idxCuadre.addEventListener('click', function () { const b = document.getElementById('btnAjustesCuadre'); if (b) b.click(); });
+        if (idxDesc) idxDesc.addEventListener('click', function () { const b = document.getElementById('btnAjustesDescuadres'); if (b) b.click(); });
       }
     }
 
@@ -1220,7 +1240,7 @@
       const d = SLAjustes.datos || { familias: [], tipos: [], reglas_parte: [], paleta_colores: [] };
       const paleta = (Array.isArray(d.paleta_colores) && d.paleta_colores.length > 0)
         ? d.paleta_colores
-        : (window.SLComun && window.SLComun.PALETA_COLORES_SEGUROS_V3) || ['#4FA37C', '#3F9A62', '#2BBFAE', '#5B7FD6', '#60A5FA', '#9B8AFB', '#D9668E', '#E58FA8', '#71757E'];
+        : (window.SLComun && window.SLComun.PALETA_COLORES_SEGUROS_V3) || [];
       const renderSwatches = function (colorAct, attr) {
         if (window.SLComun && typeof window.SLComun.renderSelectorColorV3 === 'function') {
           return window.SLComun.renderSelectorColorV3(colorAct, paleta, attr);
@@ -2575,7 +2595,7 @@
                 : ((sug && sug.tipo_sugerido) || (tiposFam[0] ? tiposFam[0].tipo : '__NUEVO__'));
               const paleta = (sug && Array.isArray(sug.paleta_colores) && sug.paleta_colores.length > 0)
                 ? sug.paleta_colores
-                : ['#4FA37C', '#3F9A62', '#2BBFAE', '#5B7FD6', '#60A5FA', '#9B8AFB', '#D9668E', '#E58FA8', '#71757E'];
+                : ((window.SLComun && window.SLComun.PALETA_COLORES_SEGUROS_V3) || []);
               const colorSel = SLImp.confirmarDecisionClave.colorSel || (sug && sug.color_sugerido) || paleta[0];
 
               const gruposOpts = familiasSug.map(function (f) {
@@ -2997,8 +3017,13 @@
         .replace(/'/g, '&#039;');
     }
 
+    function colorPaletaPorDefecto(idx) {
+      const pal = (window.SLComun && window.SLComun.PALETA_COLORES_SEGUROS_V3) || [];
+      return pal[idx || 0] || (window.SLComun && window.SLComun.COLOR_OTROS) || 'var(--sl-text-secondary)';
+    }
+
     function hexAlpha(hex, alpha) {
-      const clean = String(hex || '#4FA37C').trim();
+      const clean = String(hex || colorPaletaPorDefecto(0)).trim();
       if (/^#[0-9a-fA-F]{6}$/.test(clean)) {
         const aHex = Math.round(Math.max(0, Math.min(1, alpha)) * 255).toString(16).padStart(2, '0');
         return clean + aHex;
@@ -3326,10 +3351,10 @@
         return '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="16" fill="transparent" data-evo-hit="' + i + '" style="cursor:pointer"></circle>';
       }).join('');
       svg.innerHTML =
-        '<line x1="0" y1="12" x2="600" y2="12" stroke="#26262b" stroke-dasharray="3 4"></line>' +
-        '<line x1="0" y1="96" x2="600" y2="96" stroke="#26262b" stroke-dasharray="3 4"></line>' +
-        (pts.length >= 2 ? '<polyline points="' + polyPts + '" fill="none" stroke="#d9d4cc" stroke-width="2"></polyline>' : '') +
-        (ptAct ? '<circle cx="' + ptAct[0].toFixed(1) + '" cy="' + ptAct[1].toFixed(1) + '" r="5" fill="#ffffff"></circle>' : '') +
+        '<line x1="0" y1="12" x2="600" y2="12" stroke="var(--sl-border-strong)" stroke-dasharray="3 4"></line>' +
+        '<line x1="0" y1="96" x2="600" y2="96" stroke="var(--sl-border-strong)" stroke-dasharray="3 4"></line>' +
+        (pts.length >= 2 ? '<polyline points="' + polyPts + '" fill="none" stroke="var(--sl-text-secondary)" stroke-width="2"></polyline>' : '') +
+        (ptAct ? '<circle cx="' + ptAct[0].toFixed(1) + '" cy="' + ptAct[1].toFixed(1) + '" r="5" fill="var(--sl-text)"></circle>' : '') +
         hitCircles;
 
       const seleccionarDiaEvo = function (idx) {
@@ -3532,7 +3557,7 @@
       const pts = Array.isArray(v.serie7) && v.serie7.length === 7 ? v.serie7 : [0, 0, 0, 0, 0, 0, Number(v.cajas || 0)];
       const mx = Math.max(1, Math.max.apply(null, pts));
       const d = pts.map((y, k) => (k ? 'L' : 'M') + (k * 16 + 2) + ' ' + (21 - (Number(y || 0) / mx) * 18).toFixed(1)).join(' ');
-      const col = Number(v.tendencia7 || 0) >= 0 ? '#4ADE80' : '#F87171';
+      const col = Number(v.tendencia7 || 0) >= 0 ? 'var(--sl-green)' : 'var(--sl-red)';
       return '<svg aria-hidden="true" width="100" height="24" viewBox="0 0 100 24" style="justify-self:end"><path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"></path></svg>';
     }
 
@@ -3589,7 +3614,7 @@
         const tipoAnt = tipos.find(function (t) {
           return t && v.sale_primero && t.sale_primero === v.sale_primero;
         }) || tipos[0] || null;
-        if (!color) color = String((tipoAnt && tipoAnt.color) || v.color || '#71757E');
+        if (!color) color = String((tipoAnt && tipoAnt.color) || v.color || colorPaletaPorDefecto(11));
         const p0 = basePartidas[0] || null;
         const calP0 = p0 ? extraerCalibreSimpleInicio(p0.articulo) : '';
         const cajasP0 = basePartidas.reduce(function (s, p) { return s + Number(p.cajas || 0); }, 0);
@@ -3600,7 +3625,7 @@
       }
       if (!color) {
         const tipoAntC = tipos.find(function (t) { return t && t.sale_primero === v.sale_primero; }) || tipos[0] || null;
-        color = String((tipoAntC && tipoAntC.color) || v.color || '#71757E');
+        color = String((tipoAntC && tipoAntC.color) || v.color || colorPaletaPorDefecto(11));
       }
 
       const subtitulo = [detalleTexto, fechaAnt].map(function (s) { return String(s || '').trim(); }).filter(Boolean).join(' · ') || '—';
@@ -3694,7 +3719,7 @@
 
     function tonoColorVariedad(hexBase, idx) {
       const ops = [1, 0.78, 0.58, 0.42];
-      return hexAlpha(hexBase || '#4FA37C', ops[idx % ops.length]);
+      return hexAlpha(hexBase || colorPaletaPorDefecto(0), ops[idx % ops.length]);
     }
 
     function renderFamiliaV3(v) {
@@ -3704,7 +3729,7 @@
       const esAntigua = Boolean(v.aviso_antiguedad || diasNum >= umbral);
       const claveGrupo = String(v.grupo || '');
       const abierta = Boolean(SL.acordeonAbierto && SL.acordeonAbierto === claveGrupo);
-      const colorBase = String(v.color || (Array.isArray(v.tipos) && v.tipos[0] && v.tipos[0].color) || '#4FA37C');
+      const colorBase = String(v.color || (Array.isArray(v.tipos) && v.tipos[0] && v.tipos[0].color) || colorPaletaPorDefecto(0));
       const cajasTxt = Number(v.cajas || 0) === 0 ? '—' : fmt(v.cajas);
       const fechaAnt = v.fecha_mas_antigua || v.sale_primero || '';
       const textoAntigua = fechaAnt
@@ -3840,11 +3865,11 @@
 
     function iconoMovimiento(m) {
       const t = String((m && m.tipo) || '').trim().toLowerCase();
-      if (t === 'cambio' || t === 'reproceso') return { sym: '⇄', color: '#F59ABF' };
-      if (t === 'destrio' || t === 'destrío') return { sym: '×', color: '#F87171' };
-      if (t === 'anulacion' || t === 'anulación') return { sym: '↩', color: '#8A8F98' };
-      if (t === 'entrada' || t === 'stock inicial' || Number(m.cajas || 0) > 0) return { sym: '↑', color: '#4ADE80' };
-      return { sym: '↓', color: '#EDEDEF' };
+      if (t === 'cambio' || t === 'reproceso') return { sym: '⇄', color: 'var(--sl-pink)' };
+      if (t === 'destrio' || t === 'destrío') return { sym: '×', color: 'var(--sl-red)' };
+      if (t === 'anulacion' || t === 'anulación') return { sym: '↩', color: 'var(--sl-text-secondary)' };
+      if (t === 'entrada' || t === 'stock inicial' || Number(m.cajas || 0) > 0) return { sym: '↑', color: 'var(--sl-green)' };
+      return { sym: '↓', color: 'var(--sl-text)' };
     }
 
     function renderMovimientos() {
@@ -4084,7 +4109,7 @@
       const envLeg = nombreLegible(p.envase || '');
       document.getElementById('partidaBreadcrumb').textContent = artLeg + ' · partida';
 
-      const color = p.color || '#EC4899';
+      const color = p.color || colorPaletaPorDefecto(2);
       document.getElementById('partidaColorBox').style.background = hexAlpha(color, 0.14);
       document.getElementById('partidaColorDot').style.background = color;
       document.getElementById('partidaArticulo').textContent = artLeg;
@@ -4101,12 +4126,12 @@
       const esConfeccion = p.origen && p.origen.tipo === 'AJUSTE' && String(p.origen.motivo || '').toUpperCase() === 'CONFECCION';
       const badge = document.getElementById('partidaBadgeOrigen');
       if (esReproceso) {
-        badge.style.background = 'rgba(230,75,155,.14)';
-        badge.style.color = '#F28CC4';
+        badge.style.background = 'var(--sl-hover-tint)';
+        badge.style.color = 'var(--sl-pink)';
         badge.textContent = '⇄ De un cambio';
       } else if (esConfeccion) {
-        badge.style.background = 'rgba(242,85,61,.14)';
-        badge.style.color = '#FCA5A5';
+        badge.style.background = 'var(--sl-amber-tint)';
+        badge.style.color = 'var(--sl-amber)';
         badge.textContent = 'Confeccionado para pedido';
       } else {
         badge.style.background = 'rgba(255,255,255,.06)';
@@ -4140,7 +4165,7 @@
             '<div style="flex:1;background:var(--sl-line);border:1px solid var(--sl-line-strong);border-radius:14px;padding:12px 14px">' +
             '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
             '<span style="font-weight:700">Viene de · ' + esc(nombreLegible(o.articulo)) + '</span>' +
-            '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#A4ACB9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"></path></svg></div>' +
+            '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--sl-text-secondary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"></path></svg></div>' +
             '<div style="color:var(--sl-text-secondary);margin-top:2px">' + esc(nombreLegible(o.envase)) + (o.proveedor ? ' · ' + esc(nombreLegible(o.proveedor)) : '') + ' · entrada ' + esc(fmtFechaDdMm(o.fecha_capa)) + '</div>' +
             '<div style="margin-top:6px">Se cogieron <b>' + fmt(o.cajas) + ' cj</b>' + esc(quedan) + '</div>' +
             '</div></button>'

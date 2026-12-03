@@ -355,7 +355,7 @@ prueba('4. VM Inicio y Parte: familia con 2 tipos pinta 2 colores y se despliega
 
   assert.ok(htmlParteAntes.includes('Solar Rubi'), 'Parte debe pintar líneas con cajas > 0');
   assert.ok(!htmlParteAntes.includes('Solar Vacia'), 'Parte NO debe pintar líneas con 0 cajas por defecto');
-  assert.ok(htmlParteAntes.includes('Mostrar 1 sin stock'), 'Parte debe ofrecer botón Mostrar 1 sin stock');
+  assert.ok(htmlParteAntes.includes('Mostrar 1 vacías'), 'Parte debe ofrecer botón Mostrar 1 vacías (T-065)');
   assert.ok(htmlParteAntes.includes('Lunar') && htmlParteAntes.includes('sin stock'), 'Familia vacía en una línea gris');
 
   // Al pulsar «Mostrar» se muestran las líneas vacías

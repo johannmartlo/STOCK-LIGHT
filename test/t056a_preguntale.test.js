@@ -944,7 +944,8 @@ runTest('11. Pantalla (vm): buscador detecta preguntas, panel pinta fuentes como
   assert.ok(htmlDesact.includes('El asistente no está activado'));
   assert.ok(htmlDesact.includes('data-ia-estado="desactivado"'));
   assert.ok(comun.html.includes('aria-live="polite"'), 'Debe tener aria-live en la respuesta');
-  assert.ok(comun.html.includes('min-height: 44px'), 'Botones y enlaces deben respetar 44 px');
+  const estilosIa = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'estilos.html'), 'utf8');
+  assert.ok(/\.sl-ia-fuente-link\s*\{[^}]*min-height:\s*44px/.test(estilosIa), 'Botones y enlaces del asistente deben respetar 44 px en estilos.html (T-065)');
 
   // 11e. Extraer fuentes con receta:<id_receta>
   const parsed = extraerFuentesDeTexto_('Texto breve.\n\nFUENTES:\n- ficha:SOLAR\n- receta:REC-123\n- doc:AVT99/50');

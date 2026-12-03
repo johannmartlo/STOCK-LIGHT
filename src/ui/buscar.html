@@ -1,173 +1,3 @@
-<style>
-  /* T-034 · Búsqueda global ⌘K / Ctrl+K (todo el CSS vive aquí) */
-  .sl-buscar-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 1000;
-    background: rgba(3, 4, 7, .72);
-    backdrop-filter: blur(6px);
-    display: flex;
-    justify-content: center;
-    align-items: flex-start;
-    padding: max(8vh, 24px) 12px 24px;
-    box-sizing: border-box;
-  }
-  .sl-buscar-dialog {
-    width: min(660px, 100%);
-    background: var(--sl-panel);
-    border: 1px solid var(--sl-line-strong);
-    border-radius: 14px;
-    box-shadow: 0 40px 90px rgba(0, 0, 0, .6);
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    max-height: min(78vh, 720px);
-  }
-  .sl-buscar-top {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 13px 15px;
-    border-bottom: 1px solid var(--sl-line);
-    flex: none;
-  }
-  .sl-buscar-top svg {
-    color: var(--sl-text-secondary);
-    flex: none;
-  }
-  .sl-buscar-input {
-    flex: 1;
-    min-width: 0;
-    border: 0;
-    outline: none;
-    background: transparent;
-    color: var(--sl-text);
-    font: 500 16px var(--sl-font);
-    height: 30px;
-  }
-  .sl-buscar-input::placeholder {
-    color: var(--sl-text-label);
-  }
-  .sl-buscar-esc {
-    flex: none;
-    font: 600 12px var(--sl-font);
-    color: var(--sl-text-secondary);
-    border: 1px solid var(--sl-line-strong);
-    border-radius: 6px;
-    padding: 3px 7px;
-    cursor: pointer;
-    background: transparent;
-  }
-  .sl-buscar-resultados {
-    padding: 7px;
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-  }
-  .sl-buscar-grupo-titulo {
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: .1em;
-    color: var(--sl-text-label);
-    padding: 10px 12px 5px;
-    text-transform: uppercase;
-  }
-  .sl-buscar-item {
-    width: 100%;
-    min-width: 0;
-    min-height: 44px;
-    display: flex;
-    align-items: center;
-    gap: 11px;
-    padding: 9px 11px;
-    border: 0;
-    border-radius: 10px;
-    background: transparent;
-    color: var(--sl-text);
-    text-align: left;
-    cursor: pointer;
-  }
-  .sl-buscar-item:hover,
-  .sl-buscar-item.sl-buscar-activo {
-    background: rgba(255, 255, 255, .06);
-  }
-  .sl-buscar-item-punto {
-    width: 11px;
-    height: 11px;
-    border-radius: 50%;
-    background: var(--sl-line-strong);
-    flex: none;
-  }
-  .sl-buscar-item-texto {
-    flex: 1;
-    min-width: 0;
-  }
-  .sl-buscar-item-texto b {
-    display: block;
-    font-size: 13.5px;
-    font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .sl-buscar-item-texto span {
-    display: block;
-    font-size: 13px;
-    color: var(--sl-text-secondary);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .sl-buscar-item-dato {
-    flex: none;
-    flex-shrink: 0;
-    white-space: nowrap;
-    font-family: var(--sl-mono);
-    font-variant-numeric: tabular-nums;
-    font-size: 12px;
-    color: var(--sl-text-secondary);
-  }
-  .sl-buscar-vacio,
-  .sl-buscar-inicial,
-  .sl-buscar-cargando {
-    padding: 26px 16px;
-    text-align: center;
-    color: var(--sl-text-secondary);
-    font-size: 13px;
-    line-height: 1.5;
-  }
-  .sl-buscar-pie {
-    display: flex;
-    gap: 14px;
-    flex-wrap: wrap;
-    padding: 10px 15px;
-    border-top: 1px solid var(--sl-line);
-    color: var(--sl-text-label);
-    font-size: 12px;
-    flex: none;
-  }
-  .sl-buscar-pie kbd {
-    font-family: var(--sl-mono);
-    font-size: 12px;
-    border: 1px solid var(--sl-line-strong);
-    border-radius: 5px;
-    padding: 1px 5px;
-    color: var(--sl-text-secondary);
-  }
-  @media (max-width: 560px) {
-    .sl-buscar-overlay {
-      padding: 8px;
-    }
-    .sl-buscar-dialog {
-      max-height: calc(100vh - 16px);
-      border-radius: 12px;
-    }
-    .sl-buscar-pie {
-      gap: 8px;
-      font-size: 12px;
-    }
-  }
-</style>
-
 <div id="buscarOverlay" class="sl-buscar-overlay sl-hidden" role="presentation">
   <div class="sl2-buscar-dialog" role="dialog" aria-modal="true" aria-labelledby="buscarTitulo">
     <div class="sl-buscar-top">
@@ -264,6 +94,15 @@
         grupos.push(grupo);
       }
 
+      var pal = (typeof window !== 'undefined' && window.SLComun && window.SLComun.PALETA_COLORES_SEGUROS_V3) || [];
+      var colOtros = (typeof window !== 'undefined' && window.SLComun && window.SLComun.COLOR_OTROS) || 'var(--sl-text-secondary)';
+      var nomLeg = function (s) {
+        if (typeof window !== 'undefined' && window.SLApp && typeof window.SLApp.nombreLegible === 'function') {
+          return window.SLApp.nombreLegible(s);
+        }
+        return String(s === null || s === undefined ? '' : s).replace(/^TOMATE\s+/i, '').trim();
+      };
+
       if (parecePregunta(consulta)) {
         anadir('asistente', 'Asistente', [{ pregunta: consulta }], function (q) {
           return {
@@ -271,17 +110,17 @@
             titulo: 'Preguntar al asistente: ' + q.pregunta,
             detalle: 'Responde con datos del almacén y sus fuentes',
             dato: 'Intro',
-            color: '#9B8AFB',
+            color: 'var(--sl-accent-ia)',
             datos: q
           };
         });
       }
 
       anadir('variedades', 'Variedades', respuesta.variedades, function (v) {
-        var colVar = (Array.isArray(v.tipos) && v.tipos[0] && v.tipos[0].color) || v.color || '#71757E';
+        var colVar = (Array.isArray(v.tipos) && v.tipos[0] && v.tipos[0].color) || v.color || colOtros;
         return {
           id: v.id || v.grupo,
-          titulo: v.grupo || v.id || 'Variedad',
+          titulo: nomLeg(v.grupo || v.id || 'Variedad'),
           detalle: 'Variedad',
           dato: fmt(v.cajas) + ' cj',
           color: colVar,
@@ -291,20 +130,20 @@
       anadir('calibres', 'Calibres', respuesta.calibres, function (c) {
         return {
           id: c.id,
-          titulo: [c.grupo, c.etiqueta || c.calibre].filter(Boolean).join(' · '),
+          titulo: [nomLeg(c.grupo), c.etiqueta || c.calibre].filter(Boolean).join(' · '),
           detalle: [c.sale_primero ? etiquetaFecha(c.sale_primero) : '', 'Calibre'].filter(Boolean).join(' · '),
           dato: fmt(c.cajas) + ' cj',
-          color: '#9B8AFB',
+          color: pal[4] || 'var(--sl-accent-ia)',
           datos: c
         };
       });
       anadir('partidas', 'Partidas', respuesta.partidas, function (p) {
         return {
           id: p.id,
-          titulo: (p.articulo || 'Partida') + (p.envase ? ' · ' + p.envase : ''),
-          detalle: [p.proveedor, p.fecha ? etiquetaFecha(p.fecha) : ''].filter(Boolean).join(' · '),
+          titulo: nomLeg(p.articulo || 'Partida') + (p.envase ? ' · ' + nomLeg(p.envase) : ''),
+          detalle: [nomLeg(p.proveedor), p.fecha ? etiquetaFecha(p.fecha) : ''].filter(Boolean).join(' · '),
           dato: fmt(p.cajas) + ' cj',
-          color: '#EC4899',
+          color: pal[2] || colOtros,
           datos: p
         };
       });
@@ -312,19 +151,19 @@
         return {
           id: a.id,
           titulo: [a.serie, a.numero].filter(Boolean).join('/') || a.id || 'Albarán',
-          detalle: [a.entidad, a.fecha ? etiquetaFecha(a.fecha) : ''].filter(Boolean).join(' · '),
+          detalle: [nomLeg(a.entidad), a.fecha ? etiquetaFecha(a.fecha) : ''].filter(Boolean).join(' · '),
           dato: 'albarán',
-          color: '#9DBBF5',
+          color: pal[1] || colOtros,
           datos: a
         };
       });
       anadir('cambios', 'Cambios', respuesta.cambios, function (c) {
         return {
           id: c.id,
-          titulo: c.texto || 'Cambio',
+          titulo: nomLeg(c.texto || 'Cambio'),
           detalle: c.fecha ? etiquetaFecha(c.fecha) : '',
           dato: 'cambio',
-          color: '#F28CC4',
+          color: pal[3] || colOtros,
           datos: c
         };
       });
