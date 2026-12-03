@@ -342,6 +342,52 @@ runTest('7. Cambiar, Ficha y Ajustes: controles nuevos y permisos ADMIN', () => 
   assert.ok(indexHtml.includes('background:#0e0e10'), 'Acceso debe tener fondo oscuro desde el primer byte');
 });
 
+runTest('8. Corrección 1: Cierre vacío muestra error+Reintentar, Parte sin caja/⚠ y con Recepciones/Ventas, Movimientos sin mayúsculas', () => {
+  // 8a. Cierre con pasos vacíos o nulos NO muestra «Cierre completado» y enseña error + Reintentar
+  const cierreHtml = fs.readFileSync(path.join(UI_DIR, 'cierre.html'), 'utf8');
+  const scriptCierre = cierreHtml.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const nodos = {};
+  const crearNodo = (id) => ({
+    id,
+    textContent: '',
+    innerHTML: '',
+    classList: {
+      set: new Set(['sl-hidden']),
+      add(c) { this.set.add(c); },
+      remove(c) { this.set.delete(c); },
+      toggle(c, f) { if (f === undefined) { if (this.set.has(c)) this.set.delete(c); else this.set.add(c); } else if (f) this.set.add(c); else this.set.delete(c); },
+      contains(c) { return this.set.has(c); }
+    },
+    addEventListener() {},
+    querySelector() { return null; },
+    querySelectorAll() { return []; }
+  });
+  ['cierreCargando', 'cierreContenido', 'cierreError', 'cierreTitulo', 'cierreProgresoTexto', 'cierrePasos', 'cierreProgreso', 'btnCierreReintentar', 'navCierreBadge', 'inicioCierreLinea'].forEach(id => {
+    nodos[id] = crearNodo(id);
+  });
+  const sandboxCierre = {
+    window: { innerWidth: 1280, SLApp: {} },
+    document: { getElementById: (id) => nodos[id] || null, readyState: 'complete', addEventListener() {} },
+    console
+  };
+  vm.runInNewContext(scriptCierre, sandboxCierre);
+  sandboxCierre.window.SLCierre.render({ fecha: '2026-12-03', pasos: [] });
+  assert.notStrictEqual(nodos.cierreTitulo.textContent, 'Cierre completado', 'Con pasos vacíos no debe decir Cierre completado');
+  assert.ok(!nodos.cierreError.classList.contains('sl-hidden'), 'Debe mostrar el error de cierre');
+  assert.ok(nodos.cierreError.innerHTML.includes('btnCierreReintentar') && nodos.cierreError.innerHTML.includes('Reintentar'), 'Debe ofrecer botón Reintentar');
+
+  // 8b. Parte en pantalla sin ⚠ ni caja de fondo y con «Recepciones ... · Ventas ...»
+  const estilosCss = fs.readFileSync(path.join(UI_DIR, 'estilos.html'), 'utf8');
+  assert.ok(/\.sl-parte-sacar\s*\{[^}]*background\s*:\s*transparent/i.test(estilosCss), '.sl-parte-sacar no debe llevar caja de fondo');
+  assert.ok(/\.sl-parte-sacar-title\s*\{[^}]*color\s*:\s*var\(--sl-amber\)/i.test(estilosCss), 'Título Sacar primero en ámbar');
+  const parteHtml = fs.readFileSync(path.join(UI_DIR, 'parte.html'), 'utf8');
+  assert.ok(parteHtml.includes('Recepciones $1 · Ventas $2'), 'Pie en pantalla debe mostrar Recepciones · Ventas');
+
+  // 8c. Movimientos encabezado de día sin text-transform: uppercase
+  const mMovLabel = estilosCss.match(/\.sl3-mov-day-label\s*\{([^}]+)\}/);
+  assert.ok(mMovLabel && !/text-transform\s*:\s*uppercase/i.test(mMovLabel[1]), '.sl3-mov-day-label no debe forzar mayúsculas sostenidas');
+});
+
 console.log('\n================================================================');
 console.log(` RESULTADOS T-065: ${passed} SUPERADAS | ${failed} FALLIDAS`);
 console.log('================================================================\n');

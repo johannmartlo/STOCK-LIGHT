@@ -400,7 +400,15 @@
       if (sacarEl) {
         var txtSacar = textoSacarPrimero(sacar);
         if (txtSacar) {
-          sacarEl.textContent = txtSacar;
+          var sinSimbolo = String(txtSacar).replace(/^\s*⚠\s*/, '');
+          var idxDosPuntos = sinSimbolo.indexOf(':');
+          if (idxDosPuntos > 0) {
+            sacarEl.innerHTML =
+              '<span class="sl-parte-sacar-title">' + esc(sinSimbolo.slice(0, idxDosPuntos + 1)) + '</span>' +
+              esc(sinSimbolo.slice(idxDosPuntos + 1));
+          } else {
+            sacarEl.textContent = sinSimbolo;
+          }
           sacarEl.classList.remove('sl-hidden');
         } else {
           sacarEl.textContent = '';
@@ -421,9 +429,13 @@
 
       if (pieEl) {
         var pendientes = parte.pendientes_texto !== undefined ? parte.pendientes_texto : textoPendientes(datos.pendientes);
-        var importado = parte.importado_texto !== undefined ? parte.importado_texto : textoImportado(datos.importado_hasta);
+        var importadoRaw = parte.importado_texto !== undefined ? parte.importado_texto : textoImportado(datos.importado_hasta);
+        var importadoVista = String(importadoRaw || '').replace(
+          /^Importado hasta:\s*C\s*([^·]+?)\s*·\s*V\s*(.+)$/i,
+          'Recepciones $1 · Ventas $2'
+        );
         pieEl.innerHTML = (pendientes ? '<div><b>' + esc(pendientes) + '</b></div>' : '') +
-          (importado ? '<div>' + esc(importado) + '</div>' : '');
+          (importadoVista ? '<div>' + esc(importadoVista) + '</div>' : '');
       }
 
       if (contenido) contenido.classList.remove('sl-hidden');

@@ -2835,13 +2835,17 @@
     opacity: .68;
   }
   .sl-parte-sacar {
-    padding: 10px 16px;
-    border-top: 1px solid var(--sl-line-strong);
-    background: rgba(251, 191, 36, .08);
+    padding: var(--sl-sp-12) 0;
+    border-top: 1px solid var(--sl-border);
+    background: transparent;
+    color: var(--sl-text-secondary);
+    font-size: var(--sl-fs-13);
+    font-weight: 400;
+    line-height: 1.45;
+  }
+  .sl-parte-sacar-title {
     color: var(--sl-amber);
-    font-size: 12.5px;
     font-weight: 600;
-    line-height: 1.4;
   }
   .sl-parte-confeccion {
     padding: 9px 16px;
@@ -5394,8 +5398,7 @@
   .sl3-mov-day-label {
     font-size: 12px;
     font-weight: 600;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
+    letter-spacing: 0.01em;
     color: var(--sl3-secondary);
   }
   .sl3-mov-day-total {
@@ -8274,6 +8277,14 @@
   }
   .sl3-receta-dest { font-weight: 600; color: var(--sl-text); }
   .sl3-receta-origs { color: var(--sl-text-secondary); font-size: var(--sl-fs-12); }
+
+  .sl3-cierre-err-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sl-sp-12);
+  }
 
   /* 10. Estado «Actualizando…» discreto para foto local instantánea */
   .sl3-refresh-pill {

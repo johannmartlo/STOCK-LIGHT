@@ -79,3 +79,22 @@ En cumplimiento del punto 6 de `AGENTS.md`, se listan todos los archivos modific
 2. **`src/Index.html` (fuera de «Archivos previstos»):** se sustituyó `#fff` en el SVG del logo de Acceso por `currentColor` y se añadió `role="alert" aria-live="assertive"` en `#entradaError` (regla 1.9 y sección 2 Acceso).
 3. **Actualización de 3 pruebas de UI existentes (`t034`, `t052`, `t056a`):** detalladas en la sección 3 con su antes y después (permitido por Aceptación 5).
 4. **No se tocaron `logs/T-*/fusion.md`:** esos archivos sin seguimiento ya estaban en la carpeta antes de iniciar T-065 y no se añaden al commit.
+
+## 6. Corrección 1
+
+1. **Resumen de la noche y error con pasos vacíos (`src/ui/cierre.html`, `src/ui/estilos.html`):**
+   - En `cierre.html`, si `estado.datos` o `estado.datos.pasos` llegan vacíos (`pasos.length === 0`), ya no muestra «Cierre completado»; oculta el contenido y muestra `#cierreError` con la causa y un botón **«Reintentar»** (`#btnCierreReintentar`).
+   - Repetidas las capturas con datos realistas de una noche (4 recepciones, 6 ventas, 2 confecciones deducidas por receta, 1 deuda abierta de 2 días, 1 deuda saldada hoy, 1 partida vieja y 1 pendiente de catálogo):
+     - `logs/T-065/capturas/resumen-noche-1440.png`
+     - `logs/T-065/capturas/resumen-noche-390.png`
+2. **Inicio con línea de los últimos 7 días:**
+   - Corregido el campo `serie` (`{ fecha, stock }`) en el script de captura; repetidas las capturas mostrando la curva de 7 días, las fechas, el máximo (`440`) y el mínimo (`360`):
+     - `logs/T-065/capturas/inicio-1440.png`
+     - `logs/T-065/capturas/inicio-390.png`
+3. **Ajustes menores:**
+   - **Parte (`src/ui/parte.html`, `src/ui/estilos.html`):** «Sacar primero» en pantalla sin caja de fondo ni símbolo `⚠`, con título en ámbar y línea superior de 1 px (sin tarjetas); pie en pantalla con «Recepciones 03/12 · Ventas 03/12» (manteniendo intactos el texto y la imagen compartidos). Capturas: `logs/T-065/capturas/parte-1440.png`, `logs/T-065/capturas/parte-390.png`.
+   - **Movimientos (`src/ui/estilos.html`):** retirada `text-transform: uppercase` de `.sl3-mov-day-label` para mostrar el encabezado del día sin mayúsculas sostenidas («Hoy · jueves 03/12»). Capturas: `logs/T-065/capturas/movimientos-1440.png`, `logs/T-065/capturas/movimientos-390.png`.
+4. **Pruebas y 360 px tras Corrección 1:**
+   - `node test/run_all.js` → **72 suites, 718 pruebas superadas, 0 fallos** (710 previas + 8 en `test/t065_diseno_90.test.js`; log en `logs/T-065/tests.txt`).
+   - Comprobación automática a `360 px`: **15/15 pantallas** con `scrollWidth = 360` (0 overflows).
+   - **Dudas:** ninguna fuera de los puntos pedidos en Corrección 1.
