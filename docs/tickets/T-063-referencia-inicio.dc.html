@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Stock Light · Inicio</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0e0e10}
+a{color:#e8e6e3;text-decoration:none}a:hover{color:#ffffff}
+</style>
+</helmet>
+<div style="min-height: 1150px; background: #0e0e10; color: #ecebe8; font-family: Inter, system-ui, sans-serif; font-size: 15px">
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px 32px; padding: 16px 40px; border-bottom: 1px solid #222226">
+<div style="display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 17px">
+<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="10" r="7" fill="#e5533d"></circle></svg>Stock Light</div>
+<nav aria-label="Principal" style="display: flex; flex-wrap: wrap; gap: 4px; flex: 1 1 400px; justify-content: center">
+<a href="#" style="padding: 10px 16px; border-radius: 10px; background: #1d1d21; font-weight: 600">Inicio</a>
+<a href="#" style="padding: 10px 16px; color: #b4b2ad">Parte</a>
+<a href="#" style="padding: 10px 16px; color: #b4b2ad">Movimientos</a>
+<a href="#" style="padding: 10px 16px; color: #b4b2ad">Importar</a>
+<a href="#" style="padding: 10px 16px; color: #b4b2ad">Cambiar</a>
+<a href="#" style="padding: 10px 16px; color: #b4b2ad">Cierre</a>
+</nav>
+<div style="display: flex; gap: 12px; align-items: center">
+<button type="button" style="height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid #2a2a2f; background: #151518; color: #b4b2ad; font: inherit">Buscar  /</button>
+<a href="#" style="color: #b4b2ad">Ajustes</a>
+</div>
+</header>
+
+<div role="status" style="display: flex; flex-wrap: wrap; gap: 8px 28px; align-items: center; padding: 10px 40px; border-bottom: 1px solid #1c1c20; font-size: 13px; color: #b4b2ad">
+<a href="#" style="display: flex; gap: 8px; align-items: center; color: #b4b2ad"><span style="width: 8px; height: 8px; border-radius: 4px; background: #f2c36b"></span>Noche del 02/12: <span style="color: #ecebe8">2 deudas abiertas</span> · ver resumen</a>
+<a href="#" style="color: #b4b2ad">Partidas viejas: <span style="color: #f2c36b">1 variedad</span></a>
+<a href="#" style="color: #b4b2ad">Cierre de hoy: <span style="color: #ecebe8">1 de 3</span></a>
+<span style="margin-left: auto">Última importación: 02/12 a las 22:31</span>
+</div>
+
+<main style="max-width: 1440px; margin: 0 auto; padding: 32px 40px 56px; box-sizing: border-box">
+
+<section aria-label="Stock total" style="display: flex; flex-wrap: wrap; gap: 24px 56px; align-items: flex-end">
+<div style="flex: 0 1 auto">
+<p style="margin: 0 0 6px; color: #b4b2ad; font-size: 14px">Existencias · jueves 03/12</p>
+<div style="display: flex; align-items: baseline; gap: 12px">
+<span style="font-size: 120px; font-weight: 700; letter-spacing: -5px; line-height: 0.9">4.174</span>
+<span style="color: #b4b2ad; font-size: 20px">cajas</span>
+</div>
+<p style="margin: 16px 0 0; color: #b4b2ad; font-size: 14px">Ayer: entran <b style="color: #ecebe8; font-weight: 600">3.140</b> · salen <b style="color: #ecebe8; font-weight: 600">1.131</b> · confección <b style="color: #ecebe8; font-weight: 600">54</b> · ajustes <b style="color: #ecebe8; font-weight: 600">0</b></p>
+</div>
+<figure style="flex: 1 1 360px; margin: 0; min-width: 0">
+<svg viewBox="0 0 600 110" width="100%" height="110" preserveAspectRatio="none" role="img" aria-label="Stock de los últimos 7 días, entre 2.068 y 4.258 cajas">
+<line x1="0" y1="12" x2="600" y2="12" stroke="#26262b" stroke-dasharray="3 4"></line>
+<line x1="0" y1="96" x2="600" y2="96" stroke="#26262b" stroke-dasharray="3 4"></line>
+<polyline points="10,12 105,30 200,96 295,42 390,88 485,12 585,15" fill="none" stroke="#d9d4cc" stroke-width="2"></polyline>
+<circle cx="585" cy="15" r="5" fill="#ffffff"></circle>
+</svg>
+<figcaption style="display: flex; justify-content: space-between; color: #8f8d88; font-size: 12px; margin-top: 6px"><span>27/11</span><span>28</span><span>29</span><span>30</span><span>01/12</span><span>02</span><span style="color: #ecebe8">Hoy</span></figcaption>
+<p style="margin: 4px 0 0; color: #8f8d88; font-size: 12px">Máximo 4.258 · mínimo 2.068</p>
+</figure>
+</section>
+
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin: 44px 0 8px">
+<h2 style="margin: 0; font-size: 20px; font-weight: 600">Por variedad <span style="color: #8f8d88; font-size: 14px; font-weight: 400">· pulsa una para ver el desglose</span></h2>
+<div role="group" aria-label="Orden" style="display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: #151518">
+<button type="button" style="height: 36px; padding: 0 14px; border: 0; border-radius: 8px; background: #26262b; color: #ecebe8; font: inherit; font-size: 13px">Orden habitual</button>
+<button type="button" style="height: 36px; padding: 0 14px; border: 0; border-radius: 8px; background: transparent; color: #b4b2ad; font: inherit; font-size: 13px">Antigüedad</button>
+</div>
+</div>
+
+<sc-for list="{{variedades}}" as="v" hint-placeholder-count="5">
+<div style="border-bottom: 1px solid #1e1e22">
+<button type="button" onClick="{{v.alternar}}" aria-expanded="{{v.abierta}}" style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px; width: 100%; padding: 20px 16px; margin: 0; border: 0; border-radius: 12px; background: {{v.fondo}}; color: inherit; font: inherit; text-align: left; cursor: pointer">
+<span style="flex: 0 1 260px; min-width: 180px">
+<span style="display: block; font-size: 19px; font-weight: 600">{{v.nombre}}</span>
+<span style="display: block; margin-top: 4px; font-size: 13px; color: {{v.colorAviso}}">{{v.antigua}}</span>
+</span>
+<span style="flex: 1 1 300px; min-width: 0">
+<span style="display: flex; gap: 3px; height: 10px"><sc-for list="{{v.tramos}}" as="t" hint-placeholder-count="3"><span style="flex: {{t.peso}}; border-radius: 3px; background: {{t.color}}"></span></sc-for></span>
+<span style="display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; font-size: 13px; color: #b4b2ad"><sc-for list="{{v.tramos}}" as="t" hint-placeholder-count="3"><span style="display: flex; gap: 6px; align-items: center"><span style="width: 8px; height: 8px; border-radius: 2px; background: {{t.color}}"></span>{{t.nombre}} {{t.cajas}}</span></sc-for></span>
+</span>
+<span style="flex: 0 0 120px; text-align: right; font-size: 34px; font-weight: 700; letter-spacing: -1px">{{v.total}}</span>
+</button>
+<sc-if value="{{v.abierta}}" hint-placeholder-val="{{ false }}">
+<div style="margin: 0 16px 20px; padding: 20px 24px; border-radius: 12px; background: #151518">
+<div style="display: grid; grid-template-columns: 1.4fr 3fr 1fr 1fr; gap: 0 20px; padding-bottom: 10px; border-bottom: 1px solid #26262b; color: #8f8d88; font-size: 12px"><span>Calibre · envase</span><span>Cajas</span><span>Más antigua</span><span style="text-align: right">Total</span></div>
+<sc-for list="{{v.tramos}}" as="t" hint-placeholder-count="3">
+<div style="display: grid; grid-template-columns: 1.4fr 3fr 1fr 1fr; gap: 0 20px; align-items: center; padding: 12px 0; border-bottom: 1px solid #1e1e22">
+<span>{{t.nombre}}</span>
+<span style="height: 8px; border-radius: 4px; background: #222226"><span style="display: block; width: {{t.ancho}}; height: 8px; border-radius: 4px; background: {{t.color}}"></span></span>
+<span style="color: #b4b2ad">{{t.fecha}}</span>
+<span style="text-align: right; font-weight: 600">{{t.cajas}}</span>
+</div>
+</sc-for>
+<a href="#" style="display: inline-block; margin-top: 14px; font-size: 14px; font-weight: 600">Abrir ficha completa →</a>
+</div>
+</sc-if>
+</div>
+</sc-for>
+<p style="margin: 16px 0 0; color: #8f8d88; font-size: 13px">Y 2 variedades más (877 cajas): en el diseño final salen todas.</p>
+
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1150}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { abierta: 'Huevo de Toro' }; }
+  renderVals() {
+    const paletas = {
+      rosa: ['#d98aa2', '#b86f86'],
+      rojo: ['#e8624f', '#c24a3a', '#9c3a2e', '#7a2f26'],
+      marron: ['#b07a5a', '#8f5f45', '#6f4935', '#553828'],
+      azul: ['#5b7fe0'],
+      naranja: ['#e8955a']
+    };
+    const v = (nombre, total, colores, partes, antigua, vieja) => {
+      const max = Math.max(...partes.map(p => p[1]));
+      const abierta = this.state.abierta === nombre;
+      return {
+        nombre, total, abierta, antigua,
+        colorAviso: vieja ? '#f2c36b' : '#8f8d88',
+        fondo: abierta ? '#151518' : 'transparent',
+        alternar: () => this.setState({ abierta: abierta ? '' : nombre }),
+        tramos: partes.map((p, i) => ({
+          nombre: p[0], cajas: p[1].toLocaleString('es-ES'), peso: p[1], fecha: p[2] || '[fecha]',
+          ancho: Math.round(p[1] / max * 100) + '%', color: colores[i % colores.length]
+        }))
+      };
+    };
+    return {
+      variedades: [
+        v('Japonés', '1.664', paletas.rosa, [['Primagusto', 1316], ['Rosa Sabor', 348]], 'Más antigua: [fecha]'),
+        v('Huevo de Toro', '991', paletas.rojo, [['I · GG', 542, '02/12'], ['I · GGG', 215, '02/12'], ['I · G', 161, '02/12'], ['II · S/C', 73, '02/12']], 'Más antigua: 02/12 · 1 día'),
+        v('Naturfresh Cartón', '475', paletas.naranja, [['Bola M', 20, '24/11'], ['Resto', 455]], 'Partida del 24/11 · 9 días en cámara', true),
+        v('Volley', '122', paletas.marron, [['M', 75], ['G', 35], ['GG', 10], ['GGG', 2]], 'Más antigua: [fecha]'),
+        v('Azul', '45', paletas.azul, [['S/C', 45]], 'Más antigua: [fecha]')
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
