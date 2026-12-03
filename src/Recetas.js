@@ -113,7 +113,14 @@ function _parsearOrigenesReceta_(raw, articuloDefecto = '') {
     const envase = _normReceta_(item.envase !== undefined ? item.envase : (item.codigo_envase !== undefined ? item.codigo_envase : ''));
     const prioNum = Number(item.prioridad);
     const prioridad = Number.isFinite(prioNum) && prioNum > 0 ? Math.round(prioNum) : (i + 1);
-    normalizados.push({ articulo, envase, prioridad });
+    const origNorm = { articulo, envase, prioridad };
+    if (item.rendimiento !== undefined && item.rendimiento !== null && String(item.rendimiento).trim() !== '') {
+      const rendOrig = Number(item.rendimiento);
+      if (Number.isFinite(rendOrig) && rendOrig > 0) {
+        origNorm.rendimiento = rendOrig;
+      }
+    }
+    normalizados.push(origNorm);
   }
   normalizados.sort((a, b) => a.prioridad - b.prioridad);
   return normalizados;
@@ -192,6 +199,14 @@ function validarRecetaPura_(receta, existentes = [], fechaDefecto = '') {
     }
     const oArt = _normReceta_(o.articulo !== undefined ? o.articulo : (o.codigo_articulo !== undefined ? o.codigo_articulo : (modo === 'EQUIVALENTE' ? destArt : '')));
     const oEnv = _normReceta_(o.envase !== undefined ? o.envase : (o.codigo_envase !== undefined ? o.codigo_envase : ''));
+    let oRend = null;
+    if (o.rendimiento !== undefined && o.rendimiento !== null && String(o.rendimiento).trim() !== '') {
+      const rNum = Number(o.rendimiento);
+      if (!Number.isFinite(rNum) || rNum <= 0) {
+        throw new Error(`El rendimiento del origen ${i + 1} debe ser un número mayor que 0.`);
+      }
+      oRend = rNum;
+    }
     if (oArt === ORIGEN_NO_CONTROLADO_) {
       tieneNoControlado = true;
       if (modo === 'EQUIVALENTE') {
@@ -202,23 +217,30 @@ function validarRecetaPura_(receta, existentes = [], fechaDefecto = '') {
       }
       const prioNumNc = Number(o.prioridad);
       const prioridadNc = Number.isFinite(prioNumNc) && prioNumNc > 0 ? Math.round(prioNumNc) : 1;
-      origenes.push({ articulo: ORIGEN_NO_CONTROLADO_, envase: oEnv, prioridad: prioridadNc });
+      const origNc = { articulo: ORIGEN_NO_CONTROLADO_, envase: oEnv, prioridad: prioridadNc };
+      if (oRend !== null) origNc.rendimiento = oRend;
+      origenes.push(origNc);
       continue;
     }
-    if (!oArt || !oEnv) {
-      throw new Error(`Cada origen de la receta requiere articulo y envase (origen ${i + 1}).`);
+    if (!oArt) {
+      throw new Error(`Cada origen de la receta requiere articulo (origen ${i + 1}).`);
     }
-    if (oArt === destArt && oEnv === destEnv) {
+    if (modo === 'EQUIVALENTE' && !oEnv) {
+      throw new Error(`Cada origen de la receta en modo EQUIVALENTE requiere articulo y envase (origen ${i + 1}).`);
+    }
+    if (oArt === destArt && oEnv && oEnv === destEnv) {
       throw new Error('El destino de la receta no puede ser uno de sus orígenes.');
     }
     const claveOrig = `${oArt}|${oEnv}`;
     if (vistos.has(claveOrig)) {
-      throw new Error(`Origen duplicado en la receta: ${oArt} · ${oEnv}.`);
+      throw new Error(`Origen duplicado en la receta: ${oArt}${oEnv ? ` · ${oEnv}` : ''}.`);
     }
     vistos.add(claveOrig);
     const prioNum = Number(o.prioridad);
     const prioridad = Number.isFinite(prioNum) && prioNum > 0 ? Math.round(prioNum) : (i + 1);
-    origenes.push({ articulo: oArt, envase: oEnv, prioridad });
+    const origNorm = { articulo: oArt, envase: oEnv, prioridad };
+    if (oRend !== null) origNorm.rendimiento = oRend;
+    origenes.push(origNorm);
   }
   origenes.sort((a, b) => a.prioridad - b.prioridad);
 

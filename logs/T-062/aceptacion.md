@@ -45,4 +45,11 @@ Verificadas en `test/t062_motor_autosuficiente.test.js` prueba 14 (entradas, sal
 - suma de `CONSUMOS_FIFO` por capa === `cajas_consumidas`;
 - `stockTotal === entradas - salidas + fabricadas(CONFECCION) - consumidas(A_CONFECCION) + PENDIENTE_ORIGEN - SALDO_DEUDA`;
 - cajas vendidas (`SALIDA`) === cajas aplicables del CSV;
-- importar todo de una vez frente a lote troceado/barajado y frente a ventas-antes-que-recepciones por trozos deja exactamente el mismo stock final y las mismas deudas abiertas.
+- importar todo de una vez frente a lote troceado/barajado y frente a ventas-antes-que-recepciones por trozos deja exactamente el mismo stock final y las mismas deudas abiertas (incluyendo receta con dos rendimientos 1 y 0,78 y origen sin envase en dos envases distintos).
+
+## Anexo 1 (rendimiento por origen y origen sin envase)
+
+- **Rendimiento por origen:** verificado en `test/t062_motor_autosuficiente.test.js` prueba 15 (`validarRecetaPura_` valida `rendimiento > 0` por origen; receta con orígenes de rendimiento `1` y `0,78` consume primero el de prioridad 1 y el resto del 2 con su rendimiento; sobrante por redondeo queda en el destino; `saldarDeudas_` aplica el mismo cálculo origen a origen).
+- **Origen sin envase:** verificado en `test/t062_motor_autosuficiente.test.js` prueba 16 (`validarRecetaPura_` admite `envase` vacío en `FIJO` y `PREGUNTAR`, sigue exigiéndolo en `EQUIVALENTE`, y admite dos orígenes con el mismo artículo uno con envase y otro sin envase; con stock en dos envases y fechas intercaladas consume primero la partida más antigua sea del envase que sea).
+- **Compatibilidad receta antigua sin `rendimiento` por origen:** verificado en `test/t062_motor_autosuficiente.test.js` prueba 17 (receta sin `rendimiento` por origen mantiene el comportamiento exacto previo).
+

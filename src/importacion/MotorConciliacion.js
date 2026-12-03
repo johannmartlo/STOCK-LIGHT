@@ -185,11 +185,12 @@ function origenesDisponiblesEnEstado_(estado, origSpec) {
 }
 
 /**
- * Consume orígenes por prioridad y FIFO (con cascada hasta `maxNiveles`, sin ciclos).
- * Si `topeConsumoOrigen` viene indicado, limita el total consumido (protección para rendimiento < 1).
+ * Consume hasta `topeOrigen` cajas de un único origen (`origSpec`):
+ * - si `envase` viene vacío, recorre las capas activas de cualquier envase del artículo por fecha FIFO más antigua;
+ * - si `envase` viene informado y falta stock, intenta cascada (hasta `maxNiveles`, sin ciclos).
  * @private
  */
-function _consumirOrigenesConCascadaMotor_(estadoInicial, receta, destArt, destEnv, necesariasOrigen, nivel, visitadas, params) {
+function _consumirUnOrigenConCascadaMotor_(estadoInicial, origSpec, destArt, destEnv, topeOrigen, nivel, visitadas, params) {
   let estado = estadoInicial;
   const ctx = params.ctx;
   const movimientos = [];
@@ -197,11 +198,17 @@ function _consumirOrigenesConCascadaMotor_(estadoInicial, receta, destArt, destE
   const recetasAplicadas = [];
   const confeccionado = [];
   const consumosDetalle = [];
-  let restanteOrigen = necesariasOrigen;
+  let restanteOrigen = topeOrigen;
   let consumidoOrigen = 0;
 
-  const origenesOrdenados = (Array.isArray(receta.origenes) ? receta.origenes.slice() : [])
-    .sort((a, b) => (Number(a.prioridad || 999) - Number(b.prioridad || 999)));
+  if (!origSpec || restanteOrigen <= 0) {
+    return { estado, movimientos, movsAConfNivel, recetasAplicadas, confeccionado, consumosDetalle, consumidoOrigen };
+  }
+  const oArt = _normMotor_(origSpec.articulo);
+  const oEnv = _normMotor_(origSpec.envase);
+  if (!oArt) {
+    return { estado, movimientos, movsAConfNivel, recetasAplicadas, confeccionado, consumosDetalle, consumidoOrigen };
+  }
 
   const consumirDeItem = (art, env, cantidad) => {
     if (cantidad <= 0) return;
@@ -247,15 +254,57 @@ function _consumirOrigenesConCascadaMotor_(estadoInicial, receta, destArt, destE
     }
   };
 
-  for (let i = 0; i < origenesOrdenados.length; i++) {
-    if (restanteOrigen <= 0) break;
-    const origSpec = origenesOrdenados[i];
-    if (!origSpec) continue;
-    const oArt = _normMotor_(origSpec.articulo);
-    const oEnv = _normMotor_(origSpec.envase);
-    if (!oArt) continue;
-
-    // 1. Stock directo disponible del origen (por prioridad y FIFO si envase vacío)
+  // 1. Stock directo disponible del origen
+  if (!oEnv) {
+    // T-062 Anexo 1: origen sin envase -> consume capa a capa por partida más antigua, sea del envase que sea
+    const capas = Array.isArray(estado && estado.capas) ? estado.capas : [];
+    const capasCandidatas = [];
+    for (let i = 0; i < capas.length; i++) {
+      const capa = capas[i];
+      if (!capa || String(capa.estado_capa || '').toUpperCase() !== 'ACTIVA') continue;
+      const rest = Number(capa.cajas_restantes || 0);
+      if (rest <= 0) continue;
+      const cArt = _normMotor_(capa.codigo_articulo);
+      if (cArt !== oArt) continue;
+      const cEnv = _normMotor_(capa.codigo_envase);
+      capasCandidatas.push({
+        articulo: cArt,
+        envase: cEnv,
+        cajas: rest,
+        fecha: String(capa.fecha_capa || '9999-99-99'),
+        idx: i
+      });
+    }
+    if (capasCandidatas.length > 0) {
+      capasCandidatas.sort((a, b) => a.fecha.localeCompare(b.fecha) || (a.idx - b.idx));
+      // Agrupar tramos contiguos del mismo envase para emitir el mínimo de movimientos respetando el orden exacto de partidas
+      const tramos = [];
+      let porTomar = restanteOrigen;
+      for (let i = 0; i < capasCandidatas.length && porTomar > 0; i++) {
+        const c = capasCandidatas[i];
+        const tomar = Math.min(porTomar, c.cajas);
+        if (tomar <= 0) continue;
+        const ult = tramos.length > 0 ? tramos[tramos.length - 1] : null;
+        if (ult && ult.articulo === c.articulo && ult.envase === c.envase) {
+          ult.cajas += tomar;
+        } else {
+          tramos.push({ articulo: c.articulo, envase: c.envase, cajas: tomar });
+        }
+        porTomar -= tomar;
+      }
+      for (let j = 0; j < tramos.length; j++) {
+        consumirDeItem(tramos[j].articulo, tramos[j].envase, tramos[j].cajas);
+      }
+    } else {
+      const disponibles = origenesDisponiblesEnEstado_(estado, origSpec);
+      for (let j = 0; j < disponibles.length; j++) {
+        if (restanteOrigen <= 0) break;
+        const dispItem = disponibles[j];
+        const aConsumir = Math.min(restanteOrigen, dispItem.disponible);
+        consumirDeItem(dispItem.articulo, dispItem.envase, aConsumir);
+      }
+    }
+  } else {
     const disponibles = origenesDisponiblesEnEstado_(estado, origSpec);
     for (let j = 0; j < disponibles.length; j++) {
       if (restanteOrigen <= 0) break;
@@ -263,34 +312,34 @@ function _consumirOrigenesConCascadaMotor_(estadoInicial, receta, destArt, destE
       const aConsumir = Math.min(restanteOrigen, dispItem.disponible);
       consumirDeItem(dispItem.articulo, dispItem.envase, aConsumir);
     }
+  }
 
-    // 2. Cascada si falta origen y el origen tiene envase exacto y receta vigente (máx 3 niveles, sin ciclos)
-    if (restanteOrigen > 0 && oEnv && nivel < params.maxNiveles) {
-      const claveOrig = `${oArt}|${oEnv}`;
-      if (!visitadas.has(claveOrig)) {
-        const recetaOrig = _obtenerRecetaMotor_(oArt, oEnv, params.fechaReceta || params.fechaLinea, ctx);
-        if (recetaOrig) {
-          const nextVisitadas = new Set(visitadas);
-          nextVisitadas.add(claveOrig);
-          const resCascada = _resolverDesdeRecetaMotor_(
-            estado,
-            oArt,
-            oEnv,
-            restanteOrigen,
-            nivel + 1,
-            nextVisitadas,
-            Object.assign({}, params, { modoSaldarDeuda: false })
-          );
-          if (resCascada.fabricadas > 0) {
-            estado = resCascada.estado;
-            for (let k = 0; k < resCascada.movimientos.length; k++) movimientos.push(resCascada.movimientos[k]);
-            for (let k = 0; k < resCascada.recetasAplicadas.length; k++) recetasAplicadas.push(resCascada.recetasAplicadas[k]);
-            for (let k = 0; k < resCascada.confeccionado.length; k++) confeccionado.push(resCascada.confeccionado[k]);
+  // 2. Cascada si falta origen y el origen tiene envase exacto y receta vigente (máx 3 niveles, sin ciclos)
+  if (restanteOrigen > 0 && oEnv && nivel < params.maxNiveles) {
+    const claveOrig = `${oArt}|${oEnv}`;
+    if (!visitadas.has(claveOrig)) {
+      const recetaOrig = _obtenerRecetaMotor_(oArt, oEnv, params.fechaReceta || params.fechaLinea, ctx);
+      if (recetaOrig) {
+        const nextVisitadas = new Set(visitadas);
+        nextVisitadas.add(claveOrig);
+        const resCascada = _resolverDesdeRecetaMotor_(
+          estado,
+          oArt,
+          oEnv,
+          restanteOrigen,
+          nivel + 1,
+          nextVisitadas,
+          Object.assign({}, params, { modoSaldarDeuda: false })
+        );
+        if (resCascada.fabricadas > 0) {
+          estado = resCascada.estado;
+          for (let k = 0; k < resCascada.movimientos.length; k++) movimientos.push(resCascada.movimientos[k]);
+          for (let k = 0; k < resCascada.recetasAplicadas.length; k++) recetasAplicadas.push(resCascada.recetasAplicadas[k]);
+          for (let k = 0; k < resCascada.confeccionado.length; k++) confeccionado.push(resCascada.confeccionado[k]);
 
-            const dispTrasCascada = Math.max(0, Number((estado.stock && estado.stock[claveOrig]) || 0));
-            const aConsumirCascada = Math.min(restanteOrigen, dispTrasCascada);
-            consumirDeItem(oArt, oEnv, aConsumirCascada);
-          }
+          const dispTrasCascada = Math.max(0, Number((estado.stock && estado.stock[claveOrig]) || 0));
+          const aConsumirCascada = Math.min(restanteOrigen, dispTrasCascada);
+          consumirDeItem(oArt, oEnv, aConsumirCascada);
         }
       }
     }
@@ -304,6 +353,154 @@ function _consumirOrigenesConCascadaMotor_(estadoInicial, receta, destArt, destE
     confeccionado,
     consumosDetalle,
     consumidoOrigen
+  };
+}
+
+/**
+ * Consume orígenes por prioridad y FIFO (con cascada hasta `maxNiveles`, sin ciclos)
+ * cuando la receta usa un rendimiento único compartido por todos los orígenes.
+ * @private
+ */
+function _consumirOrigenesConCascadaMotor_(estadoInicial, receta, destArt, destEnv, necesariasOrigen, nivel, visitadas, params) {
+  let estado = estadoInicial;
+  const movimientos = [];
+  const movsAConfNivel = [];
+  const recetasAplicadas = [];
+  const confeccionado = [];
+  const consumosDetalle = [];
+  let restanteOrigen = necesariasOrigen;
+  let consumidoOrigen = 0;
+
+  const origenesOrdenados = (Array.isArray(receta.origenes) ? receta.origenes.slice() : [])
+    .sort((a, b) => (Number(a.prioridad || 999) - Number(b.prioridad || 999)));
+
+  for (let i = 0; i < origenesOrdenados.length; i++) {
+    if (restanteOrigen <= 0) break;
+    const resOrig = _consumirUnOrigenConCascadaMotor_(
+      estado,
+      origenesOrdenados[i],
+      destArt,
+      destEnv,
+      restanteOrigen,
+      nivel,
+      visitadas,
+      params
+    );
+    if (resOrig.consumidoOrigen <= 0) continue;
+    estado = resOrig.estado;
+    for (let k = 0; k < resOrig.movimientos.length; k++) movimientos.push(resOrig.movimientos[k]);
+    for (let k = 0; k < resOrig.movsAConfNivel.length; k++) movsAConfNivel.push(resOrig.movsAConfNivel[k]);
+    for (let k = 0; k < resOrig.recetasAplicadas.length; k++) recetasAplicadas.push(resOrig.recetasAplicadas[k]);
+    for (let k = 0; k < resOrig.confeccionado.length; k++) confeccionado.push(resOrig.confeccionado[k]);
+    for (let k = 0; k < resOrig.consumosDetalle.length; k++) {
+      const det = resOrig.consumosDetalle[k];
+      const existente = consumosDetalle.find(d => d.articulo === det.articulo && d.envase === det.envase);
+      if (existente) existente.cajas += det.cajas;
+      else consumosDetalle.push({ articulo: det.articulo, envase: det.envase, cajas: det.cajas });
+    }
+    consumidoOrigen += resOrig.consumidoOrigen;
+    restanteOrigen -= resOrig.consumidoOrigen;
+  }
+
+  return {
+    estado,
+    movimientos,
+    movsAConfNivel,
+    recetasAplicadas,
+    confeccionado,
+    consumosDetalle,
+    consumidoOrigen
+  };
+}
+
+/**
+ * Consume orígenes origen a origen aplicando el rendimiento de cada origen (T-062 Anexo 1):
+ * para cada origen, `consumidas = ceil(faltan / rendimiento_origen)` y
+ * `fabricadas = floor(consumidas * rendimiento_origen)`, reduciendo `faltan` antes de pasar al siguiente.
+ * @private
+ */
+function _consumirOrigenesPorRendimientoMotor_(estadoInicial, receta, destArt, destEnv, faltan, nivel, visitadas, params) {
+  let estado = estadoInicial;
+  const movimientos = [];
+  const movsAConfNivel = [];
+  const recetasAplicadas = [];
+  const confeccionado = [];
+  const consumosDetalle = [];
+  let faltanRestantes = faltan;
+  let consumidoOrigenTotal = 0;
+  let fabricadasTotal = 0;
+
+  const rendimientoReceta = Number(receta.rendimiento || 1) > 0 ? Number(receta.rendimiento || 1) : 1;
+  const origenesOrdenados = (Array.isArray(receta.origenes) ? receta.origenes.slice() : [])
+    .sort((a, b) => (Number(a.prioridad || 999) - Number(b.prioridad || 999)));
+
+  for (let i = 0; i < origenesOrdenados.length; i++) {
+    if (faltanRestantes <= 0) break;
+    const origSpec = origenesOrdenados[i];
+    if (!origSpec) continue;
+    const rendRaw = origSpec.rendimiento !== undefined && origSpec.rendimiento !== null && String(origSpec.rendimiento).trim() !== ''
+      ? Number(origSpec.rendimiento)
+      : rendimientoReceta;
+    const rendOrig = Number.isFinite(rendRaw) && rendRaw > 0 ? rendRaw : rendimientoReceta;
+    const necesariasOrig = _calcularNecesariasOrigenMotor_(faltanRestantes, rendOrig);
+
+    let resOrig = _consumirUnOrigenConCascadaMotor_(
+      estado,
+      origSpec,
+      destArt,
+      destEnv,
+      necesariasOrig,
+      nivel,
+      visitadas,
+      params
+    );
+    let fabOrig = _calcularFabricadasMotor_(resOrig.consumidoOrigen, rendOrig);
+    if (resOrig.consumidoOrigen <= 0 || fabOrig <= 0) continue;
+
+    // Protección cuando rendimiento_origen < 1: no gastar cajas que no alcancen para una caja entera más
+    if (rendOrig < 1) {
+      const consumoUtil = Math.min(resOrig.consumidoOrigen, _calcularNecesariasOrigenMotor_(fabOrig, rendOrig));
+      if (consumoUtil < resOrig.consumidoOrigen) {
+        resOrig = _consumirUnOrigenConCascadaMotor_(
+          estado,
+          origSpec,
+          destArt,
+          destEnv,
+          consumoUtil,
+          nivel,
+          visitadas,
+          params
+        );
+        fabOrig = _calcularFabricadasMotor_(resOrig.consumidoOrigen, rendOrig);
+        if (fabOrig <= 0) continue;
+      }
+    }
+
+    estado = resOrig.estado;
+    for (let k = 0; k < resOrig.movimientos.length; k++) movimientos.push(resOrig.movimientos[k]);
+    for (let k = 0; k < resOrig.movsAConfNivel.length; k++) movsAConfNivel.push(resOrig.movsAConfNivel[k]);
+    for (let k = 0; k < resOrig.recetasAplicadas.length; k++) recetasAplicadas.push(resOrig.recetasAplicadas[k]);
+    for (let k = 0; k < resOrig.confeccionado.length; k++) confeccionado.push(resOrig.confeccionado[k]);
+    for (let k = 0; k < resOrig.consumosDetalle.length; k++) {
+      const det = resOrig.consumosDetalle[k];
+      const existente = consumosDetalle.find(d => d.articulo === det.articulo && d.envase === det.envase && d.rendimiento === rendOrig);
+      if (existente) existente.cajas += det.cajas;
+      else consumosDetalle.push({ articulo: det.articulo, envase: det.envase, cajas: det.cajas, rendimiento: rendOrig });
+    }
+    consumidoOrigenTotal += resOrig.consumidoOrigen;
+    fabricadasTotal += fabOrig;
+    faltanRestantes = Math.max(0, faltanRestantes - fabOrig);
+  }
+
+  return {
+    estado,
+    movimientos,
+    movsAConfNivel,
+    recetasAplicadas,
+    confeccionado,
+    consumosDetalle,
+    consumidoOrigen: consumidoOrigenTotal,
+    fabricadas: fabricadasTotal
   };
 }
 
@@ -560,40 +757,62 @@ function _resolverDesdeRecetaMotor_(estadoInicial, destArt, destEnv, faltan, niv
   if (modo !== 'FIJO' && modo !== 'PREGUNTAR') return vacio;
 
   const rendimiento = Number(receta.rendimiento || 1) > 0 ? Number(receta.rendimiento || 1) : 1;
-  const necesariasOrigen = _calcularNecesariasOrigenMotor_(faltan, rendimiento);
+  const origenesLista = Array.isArray(receta.origenes) ? receta.origenes : [];
+  const tieneRendimientoPorOrigen = origenesLista.some(o => (
+    o && o.rendimiento !== undefined && o.rendimiento !== null && String(o.rendimiento).trim() !== '' && Number(o.rendimiento) > 0
+  ));
 
-  let consumoRes = _consumirOrigenesConCascadaMotor_(
-    estadoInicial,
-    receta,
-    destArt,
-    destEnv,
-    necesariasOrigen,
-    nivel,
-    visitadas,
-    params
-  );
+  let consumoRes;
+  let fabricadas;
+  if (tieneRendimientoPorOrigen) {
+    consumoRes = _consumirOrigenesPorRendimientoMotor_(
+      estadoInicial,
+      receta,
+      destArt,
+      destEnv,
+      faltan,
+      nivel,
+      visitadas,
+      params
+    );
+    fabricadas = consumoRes.fabricadas;
+    if (consumoRes.consumidoOrigen <= 0 || fabricadas <= 0) {
+      return vacio;
+    }
+  } else {
+    const necesariasOrigen = _calcularNecesariasOrigenMotor_(faltan, rendimiento);
+    consumoRes = _consumirOrigenesConCascadaMotor_(
+      estadoInicial,
+      receta,
+      destArt,
+      destEnv,
+      necesariasOrigen,
+      nivel,
+      visitadas,
+      params
+    );
+    fabricadas = _calcularFabricadasMotor_(consumoRes.consumidoOrigen, rendimiento);
+    if (consumoRes.consumidoOrigen <= 0 || fabricadas <= 0) {
+      return vacio;
+    }
 
-  let fabricadas = _calcularFabricadasMotor_(consumoRes.consumidoOrigen, rendimiento);
-  if (consumoRes.consumidoOrigen <= 0 || fabricadas <= 0) {
-    return vacio;
-  }
-
-  // Protección cuando rendimiento < 1: no gastar cajas de origen que no alcancen a producir una caja entera más
-  if (rendimiento < 1) {
-    const consumoUtil = Math.min(consumoRes.consumidoOrigen, _calcularNecesariasOrigenMotor_(fabricadas, rendimiento));
-    if (consumoUtil < consumoRes.consumidoOrigen) {
-      consumoRes = _consumirOrigenesConCascadaMotor_(
-        estadoInicial,
-        receta,
-        destArt,
-        destEnv,
-        consumoUtil,
-        nivel,
-        visitadas,
-        params
-      );
-      fabricadas = _calcularFabricadasMotor_(consumoRes.consumidoOrigen, rendimiento);
-      if (fabricadas <= 0) return vacio;
+    // Protección cuando rendimiento < 1: no gastar cajas de origen que no alcancen a producir una caja entera más
+    if (rendimiento < 1) {
+      const consumoUtil = Math.min(consumoRes.consumidoOrigen, _calcularNecesariasOrigenMotor_(fabricadas, rendimiento));
+      if (consumoUtil < consumoRes.consumidoOrigen) {
+        consumoRes = _consumirOrigenesConCascadaMotor_(
+          estadoInicial,
+          receta,
+          destArt,
+          destEnv,
+          consumoUtil,
+          nivel,
+          visitadas,
+          params
+        );
+        fabricadas = _calcularFabricadasMotor_(consumoRes.consumidoOrigen, rendimiento);
+        if (fabricadas <= 0) return vacio;
+      }
     }
   }
 

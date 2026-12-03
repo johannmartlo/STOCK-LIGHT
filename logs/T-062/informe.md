@@ -109,3 +109,26 @@ Lista completa de archivos tocados fuera de «Archivos previstos» y decisiones/
    - En `t011` prueba 8 se pasa `{ anadir: true }` al cargar el stock inicial tras la venta con deuda porque `MOVIMIENTOS` ya contiene los movimientos confirmados de dicha venta.
 8. **Archivos sin seguimiento previos en la carpeta local:**
    - En el árbol de trabajo ya existían sin seguimiento `logs/T-008/fusion.md`, `logs/T-009/fusion.md`, `logs/T-024/fusion.md`, `logs/T-054b/fusion.md`, `logs/T-056a/fusion.md`, `logs/T-056b/fusion.md`, `logs/T-056c/fusion.md` y `logs/T-060/fusion.md`; no se han tocado ni incluido en el commit.
+
+---
+
+## Corrección 1 — Anexo 1 (rendimiento por origen y origen sin envase)
+
+- **Anexo subido a `main` y rebase:**
+  - `docs/tickets/T-062-motor-autosuficiente.md` actualizado en `main` con «Anexo 1 (03/12, 13:20)» en commit `fe342d4` (`T-062: anexo 1`) y publicado en `origin/main`.
+  - Rama `ticket/T-062-motor-autosuficiente` rebasada limpiamente sobre `main` (`fe342d4`).
+- **Cambios realizados:**
+  - `src/Recetas.js`:
+    - `_parsearOrigenesReceta_` conserva el campo opcional `rendimiento` (> 0) en cada origen sin añadirlo si no venía en recetas antiguas.
+    - `validarRecetaPura_` valida `origen.rendimiento` (> 0 si se informa), deja de exigir `envase` en orígenes para modos `FIJO` y `PREGUNTAR` (manteniéndolo obligatorio en `EQUIVALENTE`), y permite dos orígenes con el mismo artículo cuando uno lleva `envase` y el otro no (`claveOrig = articulo|envase`).
+  - `src/importacion/MotorConciliacion.js`:
+    - Añadido `_consumirUnOrigenConCascadaMotor_` para centralizar el consumo de un origen: si `envase` viene vacío, recorre las capas activas de todos los envases del artículo ordenadas por `fecha_capa` más antigua (FIFO real entre envases, agrupando tramos contiguos del mismo envase).
+    - Añadido `_consumirOrigenesPorRendimientoMotor_` cuando algún origen define `rendimiento`: calcula origen a origen `consumidas = ceil(faltan / rendimiento_origen)` y `fabricadas = floor(consumidas * rendimiento_origen)`, reduciendo `faltan` tras cada origen, con protección de no desperdicio cuando `rendimiento_origen < 1`, dejando las cajas sobrantes en stock del destino tanto en ventas como en `saldarDeudas_`.
+    - Cuando ningún origen define `rendimiento` (recetas antiguas), se mantiene intacta la ruta agrupada `_consumirOrigenesConCascadaMotor_` para garantizar compatibilidad exacta.
+- **Pruebas nuevas en `test/t062_motor_autosuficiente.test.js`:**
+  - **Prueba 15:** receta con dos orígenes de rendimiento distinto (`1` y `0,78`) + validación de `origen.rendimiento`, verificación de sobrante en stock del destino (`1` y `2`), y verificación en `saldarDeudas_`.
+  - **Prueba 16:** origen sin envase con stock en dos envases y fechas intercaladas (`01/12` cartón, `02/12` madera, `03/12` cartón) → consume primero la partida más antigua sea del envase que sea; validación en `validarRecetaPura_` (`FIJO`/`PREGUNTAR` sin envase, `EQUIVALENTE` exige envase, mismo artículo con y sin envase válidos).
+  - **Prueba 17:** receta antigua sin `rendimiento` por origen (`rendimiento: 1,2` compartido en dos orígenes) se comporta exactamente igual que antes.
+  - **Prueba 14 (30 semillas):** ampliada con una receta de dos rendimientos distintos (`1` y `0,78`) y una receta con origen sin envase alimentado desde dos envases distintos (`CAJA M1` y `CAJA M2`), pasando las 6 invariantes en las 30 semillas (todo de una vez, lote troceado/barajado y ventas antes que recepciones).
+- **Resultado global:** `node test/run_all.js` → **70 suites, 701 pruebas superadas, 0 fallos** (`logs/T-062/tests.txt` actualizado).
+

@@ -1114,6 +1114,31 @@ runTest('14. Invariantes (30 semillas aleatorias): consistencia, stock >= 0, FIF
         rendimiento: 1,
         desde: '2026-12-01'
       }, 'Admin');
+
+      // Anexo 1: receta con dos rendimientos distintos (1 y 0,78)
+      env.recetas.guardar({
+        destino_articulo: 'TOMATE DOS REND',
+        destino_envase: 'CAJA DR',
+        modo: 'FIJO',
+        origenes: [
+          { articulo: 'TOMATE GRANEL DR', envase: 'CAJA G', prioridad: 1, rendimiento: 1 },
+          { articulo: 'TOMATE SABOR DR', envase: 'CAJA S', prioridad: 2, rendimiento: 0.78 }
+        ],
+        rendimiento: 1,
+        desde: '2026-12-01'
+      }, 'Admin');
+
+      // Anexo 1: receta con origen sin envase (cualquier envase de TOMATE MULTIENV, partida más antigua)
+      env.recetas.guardar({
+        destino_articulo: 'TOMATE SIN ENV',
+        destino_envase: 'CAJA SE',
+        modo: 'PREGUNTAR',
+        origenes: [
+          { articulo: 'TOMATE MULTIENV', envase: '', prioridad: 1 }
+        ],
+        rendimiento: 1,
+        desde: '2026-12-01'
+      }, 'Admin');
     }
 
     // Generar compras y ventas aleatorias (incluyendo artículos con y sin receta, y deudas)
@@ -1145,13 +1170,49 @@ runTest('14. Invariantes (30 semillas aleatorias): consistencia, stock >= 0, FIF
       }
     }
 
+    // Entradas para Anexo 1 (dos rendimientos + origen sin envase con 2 envases en fechas distintas)
+    numC++;
+    comprasDocs.push(filaRecepcion({
+      numero: String(numC),
+      fecha: '01/12/2026',
+      articulo: 'TOMATE GRANEL DR',
+      envase: 'CAJA G',
+      cajas: randInt(rng, 4, 15)
+    }));
+    numC++;
+    comprasDocs.push(filaRecepcion({
+      numero: String(numC),
+      fecha: '02/12/2026',
+      articulo: 'TOMATE SABOR DR',
+      envase: 'CAJA S',
+      cajas: randInt(rng, 10, 35)
+    }));
+    numC++;
+    comprasDocs.push(filaRecepcion({
+      numero: String(numC),
+      fecha: '01/12/2026',
+      articulo: 'TOMATE MULTIENV',
+      envase: 'CAJA M1',
+      cajas: randInt(rng, 5, 18)
+    }));
+    numC++;
+    comprasDocs.push(filaRecepcion({
+      numero: String(numC),
+      fecha: '02/12/2026',
+      articulo: 'TOMATE MULTIENV',
+      envase: 'CAJA M2',
+      cajas: randInt(rng, 5, 18)
+    }));
+
     const articulosVenta = [
       { articulo: 'TOMATE PACK FIJO', envase: 'CAJA P' },
       { articulo: 'TOMATE PACK PREG', envase: 'CAJA P' },
       { articulo: 'TOMATE EQUIV', envase: 'CAJA EQ' },
       { articulo: 'TOMATE CASC A', envase: 'CAJA A' },
       { articulo: 'TOMATE DIRECTO', envase: 'CAJA D' },
-      { articulo: 'TOMATE SOLO DEUDA', envase: 'CAJA Z' }
+      { articulo: 'TOMATE SOLO DEUDA', envase: 'CAJA Z' },
+      { articulo: 'TOMATE DOS REND', envase: 'CAJA DR' },
+      { articulo: 'TOMATE SIN ENV', envase: 'CAJA SE' }
     ];
 
     let totalCajasVentaCsv = 0;
@@ -1163,7 +1224,7 @@ runTest('14. Invariantes (30 semillas aleatorias): consistencia, stock >= 0, FIF
         totalCajasVentaCsv += cajas;
         ventasDocs.push(filaVenta({
           numero: String(numV),
-          fecha: `0${randInt(rng, 2, 5)}/12/2026`,
+          fecha: `0${2 + i}/12/2026`,
           articulo: item.articulo,
           envase: item.envase,
           cajas
@@ -1186,14 +1247,24 @@ runTest('14. Invariantes (30 semillas aleatorias): consistencia, stock >= 0, FIF
     const sumSalidasTodo = movsSalidaTodo.reduce((s, m) => s + Number(m.cajas || 0), 0);
     assert.strictEqual(sumSalidasTodo, totalCajasVentaCsv, `Semilla ${seed} todo: salidas ${sumSalidasTodo} != CSV ${totalCajasVentaCsv}`);
 
-    // 2A) Importar POR TROZOS Y REORDENADO en lote (1 doc por CSV, ventas y recepciones barajados)
+    // 2A) Importar POR TROZOS Y REORDENADO en lote (1 doc por CSV, recepciones barajadas y entrelazadas con ventas)
     const envLoteTrozos = crearEntorno();
     configurarRecetas(envLoteTrozos);
-    const piezasBarajadas = comprasDocs.map(f => crearCsv(HEADER_RECEPCIONES, [f]))
-      .concat(ventasDocs.map(f => crearCsv(HEADER_VENTAS, [f])));
-    for (let i = piezasBarajadas.length - 1; i > 0; i--) {
+    const comprasPiezasLote = comprasDocs.map(f => crearCsv(HEADER_RECEPCIONES, [f]));
+    const ventasPiezasLote = ventasDocs.map(f => crearCsv(HEADER_VENTAS, [f]));
+    for (let i = comprasPiezasLote.length - 1; i > 0; i--) {
       const j = randInt(rng, 0, i);
-      [piezasBarajadas[i], piezasBarajadas[j]] = [piezasBarajadas[j], piezasBarajadas[i]];
+      [comprasPiezasLote[i], comprasPiezasLote[j]] = [comprasPiezasLote[j], comprasPiezasLote[i]];
+    }
+    const piezasBarajadas = [];
+    let idxC = 0;
+    let idxV = 0;
+    while (idxC < comprasPiezasLote.length || idxV < ventasPiezasLote.length) {
+      if (idxV < ventasPiezasLote.length && (idxC >= comprasPiezasLote.length || rng() < 0.5)) {
+        piezasBarajadas.push(ventasPiezasLote[idxV++]);
+      } else {
+        piezasBarajadas.push(comprasPiezasLote[idxC++]);
+      }
     }
     const prevLoteTrozos = envLoteTrozos.lote.previsualizar(piezasBarajadas);
     const confLoteTrozos = envLoteTrozos.lote.confirmar(piezasBarajadas, prevLoteTrozos.hash_lote, 'Ana');
@@ -1246,6 +1317,219 @@ runTest('14. Invariantes (30 semillas aleatorias): consistencia, stock >= 0, FIF
       `Semilla ${seed}: deudas abiertas distintas entre todo de una vez y ventas-antes-que-entradas por trozos`
     );
   }
+});
+
+// ---------------------------------------------------------------------------
+// 15. Anexo 1 (prueba 1): Receta con dos orígenes de rendimiento distinto (1 y 0,78) + sobrante en destino
+// ---------------------------------------------------------------------------
+runTest('15. Anexo 1: receta con dos orígenes de rendimiento distinto (1 y 0,78) consume en orden con su rendimiento y deja sobrante en destino', () => {
+  // Validación en validarRecetaPura_
+  const valOk = validarRecetaPura_({
+    destino_articulo: 'TOMATE ROSA 500',
+    destino_envase: 'EPS 106',
+    modo: 'FIJO',
+    rendimiento: 1,
+    origenes: [
+      { articulo: 'TOMATE ROSA GRANEL', envase: 'CAJA G', prioridad: 1, rendimiento: 1 },
+      { articulo: 'TOMATE ROSA SABOR', envase: 'CAJA S', prioridad: 2, rendimiento: 0.78 }
+    ],
+    desde: '2026-12-01'
+  }, [], '2026-12-01');
+  assert.strictEqual(valOk.origenes[0].rendimiento, 1);
+  assert.strictEqual(valOk.origenes[1].rendimiento, 0.78);
+
+  assert.throws(() => validarRecetaPura_({
+    destino_articulo: 'TOMATE ROSA 500',
+    destino_envase: 'EPS 106',
+    modo: 'FIJO',
+    rendimiento: 1,
+    origenes: [{ articulo: 'TOMATE ROSA SABOR', envase: 'CAJA S', prioridad: 1, rendimiento: 0 }],
+    desde: '2026-12-01'
+  }, [], '2026-12-01'), /rendimiento del origen/i);
+
+  // Caso A: prio 1 (rend 1, stock 10) + prio 2 (rend 0,78, stock 50), venta de 20
+  // -> 10 de prio 1 (fabrica 10), faltan 10 -> ceil(10/0.78)=13 de prio 2 (floor(13*0.78)=10), total 20
+  const env = crearEntorno();
+  entradaFicticia(env, { codigo_articulo: 'TOMATE ROSA GRANEL', codigo_envase: 'CAJA G', cajas: 10, fecha: '2026-12-01' }, 'Ana');
+  entradaFicticia(env, { codigo_articulo: 'TOMATE ROSA SABOR', codigo_envase: 'CAJA S', cajas: 50, fecha: '2026-12-01' }, 'Ana');
+  env.recetas.guardar({
+    destino_articulo: 'TOMATE ROSA 500',
+    destino_envase: 'EPS 106',
+    modo: 'FIJO',
+    rendimiento: 1,
+    origenes: [
+      { articulo: 'TOMATE ROSA GRANEL', envase: 'CAJA G', prioridad: 1, rendimiento: 1 },
+      { articulo: 'TOMATE ROSA SABOR', envase: 'CAJA S', prioridad: 2, rendimiento: 0.78 }
+    ],
+    desde: '2026-12-01'
+  }, 'Admin');
+
+  const csvA = crearCsv(HEADER_VENTAS, [
+    filaVenta({ numero: '1501', articulo: 'TOMATE ROSA 500', envase: 'EPS 106', cajas: 20 })
+  ]);
+  const confA = env.imp.confirmar(csvA, env.imp.previsualizar(csvA).hash, 'Ana');
+  assert.strictEqual(confA.success, true);
+  assert.strictEqual(confA.cajas_con_deuda, 0);
+  assert.strictEqual(stockDe(env.repo, 'TOMATE ROSA GRANEL', 'CAJA G'), 0);
+  assert.strictEqual(stockDe(env.repo, 'TOMATE ROSA SABOR', 'CAJA S'), 37);
+  assert.strictEqual(stockDe(env.repo, 'TOMATE ROSA 500', 'EPS 106'), 0);
+  verificarInvariantesEstado(env, 'A15-A');
+
+  // Caso B: sobrante por redondeo en destino con dos orígenes de rendimiento distinto (1 y 2)
+  // prio 1 (rend 1, stock 5) + prio 2 (rend 2, stock 20), venta de 10
+  // -> 5 de prio 1 (fabrica 5), faltan 5 -> ceil(5/2)=3 de prio 2 (fabrica 6) -> total 11, sobra 1 en destino
+  const envSobra = crearEntorno();
+  entradaFicticia(envSobra, { codigo_articulo: 'TOMATE ORIG 1', codigo_envase: 'CAJA G', cajas: 5, fecha: '2026-12-01' }, 'Ana');
+  entradaFicticia(envSobra, { codigo_articulo: 'TOMATE ORIG 2', codigo_envase: 'CAJA G', cajas: 20, fecha: '2026-12-01' }, 'Ana');
+  envSobra.recetas.guardar({
+    destino_articulo: 'TOMATE DEST SOBRA',
+    destino_envase: 'EPS 106',
+    modo: 'FIJO',
+    rendimiento: 1,
+    origenes: [
+      { articulo: 'TOMATE ORIG 1', envase: 'CAJA G', prioridad: 1, rendimiento: 1 },
+      { articulo: 'TOMATE ORIG 2', envase: 'CAJA G', prioridad: 2, rendimiento: 2 }
+    ],
+    desde: '2026-12-01'
+  }, 'Admin');
+  const csvB = crearCsv(HEADER_VENTAS, [
+    filaVenta({ numero: '1502', articulo: 'TOMATE DEST SOBRA', envase: 'EPS 106', cajas: 10 })
+  ]);
+  envSobra.imp.confirmar(csvB, envSobra.imp.previsualizar(csvB).hash, 'Ana');
+  assert.strictEqual(stockDe(envSobra.repo, 'TOMATE ORIG 1', 'CAJA G'), 0);
+  assert.strictEqual(stockDe(envSobra.repo, 'TOMATE ORIG 2', 'CAJA G'), 17);
+  assert.strictEqual(stockDe(envSobra.repo, 'TOMATE DEST SOBRA', 'EPS 106'), 1, 'La caja sobrante debe quedar en stock del destino');
+  verificarInvariantesEstado(envSobra, 'A15-B');
+
+  // Caso C: saldarDeudas_ también usa rendimiento por origen (1 y 0,78)
+  const envDeuda = crearEntorno();
+  envDeuda.recetas.guardar({
+    destino_articulo: 'TOMATE ROSA 500',
+    destino_envase: 'EPS 106',
+    modo: 'FIJO',
+    rendimiento: 1,
+    origenes: [
+      { articulo: 'TOMATE ROSA GRANEL', envase: 'CAJA G', prioridad: 1, rendimiento: 1 },
+      { articulo: 'TOMATE ROSA SABOR', envase: 'CAJA S', prioridad: 2, rendimiento: 0.78 }
+    ],
+    desde: '2026-12-01'
+  }, 'Admin');
+  envDeuda.imp.confirmar(csvA, envDeuda.imp.previsualizar(csvA).hash, 'Ana');
+  assert.strictEqual(envDeuda.recetas.listarDeudas({ abiertas: true })[0].cajas, 20);
+  const csvRec = crearCsv(HEADER_RECEPCIONES, [
+    filaRecepcion({ numero: '1510', fecha: '03/12/2026', articulo: 'TOMATE ROSA GRANEL', envase: 'CAJA G', cajas: 10 }),
+    filaRecepcion({ numero: '1511', fecha: '03/12/2026', articulo: 'TOMATE ROSA SABOR', envase: 'CAJA S', cajas: 20 })
+  ]);
+  const confRec = envDeuda.imp.confirmar(csvRec, envDeuda.imp.previsualizar(csvRec).hash, 'Ana');
+  assert.strictEqual(confRec.deudas_saldadas, 1);
+  assert.strictEqual(stockDe(envDeuda.repo, 'TOMATE ROSA GRANEL', 'CAJA G'), 0);
+  assert.strictEqual(stockDe(envDeuda.repo, 'TOMATE ROSA SABOR', 'CAJA S'), 7);
+  verificarInvariantesEstado(envDeuda, 'A15-C');
+});
+
+// ---------------------------------------------------------------------------
+// 16. Anexo 1 (prueba 2): Origen sin envase consume primero la partida más antigua, sea del envase que sea
+// ---------------------------------------------------------------------------
+runTest('16. Anexo 1: origen sin envase con stock en dos envases consume la partida más antigua sea del envase que sea', () => {
+  // Validaciones de validarRecetaPura_: sin envase permitido en FIJO y PREGUNTAR, rechazado en EQUIVALENTE;
+  // dos orígenes con el mismo artículo (uno sin envase y otro con envase) son válidos.
+  const valMix = validarRecetaPura_({
+    destino_articulo: 'TOMATE ROSA 500',
+    destino_envase: 'EPS 106',
+    modo: 'PREGUNTAR',
+    rendimiento: 1,
+    origenes: [
+      { articulo: 'TOMATE ROSA SABOR', envase: 'CAJA MADERA', prioridad: 1, rendimiento: 0.8 },
+      { articulo: 'TOMATE ROSA SABOR', envase: '', prioridad: 2, rendimiento: 0.78 }
+    ],
+    desde: '2026-12-01'
+  }, [], '2026-12-01');
+  assert.strictEqual(valMix.origenes.length, 2);
+  assert.strictEqual(valMix.origenes[0].envase, 'CAJA MADERA');
+  assert.strictEqual(valMix.origenes[1].envase, '');
+
+  assert.throws(() => validarRecetaPura_({
+    destino_articulo: 'TOMATE EQ',
+    destino_envase: 'CAJA X',
+    modo: 'EQUIVALENTE',
+    rendimiento: 1,
+    origenes: [{ articulo: 'TOMATE EQ', envase: '', prioridad: 1 }],
+    desde: '2026-12-01'
+  }, [], '2026-12-01'), /EQUIVALENTE/i);
+
+  // Stock en dos envases con fechas intercaladas:
+  // 01/12 CAJA CARTON (8) -> 02/12 CAJA MADERA (10) -> 03/12 CAJA CARTON (12)
+  const env = crearEntorno();
+  entradaFicticia(env, { codigo_articulo: 'TOMATE SABOR G', codigo_envase: 'CAJA CARTON', cajas: 8, fecha: '2026-12-01' }, 'Ana');
+  entradaFicticia(env, { codigo_articulo: 'TOMATE SABOR G', codigo_envase: 'CAJA MADERA', cajas: 10, fecha: '2026-12-02' }, 'Ana');
+  entradaFicticia(env, { codigo_articulo: 'TOMATE SABOR G', codigo_envase: 'CAJA CARTON', cajas: 12, fecha: '2026-12-03' }, 'Ana');
+
+  env.recetas.guardar({
+    destino_articulo: 'TOMATE ROSA 500',
+    destino_envase: 'EPS 106',
+    modo: 'FIJO',
+    rendimiento: 1,
+    origenes: [{ articulo: 'TOMATE SABOR G', envase: '', prioridad: 1 }],
+    desde: '2026-12-01'
+  }, 'Admin');
+
+  const csv = crearCsv(HEADER_VENTAS, [
+    filaVenta({ numero: '1601', articulo: 'TOMATE ROSA 500', envase: 'EPS 106', cajas: 15 })
+  ]);
+  const conf = env.imp.confirmar(csv, env.imp.previsualizar(csv).hash, 'Ana');
+  assert.strictEqual(conf.success, true);
+  assert.strictEqual(conf.cajas_con_deuda, 0);
+
+  // Debe consumir primero los 8 de CAJA CARTON (01/12) y luego 7 de CAJA MADERA (02/12),
+  // sin tocar los 12 de CAJA CARTON del 03/12.
+  assert.strictEqual(stockDe(env.repo, 'TOMATE SABOR G', 'CAJA CARTON'), 12);
+  assert.strictEqual(stockDe(env.repo, 'TOMATE SABOR G', 'CAJA MADERA'), 3);
+  assert.strictEqual(stockDe(env.repo, 'TOMATE ROSA 500', 'EPS 106'), 0);
+
+  const capas = env.repo.getCapasFifo().filter(c => c.codigo_articulo === 'TOMATE SABOR G');
+  const capa01 = capas.find(c => c.fecha_capa === '2026-12-01');
+  const capa02 = capas.find(c => c.fecha_capa === '2026-12-02');
+  const capa03 = capas.find(c => c.fecha_capa === '2026-12-03');
+  assert.strictEqual(Number(capa01.cajas_restantes), 0);
+  assert.strictEqual(Number(capa02.cajas_restantes), 3);
+  assert.strictEqual(Number(capa03.cajas_restantes), 12);
+  verificarInvariantesEstado(env, 'A16');
+});
+
+// ---------------------------------------------------------------------------
+// 17. Anexo 1 (prueba 3): Receta antigua sin rendimiento por origen se comporta exactamente igual que antes
+// ---------------------------------------------------------------------------
+runTest('17. Anexo 1: receta antigua sin rendimiento por origen se comporta exactamente igual que antes', () => {
+  const env = crearEntorno();
+  entradaFicticia(env, { codigo_articulo: 'TOMATE ANT 1', codigo_envase: 'CAJA G', cajas: 2, fecha: '2026-12-01' }, 'Ana');
+  entradaFicticia(env, { codigo_articulo: 'TOMATE ANT 2', codigo_envase: 'CAJA G', cajas: 3, fecha: '2026-12-01' }, 'Ana');
+
+  const rec = env.recetas.guardar({
+    destino_articulo: 'TOMATE DEST ANT',
+    destino_envase: 'CAJA D',
+    modo: 'FIJO',
+    rendimiento: 1.2,
+    origenes: [
+      { articulo: 'TOMATE ANT 1', envase: 'CAJA G', prioridad: 1 },
+      { articulo: 'TOMATE ANT 2', envase: 'CAJA G', prioridad: 2 }
+    ],
+    desde: '2026-12-01'
+  }, 'Admin');
+  // Los orígenes guardados no añaden campo rendimiento si no se proporcionó
+  assert.strictEqual(rec.origenes[0].rendimiento, undefined);
+  assert.strictEqual(rec.origenes[1].rendimiento, undefined);
+
+  // Venta de 6 con rend 1.2: ceil(6/1.2)=5 cajas totales de origen (2 de ANT 1 + 3 de ANT 2) -> floor(5*1.2)=6 fabricadas
+  const csv = crearCsv(HEADER_VENTAS, [
+    filaVenta({ numero: '1701', articulo: 'TOMATE DEST ANT', envase: 'CAJA D', cajas: 6 })
+  ]);
+  const conf = env.imp.confirmar(csv, env.imp.previsualizar(csv).hash, 'Ana');
+  assert.strictEqual(conf.success, true);
+  assert.strictEqual(conf.cajas_con_deuda, 0);
+  assert.strictEqual(stockDe(env.repo, 'TOMATE ANT 1', 'CAJA G'), 0);
+  assert.strictEqual(stockDe(env.repo, 'TOMATE ANT 2', 'CAJA G'), 0);
+  assert.strictEqual(stockDe(env.repo, 'TOMATE DEST ANT', 'CAJA D'), 0);
+  verificarInvariantesEstado(env, 'A17');
 });
 
 console.log('\n================================================================');
