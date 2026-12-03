@@ -581,22 +581,23 @@ runTest('7. Cierre: paso 3 PENDIENTE con confecciones pendientes y HECHO tras re
     nota: ''
   }]);
 
+  // T-063: el cierre pasa a 3 pasos y `resumen` no se bloquea por confecciones pendientes/deudas
+  const pendLista = env.recetasService.listarConfeccionesPendientes('2026-12-02');
+  assert.strictEqual(pendLista.length, 1);
+
   const cierreAntes = env.cierreService.obtenerCierre('2026-12-02');
-  assert.strictEqual(cierreAntes.pasos[2].clave, 'cambios');
-  assert.strictEqual(cierreAntes.pasos[2].estado, 'PENDIENTE');
-  assert.strictEqual(cierreAntes.pasos[2].confecciones_pendientes.length, 1);
+  assert.strictEqual(cierreAntes.pasos[1].clave, 'resumen');
+  assert.strictEqual(cierreAntes.pasos[1].estado, 'PENDIENTE');
 
-  assert.throws(() => env.cierreService.marcarPaso('2026-12-02', 'cambios', 'HECHO', 'Ana'), /confecciones pendientes/i);
-
-  // Resolver la pendiente y marcar paso 3 como hecho
-  const pendId = cierreAntes.pasos[2].confecciones_pendientes[0].id;
+  // Resolver la pendiente y marcar paso 2 (resumen) como hecho
+  const pendId = pendLista[0].id;
   const res = env.recetasService.resolverConfeccion(pendId, [{ articulo: 'TOMATE FICTICIO GRANEL', envase: 'CAJA G', cajas: 20 }], 'Ana');
   assert.strictEqual(res.success, true);
 
-  env.cierreService.marcarPaso('2026-12-02', 'cambios', 'HECHO', 'Ana');
+  env.cierreService.marcarPaso('2026-12-02', 'resumen', 'HECHO', 'Ana');
   const cierreDespues = env.cierreService.obtenerCierre('2026-12-02');
-  assert.strictEqual(cierreDespues.pasos[2].estado, 'HECHO');
-  assert.strictEqual(cierreDespues.pasos[2].confecciones_pendientes.length, 0);
+  assert.strictEqual(cierreDespues.pasos[1].estado, 'HECHO');
+  assert.strictEqual(env.recetasService.listarConfeccionesPendientes('2026-12-02').length, 0);
 });
 
 // ---------------------------------------------------------------------------
@@ -986,22 +987,20 @@ runTest('12. Arreglos F: sin replaceTable en corregirFecha/cambiarDiaCarga, dia_
   assert.strictEqual(htmlPrev.includes('albarán nuevo'), false, 'No debe salir en albaranes nuevos');
   assert.strictEqual(htmlPrev.includes('sin stock'), false, 'No debe salir en sin stock');
 
-  // F5: Plurales del cierre (1 albarán vs 2 albaranes)
+  // F5: Plurales del cierre (1 albarán vs 2 albaranes en paso 1 importar -> ventas)
   const cierre01 = env.cierreService.obtenerCierre('2026-12-01');
-  assert.match(cierre01.pasos[1].detalle, /1 albarán del 01\/12 importado el/);
+  assert.match(cierre01.pasos[0].ventas.detalle, /1 albarán del 01\/12 importado el/);
   const csvVen2 = csvVentas([{ serie: 'AVT99', numero: 602, fecha: '01/12/2026', articulo: 'TOMATE FICTICIO G', envase: 'CAJA G', cajas: 5 }]);
   const prevV2 = env.impService.previsualizar(csvVen2);
   env.impService.confirmar(csvVen2, prevV2.hash, 'Ana');
   const cierre01Dos = env.cierreService.obtenerCierre('2026-12-01');
-  assert.match(cierre01Dos.pasos[1].detalle, /2 albaranes del 01\/12 importados el/);
+  assert.match(cierre01Dos.pasos[0].ventas.detalle, /2 albaranes del 01\/12 importados el/);
 
   // F6: Domingo sin actividad (2026-11-29 es domingo) -> SALTADO «Sin actividad ese día» y cuenta como resuelto
   const cierreDom = env.cierreService.obtenerCierre('2026-11-29');
   assert.strictEqual(cierreDom.pasos[0].estado, 'SALTADO');
   assert.strictEqual(cierreDom.pasos[0].detalle, 'Sin actividad ese día');
-  assert.strictEqual(cierreDom.pasos[1].estado, 'SALTADO');
-  assert.strictEqual(cierreDom.pasos[1].detalle, 'Sin actividad ese día');
-  assert.ok(cierreDom.hechos >= 2, 'Los pasos sin actividad deben contar como resueltos en hechos');
+  assert.ok(cierreDom.hechos >= 1, 'El paso sin actividad debe contar como resuelto en hechos');
 });
 
 // ---------------------------------------------------------------------------

@@ -161,24 +161,25 @@ runTest('0. CIERRE_DIA está en el esquema y se crea al aprovisionar; USUARIOS s
 });
 
 // ---------------------------------------------------------------------------
-// 1. Día vacío
+// 1. Día vacío (T-063: cierre de 3 pasos: importar, resumen, parte)
 // ---------------------------------------------------------------------------
-runTest('1. Día vacío → 0 de 6, siguiente 1 y todos los pasos pendientes', () => {
+runTest('1. Día vacío → 0 de 3, siguiente 1 y todos los pasos pendientes', () => {
   const env = crearEntorno();
   const cierre = crearCierre(env).obtenerCierre(FECHA);
   assert.strictEqual(cierre.fecha, FECHA);
   assert.strictEqual(cierre.hechos, 0);
   assert.strictEqual(cierre.siguiente, 1);
-  assert.strictEqual(cierre.pasos.length, 6);
-  assert.deepStrictEqual(cierre.pasos.map(paso => paso.estado), Array(6).fill('PENDIENTE'));
+  assert.strictEqual(cierre.pasos.length, 3);
+  assert.deepStrictEqual(cierre.pasos.map(p => p.clave), ['importar', 'resumen', 'parte']);
+  assert.deepStrictEqual(cierre.pasos.map(paso => paso.estado), Array(3).fill('PENDIENTE'));
   assert.deepStrictEqual(cierre.tareas_dia.destrios, { apuntes: 0, cajas: 0, ultima_hora: '' });
   assert.deepStrictEqual(cierre.tareas_dia.cambios, { apuntes: 0, cajas: 0, ultima_hora: '' });
 });
 
 // ---------------------------------------------------------------------------
-// 2. Importaciones y «Hoy no hubo entradas»
+// 2. Importaciones: paso 1 hecho solo con recepciones y ventas del día (T-063)
 // ---------------------------------------------------------------------------
-runTest('2. Recepciones de hoy confirmadas → HECHO; «Hoy no hubo entradas» → SALTADO', () => {
+runTest('2. Recepciones solas → PENDIENTE; recepciones y ventas confirmadas → HECHO', () => {
   const env = crearEntorno();
   env.repo.appendImportaciones([{
     id_importacion: 'IMP-1',
@@ -191,96 +192,69 @@ runTest('2. Recepciones de hoy confirmadas → HECHO; «Hoy no hubo entradas» �
     documentos_pendientes: 0,
     documentos_modificados: 0
   }]);
-  const conImportacion = crearCierre(env).obtenerCierre(FECHA);
-  assert.strictEqual(conImportacion.pasos[0].estado, 'HECHO');
-  assert.strictEqual(conImportacion.pasos[0].usuario, 'Ana');
-  assert.ok(conImportacion.pasos[0].detalle.includes('2 documentos'));
-  assert.strictEqual(conImportacion.pasos[1].estado, 'PENDIENTE');
+  const soloRec = crearCierre(env).obtenerCierre(FECHA);
+  assert.strictEqual(soloRec.pasos[0].estado, 'PENDIENTE');
+  assert.strictEqual(soloRec.pasos[0].recepciones.estado, 'HECHO');
+  assert.strictEqual(soloRec.pasos[0].ventas.estado, 'PENDIENTE');
 
-  const env2 = crearEntorno();
-  const servicio = crearCierre(env2);
-  servicio.marcarPaso(FECHA, 'recepciones', 'SALTADO', 'Ana');
-  const sinEntradas = servicio.obtenerCierre(FECHA);
-  assert.strictEqual(sinEntradas.pasos[0].estado, 'SALTADO');
-  assert.strictEqual(sinEntradas.pasos[0].detalle, 'Hoy no hubo entradas');
-  assert.strictEqual(sinEntradas.siguiente, 2);
+  env.repo.appendImportaciones([{
+    id_importacion: 'IMP-2',
+    fecha_hora: '2026-11-27T18:10:00.000Z',
+    usuario: 'Ana',
+    tipo_csv: 'VENTAS',
+    estado: 'CONFIRMADA',
+    documentos_nuevos: 3,
+    documentos_saltados: 0,
+    documentos_pendientes: 0,
+    documentos_modificados: 0
+  }]);
+  const conAmbos = crearCierre(env).obtenerCierre(FECHA);
+  assert.strictEqual(conAmbos.pasos[0].estado, 'HECHO');
+  assert.strictEqual(conAmbos.pasos[0].usuario, 'Ana');
+  assert.strictEqual(conAmbos.siguiente, 2);
 });
 
 // ---------------------------------------------------------------------------
-// 3. Pendientes: abierto, resuelto y nuevo
+// 3. Paso 2 (resumen): se marca «Revisado» sin bloquear por pendientes ni deudas
 // ---------------------------------------------------------------------------
-runTest('3. Pendiente abierto → PENDIENTE; resuelto → HECHO; si entra otro → PENDIENTE', () => {
+runTest('3. Paso 2 resumen: PENDIENTE sin marca; HECHO tras marcarPaso(resumen, HECHO)', () => {
   const env = crearEntorno();
   env.repo.appendPendientes([filaPendiente({ id_pendiente: 'P-1', estado: 'PENDIENTE' })]);
   const servicio = crearCierre(env);
-  assert.strictEqual(servicio.obtenerCierre(FECHA).pasos[3].estado, 'PENDIENTE');
+  assert.strictEqual(servicio.obtenerCierre(FECHA).pasos[1].estado, 'PENDIENTE');
 
-  env.repo.savePendientes([filaPendiente({ id_pendiente: 'P-1', estado: 'RESUELTA', fecha_resolucion: '2026-11-27T18:30:00.000Z' })]);
-  assert.strictEqual(servicio.obtenerCierre(FECHA).pasos[3].estado, 'HECHO');
-
-  env.repo.appendPendientes([filaPendiente({ id_pendiente: 'P-2', estado: 'PENDIENTE', numero: '886' })]);
-  assert.strictEqual(servicio.obtenerCierre(FECHA).pasos[3].estado, 'PENDIENTE');
+  servicio.marcarPaso(FECHA, 'resumen', 'HECHO', 'Ana');
+  const despues = servicio.obtenerCierre(FECHA);
+  assert.strictEqual(despues.pasos[1].estado, 'HECHO');
+  assert.strictEqual(despues.pasos[1].detalle, 'Revisado');
 });
 
 // ---------------------------------------------------------------------------
-// 4. Cuadre de todas las familias
+// 4. Compatibilidad con cierres antiguos de 6 pasos con parte enviado (T-063)
 // ---------------------------------------------------------------------------
-runTest('4. Cuadre de todas las familias hoy → HECHO; falta una → PENDIENTE', () => {
+runTest('4. Cierre antiguo con parte enviado se lee sin error y cuenta como cerrado', () => {
   const env = crearEntorno();
-  configurarFamilias(env.repo);
-  crearEntrada(env, 'TOMATE FICTICIO SOLAR I G', 10, '1');
-  crearEntrada(env, 'TOMATE FICTICIO LUNAR I G', 5, '2');
-  const cuadre = crearCuadre(env).obtenerCuadre();
-  assert.deepStrictEqual(cuadre.familias.map(familia => familia.familia), ['SOLAR', 'LUNAR']);
-
-  for (const familia of cuadre.familias) {
-    env.repo.appendCuadre({
-      id_cuadre: 'CUADRE-TEST',
-      familia: familia.familia,
-      fecha_hora: '2026-11-27T20:00:00.000Z',
-      usuario: 'Ana',
-      lineas_contadas: familia.articulos.length,
-      lineas_con_diferencia: 0,
-      cajas_diferencia: 0,
-      ids_ajustes: ''
-    });
-  }
-  const completo = crearCierre(env).obtenerCierre(FECHA);
-  assert.strictEqual(completo.pasos[4].estado, 'HECHO');
-  assert.ok(completo.pasos[4].detalle.includes('2 familias'));
-
-  const env2 = crearEntorno();
-  configurarFamilias(env2.repo);
-  crearEntrada(env2, 'TOMATE FICTICIO SOLAR I G', 10, '3');
-  crearEntrada(env2, 'TOMATE FICTICIO LUNAR I G', 5, '4');
-  env2.repo.appendCuadre({
-    id_cuadre: 'CUADRE-TEST-2',
-    familia: 'SOLAR',
-    fecha_hora: '2026-11-27T20:00:00.000Z',
-    usuario: 'Ana',
-    lineas_contadas: 1,
-    lineas_con_diferencia: 0,
-    cajas_diferencia: 0,
-    ids_ajustes: ''
-  });
-  const faltaUna = crearCierre(env2).obtenerCierre(FECHA);
-  assert.strictEqual(faltaUna.pasos[4].estado, 'PENDIENTE');
-  assert.ok(faltaUna.pasos[4].detalle.includes('LUNAR'));
+  env.repo.appendCierreDia({ fecha: '2026-11-25', paso: 'cambios', estado: 'HECHO', usuario: 'Ana', hora: '20:00', nota: '' });
+  env.repo.appendCierreDia({ fecha: '2026-11-25', paso: 'parte', estado: 'HECHO', usuario: 'Ana', hora: '21:30', nota: '' });
+  const antiguo = crearCierre(env).obtenerCierre('2026-11-25');
+  assert.strictEqual(antiguo.pasos.length, 3);
+  assert.strictEqual(antiguo.hechos, 3);
+  assert.strictEqual(antiguo.cerrado, true);
+  assert.strictEqual(antiguo.paso_actual, null);
 });
 
 // ---------------------------------------------------------------------------
-// 5. Aviso de orden
+// 5. Orden de los 3 pasos: hechos cuenta en orden hasta el primer pendiente
 // ---------------------------------------------------------------------------
-runTest('5. Con cambios y pendientes sin hacer, el paso 5 avisa antes de cuadrar', () => {
+runTest('5. Orden: marcar resumen sin importar deja hechos=0 y siguiente=1', () => {
   const env = crearEntorno();
-  env.repo.appendPendientes([filaPendiente({ id_pendiente: 'P-1', estado: 'PENDIENTE' })]);
-  const cierre = crearCierre(env).obtenerCierre(FECHA);
-  assert.strictEqual(cierre.pasos[2].estado, 'PENDIENTE');
-  assert.strictEqual(cierre.pasos[3].estado, 'PENDIENTE');
-  assert.strictEqual(cierre.pasos[4].estado, 'PENDIENTE');
-  assert.ok(cierre.pasos[4].aviso.includes('Antes de cuadrar faltan pasos: 3 y 4'));
-  assert.ok(cierre.pasos[4].aviso.includes('las diferencias saldrán falsas'));
-  assert.ok(cierre.avisos.some(aviso => /Antes de cuadrar/.test(aviso)));
+  const servicio = crearCierre(env);
+  servicio.marcarPaso(FECHA, 'resumen', 'HECHO', 'Ana');
+  const cierre = servicio.obtenerCierre(FECHA);
+  assert.strictEqual(cierre.pasos[0].estado, 'PENDIENTE');
+  assert.strictEqual(cierre.pasos[1].estado, 'HECHO');
+  assert.strictEqual(cierre.hechos, 0);
+  assert.strictEqual(cierre.siguiente, 1);
 });
 
 // ---------------------------------------------------------------------------
@@ -289,7 +263,7 @@ runTest('5. Con cambios y pendientes sin hacer, el paso 5 avisa antes de cuadrar
 runTest('6. marcarPaso rechaza automáticos; sin sesión → «Acceso no autorizado»', () => {
   const env = crearEntorno();
   const servicio = crearCierre(env);
-  for (const clave of ['ventas', 'pendientes', 'cuadre']) {
+  for (const clave of ['importar', 'ventas', 'pendientes', 'cuadre']) {
     assert.throws(
       () => servicio.marcarPaso(FECHA, clave, 'HECHO', 'Ana'),
       /automático/i,
@@ -297,10 +271,10 @@ runTest('6. marcarPaso rechaza automáticos; sin sesión → «Acceso no autoriz
     );
   }
 
-  servicio.marcarPaso(FECHA, 'recepciones', 'SALTADO', 'Ana');
-  servicio.marcarPaso(FECHA, 'cambios', 'HECHO', 'Ana');
+  servicio.marcarPaso(FECHA, 'resumen', 'HECHO', 'Ana');
+  servicio.marcarPaso(FECHA, 'parte', 'HECHO', 'Ana');
   const cierre = servicio.obtenerCierre(FECHA);
-  assert.strictEqual(cierre.pasos[0].estado, 'SALTADO');
+  assert.strictEqual(cierre.pasos[1].estado, 'HECHO');
   assert.strictEqual(cierre.pasos[2].estado, 'HECHO');
 
   assert.throws(() => codigo.apiObtenerCierre({ repository: env.repo }), /Acceso no autorizado/);
@@ -348,19 +322,18 @@ runTest('7. El parte incluye «Cierre incompleto» si falta un paso y no lo incl
 });
 
 // ---------------------------------------------------------------------------
-// 8. Albaranes en espera y sello de hora
+// 8. Albaranes en espera (helper interno de CierreService)
 // ---------------------------------------------------------------------------
 runTest('8. Albarán en espera: entero espera, con el artículo que falta y sus cajas', () => {
   const env = crearEntorno();
   crearEntrada(env, 'TOMATE FICTICIO A', 10, '10');
-  env.repo.appendPendientes([
+  const pends = [
     filaPendiente({ id_pendiente: 'P-1', articulo: 'TOMATE FICTICIO A', envase: ENVASE, cajas: 10, linea: 1 }),
     filaPendiente({ id_pendiente: 'P-2', articulo: 'TOMATE FICTICIO B', envase: ENVASE, cajas: 60, linea: 2 })
-  ]);
-  const cierre = crearCierre(env).obtenerCierre(FECHA);
-  assert.strictEqual(cierre.pasos[3].estado, 'PENDIENTE');
-  assert.strictEqual(cierre.pasos[3].espera.length, 1);
-  const espera = cierre.pasos[3].espera[0];
+  ];
+  const esperaLista = crearCierre(env)._albaranesEnEspera_(pends, env.repo.getStockActual());
+  assert.strictEqual(esperaLista.length, 1);
+  const espera = esperaLista[0];
   assert.strictEqual(espera.espera_entera, true);
   assert.strictEqual(espera.lineas.length, 2, 'El albarán entero espera, también la línea con stock');
   assert.strictEqual(espera.faltantes.length, 1);

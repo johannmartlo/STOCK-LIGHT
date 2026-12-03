@@ -796,6 +796,92 @@ class CuadreService {
       aplicados
     };
   }
+
+  /**
+   * Marca las líneas de `CUADRE_LINEAS` pendientes de una fecha como `DESCARTADA`,
+   * guardando la nota sin tocar el stock ni crear movimientos (T-063 regla 7).
+   * Idempotente: repetirlo sobre una fecha ya descartada no cambia nada.
+   *
+   * @param {string|Date} fecha - YYYY-MM-DD
+   * @param {string} [nota='']
+   * @param {string} [usuario='SISTEMA']
+   * @returns {{ ok: boolean, fecha: string, descartadas: number, ya_descartadas: number, nota: string }}
+   */
+  descartarLineas(fecha, nota = '', usuario = 'SISTEMA') {
+    const fechaRaw = fecha instanceof Date
+      ? this._fechaMadrid_(fecha)
+      : String(fecha === null || fecha === undefined ? '' : fecha).trim().slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaRaw)) {
+      throw new Error('Cuadre: indica una fecha válida (YYYY-MM-DD) para descartar líneas.');
+    }
+    const notaLimpia = String(nota === null || nota === undefined ? '' : nota).trim();
+    const usuarioLimpio = String(usuario === null || usuario === undefined ? '' : usuario).trim() || 'SISTEMA';
+
+    const lock = (typeof LockService !== 'undefined' && LockService && typeof LockService.getScriptLock === 'function')
+      ? LockService.getScriptLock()
+      : null;
+    if (lock && typeof lock.waitLock === 'function') lock.waitLock(30000);
+    try {
+      const filas = _leerTablaCuadre_(this.repo, 'getCuadreLineas');
+      let descartadas = 0;
+      let yaDescartadas = 0;
+
+      const actualizadas = filas.map(fila => {
+        if (!fila) return fila;
+        const fechaFila = fila.fecha instanceof Date
+          ? this._fechaMadrid_(fila.fecha)
+          : String(fila.fecha || fila.fecha_hora || '').trim().slice(0, 10);
+        if (fechaFila !== fechaRaw) return fila;
+
+        const estado = String(fila.estado_revision || '').trim().toUpperCase();
+        if (estado === 'DESCARTADA') {
+          yaDescartadas++;
+          return fila;
+        }
+        if (estado !== 'PENDIENTE') return fila;
+
+        descartadas++;
+        return Object.assign({}, fila, {
+          estado_revision: 'DESCARTADA',
+          tipo_resolucion: 'DESCARTADA',
+          nota_causa: notaLimpia || String(fila.nota_causa || ''),
+          usuario: usuarioLimpio
+        });
+      });
+
+      if (descartadas > 0) {
+        if (typeof this.repo.saveCuadreLineas !== 'function') {
+          throw new Error('El repositorio no permite actualizar CUADRE_LINEAS.');
+        }
+        this.repo.saveCuadreLineas(actualizadas);
+
+        if (typeof this.repo.appendLogOperacion === 'function') {
+          this.repo.appendLogOperacion({
+            id_log: this._nuevoId_('LOG'),
+            fecha_hora: this._ahora_().toISOString(),
+            usuario: usuarioLimpio,
+            operacion: 'DESCARTAR_LINEAS_CUADRE',
+            motivo: 'DESCARTADA',
+            referencia: fechaRaw,
+            estado: 'OK',
+            observaciones: `${descartadas} líneas descartadas${notaLimpia ? ` · ${notaLimpia}` : ''}`
+          });
+        }
+      }
+
+      return {
+        ok: true,
+        fecha: fechaRaw,
+        descartadas,
+        ya_descartadas: yaDescartadas,
+        nota: notaLimpia
+      };
+    } finally {
+      if (lock && typeof lock.releaseLock === 'function') {
+        try { lock.releaseLock(); } catch (e) {}
+      }
+    }
+  }
 }
 
 if (typeof module !== 'undefined' && module.exports) {

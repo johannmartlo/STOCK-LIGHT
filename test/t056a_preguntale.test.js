@@ -826,10 +826,10 @@ runTest('10. Herramientas: las 10 cuadran con los servicios existentes y entrada
     const pend = herr.ejecutar('pendientes', {});
     assert.strictEqual(pend.total_filas, 1);
 
-    // cierre
+    // cierre (T-063: 3 pasos)
     const cierre = herr.ejecutar('cierre', { fecha: '2026-12-02' });
     assert.strictEqual(cierre.fecha, '2026-12-02');
-    assert.ok(cierre.pasos.length >= 6);
+    assert.strictEqual(cierre.pasos.length, 3);
 
     // recetas cuadra con RecetasService.listar({ soloActivas: true })
     const recs = herr.ejecutar('recetas', {});

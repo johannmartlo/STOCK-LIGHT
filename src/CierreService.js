@@ -41,18 +41,14 @@ if (typeof require !== 'undefined') {
 }
 
 const CIERRE_PASOS_ = [
-  { n: 1, clave: 'recepciones', titulo: 'Importar recepciones' },
-  { n: 2, clave: 'ventas', titulo: 'Importar ventas' },
-  { n: 3, clave: 'cambios', titulo: 'Cambios de confección y destrío del día' },
-  { n: 4, clave: 'pendientes', titulo: 'Revisar pendientes' },
-  { n: 5, clave: 'cuadre', titulo: 'Cuadre de la noche' },
-  { n: 6, clave: 'parte', titulo: 'Enviar el parte' }
+  { n: 1, clave: 'importar', titulo: 'Importar entradas y salidas' },
+  { n: 2, clave: 'resumen', titulo: 'Resumen de la noche' },
+  { n: 3, clave: 'parte', titulo: 'Enviar el parte' }
 ];
 
-// Paso → estado que admite la marca manual. El resto son automáticos.
+// Paso → estado que admite la marca manual. El paso 1 es automático.
 const CIERRE_MARCAS_MANUALES_ = {
-  recepciones: 'SALTADO',
-  cambios: 'HECHO',
+  resumen: 'HECHO',
   parte: 'HECHO'
 };
 
@@ -758,19 +754,9 @@ class CierreService {
       this.repo.preloadTables([
         'IMPORTACIONES',
         'DOCUMENTOS',
-        'PENDIENTES',
-        'CUADRES',
-        'CUADRE_LINEAS',
         'MOVIMIENTOS',
         'REPROCESOS',
-        'STOCK_ACTUAL',
         'CIERRE_DIA',
-        'ATRIBUTOS',
-        'REGLAS_CLASIFICACION',
-        'CATALOGO',
-        'AGRUPACIONES',
-        'CAPAS_FIFO',
-        'RECETAS',
         'CONFECCIONES_PENDIENTES'
       ]);
     }
@@ -779,303 +765,150 @@ class CierreService {
     const resDocumentos = Array.isArray(datosPrevios.documentos)
       ? { filas: datosPrevios.documentos, error: '' }
       : _leerTablaCierre_(this.repo, 'getDocumentos', 'DOCUMENTOS', erroresLectura);
-    const resPendientes = _leerTablaCierre_(this.repo, 'getPendientes', 'PENDIENTES', erroresLectura);
-    const resCuadres = _leerTablaCierre_(this.repo, 'getCuadres', 'CUADRES', erroresLectura);
     const resMovimientos = Array.isArray(datosPrevios.movimientos)
       ? { filas: datosPrevios.movimientos, error: '' }
       : _leerTablaCierre_(this.repo, 'getMovimientos', 'MOVIMIENTOS', erroresLectura);
     const resReprocesos = Array.isArray(datosPrevios.reprocesos)
       ? { filas: datosPrevios.reprocesos, error: '' }
       : _leerTablaCierre_(this.repo, 'getReprocesos', 'REPROCESOS', erroresLectura);
-    const resStockRows = Array.isArray(datosPrevios.stockRows)
-      ? { filas: datosPrevios.stockRows, error: '' }
-      : _leerTablaCierre_(this.repo, 'getStockActual', 'STOCK_ACTUAL', erroresLectura);
     const resFilasCierre = _leerTablaCierre_(this.repo, 'getCierreDia', 'CIERRE_DIA', erroresLectura);
 
     const importaciones = resImportaciones.filas;
     const documentos = resDocumentos.filas;
-    const pendientes = resPendientes.filas;
-    const cuadres = resCuadres.filas;
     const movimientos = resMovimientos.filas;
     const reprocesos = resReprocesos.filas;
-    const stockRows = resStockRows.filas;
     const filasCierre = resFilasCierre.filas;
     const marcas = this._marcasPorPaso_(filasCierre, fechaCanonica);
 
     const tareasDia = this._tareasDia_(fechaCanonica, movimientos, reprocesos);
-    const paso1 = this._pasoImportacion_(1, 'recepciones', CIERRE_PASOS_[0].titulo, 'RECEPCIONES', fechaCanonica, importaciones, marcas.recepciones, resImportaciones.error, documentos, movimientos);
-    const paso2 = this._pasoImportacion_(2, 'ventas', CIERRE_PASOS_[1].titulo, 'VENTAS', fechaCanonica, importaciones, marcas.ventas, resImportaciones.error, documentos, movimientos);
 
-    let confeccionesPendientesDia = [];
-    if (this.recetasService && typeof this.recetasService.listarConfeccionesPendientes === 'function') {
-      try {
-        confeccionesPendientesDia = this.recetasService.listarConfeccionesPendientes(fechaCanonica) || [];
-      } catch (errConf) {
-        erroresLectura.push(`No se pudo leer CONFECCIONES_PENDIENTES: ${errConf && errConf.message ? errConf.message : String(errConf)}`);
-      }
+    // Compatibilidad con cierres antiguos de 6 pasos (T-063 regla 1):
+    // un día antiguo cuenta como cerrado si tenía el parte enviado.
+    const hoyIso = this._hoy_();
+    const tieneMarcaParte = Boolean(marcas.parte && String(marcas.parte.estado || '').trim().toUpperCase() === 'HECHO');
+    const tieneMarcasAntiguas = Boolean(marcas.cambios || marcas.cuadre || marcas.pendientes || marcas.recepciones || marcas.ventas);
+    const esCierreAntiguoCerrado = tieneMarcaParte && !marcas.resumen && (tieneMarcasAntiguas || (hoyIso && fechaCanonica < hoyIso));
+
+    // Paso 1: Importar entradas y salidas (hecho con recepciones Y ventas del día)
+    const subRec = this._pasoImportacion_(1, 'recepciones', 'Importar recepciones', 'RECEPCIONES', fechaCanonica, importaciones, marcas.recepciones, resImportaciones.error, documentos, movimientos);
+    const subVen = this._pasoImportacion_(2, 'ventas', 'Importar ventas', 'VENTAS', fechaCanonica, importaciones, marcas.ventas, resImportaciones.error, documentos, movimientos);
+
+    const recOk = subRec.estado === 'HECHO' || subRec.estado === 'SALTADO';
+    const venOk = subVen.estado === 'HECHO' || subVen.estado === 'SALTADO';
+    let paso1;
+    if (subRec.estado === 'SALTADO' && subVen.estado === 'SALTADO') {
+      paso1 = {
+        n: 1,
+        clave: 'importar',
+        titulo: CIERRE_PASOS_[0].titulo,
+        estado: 'SALTADO',
+        detalle: 'Sin actividad ese día',
+        hora: '',
+        usuario: '',
+        recepciones: subRec,
+        ventas: subVen
+      };
+    } else if (recOk && venOk) {
+      const hora1 = (subVen.hora && (!subRec.hora || subVen.hora >= subRec.hora)) ? subVen.hora : (subRec.hora || '');
+      const usuario1 = subVen.usuario || subRec.usuario || '';
+      paso1 = {
+        n: 1,
+        clave: 'importar',
+        titulo: CIERRE_PASOS_[0].titulo,
+        estado: 'HECHO',
+        detalle: `Recepciones: ${subRec.detalle} · Ventas: ${subVen.detalle}`,
+        hora: hora1,
+        usuario: usuario1,
+        recepciones: subRec,
+        ventas: subVen
+      };
+    } else if (esCierreAntiguoCerrado) {
+      paso1 = {
+        n: 1,
+        clave: 'importar',
+        titulo: CIERRE_PASOS_[0].titulo,
+        estado: 'HECHO',
+        detalle: 'Cierre anterior completado',
+        hora: String(marcas.parte.hora || ''),
+        usuario: String(marcas.parte.usuario || ''),
+        recepciones: subRec,
+        ventas: subVen
+      };
+    } else {
+      const faltan = [];
+      if (!recOk) faltan.push('recepciones');
+      if (!venOk) faltan.push('ventas');
+      const motivos = [];
+      if (!recOk && subRec.motivo) motivos.push(subRec.motivo);
+      if (!venOk && subVen.motivo) motivos.push(subVen.motivo);
+      paso1 = {
+        n: 1,
+        clave: 'importar',
+        titulo: CIERRE_PASOS_[0].titulo,
+        estado: 'PENDIENTE',
+        detalle: faltan.length === 2
+          ? 'Falta importar recepciones y ventas de hoy'
+          : `Falta importar ${faltan[0]} de hoy`,
+        motivo: resImportaciones.error || motivos.join(' ') || `Falta importar ${faltan.join(' y ')} el ${_ddMmCierre_(fechaCanonica)}.`,
+        hora: subRec.hora || subVen.hora || '',
+        usuario: subRec.usuario || subVen.usuario || '',
+        recepciones: subRec,
+        ventas: subVen
+      };
     }
 
+    // Paso 2: Resumen de la noche (se marca con «Revisado»; no bloquea por deudas ni avisos)
+    let paso2;
+    if (marcas.resumen && String(marcas.resumen.estado || '').trim().toUpperCase() === 'HECHO') {
+      paso2 = {
+        n: 2,
+        clave: 'resumen',
+        titulo: CIERRE_PASOS_[1].titulo,
+        estado: 'HECHO',
+        detalle: 'Revisado',
+        hora: String(marcas.resumen.hora || ''),
+        usuario: String(marcas.resumen.usuario || '')
+      };
+    } else if (esCierreAntiguoCerrado) {
+      paso2 = {
+        n: 2,
+        clave: 'resumen',
+        titulo: CIERRE_PASOS_[1].titulo,
+        estado: 'HECHO',
+        detalle: 'Cierre anterior completado',
+        hora: String(marcas.parte.hora || ''),
+        usuario: String(marcas.parte.usuario || '')
+      };
+    } else {
+      paso2 = {
+        n: 2,
+        clave: 'resumen',
+        titulo: CIERRE_PASOS_[1].titulo,
+        estado: 'PENDIENTE',
+        detalle: 'Pendiente de revisar el resumen de la noche',
+        motivo: resFilasCierre.error || `Falta pulsar «Revisado» en el resumen del ${_ddMmCierre_(fechaCanonica)}.`,
+        hora: '',
+        usuario: ''
+      };
+    }
+
+    // Paso 3: Enviar el parte
     let paso3;
-    if (confeccionesPendientesDia.length > 0) {
-      const nConf = confeccionesPendientesDia.length;
-      const detalleConf = nConf === 1
-        ? '1 confección pendiente de origen'
-        : `${nConf} confecciones pendientes de origen`;
+    if (tieneMarcaParte) {
       paso3 = {
         n: 3,
-        clave: 'cambios',
-        titulo: CIERRE_PASOS_[2].titulo,
-        estado: 'PENDIENTE',
-        detalle: detalleConf,
-        motivo: `Quedan ${detalleConf} el ${_ddMmCierre_(fechaCanonica)}.`,
-        hora: tareasDia.cambios.ultima_hora || tareasDia.destrios.ultima_hora || '',
-        usuario: '',
-        confecciones_pendientes: confeccionesPendientesDia
-      };
-    } else if (marcas.cambios && String(marcas.cambios.estado || '').trim().toUpperCase() === 'HECHO') {
-      paso3 = {
-        n: 3,
-        clave: 'cambios',
-        titulo: CIERRE_PASOS_[2].titulo,
-        estado: 'HECHO',
-        detalle: 'Está todo apuntado',
-        hora: String(marcas.cambios.hora || ''),
-        usuario: String(marcas.cambios.usuario || ''),
-        confecciones_pendientes: []
-      };
-    } else {
-      const apuntes = tareasDia.destrios.apuntes + tareasDia.cambios.apuntes;
-      const motivoPaso3 = resFilasCierre.error || resMovimientos.error || resReprocesos.error || (
-        apuntes > 0
-          ? `Hay ${apuntes} apuntes hoy, pero falta confirmar «Está todo apuntado».`
-          : `Falta confirmar «Está todo apuntado» para el ${_ddMmCierre_(fechaCanonica)}.`
-      );
-      paso3 = {
-        n: 3,
-        clave: 'cambios',
-        titulo: CIERRE_PASOS_[2].titulo,
-        estado: 'PENDIENTE',
-        detalle: apuntes > 0
-          ? `${tareasDia.destrios.apuntes} destríos y ${tareasDia.cambios.apuntes} cambios apuntados`
-          : 'Sin destríos ni cambios apuntados hoy',
-        motivo: motivoPaso3,
-        hora: tareasDia.cambios.ultima_hora || tareasDia.destrios.ultima_hora || '',
-        usuario: '',
-        confecciones_pendientes: []
-      };
-    }
-
-    const pendientesAbiertos = pendientes.filter(fila => fila && String(fila.estado || '').trim().toUpperCase() === 'PENDIENTE');
-    const albaranesEspera = this._albaranesEnEspera_(pendientes, stockRows);
-    const movimientosHoy = movimientos.some(fila => fila && _fechaCierre_(fila.fecha_hora) === fechaCanonica);
-    const cuadresHoy = cuadres.filter(fila => fila && _fechaCierre_(fila.fecha_hora) === fechaCanonica);
-    const hayContextoPaso4 = pendientes.length > 0
-      || filasCierre.some(fila => fila && _fechaCierre_(fila.fecha) === fechaCanonica)
-      || paso1.estado !== 'PENDIENTE'
-      || paso2.estado !== 'PENDIENTE'
-      || paso3.estado !== 'PENDIENTE'
-      || movimientosHoy
-      || cuadresHoy.length > 0;
-    const estadoPaso4 = !resPendientes.error && pendientesAbiertos.length === 0 && hayContextoPaso4 ? 'HECHO' : 'PENDIENTE';
-    const paso4 = {
-      n: 4,
-      clave: 'pendientes',
-      titulo: CIERRE_PASOS_[3].titulo,
-      estado: estadoPaso4,
-      detalle: pendientesAbiertos.length > 0
-        ? `${pendientesAbiertos.length} pendientes abiertos`
-        : (estadoPaso4 === 'HECHO' ? 'Sin pendientes abiertos' : 'Pendiente de revisar'),
-      hora: '',
-      usuario: '',
-      espera: albaranesEspera
-    };
-    if (estadoPaso4 === 'PENDIENTE') {
-      paso4.motivo = resPendientes.error || (
-        pendientesAbiertos.length > 0
-          ? `Quedan ${pendientesAbiertos.length} pendientes abiertos por resolver.`
-          : `Aún no hay importaciones ni movimientos registrados el ${_ddMmCierre_(fechaCanonica)}.`
-      );
-    }
-
-    let paso5;
-    let familias = [];
-    let errorCuadre = '';
-    if (Array.isArray(datosPrevios.familias)) {
-      familias = datosPrevios.familias.map(familia => ({
-        familia: typeof familia === 'string' ? familia : String((familia && familia.familia) || '')
-      }));
-    } else {
-      let cuadre = null;
-      try {
-        let cuadreSvc = this.cuadreService;
-        const usaCache = !this._cuadreServiceInyectado_
-          && this._cuadreClass_
-          && this.movementService
-          && (Array.isArray(datosPrevios.movimientos) || Array.isArray(datosPrevios.stockRows));
-        if (usaCache) {
-          const repoCache = Object.create(this.repo);
-          if (Array.isArray(datosPrevios.movimientos)) repoCache.getMovimientos = () => movimientos;
-          if (Array.isArray(datosPrevios.stockRows)) repoCache.getStockActual = () => stockRows;
-          cuadreSvc = new this._cuadreClass_({
-            repository: repoCache,
-            movementService: this.movementService,
-            catalogoService: this.catalogoService,
-            reloj: this.reloj
-          });
-        }
-        cuadre = cuadreSvc && typeof cuadreSvc.obtenerCuadre === 'function'
-          ? cuadreSvc.obtenerCuadre()
-          : null;
-        if (!cuadre) errorCuadre = 'El cuadre no está disponible.';
-      } catch (err) {
-        errorCuadre = err && err.message ? err.message : String(err);
-      }
-      familias = cuadre && Array.isArray(cuadre.familias) ? cuadre.familias : [];
-    }
-
-    const familiasCuadradas = new Set(cuadresHoy.map(fila => _normalizarCierre_(fila.familia)));
-    const faltanFamilias = familias.filter(familia => !familiasCuadradas.has(_normalizarCierre_(familia.familia)));
-    const ultimaCuadre = cuadresHoy.reduce((elegida, fila) => {
-      if (!elegida) return fila;
-      const msFila = _timestampCierre_(fila.fecha_hora);
-      const msElegida = _timestampCierre_(elegida.fecha_hora);
-      if (msFila && msElegida) return msFila >= msElegida ? fila : elegida;
-      return String(fila.fecha_hora || '') >= String(elegida.fecha_hora || '') ? fila : elegida;
-    }, null);
-
-    if (errorCuadre) {
-      paso5 = {
-        n: 5,
-        clave: 'cuadre',
-        titulo: CIERRE_PASOS_[4].titulo,
-        estado: 'PENDIENTE',
-        detalle: errorCuadre,
-        motivo: errorCuadre,
-        hora: '',
-        usuario: ''
-      };
-    } else if (resCuadres.error) {
-      paso5 = {
-        n: 5,
-        clave: 'cuadre',
-        titulo: CIERRE_PASOS_[4].titulo,
-        estado: 'PENDIENTE',
-        detalle: resCuadres.error,
-        motivo: resCuadres.error,
-        hora: '',
-        usuario: ''
-      };
-    } else if (familias.length === 0) {
-      paso5 = {
-        n: 5,
-        clave: 'cuadre',
-        titulo: CIERRE_PASOS_[4].titulo,
-        estado: 'PENDIENTE',
-        detalle: 'No hay familias que cuadrar',
-        motivo: 'No hay familias con stock activo para cuadrar hoy.',
-        hora: '',
-        usuario: ''
-      };
-    } else if (faltanFamilias.length === 0) {
-      paso5 = {
-        n: 5,
-        clave: 'cuadre',
-        titulo: CIERRE_PASOS_[4].titulo,
-        estado: 'HECHO',
-        detalle: `Cuadre completo · ${familias.length} familias`,
-        hora: ultimaCuadre ? _horaCierre_(ultimaCuadre.fecha_hora) : '',
-        usuario: ultimaCuadre ? String(ultimaCuadre.usuario || '') : ''
-      };
-    } else {
-      const nombresFaltan = faltanFamilias.slice(0, 3).map(fila => fila.familia).join(', ');
-      paso5 = {
-        n: 5,
-        clave: 'cuadre',
-        titulo: CIERRE_PASOS_[4].titulo,
-        estado: 'PENDIENTE',
-        detalle: `Faltan ${faltanFamilias.length} familias: ${nombresFaltan}`,
-        motivo: `Faltan ${faltanFamilias.length} familias por cuadrar el ${_ddMmCierre_(fechaCanonica)}: ${faltanFamilias.map(fila => fila.familia).join(', ')}.`,
-        hora: '',
-        usuario: ''
-      };
-    }
-
-    // Revisión de descuadres de la noche (T-046): paso tras el cuadre cuando hay descuadres o confección hoy.
-    let analisisDescuadres = null;
-    const hayConfeccionHoy = movimientos.some(m => (
-      m
-      && String(m.estado || 'ACTIVO').trim().toUpperCase() === 'ACTIVO'
-      && String(m.motivo_ajuste || '').trim().toUpperCase() === 'CONFECCION'
-      && _fechaCierre_(m.fecha_negocio || m.fecha_hora) === fechaCanonica
-    ));
-    if (this.descuadreService && typeof this.descuadreService.analizar === 'function') {
-      const lineasCuadreHoy = (this.repo && typeof this.repo.getCuadreLineas === 'function')
-        ? (this.repo.getCuadreLineas() || []).filter(l => l && _fechaCierre_(l.fecha || l.fecha_hora) === fechaCanonica)
-        : [];
-      if (cuadresHoy.length > 0 || lineasCuadreHoy.length > 0 || hayConfeccionHoy) {
-        try {
-          analisisDescuadres = this.descuadreService.analizar(fechaCanonica);
-        } catch (errDesc) {}
-      }
-    }
-
-    const quedanDescuadres = analisisDescuadres ? Number(analisisDescuadres.total_pendientes || 0) : 0;
-    const confirmadasDescuadres = analisisDescuadres ? Number(analisisDescuadres.confirmadas || 0) : 0;
-    const avisosDescuadres = analisisDescuadres && Array.isArray(analisisDescuadres.avisos)
-      ? analisisDescuadres.avisos.length
-      : 0;
-    const mostrarPasoDescuadres = Boolean(
-      analisisDescuadres && (quedanDescuadres > 0 || confirmadasDescuadres > 0 || avisosDescuadres > 0)
-    );
-    const resumenDescuadres = {
-      quedan: quedanDescuadres,
-      confirmadas: confirmadasDescuadres,
-      avisos: avisosDescuadres,
-      total: quedanDescuadres + confirmadasDescuadres,
-      estado: quedanDescuadres > 0 ? 'PENDIENTE' : 'HECHO'
-    };
-
-    const numPasoParte = mostrarPasoDescuadres ? 7 : 6;
-    let pasoParte;
-    if (marcas.parte && String(marcas.parte.estado || '').trim().toUpperCase() === 'HECHO') {
-      // T-054 punto 1: el paso 6 solo cuenta como hecho si la marca es posterior
-      // a que el paso 5 (cuadre) esté hecho ese día.
-      const horaParte = String(marcas.parte.hora || '').trim();
-      const minParte = _minutosHoraCierre_(horaParte);
-      const minCuadre = ultimaCuadre ? _minutosHoraCierre_(ultimaCuadre.fecha_hora) : -1;
-      const esPosteriorAlCuadre = paso5.estado === 'HECHO'
-        && (minCuadre < 0 || (minParte >= 0 && minParte >= minCuadre));
-
-      if (esPosteriorAlCuadre) {
-        pasoParte = {
-          n: numPasoParte,
-          clave: 'parte',
-          titulo: CIERRE_PASOS_[5].titulo,
-          estado: 'HECHO',
-          detalle: 'Parte copiado o enviado',
-          hora: horaParte,
-          usuario: String(marcas.parte.usuario || '')
-        };
-      } else {
-        pasoParte = {
-          n: numPasoParte,
-          clave: 'parte',
-          titulo: CIERRE_PASOS_[5].titulo,
-          estado: 'PENDIENTE',
-          provisional: true,
-          detalle: 'copiado (provisional)',
-          motivo: paso5.estado === 'HECHO'
-            ? `El parte se copió a las ${horaParte || '—'}, antes de terminar el cuadre.`
-            : 'El parte se copió antes de terminar el cuadre de hoy.',
-          hora: horaParte,
-          usuario: String(marcas.parte.usuario || '')
-        };
-      }
-    } else {
-      pasoParte = {
-        n: numPasoParte,
         clave: 'parte',
-        titulo: CIERRE_PASOS_[5].titulo,
+        titulo: CIERRE_PASOS_[2].titulo,
+        estado: 'HECHO',
+        detalle: 'Parte copiado o enviado',
+        hora: String(marcas.parte.hora || ''),
+        usuario: String(marcas.parte.usuario || '')
+      };
+    } else {
+      paso3 = {
+        n: 3,
+        clave: 'parte',
+        titulo: CIERRE_PASOS_[2].titulo,
         estado: 'PENDIENTE',
         detalle: 'Falta copiar o enviar el parte',
         motivo: resFilasCierre.error || `No consta el parte copiado ni enviado el ${_ddMmCierre_(fechaCanonica)}.`,
@@ -1084,44 +917,10 @@ class CierreService {
       };
     }
 
-    const pasos = [paso1, paso2, paso3, paso4, paso5];
-    if (mostrarPasoDescuadres) {
-      const estadoDesc = quedanDescuadres > 0 ? 'PENDIENTE' : 'HECHO';
-      const pasoDescuadres = {
-        n: 6,
-        clave: 'descuadres',
-        titulo: 'Revisar descuadres',
-        estado: estadoDesc,
-        detalle: quedanDescuadres > 0
-          ? `Revisar descuadres · quedan ${quedanDescuadres}`
-          : (avisosDescuadres > 0 && confirmadasDescuadres === 0
-            ? `${avisosDescuadres} ${avisosDescuadres === 1 ? 'aviso' : 'avisos'} por revisar`
-            : 'Descuadres revisados'),
-        quedan: quedanDescuadres,
-        confirmadas: confirmadasDescuadres,
-        avisos: avisosDescuadres,
-        hora: '',
-        usuario: ''
-      };
-      if (estadoDesc === 'PENDIENTE') {
-        pasoDescuadres.motivo = `Quedan ${quedanDescuadres} descuadres por revisar el ${_ddMmCierre_(fechaCanonica)}.`;
-      }
-      pasos.push(pasoDescuadres);
-    }
-    pasos.push(pasoParte);
-
+    const pasos = [paso1, paso2, paso3];
     const avisos = erroresLectura.slice();
-    if (paso5.estado !== 'HECHO' && (paso3.estado === 'PENDIENTE' || paso4.estado === 'PENDIENTE')) {
-      const numeros = [];
-      if (paso3.estado === 'PENDIENTE') numeros.push(3);
-      if (paso4.estado === 'PENDIENTE') numeros.push(4);
-      const aviso = `Antes de cuadrar faltan pasos: ${numeros.join(' y ')}. Si cuadras ahora, las diferencias saldrán falsas.`;
-      avisos.push(aviso);
-      paso5.aviso = aviso;
-    }
 
-    // T-054 punto 2: los pasos cuentan en orden. Un paso no cuenta como hecho
-    // mientras haya un paso anterior pendiente (SALTADO sí cuenta como resuelto).
+    // Los pasos cuentan en orden (SALTADO también cuenta como resuelto).
     let hechos = 0;
     let siguiente = null;
     for (const paso of pasos) {
@@ -1138,15 +937,15 @@ class CierreService {
       fecha: fechaCanonica,
       pasos,
       hechos,
+      total_pasos: pasos.length,
+      cerrado: hechos === pasos.length,
       paso_actual: pasoActual,
       siguiente: pasoActual,
       tareas_dia: tareasDia,
-      confecciones_pendientes: confeccionesPendientesDia,
-      descuadres: resumenDescuadres,
       avisos
     };
 
-    // Guardar resumen mínimo en CacheService para la tarjeta de Inicio (T-045 regla 7)
+    // Guardar resumen mínimo en CacheService para la línea de Inicio (T-045 regla 7, T-063)
     try {
       const cache = this.cacheService
         || (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function'
@@ -1172,7 +971,8 @@ class CierreService {
   }
 
   /**
-   * Guarda una marca manual del cierre. Solo admite los pasos con marca manual y el 6.
+   * Guarda una marca manual del cierre. Solo admite los pasos con marca manual (`resumen`, `parte`).
+   * Nunca bloquea por deudas abiertas ni avisos.
    *
    * @param {string|Date} fecha
    * @param {string} clave
@@ -1194,13 +994,6 @@ class CierreService {
     }
     if (!this.repo || typeof this.repo.appendCierreDia !== 'function') {
       throw new Error('El repositorio no permite guardar en CIERRE_DIA.');
-    }
-
-    if (claveLimpia === 'cambios' && estadoLimpio === 'HECHO' && this.recetasService && typeof this.recetasService.listarConfeccionesPendientes === 'function') {
-      const pendConf = this.recetasService.listarConfeccionesPendientes(fechaCanonica) || [];
-      if (pendConf.length > 0) {
-        throw new Error(`Quedan ${pendConf.length} confecciones pendientes de origen el ${_ddMmCierre_(fechaCanonica)}. Resuélvelas o descártalas antes de cerrar el paso 3.`);
-      }
     }
 
     const ahora = this._ahora_();

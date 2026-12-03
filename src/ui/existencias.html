@@ -1,169 +1,112 @@
 <section id="viewExistencias" class="sl3-view" aria-label="Existencias">
-  <div class="sl3-shell">
-    <!-- Banner sin conexión (cuando hay caché previa) -->
-    <div id="estadoSinConexionBanner" class="sl2-offline-bar sl-hidden" role="status">
-      <span id="lblSinConexionBanner"><b>Sin conexión.</b> Los cambios se bloquean hasta reconectar.</span>
-      <button type="button" id="btnReintentarOffline" class="sl3-btn">Reintentar</button>
+  <!-- Línea de avisos fina bajo el menú (regla 4.1) -->
+  <div id="inicioAvisosBar" class="slp-avisos-bar sl-hidden" role="status" aria-live="polite">
+    <button type="button" id="inicioAvisoNoche" class="slp-avisos-link" data-solo-escritura="1">
+      <span id="inicioAvisoNocheDot" class="slp-avisos-dot" aria-hidden="true"></span>
+      <span id="inicioAvisoNocheTexto">Resumen de la noche</span>
+    </button>
+    <button type="button" id="inicioAvisoViejas" class="slp-avisos-link">
+      <span id="inicioAvisoViejasTexto">Sin partidas viejas</span>
+    </button>
+    <button type="button" id="inicioAvisoCierre" class="slp-avisos-link" data-solo-escritura="1">
+      <span id="inicioAvisoCierreTexto">Cierre de hoy: <span class="slp-avisos-strong">0 de 3</span></span>
+    </button>
+    <span id="inicioAvisoUltImp" class="slp-avisos-right"></span>
+  </div>
+
+  <!-- Banner sin conexión (cuando hay caché previa) -->
+  <div id="estadoSinConexionBanner" class="sl2-offline-bar sl-hidden" role="status">
+    <span id="lblSinConexionBanner"><b>Sin conexión.</b> Los cambios se bloquean hasta reconectar.</span>
+    <button type="button" id="btnReintentarOffline" class="sl3-btn">Reintentar</button>
+  </div>
+
+  <!-- Estado 1: Cargando (esqueletos del tamaño final, sin saltos de diseño) -->
+  <div id="estadoCargando" class="slp-skel-wrap" aria-busy="true" aria-label="Cargando existencias">
+    <div class="slp-skel-hero">
+      <div class="sl-sk slp-skel-num"></div>
+      <div class="sl-sk slp-skel-chart"></div>
     </div>
+    <div class="sl-sk slp-skel-row" data-sk-row="1"></div>
+    <div class="sl-sk slp-skel-row" data-sk-row="2"></div>
+    <div class="sl-sk slp-skel-row" data-sk-row="3"></div>
+    <div class="sl-sk slp-skel-row" data-sk-row="4"></div>
+    <div class="sl-sk slp-skel-row" data-sk-row="5"></div>
+    <div class="sl-sk slp-skel-row" data-sk-row="6"></div>
+  </div>
 
-    <!-- Estado 1: Cargando (esqueleto V3 sin tarjetas) -->
-    <div id="estadoCargando" class="sl3-grid" aria-busy="true" aria-label="Cargando existencias">
-      <div class="sl3-col">
-        <div class="sl3-skel-block">
-          <span class="sl2-skeleton sl2-skeleton-line"></span>
-          <span class="sl2-skeleton sl2-skeleton-hero"></span>
-          <span class="sl2-skeleton sl2-skeleton-table"></span>
-        </div>
-        <div class="sl3-skel-block">
-          <span class="sl2-skeleton sl2-skeleton-row" data-sk-row="1"></span>
-          <span class="sl2-skeleton sl2-skeleton-row" data-sk-row="2"></span>
-          <span class="sl2-skeleton sl2-skeleton-row" data-sk-row="3"></span>
-          <span class="sl2-skeleton sl2-skeleton-row" data-sk-row="4"></span>
-        </div>
-      </div>
-      <div class="sl3-col">
-        <div class="sl3-skel-block">
-          <span class="sl2-skeleton sl2-skeleton-line"></span>
-          <span class="sl2-skeleton sl2-skeleton-row" data-sk-row="5"></span>
-          <span class="sl2-skeleton sl2-skeleton-row" data-sk-row="6"></span>
-        </div>
-        <div class="sl3-skel-block">
-          <span class="sl2-skeleton sl2-skeleton-line"></span>
-          <span class="sl2-skeleton sl2-skeleton-table"></span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Estado 2: Vacío -->
-    <div id="estadoVacio" class="sl-hidden">
-      <div class="sl3-state-block">
-        <h2 class="sl3-section-title">Aún no hay stock</h2>
-        <p class="sl3-muted">Carga el stock inicial (conteo con los nombres de Hispatec) y después importa las compras y ventas de Hispatec.</p>
-        <div class="sl2-state-actions">
-          <button type="button" data-proxima-version="1" data-solo-escritura="1" class="sl3-btn sl3-btn-primary">Cargar stock inicial</button>
-          <button type="button" data-proxima-version="1" data-solo-escritura="1" class="sl3-btn">Importar CSV</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Estado 3: Sin conexión (sin caché) -->
-    <div id="estadoSinConexion" class="sl-hidden">
-      <div class="sl3-state-block">
-        <h2 class="sl3-section-title sl3-amber">No hay conexión ahora</h2>
-        <p class="sl3-muted">Los cambios se bloquean hasta reconectar. Comprueba tu red y vuelve a intentarlo.</p>
-        <button type="button" id="btnReintentarSinConexion" class="sl3-btn">Reintentando…</button>
-      </div>
-    </div>
-
-    <!-- Estado 4: Error con reintento -->
-    <div id="estadoError" class="sl-hidden">
-      <div class="sl3-state-block">
-        <h2 class="sl3-section-title sl3-red">No se pudieron cargar las existencias</h2>
-        <p id="lblErrorMensaje" class="sl3-muted">Ha ocurrido un problema al consultar el inventario.</p>
-        <button type="button" id="btnReintentarError" class="sl3-btn sl3-btn-primary">Reintentar</button>
-      </div>
-    </div>
-
-    <!-- Contenido principal V3 (sin tarjetas) -->
-    <div id="contenidoExistencias" class="sl-hidden">
-      <header class="sl3-head-bar">
-        <div>
-          <span id="inicioSaludo" class="sl3-time-line" aria-live="polite">Existencias</span>
-          <span id="inicioActualizado" class="sl-hidden" aria-hidden="true"></span>
-          <div id="inicioSelloImportacionDesk" class="sl3-import-warn sl-hidden" role="status"></div>
-        </div>
-        <button type="button" id="btnBuscarInicioMob" class="sl3-icon-btn sl3-mob-only" aria-label="Buscar">
-          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
-        </button>
-      </header>
-
-      <div class="sl3-grid sl3-inicio-grid">
-        <!-- Columna izquierda: Total, reparto, evolución 7d y familias -->
-        <div class="sl3-col">
-          <section class="sl3-inicio-hero" aria-label="Stock total">
-            <div class="sl3-hero-wrap">
-              <span id="deskTotalNum" class="sl3-hero-num">0</span>
-              <span class="sl3-hero-unit">cajas</span>
-            </div>
-            <div id="inicioResumenLinea" class="sl3-summary-line">
-              <span id="inicioDeltaHoy"></span><span id="deskTotalDelta"></span>
-            </div>
-
-            <div id="inicioRepartoStrip" class="sl3-reparto" aria-hidden="true"></div>
-
-            <div id="deskChartWrap" class="sl3-evo-wrap" data-periodo="7" aria-pressed="true">
-              <svg id="deskCurveSvg" class="sl3-evo-svg" viewBox="0 0 350 56" preserveAspectRatio="none" role="img" aria-label="Evolución de cajas en cámara"></svg>
-              <div id="inicioEvoDates" class="sl3-evo-dates"></div>
-            </div>
-          </section>
-
-          <section class="sl3-section sl3-inicio-familias" aria-labelledby="lblVarInicio">
-            <div class="sl3-section-head">
-              <span id="inicioVarCount" class="sl3-muted">Variedades</span>
-              <h2 id="lblVarInicio" class="sl-hidden">Familias</h2>
-              <div role="group" aria-label="Orden" class="sl3-sort-group" id="inicioOrdenGroup">
-                <button type="button" id="btnOrdenExcel" class="sl3-sort-btn" data-orden="excel" aria-pressed="true">Excel</button>
-                <button type="button" id="btnOrdenAntiguedad" class="sl3-sort-btn" data-orden="antiguedad" aria-pressed="false">Antigüedad</button>
-              </div>
-            </div>
-            <div id="inicioVariedadesBody"></div>
-          </section>
-        </div>
-
-        <!-- Columna central (solo >= 1600px): detalle de la familia seleccionada (T-053 B1) -->
-        <section id="inicioDetallePanel" class="sl3-col sl3-inicio-detail" aria-label="Detalle de familia seleccionada"></section>
-
-        <!-- Columna derecha: Cierre de hoy, Sacar primero y Últimos días -->
-        <div class="sl3-col">
-          <button type="button" id="inicioCierreLinea" class="sl3-cierre-line sl3-inicio-cierre sl-hidden" data-solo-escritura="1">
-            <div class="sl3-cierre-top">
-              <div class="sl3-cierre-copy">
-                <span id="inicioCierreTitulo" class="sl3-cierre-title">Cierre de hoy</span>
-                <span id="inicioCierreSub" class="sl3-cierre-sub txt-corte"></span>
-              </div>
-              <span class="sl3-muted" aria-hidden="true">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"></path></svg>
-              </span>
-            </div>
-            <div id="inicioCierreSegs" class="sl3-cierre-segs" aria-hidden="true"></div>
-          </button>
-
-          <section class="sl3-section sl3-inicio-sacar" aria-labelledby="lblSacarInicio">
-            <div class="sl3-section-head">
-              <h2 id="lblSacarInicio" class="sl3-section-title">Sacar primero</h2>
-              <span id="inicioSacarMeta" class="sl3-muted"></span>
-            </div>
-            <div id="inicioSacarPrimero"></div>
-          </section>
-
-          <section id="deskUltimosDiasWrap" class="sl3-section sl3-inicio-dias" aria-labelledby="lblDiasDesk">
-            <div class="sl3-section-head">
-              <h2 id="lblDiasDesk" class="sl3-section-title">Últimos días</h2>
-              <span class="sl3-muted">Toca un día</span>
-            </div>
-            <div class="sl3-table-scroll">
-              <table class="sl3-table" aria-label="Últimos días · Cambios y cuadre">
-                <thead>
-                  <tr>
-                    <th scope="col">Día</th>
-                    <th scope="col">Salen</th>
-                    <th scope="col" class="sl2-day-in">Entran</th>
-                    <th scope="col" id="deskUltimosDiasHeadCambios">Cambios</th>
-                    <th scope="col" id="deskUltimosDiasHeadAjustes">Ajustes</th>
-                    <th scope="col">Quedan</th>
-                  </tr>
-                </thead>
-                <tbody id="deskUltimosDiasBody"></tbody>
-              </table>
-            </div>
-            <div id="mobUltimosDiasBody" class="sl-hidden" aria-hidden="true"></div>
-          </section>
-        </div>
+  <!-- Estado 2: Vacío -->
+  <div id="estadoVacio" class="slp-inicio-main sl-hidden">
+    <div class="sl3-state-block">
+      <h2 class="sl3-section-title">Aún no hay stock</h2>
+      <p class="sl3-muted">Carga el stock inicial (conteo con los nombres de Hispatec) y después importa las compras y ventas de Hispatec.</p>
+      <div class="sl2-state-actions">
+        <button type="button" data-proxima-version="1" data-solo-escritura="1" class="sl3-btn sl3-btn-primary">Cargar stock inicial</button>
+        <button type="button" data-proxima-version="1" data-solo-escritura="1" class="sl3-btn">Importar CSV</button>
       </div>
     </div>
   </div>
 
-  <!-- Contenedores heredados mantenidos vacíos para compatibilidad de pruebas -->
+  <!-- Estado 3: Sin conexión (sin caché) -->
+  <div id="estadoSinConexion" class="slp-inicio-main sl-hidden">
+    <div class="sl3-state-block">
+      <h2 class="sl3-section-title sl3-amber">No hay conexión ahora</h2>
+      <p class="sl3-muted">Los cambios se bloquean hasta reconectar. Comprueba tu red y vuelve a intentarlo.</p>
+      <button type="button" id="btnReintentarSinConexion" class="sl3-btn">Reintentando…</button>
+    </div>
+  </div>
+
+  <!-- Estado 4: Error con reintento -->
+  <div id="estadoError" class="slp-inicio-main sl-hidden">
+    <div class="sl3-state-block">
+      <h2 class="sl3-section-title sl3-red">No se pudieron cargar las existencias</h2>
+      <p id="lblErrorMensaje" class="sl3-muted">Ha ocurrido un problema al consultar el inventario.</p>
+      <button type="button" id="btnReintentarError" class="sl3-btn sl3-btn-primary">Reintentar</button>
+    </div>
+  </div>
+
+  <!-- Contenido principal: Inicio premium (T-063 regla 4) -->
+  <div id="contenidoExistencias" class="slp-inicio-main sl-hidden">
+    <section class="slp-hero" aria-label="Stock total">
+      <div class="slp-hero-left">
+        <div class="slp-hero-kicker">
+          <span id="inicioSaludo" aria-live="polite">Existencias</span>
+          <span id="inicioActualizado" class="sl-hidden" aria-hidden="true"></span>
+          <button type="button" id="btnBuscarInicioMob" class="sl3-icon-btn sl3-mob-only" aria-label="Buscar">
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+          </button>
+        </div>
+        <div class="slp-hero-total-row">
+          <span id="deskTotalNum" class="slp-hero-num">0</span>
+          <span class="slp-hero-unit">cajas</span>
+        </div>
+        <p id="inicioResumenLinea" class="slp-hero-ayer">
+          <span id="inicioDeltaHoy"></span><span id="deskTotalDelta"></span>
+        </p>
+      </div>
+
+      <figure id="deskChartWrap" class="slp-hero-chart" data-periodo="7" aria-pressed="true">
+        <svg id="deskCurveSvg" class="slp-chart-svg" viewBox="0 0 600 110" width="100%" height="110" preserveAspectRatio="none" role="img" aria-label="Stock de los últimos 7 días"></svg>
+        <figcaption id="inicioEvoDates" class="slp-chart-dates"></figcaption>
+        <div id="inicioEvoMinMax" class="slp-chart-minmax">
+          <span id="inicioEvoMinMaxTxt"></span>
+          <span id="inicioEvoHoverVal" class="slp-chart-hover-val"></span>
+        </div>
+      </figure>
+    </section>
+
+    <section aria-labelledby="lblVarInicio">
+      <div class="slp-var-section-head">
+        <h2 id="lblVarInicio" class="slp-var-heading">Por variedad<span class="slp-var-hint">· pulsa una para ver el desglose</span></h2>
+        <div role="group" aria-label="Orden" class="slp-sort-group" id="inicioOrdenGroup">
+          <button type="button" id="btnOrdenExcel" class="slp-sort-btn" data-orden="excel" aria-pressed="true">Orden habitual</button>
+          <button type="button" id="btnOrdenAntiguedad" class="slp-sort-btn" data-orden="antiguedad" aria-pressed="false">Antigüedad</button>
+        </div>
+      </div>
+      <div id="inicioVariedadesBody" role="region" aria-label="Lista de variedades"></div>
+    </section>
+  </div>
+
+  <!-- Contenedores heredados ocultos para compatibilidad -->
   <input id="inputBuscarMob" type="search" class="sl-hidden" aria-hidden="true" tabindex="-1">
   <div id="panelBackdrop" class="sl-hidden" aria-hidden="true"></div>
   <aside id="panelVariedad" class="sl-hidden" aria-hidden="true"></aside>

@@ -538,10 +538,9 @@ test('7. UI existencias.html, movimientos.html y estilos.html: 7d por defecto, s
   const cssHtml = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'estilos.html'), 'utf8');
 
   assert.ok(existHtml.includes('data-periodo="7" aria-pressed="true"'), '7 d debe estar activo por defecto');
-  assert.strictEqual(existHtml.includes('id="deskBarsWrap"'), false, 'Las barras deben haberse sustituido por la tabla Últimos días');
-  assert.ok(existHtml.includes('id="deskUltimosDiasBody"'));
-  assert.ok(existHtml.includes('id="mobUltimosDiasBody"'));
-  assert.ok(existHtml.includes('Cambios y cuadre'));
+  assert.strictEqual(existHtml.includes('id="deskBarsWrap"'), false, 'Las barras no deben aparecer en existencias.html');
+  assert.ok(existHtml.includes('id="inicioVariedadesBody"'));
+  assert.ok(existHtml.includes('id="inicioAvisosBar"'));
 
   assert.ok(movHtml.includes('id="histDia"'));
   assert.ok(movHtml.includes('id="btnHistHoy"'));

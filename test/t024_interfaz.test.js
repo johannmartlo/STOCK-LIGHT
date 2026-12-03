@@ -101,10 +101,11 @@ runTest('2. Index.html incluye todos los parciales ui/ con include_() y codigo.i
 
 runTest('3. src/ui/estilos.html define todos los tokens CSS cerrados en :root', () => {
   assert.ok(estilosHtml.includes(':root {'), 'Debe definir :root');
+  // T-063 regla 5: paleta premium (Linear / Revolut / Ramp)
   const colores = [
-    '#0A0A0B', '#121214', '#18181B', '#1F1F23', '#27272A',
-    '#EDEDEF', '#8A8F98', '#80858E',
-    '#4ADE80', '#FBBF24', '#F87171', '#8B8B94', '#F2553D'
+    '#0E0E10', '#151518', '#1E1E22', '#26262B',
+    '#ECEBE8', '#B4B2AD',
+    '#4ADE80', '#F2C36B', '#F87171', '#E5533D'
   ];
   for (const hex of colores) {
     assert.ok(estilosHtml.toUpperCase().includes(hex.toUpperCase()), `Falta token de color ${hex}`);

@@ -638,13 +638,13 @@ runTest('9. La pantalla Cuadre existe, está incluida y cumple las reglas de acc
   const estilosHtml = fs.readFileSync(path.join(SRC_DIR, 'ui', 'estilos.html'), 'utf8');
 
   assert.ok(indexHtml.includes("include_('ui/cuadre')"), 'Index.html debe incluir ui/cuadre');
-  assert.ok(indexHtml.includes('id="navCuadre"'), 'Debe existir la entrada Cuadre en el menú lateral');
-  const bloqueNav = indexHtml.slice(indexHtml.indexOf('id="navCuadre"') - 200, indexHtml.indexOf('id="navCuadre"') + 400);
+  // T-063 regla 2: Cuadre sale del menú principal y vive en Ajustes -> Herramientas
+  assert.ok(indexHtml.includes('id="btnAjustesCuadre"'), 'Debe existir la entrada Cuadre en Ajustes -> Herramientas');
+  const bloqueNav = indexHtml.slice(indexHtml.indexOf('id="btnAjustesCuadre"') - 200, indexHtml.indexOf('id="btnAjustesCuadre"') + 400);
   assert.ok(bloqueNav.includes('data-solo-escritura="1"'), 'La entrada Cuadre se oculta a CONSULTA');
   assert.ok(appHtml.includes("mostrarVista('cuadre')"), 'app.html debe conmutar la vista cuadre');
   assert.ok(appHtml.includes('window.SLCuadre.setVisible'), 'app.html debe ocultar/mostrar SLCuadre');
   assert.ok(appHtml.includes('abrirCuadre'), 'app.html debe tener la acción de abrir el cuadre');
-  assert.ok(appHtml.includes('inyectarAccionCuadreMovil'), 'app.html debe añadir la acción del móvil');
 
   assert.ok(cuadreHtml.includes('inputmode="numeric"'), 'El campo Hay debe ser numérico');
   assert.ok(cuadreHtml.includes('<label class="sl-cuadre-sr" for="cuadreHay-'), 'Cada campo Hay debe tener un label accesible');

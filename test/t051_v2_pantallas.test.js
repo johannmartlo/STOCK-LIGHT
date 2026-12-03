@@ -672,28 +672,23 @@ prueba('9-13. Últimos días móvil oculta Cambios o Ajustes vacíos y nunca Ent
   assert.ok(htmlFichaDias1.includes('<th>Cambios</th>'), 'Ficha no debe ocultar Cambios si tiene datos');
   assert.ok(htmlFichaDias1.includes('<th class="sl2-day-empty-mob">Ajustes</th>'), 'Ficha debe ocultar Ajustes en móvil si está vacío');
 
-  // Punto 11 en Inicio: Cambios vacío y Ajustes con dato -> se oculta Cambios, NO Entran ni Ajustes
+  // Punto 11 en Inicio (T-063: sin tabla Últimos días en Inicio; cabecera muestra Ayer separando confección y ajustes)
   win.SLApp.renderInicio({
     total: 101,
     fecha_referencia: '2026-11-30',
-    resumen_hoy: { entran: 10, salen: 4, cambios: -5, cambios_caja: -6, ajustes: 1 },
+    resumen_hoy: { entran: 10, salen: 4, cambios: -5, cambios_caja: -6, confeccion: 12, ajustes: 1 },
+    resumen_ayer: { fecha: '2026-11-29', entran: 20, salen: 8, confeccion: 12, ajustes: 1 },
     serie: [
-      { fecha: '2026-11-29', stock: 100, entradas: 0, salidas: 0, cambios: 0, cambios_caja: 0, ajustes: 0 },
-      { fecha: '2026-11-30', stock: 101, entradas: 10, salidas: 4, cambios: -5, cambios_caja: -6, ajustes: 1 }
+      { fecha: '2026-11-29', stock: 100, entradas: 20, salidas: 8, cambios: 0, cambios_caja: 0, confeccion: 12, ajustes: 1 },
+      { fecha: '2026-11-30', stock: 101, entradas: 10, salidas: 4, cambios: -5, cambios_caja: -6, confeccion: 0, ajustes: 1 }
     ],
     ultimos_dias: [
-      { fecha: '2026-11-30', entran: 10, salen: 4, cambios: 1, cambios_caja: 0, ajustes: 1, quedan: 101 }
+      { fecha: '2026-11-30', entran: 10, salen: 4, cambios: 1, cambios_caja: 0, confeccion: 0, ajustes: 1, quedan: 101 }
     ],
     variedades: [{ grupo: 'Tomate Ficticio', cajas: 101, color: '#60A5FA', dias: 1, partidas: [] }]
   });
-  assert.strictEqual(doc.getElementById('deskUltimosDiasHeadCambios').classList.contains('sl2-day-empty-mob'), true, 'Inicio debe ocultar Cambios en móvil si está vacío');
-  assert.strictEqual(doc.getElementById('deskUltimosDiasHeadAjustes').classList.contains('sl2-day-empty-mob'), false, 'Inicio no debe ocultar Ajustes si tiene datos');
-  const htmlInicioDias = doc.getElementById('deskUltimosDiasBody').innerHTML;
-  assert.ok(!htmlInicioDias.includes('sl2-day-in sl2-day-empty-mob'), 'Entran nunca lleva clase de ocultación');
-
-  // Punto 9: resumen de hoy separa cambios y ajustes (en V3 no hay etiqueta flotante en el gráfico)
-  const chipTexto = doc.getElementById('deskTotalDelta').textContent;
-  assert.ok(chipTexto.includes('cambios −6') && chipTexto.includes('ajustes +1'), `Resumen debe separar cambios y ajustes (obtenido: ${chipTexto})`);
+  const lineaAyer = doc.getElementById('inicioResumenLinea').innerHTML;
+  assert.ok(lineaAyer.includes('confección') && lineaAyer.includes('12') && lineaAyer.includes('ajustes') && lineaAyer.includes('1'), `Resumen debe separar confección y ajustes (obtenido: ${lineaAyer})`);
 
   // Punto 12: Movimientos hoja de filtros móvil y contador de filtros activos
   win.SLMov.cargar({ variedad: 'Tomate Ficticio', fecha: '2026-11-30' });

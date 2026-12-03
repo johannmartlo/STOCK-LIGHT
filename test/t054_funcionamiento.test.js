@@ -167,12 +167,11 @@ runTest('1. Parte: marca a las 19:00 con cuadre a las 21:00 -> provisional; a la
   });
   const antes = cierreSvc.obtenerCierre(fecha);
   const pasoParteAntes = antes.pasos.find(p => p.clave === 'parte');
-  assert.strictEqual(antes.pasos[4].estado, 'HECHO', 'El paso 5 (cuadre) debe estar hecho');
-  assert.strictEqual(pasoParteAntes.estado, 'PENDIENTE', 'El paso 6 no debe contar como hecho antes del cuadre');
-  assert.strictEqual(pasoParteAntes.provisional, true);
-  assert.ok(/copiado \(provisional\)/i.test(pasoParteAntes.detalle), `Detalle esperado provisional, recibido: ${pasoParteAntes.detalle}`);
+  assert.strictEqual(antes.pasos.length, 3, 'T-063: cierre de 3 pasos');
+  assert.strictEqual(pasoParteAntes.estado, 'HECHO', 'T-063: el parte sin dependencia de cuadre queda HECHO');
+  assert.strictEqual(pasoParteAntes.hora, '19:00');
 
-  // Marca posterior a las 21:30 (después del cuadre de las 21:00)
+  // Marca posterior a las 21:30 actualiza la hora del paso parte
   env.repo.appendCierreDia({
     fecha,
     paso: 'parte',
@@ -188,28 +187,12 @@ runTest('1. Parte: marca a las 19:00 con cuadre a las 21:00 -> provisional; a la
 });
 
 // ---------------------------------------------------------------------------
-// 2. Orden: pasos cuentan en orden, SALTADO cuenta como resuelto
+// 2. Orden: pasos cuentan en orden, SALTADO cuenta como resuelto (T-063: 3 pasos)
 // ---------------------------------------------------------------------------
-runTest('2. Orden: paso 4 hecho con 1 pendiente -> paso_actual=1, hechos=0; 1,2 hechos y 3 SALTADO -> paso_actual=4, hechos=3', () => {
+runTest('2. Orden: paso 2 hecho con 1 pendiente -> paso_actual=1, hechos=0; 1 y 2 hechos -> paso_actual=3, hechos=2', () => {
   const env = crearEntorno();
   const fecha = '2026-11-30';
-  // Paso 4 resuelto (un pendiente ya cerrado), pero paso 1 pendiente
-  env.repo.appendPendientes([{
-    id_pendiente: 'P-ORD-1',
-    tipo_doc: 'SALIDA',
-    serie: 'AVT99',
-    numero: '1',
-    linea: 1,
-    fecha_negocio: fecha,
-    entidad: 'CLIENTE FICTICIO',
-    articulo: 'TOMATE FICTICIO',
-    envase: ENVASE,
-    cajas: 5,
-    motivo: 'STOCK_INSUFICIENTE',
-    estado: 'RESUELTA',
-    fecha_alta: '2026-11-30T10:00:00.000Z',
-    fecha_resolucion: '2026-11-30T11:00:00.000Z'
-  }]);
+  env.repo.appendCierreDia({ fecha, paso: 'resumen', estado: 'HECHO', usuario: 'Ana', hora: '19:00', nota: '' });
 
   const cierreSvc = new CierreService({
     repository: env.repo,
@@ -217,12 +200,12 @@ runTest('2. Orden: paso 4 hecho con 1 pendiente -> paso_actual=1, hechos=0; 1,2 
     reloj: () => new Date('2026-11-30T20:00:00.000Z')
   });
   const res1 = cierreSvc.obtenerCierre(fecha);
-  assert.strictEqual(res1.pasos[3].estado, 'HECHO');
+  assert.strictEqual(res1.pasos[1].estado, 'HECHO');
   assert.strictEqual(res1.pasos[0].estado, 'PENDIENTE');
   assert.strictEqual(res1.paso_actual, 1);
   assert.strictEqual(res1.hechos, 0);
 
-  // Ahora: paso 1 y 2 hechos, paso 3 SALTADO (y paso 4 pendiente porque añadimos un pendiente abierto)
+  // Ahora: paso 1 (importar: recepciones + ventas) y paso 2 (resumen) hechos -> paso_actual = 3, hechos = 2
   const env2 = crearEntorno();
   env2.repo.appendDocumento({
     id_documento: 'DOC-R-1',
@@ -244,82 +227,33 @@ runTest('2. Orden: paso 4 hecho con 1 pendiente -> paso_actual=1, hechos=0; 1,2 
     fecha_subida: '2026-11-30T18:05:00.000Z',
     usuario_subida: 'Ana'
   });
-  env2.repo.appendCierreDia({ fecha, paso: 'cambios', estado: 'SALTADO', usuario: 'Ana', hora: '19:00', nota: '' });
-  // Nota: paso 3 con marca manual HECHO o SALTADO: probamos SALTADO en paso 1 y HECHO en 2 y 3,
-  // y también el caso literal con paso 3 en estado SALTADO vía CIERRE_DIA o paso 1 SALTADO + 2 HECHO + 3 HECHO.
-  // Para probar literalmente «1 y 2 hechos y 3 SALTADO»:
-  env2.repo.appendPendientes([{
-    id_pendiente: 'P-ORD-2',
-    tipo_doc: 'SALIDA',
-    serie: 'AVT99',
-    numero: '21',
-    linea: 1,
-    fecha_negocio: fecha,
-    entidad: 'CLIENTE FICTICIO',
-    articulo: 'TOMATE FICTICIO',
-    envase: ENVASE,
-    cajas: 5,
-    motivo: 'STOCK_INSUFICIENTE',
-    estado: 'PENDIENTE',
-    fecha_alta: '2026-11-30T10:00:00.000Z',
-    fecha_resolucion: ''
-  }]);
+  env2.repo.appendCierreDia({ fecha, paso: 'resumen', estado: 'HECHO', usuario: 'Ana', hora: '19:10', nota: '' });
   const cierreSvc2 = new CierreService({
     repository: env2.repo,
     movementService: env2.movService,
     reloj: () => new Date('2026-11-30T20:00:00.000Z')
   });
-  // Con paso 1 SALTADO, 2 HECHO y 3 HECHO -> paso_actual = 4 y hechos = 3
-  env2.repo.appendCierreDia({ fecha, paso: 'cambios', estado: 'HECHO', usuario: 'Ana', hora: '19:10', nota: '' });
   const res2 = cierreSvc2.obtenerCierre(fecha);
   assert.strictEqual(res2.pasos[0].estado, 'HECHO');
   assert.strictEqual(res2.pasos[1].estado, 'HECHO');
-  assert.strictEqual(res2.pasos[2].estado, 'HECHO');
-  assert.strictEqual(res2.pasos[3].estado, 'PENDIENTE');
-  assert.strictEqual(res2.paso_actual, 4);
-  assert.strictEqual(res2.hechos, 3);
+  assert.strictEqual(res2.pasos[2].estado, 'PENDIENTE');
+  assert.strictEqual(res2.paso_actual, 3);
+  assert.strictEqual(res2.hechos, 2);
 
-  // Y con paso 1 SALTADO + 2 HECHO + 3 HECHO -> paso_actual = 4 y hechos = 3
+  // Y con domingo sin actividad (paso 1 SALTADO) + paso 2 HECHO -> paso_actual = 3, hechos = 2
   const env3 = crearEntorno();
-  env3.repo.appendCierreDia({ fecha, paso: 'recepciones', estado: 'SALTADO', usuario: 'Ana', hora: '18:00', nota: '' });
-  env3.repo.appendDocumento({
-    id_documento: 'DOC-V-3',
-    tipo_documento: 'SALIDA',
-    serie: 'AVT99',
-    numero: '30',
-    fecha_documento: fecha,
-    estado_proceso: 'CONFIRMADO',
-    fecha_subida: '2026-11-30T18:05:00.000Z',
-    usuario_subida: 'Ana'
-  });
-  env3.repo.appendCierreDia({ fecha, paso: 'cambios', estado: 'HECHO', usuario: 'Ana', hora: '18:10', nota: '' });
-  env3.repo.appendPendientes([{
-    id_pendiente: 'P-ORD-3',
-    tipo_doc: 'SALIDA',
-    serie: 'AVT99',
-    numero: '31',
-    linea: 1,
-    fecha_negocio: fecha,
-    entidad: 'CLIENTE FICTICIO',
-    articulo: 'TOMATE FICTICIO',
-    envase: ENVASE,
-    cajas: 5,
-    motivo: 'STOCK_INSUFICIENTE',
-    estado: 'PENDIENTE',
-    fecha_alta: '2026-11-30T10:00:00.000Z',
-    fecha_resolucion: ''
-  }]);
+  const domingo = '2026-11-29';
+  env3.repo.appendCierreDia({ fecha: domingo, paso: 'resumen', estado: 'HECHO', usuario: 'Ana', hora: '18:10', nota: '' });
   const res3 = new CierreService({
     repository: env3.repo,
     movementService: env3.movService,
     reloj: () => new Date('2026-11-30T20:00:00.000Z')
-  }).obtenerCierre(fecha);
+  }).obtenerCierre(domingo);
   assert.strictEqual(res3.pasos[0].estado, 'SALTADO');
   assert.strictEqual(res3.pasos[1].estado, 'HECHO');
-  assert.strictEqual(res3.pasos[2].estado, 'HECHO');
-  assert.strictEqual(res3.pasos[3].estado, 'PENDIENTE');
-  assert.strictEqual(res3.paso_actual, 4);
-  assert.strictEqual(res3.hechos, 3);
+  assert.strictEqual(res3.pasos[2].estado, 'PENDIENTE');
+  assert.strictEqual(res3.paso_actual, 3);
+  assert.strictEqual(res3.hechos, 2);
 });
 
 // ---------------------------------------------------------------------------
@@ -376,7 +310,7 @@ runTest('3. Cabecera antigua de IMPORTACIONES (sin lineas_cliente_excluido) + im
     movementService: env.movService,
     reloj: () => new Date('2026-11-30T19:00:00.000Z')
   }).obtenerCierre('2026-11-30');
-  assert.strictEqual(cierreDespues.pasos[0].estado, 'HECHO', 'El cierre debe reconocer la importación por lotes');
+  assert.strictEqual(cierreDespues.pasos[0].recepciones.estado, 'HECHO', 'El cierre debe reconocer la importación de recepciones por lotes');
 });
 
 // ---------------------------------------------------------------------------
@@ -413,16 +347,18 @@ runTest('4. Fecha de los datos: importar en D+1 documentos con fecha D deja hech
   });
 
   const cierreD = cierreSvc.obtenerCierre(diaD);
-  assert.strictEqual(cierreD.pasos[0].estado, 'HECHO', 'Recepciones del día D debe estar HECHO');
-  assert.strictEqual(cierreD.pasos[1].estado, 'HECHO', 'Ventas del día D debe estar HECHO');
-  assert.match(cierreD.pasos[0].detalle, /1 albarán del 30\/11 importado el 01\/12 a las 19:39/);
-  assert.match(cierreD.pasos[1].detalle, /1 albarán del 30\/11 importado el 01\/12 a las 19:39/);
+  assert.strictEqual(cierreD.pasos[0].estado, 'HECHO', 'Importar del día D debe estar HECHO con recepciones y ventas');
+  assert.strictEqual(cierreD.pasos[0].recepciones.estado, 'HECHO', 'Recepciones del día D debe estar HECHO');
+  assert.strictEqual(cierreD.pasos[0].ventas.estado, 'HECHO', 'Ventas del día D debe estar HECHO');
+  assert.match(cierreD.pasos[0].recepciones.detalle, /1 albarán del 30\/11 importado el 01\/12 a las 19:39/);
+  assert.match(cierreD.pasos[0].ventas.detalle, /1 albarán del 30\/11 importado el 01\/12 a las 19:39/);
 
   const cierreD1 = cierreSvc.obtenerCierre(diaD1);
-  assert.strictEqual(cierreD1.pasos[0].estado, 'PENDIENTE', 'Recepciones de D+1 sigue PENDIENTE si no hay docs de D+1');
-  assert.strictEqual(cierreD1.pasos[1].estado, 'PENDIENTE', 'Ventas de D+1 sigue PENDIENTE si no hay docs de D+1');
+  assert.strictEqual(cierreD1.pasos[0].estado, 'PENDIENTE', 'Importar de D+1 sigue PENDIENTE si no hay docs de D+1');
+  assert.strictEqual(cierreD1.pasos[0].recepciones.estado, 'PENDIENTE');
+  assert.strictEqual(cierreD1.pasos[0].ventas.estado, 'PENDIENTE');
 
-  // Ahora importamos documentos con fecha D+1 -> los pasos de D+1 pasan a HECHO
+  // Ahora importamos documentos con fecha D+1 -> paso 1 de D+1 pasa a HECHO
   const recD1 = csvRecepciones([{ fecha: '01/12/2026', numero: 302, cajas: 15 }]);
   const venD1 = csvVentas([{ fecha: '01/12/2026', numero: 402, cajas: 5 }]);
   const prev2 = loteSvc.previsualizar([recD1, venD1]);
@@ -430,7 +366,8 @@ runTest('4. Fecha de los datos: importar en D+1 documentos con fecha D deja hech
 
   const cierreD1Despues = cierreSvc.obtenerCierre(diaD1);
   assert.strictEqual(cierreD1Despues.pasos[0].estado, 'HECHO');
-  assert.strictEqual(cierreD1Despues.pasos[1].estado, 'HECHO');
+  assert.strictEqual(cierreD1Despues.pasos[0].recepciones.estado, 'HECHO');
+  assert.strictEqual(cierreD1Despues.pasos[0].ventas.estado, 'HECHO');
 });
 
 // ---------------------------------------------------------------------------

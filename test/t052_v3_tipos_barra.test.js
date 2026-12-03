@@ -326,8 +326,8 @@ prueba('4. VM Inicio y Parte: familia con 2 tipos pinta 2 colores y se despliega
   win.SLApp.renderInicio(datosInicio);
   const bodyVar = doc.getElementById('inicioVariedadesBody');
   assert.ok(bodyVar.innerHTML.includes('#4FA37C') && bodyVar.innerHTML.includes('#5B7FD6'), 'Familia con 2 tipos debe pintar 2 colores');
-  assert.ok(bodyVar.innerHTML.includes('data-expand-grupo="FAMILIA SOLAR"'), 'Familia con 2 tipos debe ser desplegable');
-  assert.ok(!bodyVar.innerHTML.includes('sl3-expand-body'), 'Cerrada inicialmente');
+  assert.ok(bodyVar.innerHTML.includes('data-acordeon-grupo="FAMILIA SOLAR"') && bodyVar.innerHTML.includes('aria-expanded="false"'), 'Familia debe ser un botón desplegable con aria-expanded');
+  assert.ok(!bodyVar.innerHTML.includes('slp-var-panel'), 'Cerrada inicialmente');
 
   // Simular despliegue
   const htmlParteAntes = (() => {

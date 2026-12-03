@@ -259,8 +259,9 @@ runTest('4. Movimientos: detalle sin STOCK_INICIAL, ERROR_CARGA -> Error de carg
 // --------------------------------------------------------------------------
 runTest('5. estilos.html tiene tokens de contraste AA y ningún archivo UI/Index tiene font-size < 12px', () => {
   const estilos = fs.readFileSync(path.join(SRC_DIR, 'ui', 'estilos.html'), 'utf8');
-  assert.ok(/--sl-text-label\s*:\s*#80858E\b/i.test(estilos), 'Falta --sl-text-label: #80858E');
-  assert.ok(/--sl-out\s*:\s*#8B8B94\b/i.test(estilos), 'Falta --sl-out: #8B8B94');
+  // T-063 regla 5: texto secundario #b4b2ad (contraste >= 4.5:1 sobre #0e0e10 y #151518)
+  assert.ok(/--sl-text-label\s*:\s*#b4b2ad\b/i.test(estilos), 'Falta --sl-text-label: #b4b2ad');
+  assert.ok(/--sl-out\s*:\s*#b4b2ad\b/i.test(estilos), 'Falta --sl-out: #b4b2ad');
 
   const uiFiles = fs.readdirSync(path.join(SRC_DIR, 'ui'))
     .filter(f => f.endsWith('.html'))
@@ -289,7 +290,8 @@ runTest('5. estilos.html tiene tokens de contraste AA y ningún archivo UI/Index
 // --------------------------------------------------------------------------
 runTest('6. Index.html tiene <style> de fondo antes de cualquier <link>, fuentes no bloqueantes y esqueleto de 6 filas', () => {
   const indexHtml = fs.readFileSync(path.join(SRC_DIR, 'Index.html'), 'utf8');
-  const idxStyle = indexHtml.indexOf('<style>html,body{background:#0A0A0B;color:#EDEDEF}</style>');
+  // T-063 regla 5: fondo oscuro #0e0e10 y texto #ecebe8
+  const idxStyle = indexHtml.indexOf('<style>html,body{background:#0e0e10;color:#ecebe8}</style>');
   const idxLink = indexHtml.indexOf('<link');
   assert.ok(idxStyle >= 0, 'Index.html debe incluir el <style> de fondo oscuro');
   assert.ok(idxLink > idxStyle, 'El <style> de fondo debe aparecer ANTES de cualquier <link>');

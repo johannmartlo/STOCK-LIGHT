@@ -153,7 +153,7 @@
     </header>
 
     <div class="sl3-cierre-head">
-      <h1 id="cierreTitulo" class="sl3-page-title">Paso 1 de 6</h1>
+      <h1 id="cierreTitulo" class="sl3-page-title">Paso 1 de 3</h1>
       <div id="cierreProgreso" aria-label="Progreso del cierre"></div>
     </div>
 
@@ -213,6 +213,8 @@
     var estado = {
       datos: null,
       cargando: false,
+      resumenNoche: null,
+      resumenCargando: false,
       revision: null,
       revisionCargando: false,
       fiabilidad: null
@@ -320,30 +322,165 @@
       return base || 'Pendiente';
     }
 
+    function fmtNum(n) {
+      return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    }
+
+    function fmtDdMm(iso) {
+      var m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+      return m ? (m[3] + '/' + m[2]) : String(iso || '');
+    }
+
     function botonesPasoActual(paso) {
       var botones = [];
-      if (paso.clave === 'recepciones' || paso.clave === 'ventas') {
+      if (paso.clave === 'importar' || paso.clave === 'recepciones' || paso.clave === 'ventas') {
         botones.push('<button type="button" class="sl3-btn sl3-btn-primary" data-cierre-accion="importar">Abrir Importar</button>');
-        if (paso.clave === 'recepciones' && paso.estado !== 'SALTADO') {
-          botones.push('<button type="button" class="sl3-btn-ghost" data-cierre-accion="saltar-recepciones">Hoy no hubo entradas</button>');
+      } else if (paso.clave === 'resumen') {
+        botones.push('<button type="button" class="sl3-btn sl3-btn-primary" data-cierre-accion="marcar-resumen">Revisado</button>');
+        if (rolActualCierre() !== 'CONSULTA') {
+          botones.push('<button type="button" class="sl3-btn-ghost" data-cierre-revisar-dia="1">Revisión del día (IA)</button>');
         }
-      } else if (paso.clave === 'cambios') {
-        var pendConf = Array.isArray(paso.confecciones_pendientes) ? paso.confecciones_pendientes : [];
-        if (pendConf.length === 0) {
-          botones.push('<button type="button" class="sl3-btn sl3-btn-primary" data-cierre-accion="marcar-cambios">Está todo apuntado</button>');
-        }
-        botones.push('<button type="button" class="sl3-btn-ghost" data-cierre-accion="cambiar">Abrir Cambiar</button>');
-        botones.push('<button type="button" class="sl3-btn-ghost" data-cierre-accion="destrio">Apuntar destrío</button>');
-      } else if (paso.clave === 'pendientes') {
-        botones.push('<button type="button" class="sl3-btn sl3-btn-primary" data-cierre-accion="pendientes">Abrir Pendientes</button>');
-      } else if (paso.clave === 'cuadre') {
-        botones.push('<button type="button" class="sl3-btn sl3-btn-primary" data-cierre-accion="cuadre">Abrir Cuadre</button>');
-      } else if (paso.clave === 'descuadres') {
-        botones.push('<button type="button" class="sl3-btn sl3-btn-primary" data-cierre-accion="descuadres">Revisar descuadres</button>');
       } else if (paso.clave === 'parte') {
         botones.push('<button type="button" class="sl3-btn sl3-btn-primary" data-cierre-accion="parte">Abrir Parte</button>');
       }
       return botones;
+    }
+
+    function renderResumenNocheHtml(rn) {
+      if (estado.resumenCargando && !rn) {
+        return '<div class="slp-rn-card" role="status"><div class="slp-rn-empty">Cargando resumen de la noche…</div></div>';
+      }
+      if (!rn) {
+        return '<div class="slp-rn-card"><div class="slp-rn-empty">Sin datos del resumen de la noche todavía.</div></div>';
+      }
+      var enBalance = String(rn.estado || '').toUpperCase() === 'EN_BALANCE';
+      var rec = rn.recuentos || {};
+      var imp = rn.importado || {};
+      var deducido = Array.isArray(rn.deducido) ? rn.deducido : [];
+      var deudas = rn.deudas || { abiertas: [], saldadas_hoy: [] };
+      var abiertas = Array.isArray(deudas.abiertas) ? deudas.abiertas : [];
+      var saldadas = Array.isArray(deudas.saldadas_hoy) ? deudas.saldadas_hoy : [];
+      var avisos = rn.avisos || { modificados_erp: [], partidas_viejas: [], catalogo_pendiente: [] };
+      var mods = Array.isArray(avisos.modificados_erp) ? avisos.modificados_erp : [];
+      var viejas = Array.isArray(avisos.partidas_viejas) ? avisos.partidas_viejas : [];
+      var catPend = Array.isArray(avisos.catalogo_pendiente) ? avisos.catalogo_pendiente : [];
+
+      var estadoTexto = enBalance
+        ? ('Noche del ' + fmtDdMm(rn.fecha) + ': en balance')
+        : ('Noche del ' + fmtDdMm(rn.fecha) + ': ' +
+          [
+            abiertas.length > 0 ? (abiertas.length + (abiertas.length === 1 ? ' deuda abierta' : ' deudas abiertas')) : '',
+            Number(rec.total_avisos || 0) > 0 ? (rec.total_avisos + (Number(rec.total_avisos) === 1 ? ' aviso' : ' avisos')) : ''
+          ].filter(Boolean).join(' · '));
+
+      var metricasHtml =
+        '<div class="slp-rn-metrics">' +
+          '<div class="slp-rn-metric"><div class="slp-rn-metric-label">Entran</div><div class="slp-rn-metric-val">' + esc(fmtNum(imp.cajas_entran)) + '</div></div>' +
+          '<div class="slp-rn-metric"><div class="slp-rn-metric-label">Salen</div><div class="slp-rn-metric-val">' + esc(fmtNum(imp.cajas_salen)) + '</div></div>' +
+          '<div class="slp-rn-metric"><div class="slp-rn-metric-label">Documentos</div><div class="slp-rn-metric-val">' + esc(fmtNum(imp.documentos)) + '</div></div>' +
+          '<div class="slp-rn-metric"><div class="slp-rn-metric-label">Cajas CSV</div><div class="slp-rn-metric-val">' + esc(fmtNum(imp.cajas_csv)) + '</div></div>' +
+          '<div class="slp-rn-metric"><div class="slp-rn-metric-label">Con deuda</div><div class="slp-rn-metric-val">' + esc(fmtNum(imp.cajas_con_deuda)) + '</div></div>' +
+          '<div class="slp-rn-metric"><div class="slp-rn-metric-label">Saldadas</div><div class="slp-rn-metric-val">' + esc(fmtNum(imp.deudas_saldadas)) + '</div></div>' +
+        '</div>';
+
+      // 2. Lo que el sistema dedujo solo
+      var deducidoHtml = deducido.length === 0
+        ? '<div class="slp-rn-empty">Sin confecciones deducidas hoy.</div>'
+        : '<div class="slp-rn-list">' + deducido.map(function (d) {
+          var metaDoc = d.documento ? (d.documento + (d.linea ? ' · línea ' + d.linea : '')) : '';
+          return (
+            '<div class="slp-rn-row">' +
+              '<span>' + esc(d.texto || '') + '</span>' +
+              (metaDoc ? '<span class="slp-rn-meta">' + esc(metaDoc) + '</span>' : '') +
+            '</div>'
+          );
+        }).join('') + '</div>';
+
+      // 3. Deudas abiertas y saldadas hoy
+      var deudasHtml = '';
+      if (abiertas.length === 0 && saldadas.length === 0) {
+        deudasHtml = '<div class="slp-rn-empty">Sin deudas abiertas ni saldadas hoy.</div>';
+      } else {
+        var filasDeuda = abiertas.map(function (d) {
+          var diasTxt = Number(d.antiguedad_dias || 0) === 0 ? 'hoy' : (Number(d.antiguedad_dias) === 1 ? '1 día' : (d.antiguedad_dias + ' días'));
+          return (
+            '<div class="slp-rn-row' + (d.ambar ? ' is-amber' : '') + '">' +
+              '<span>' + esc(nombreLegible(d.articulo) + (d.envase ? ' · ' + nombreLegible(d.envase) : '')) + '</span>' +
+              '<span>' + esc(fmtNum(d.cajas) + ' cj · ' + diasTxt) + '</span>' +
+            '</div>'
+          );
+        });
+        saldadas.forEach(function (d) {
+          filasDeuda.push(
+            '<div class="slp-rn-row">' +
+              '<span>Saldada hoy: ' + esc(nombreLegible(d.articulo) + (d.envase ? ' · ' + nombreLegible(d.envase) : '')) + '</span>' +
+              '<span class="slp-rn-meta">' + esc(fmtNum(d.cajas) + ' cj') + '</span>' +
+            '</div>'
+          );
+        });
+        deudasHtml = '<div class="slp-rn-list">' + filasDeuda.join('') + '</div>';
+      }
+
+      // 4. Avisos
+      var avisosFilas = [];
+      mods.forEach(function (m) {
+        avisosFilas.push(
+          '<div class="slp-rn-row is-amber">' +
+            '<span>Albarán modificado en ERP: ' + esc(m.documento || '') + '</span>' +
+            '<span class="slp-rn-meta">' + esc(fmtNum(m.cajas) + ' cj') + '</span>' +
+          '</div>'
+        );
+      });
+      viejas.forEach(function (v) {
+        avisosFilas.push(
+          '<div class="slp-rn-row is-amber">' +
+            '<span>Partida vieja: ' + esc(nombreLegible(v.grupo)) + '</span>' +
+            '<span>' + esc('del ' + fmtDdMm(v.fecha_mas_antigua) + ' · ' + v.dias + ' días') + '</span>' +
+          '</div>'
+        );
+      });
+      catPend.forEach(function (c) {
+        avisosFilas.push(
+          '<div class="slp-rn-row is-amber">' +
+            '<span>Pendiente de catálogo: ' + esc(nombreLegible(c.articulo) + ' · ' + nombreLegible(c.envase)) + '</span>' +
+            '<span class="slp-rn-meta">' + esc(fmtNum(c.cajas) + ' cj') + '</span>' +
+          '</div>'
+        );
+      });
+      var avisosHtml = avisosFilas.length === 0
+        ? '<div class="slp-rn-empty">Sin avisos pendientes.</div>'
+        : '<div class="slp-rn-list">' + avisosFilas.join('') + '</div>';
+
+      return (
+        '<div class="slp-rn-card" id="cierreResumenNoche" data-resumen-estado="' + esc(rn.estado || '') + '">' +
+          '<div class="slp-rn-status ' + (enBalance ? 'is-ok' : 'is-warn') + '">' +
+            '<span>' + esc(estadoTexto) + '</span>' +
+          '</div>' +
+          metricasHtml +
+          '<div><h3 class="slp-rn-block-title">Lo que el sistema dedujo solo</h3>' + deducidoHtml + '</div>' +
+          '<div><h3 class="slp-rn-block-title">Deudas</h3>' + deudasHtml + '</div>' +
+          '<div><h3 class="slp-rn-block-title">Avisos</h3>' + avisosHtml + '</div>' +
+        '</div>'
+      );
+    }
+
+    function cargarResumenNoche(fecha) {
+      if (typeof window === 'undefined' || !window.SLBridge || typeof window.SLBridge.call !== 'function') {
+        return Promise.resolve(null);
+      }
+      estado.resumenCargando = true;
+      var f = fecha || (estado.datos && estado.datos.fecha) || '';
+      return window.SLBridge.call('apiResumenNoche', f)
+        .then(function (rn) {
+          estado.resumenCargando = false;
+          estado.resumenNoche = rn || null;
+          if (estado.datos) render();
+          return estado.resumenNoche;
+        })
+        .catch(function () {
+          estado.resumenCargando = false;
+          return null;
+        });
     }
 
     function textoPropuestaConfeccion(item) {
@@ -667,7 +804,7 @@
       if (contenido) contenido.classList.remove('sl-hidden');
 
       var pasos = Array.isArray(estado.datos.pasos) ? estado.datos.pasos : [];
-      var total = pasos.length > 0 ? pasos.length : 6;
+      var total = pasos.length > 0 ? pasos.length : 3;
       var hechos = typeof estado.datos.hechos === 'number' ? estado.datos.hechos : contarHechos(pasos);
       var actual = null;
       if (estado.datos.paso_actual !== undefined) {
@@ -731,8 +868,12 @@
           if (paso.clave === 'cambios' && Array.isArray(paso.confecciones_pendientes) && paso.confecciones_pendientes.length > 0) {
             confHtml = renderConfeccionesPendientes(paso);
           }
+          var resumenHtml = '';
+          if (paso.clave === 'resumen') {
+            resumenHtml = renderResumenNocheHtml(estado.resumenNoche);
+          }
           var revisionHtml = '';
-          if (paso.clave === 'cuadre') {
+          if (paso.clave === 'resumen' || paso.clave === 'cuadre') {
             revisionHtml = renderRevisionDiaHtml(estado.revision);
           }
           var accionesHtml = '';
@@ -748,6 +889,7 @@
             '<div class="sl3-cierre-body">' +
             '<div class="sl3-cierre-step-title">' + esc(paso.titulo || '') + '</div>' +
             '<div class="sl3-cierre-step-status">' + esc(lineaEstado) + '</div>' +
+            resumenHtml +
             confHtml +
             esperaHtml +
             accionesHtml +
@@ -877,6 +1019,7 @@
         render();
         actualizarBadgeNav();
         if (estado.datos && estado.datos.fecha) {
+          cargarResumenNoche(estado.datos.fecha);
           cargarRevisionDia(estado.datos.fecha);
         }
         cargarFiabilidadLinea();
@@ -904,6 +1047,8 @@
       } else if (accion === 'destrio') {
         if (window.SLDestrioAjuste && typeof window.SLDestrioAjuste.abrirDestrio === 'function') window.SLDestrioAjuste.abrirDestrio();
         else mostrarError('No se pudo abrir Destrío.');
+      } else if (accion === 'marcar-resumen') {
+        marcar('resumen', 'HECHO');
       } else if (accion === 'saltar-recepciones') {
         marcar('recepciones', 'SALTADO');
       } else if (accion === 'marcar-cambios') {
@@ -931,7 +1076,7 @@
       }
       var totalNav = Array.isArray(cierre.pasos) && cierre.pasos.length > 0
         ? cierre.pasos.length
-        : Number(cierre.total_pasos || 6);
+        : Number(cierre.total_pasos || 3);
       var hechosNav = typeof cierre.hechos === 'number'
         ? cierre.hechos
         : (Array.isArray(cierre.pasos) ? contarHechos(cierre.pasos) : 0);
@@ -989,13 +1134,17 @@
       }
       var totalPasos = Array.isArray(cierre.pasos) && cierre.pasos.length > 0
         ? cierre.pasos.length
-        : Number(cierre.total_pasos || 6);
+        : Number(cierre.total_pasos || 3);
       var hechos = typeof cierre.hechos === 'number'
         ? cierre.hechos
         : (Array.isArray(cierre.pasos) ? contarHechos(cierre.pasos) : 0);
       if (badgeMob) {
         badgeMob.textContent = hechos + '/' + totalPasos;
         badgeMob.classList.remove('sl-hidden');
+      }
+      var avisoCierreTxt = document.getElementById('inicioAvisoCierreTexto');
+      if (avisoCierreTxt) {
+        avisoCierreTxt.innerHTML = 'Cierre de hoy: <span class="slp-avisos-strong">' + esc(hechos + ' de ' + totalPasos) + '</span>';
       }
       if (!linea) return;
       var tit = document.getElementById('inicioCierreTitulo');
@@ -1152,6 +1301,8 @@
         cargarRevisionDia: cargarRevisionDia,
         revisarDia: revisarDia,
         renderRevisionDiaHtml: renderRevisionDiaHtml,
+        renderResumenNocheHtml: renderResumenNocheHtml,
+        cargarResumenNoche: cargarResumenNoche,
         renderFiabilidadLinea: renderFiabilidadLinea,
         cargarFiabilidadLinea: cargarFiabilidadLinea,
         render: render,

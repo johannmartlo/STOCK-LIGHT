@@ -876,13 +876,9 @@ test('8. Deshacer anula exactamente lo creado; seguridad, cierre guiado, nombres
     lineas: [{ articulo: 'TOMATE FICTICIO BRISA GRANEL', envase: 'CAJA MADERA', deberia: 200, hay: 140 }]
   }, 'encargado@ficticio.test');
 
-  // Cierre debe mostrar paso «Revisar descuadres · quedan 1» tras el cuadre
+  // T-063: Cierre pasa a 3 pasos (sin paso descuadres), pero el análisis de descuadres sigue activo desde Ajustes -> Herramientas
   const cierreAntes = env.cierreService.obtenerCierre('2026-11-29');
-  const pasoDescAntes = cierreAntes.pasos.find(p => p.clave === 'descuadres');
-  assert.ok(pasoDescAntes, 'El cierre debe incluir el paso de revisar descuadres');
-  assert.strictEqual(pasoDescAntes.n, 6);
-  assert.strictEqual(pasoDescAntes.estado, 'PENDIENTE');
-  assert.ok(pasoDescAntes.detalle.includes('quedan 1'), `Detalle esperado, recibido: ${pasoDescAntes.detalle}`);
+  assert.strictEqual(cierreAntes.pasos.length, 3);
 
   // Confirmar confección vía API autenticada
   const analisis = conContextoDePrueba_(
@@ -890,6 +886,7 @@ test('8. Deshacer anula exactamente lo creado; seguridad, cierre guiado, nombres
     'ENCARGADO',
     () => Codigo.apiAnalizarDescuadres('2026-11-29', { repository: env.repo, descuadreService: env.descuadreService })
   );
+  assert.strictEqual(analisis.total_pendientes, 1);
   const resConf = conContextoDePrueba_(
     'Encargado Test',
     'ENCARGADO',
@@ -898,10 +895,12 @@ test('8. Deshacer anula exactamente lo creado; seguridad, cierre guiado, nombres
   assert.strictEqual(resConf.success, true);
   assert.strictEqual(stockDe(env.repo, 'TOMATE FICTICIO BRISA GRANEL', 'CAJA MADERA'), 140);
 
-  // Cierre pasa a HECHO en paso descuadres
-  const cierreDespues = env.cierreService.obtenerCierre('2026-11-29');
-  const pasoDescDespues = cierreDespues.pasos.find(p => p.clave === 'descuadres');
-  assert.strictEqual(pasoDescDespues.estado, 'HECHO');
+  const analisisDespues = conContextoDePrueba_(
+    'Encargado Test',
+    'ENCARGADO',
+    () => Codigo.apiAnalizarDescuadres('2026-11-29', { repository: env.repo, descuadreService: env.descuadreService })
+  );
+  assert.strictEqual(analisisDespues.total_pendientes, 0);
 
   // Nombres legibles en NombresLegibles, Movimientos e historial de partida
   assert.strictEqual(motivoLegible_('CONFECCION'), 'Confeccionado para pedido');

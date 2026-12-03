@@ -220,10 +220,10 @@ async function runTest(nombre, fn) {
     assert.strictEqual(sandbox.document.getElementById('inicioCierreLinea').classList.contains('sl-hidden'), true);
 
     assert.doesNotThrow(() => sandbox.window.SLApp.renderInicio(inicioValido({
-      cierre: { hechos: 2, siguiente: 3, siguiente_titulo: 'Cambios de confección' }
+      cierre: { hechos: 2, siguiente: 3, siguiente_titulo: 'Enviar el parte' }
     })));
     assert.strictEqual(sandbox.document.getElementById('inicioCierreLinea').classList.contains('sl-hidden'), false);
-    assert.ok(sandbox.document.getElementById('inicioCierreTitulo').textContent.includes('2 de 6'));
+    assert.ok(sandbox.document.getElementById('inicioCierreTitulo').textContent.includes('2 de 3'));
   });
 
   // 3. cargarInicio con copia rota en localStorage borra la copia y llama a apiObtenerInicio

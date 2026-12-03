@@ -59,7 +59,7 @@ const MOTIVOS_DESTRIO_INICIO_ = new Set([
   'DETERIORO'
 ]);
 
-const INICIO_ESQUEMA = '5';
+const INICIO_ESQUEMA = '6';
 const CACHE_INICIO_TTL_SEG_ = 21600; // 6 horas (máximo CacheService)
 const CACHE_INICIO_CHUNK_BYTES_ = 90000; // 90 KB por trozo (< límite 100 KB)
 
@@ -739,6 +739,7 @@ class InicioService {
     const salidas30 = new Array(30).fill(0);
     const cambios30 = new Array(30).fill(0);
     const cambiosCaja30 = new Array(30).fill(0);
+    const confeccion30 = new Array(30).fill(0);
     const ajustes30 = new Array(30).fill(0);
     const destrio30 = new Array(30).fill(0);
     const fechasEntregaPorDia = new Map();
@@ -753,7 +754,7 @@ class InicioService {
     const porDiaTodos = new Map();
     const asegurarDiaTodos = (f) => {
       if (!porDiaTodos.has(f)) {
-        porDiaTodos.set(f, { delta: 0, entran: 0, salen: 0, cambios: 0, cambios_caja: 0, ajustes: 0, destrio: 0, stock_inicial: 0 });
+        porDiaTodos.set(f, { delta: 0, entran: 0, salen: 0, cambios: 0, cambios_caja: 0, confeccion: 0, ajustes: 0, destrio: 0, stock_inicial: 0 });
       }
       return porDiaTodos.get(f);
     };
@@ -795,6 +796,7 @@ class InicioService {
       let dSalen = 0;
       let dCambios = 0;
       let dCambiosCaja = 0;
+      let dConfeccion = 0;
       let dAjustes = 0;
       let dDestrio = 0;
 
@@ -805,6 +807,11 @@ class InicioService {
         const ref = String(movObj.id_documento_ref || '').trim().toUpperCase();
         return mot === 'REPROCESO' || orig === 'REPROCESO' || ref.startsWith('REPROCESO:');
       };
+      const esConfeccionAutoMov = (movObj) => {
+        if (!movObj) return false;
+        const mot = String(movObj.motivo_ajuste || '').trim().toUpperCase();
+        return mot === 'CONFECCION' || mot === 'A_CONFECCION';
+      };
 
       if (tipo === 'ENTRADA') {
         if (!esStockInicial) dEntran += cajas;
@@ -813,8 +820,15 @@ class InicioService {
       } else if (tipo === 'AJUSTE') {
         if (!esStockInicial) {
           dCambios += delta;
-          if (esReprocesoMov(m)) dCambiosCaja += delta;
-          else dAjustes += delta;
+          if (motivo === 'CONFECCION') {
+            dConfeccion += cajas;
+          } else if (motivo === 'A_CONFECCION') {
+            // Contrapartida de CONFECCION: no cuenta como ajuste manual
+          } else if (esReprocesoMov(m)) {
+            dCambiosCaja += delta;
+          } else {
+            dAjustes += delta;
+          }
           if (signo === -1 && MOTIVOS_DESTRIO_INICIO_.has(motivo)) {
             dDestrio += cajas;
           }
@@ -822,8 +836,9 @@ class InicioService {
       } else if (tipo === 'ANULACION') {
         const refMov = m.id_movimiento_ref ? movById.get(String(m.id_movimiento_ref).trim()) : null;
         const refTipo = refMov ? String(refMov.tipo_movimiento || '').trim().toUpperCase() : '';
+        const refMotivo = refMov ? String(refMov.motivo_ajuste || '').trim().toUpperCase() : '';
         const refEsStockInicial = Boolean(refMov && (
-          String(refMov.motivo_ajuste || '').trim().toUpperCase() === 'STOCK_INICIAL'
+          refMotivo === 'STOCK_INICIAL'
           || String(refMov.origen_dato || '').trim().toUpperCase() === 'STOCK_INICIAL'
         ));
         if ((refTipo === 'ENTRADA' && !refEsStockInicial) || (!refTipo && motivo === 'ANULAR_ENTRADA')) {
@@ -832,7 +847,9 @@ class InicioService {
           dSalen -= cajas;
         } else if ((refTipo === 'AJUSTE' && !refEsStockInicial) || (!refTipo && motivo && motivo !== 'STOCK_INICIAL')) {
           dCambios += delta;
-          if (esReprocesoMov(refMov || m)) dCambiosCaja += delta;
+          if (refMotivo === 'CONFECCION') dConfeccion -= cajas;
+          else if (esConfeccionAutoMov(refMov || m)) { /* contrapartida */ }
+          else if (esReprocesoMov(refMov || m)) dCambiosCaja += delta;
           else dAjustes += delta;
         }
       }
@@ -845,6 +862,7 @@ class InicioService {
       bucket.salen += dSalen;
       bucket.cambios += dCambios;
       bucket.cambios_caja += dCambiosCaja;
+      bucket.confeccion += dConfeccion;
       bucket.ajustes += dAjustes;
       bucket.destrio += dDestrio;
       if (esStockInicial) bucket.stock_inicial += delta;
@@ -860,6 +878,7 @@ class InicioService {
           salidas30[idx30] += dSalen;
           cambios30[idx30] += dCambios;
           cambiosCaja30[idx30] += dCambiosCaja;
+          confeccion30[idx30] += dConfeccion;
           ajustes30[idx30] += dAjustes;
           destrio30[idx30] += dDestrio;
         }
@@ -912,6 +931,7 @@ class InicioService {
         salidas: salidas30[d],
         cambios: cambios30[d],
         cambios_caja: cambiosCaja30[d],
+        confeccion: confeccion30[d],
         ajustes: ajustes30[d],
         destrio: destrio30[d],
         fecha_entrega: listaEntregaDe(fechaDia)
@@ -930,7 +950,7 @@ class InicioService {
     const diasCampanaTotal = Math.max(0, _diferenciaDiasIsoInicio_(primeraFechaCampana, fechaFin));
     for (let d = 0; d <= diasCampanaTotal; d++) {
       const f = _sumarDiasIsoInicio_(primeraFechaCampana, d);
-      const b = porDiaTodos.get(f) || { delta: 0, entran: 0, salen: 0, cambios: 0, cambios_caja: 0, ajustes: 0, destrio: 0 };
+      const b = porDiaTodos.get(f) || { delta: 0, entran: 0, salen: 0, cambios: 0, cambios_caja: 0, confeccion: 0, ajustes: 0, destrio: 0 };
       stockCampana += b.delta;
       serieCampana.push({
         fecha: f,
@@ -939,6 +959,7 @@ class InicioService {
         salidas: b.salen,
         cambios: b.cambios,
         cambios_caja: b.cambios_caja,
+        confeccion: b.confeccion || 0,
         ajustes: b.ajustes,
         destrio: b.destrio,
         fecha_entrega: listaEntregaDe(f)
@@ -1040,14 +1061,41 @@ class InicioService {
         tiposVariedad.length
       );
 
+      // T-063 regla 4.4: fecha de partida más antigua por calibre·envase
+      const desglose = construirDesgloseOrdenado(partidas);
+      const fechaAntiguaPorPar = new Map();
+      for (const p of partidas) {
+        if (!p || !p.fecha || Number(p.cajas || 0) <= 0) continue;
+        const clavePar = `${p.articulo}\u0000${p.envase}`;
+        const prev = fechaAntiguaPorPar.get(clavePar);
+        if (!prev || p.fecha < prev) fechaAntiguaPorPar.set(clavePar, p.fecha);
+      }
+      const desgloseEnvases = [];
+      for (const bloque of desglose) {
+        for (const linea of (Array.isArray(bloque.lineas) ? bloque.lineas : [])) {
+          const fAnt = fechaAntiguaPorPar.get(`${linea.articulo}\u0000${linea.envase}`) || '';
+          const diasPar = fAnt ? _diferenciaDiasIsoInicio_(fAnt, fechaFin) : 0;
+          desgloseEnvases.push({
+            articulo: linea.articulo,
+            envase: linea.envase,
+            cajas: linea.cajas,
+            fecha_mas_antigua: fAnt,
+            dias: diasPar,
+            es_vieja: Boolean(fAnt && diasPar >= def.dias_aviso)
+          });
+        }
+      }
+
       return {
         grupo: def.grupo,
         color: def.color,
         cajas,
         tipos: tiposVariedad,
         partidas,
-        desglose: construirDesgloseOrdenado(partidas),
+        desglose,
+        desglose_envases: desgloseEnvases,
         sale_primero: salePrimero,
+        fecha_mas_antigua: salePrimero,
         sacar_primero_detalle: sacarPrimeroInfo.detalle,
         sacar_primero_tipo: sacarPrimeroInfo.tipo,
         sacar_primero_color: sacarPrimeroInfo.color,
@@ -1055,6 +1103,7 @@ class InicioService {
         dias_aviso: def.dias_aviso,
         umbral_dias: def.dias_aviso,
         aviso_antiguedad: avisoAntiguedad,
+        es_vieja: avisoAntiguedad,
         stock_bajo: def.stock_bajo,
         aviso_stock_bajo: def.stock_bajo !== null ? cajas <= def.stock_bajo : false,
         tendencia7,
@@ -1262,11 +1311,24 @@ class InicioService {
       salen: Number(puntoHoy.salidas || 0),
       cambios: Number(puntoHoy.cambios || 0),
       cambios_caja: Number(puntoHoy.cambios_caja || 0),
+      confeccion: Number(puntoHoy.confeccion || 0),
       ajustes: Number(puntoHoy.ajustes || 0),
       destrio: Number(puntoHoy.destrio || 0),
       quedan: total,
       fecha_entrega: Array.isArray(puntoHoy.fecha_entrega) ? puntoHoy.fecha_entrega : listaEntregaDe(fechaFin),
       texto: partesHoy.length > 0 ? `Hoy: ${partesHoy.join(' · ')}` : 'Hoy sin movimientos'
+    };
+
+    // T-063 regla 4.2: «Ayer: entran · salen · confección · ajustes»
+    const puntoAyer = serie.length >= 2
+      ? serie[serie.length - 2]
+      : { fecha: _sumarDiasIsoInicio_(fechaFin, -1), entradas: 0, salidas: 0, confeccion: 0, ajustes: 0 };
+    const resumenAyer = {
+      fecha: puntoAyer.fecha,
+      entran: Number(puntoAyer.entradas || 0),
+      salen: Number(puntoAyer.salidas || 0),
+      confeccion: Number(puntoAyer.confeccion || 0),
+      ajustes: Number(puntoAyer.ajustes || 0)
     };
 
     const ultimosDias = [];
@@ -1280,12 +1342,15 @@ class InicioService {
         salen: Number(p.salidas || 0),
         cambios: Number(p.cambios || 0),
         cambios_caja: Number(p.cambios_caja || 0),
+        confeccion: Number(p.confeccion || 0),
         ajustes: Number(p.ajustes || 0),
         destrio: Number(p.destrio || 0),
         quedan: p.stock === null ? total : Number(p.stock || 0),
         fecha_entrega: Array.isArray(p.fecha_entrega) ? p.fecha_entrega : []
       });
     }
+
+    const partidasViejasCount = variedades.filter(v => Boolean(v && v.aviso_antiguedad)).length;
 
     const resultado = {
       fecha_referencia: fechaFin,
@@ -1294,8 +1359,10 @@ class InicioService {
       serie,
       serie_campana: serieCampana,
       resumen_hoy: resumenHoy,
+      resumen_ayer: resumenAyer,
       ultimos_dias: ultimosDias,
       variedades,
+      partidas_viejas_count: partidasViejasCount,
       pendientes,
       destrio7,
       importado_hasta: importadoHasta,

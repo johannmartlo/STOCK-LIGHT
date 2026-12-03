@@ -539,22 +539,18 @@ runTest('6. (vm) Pantalla ancha (>= 1600 px): Inicio 3 cols + detalle selecciona
   ejecutarUi(anchoEnv.sandbox, 'app.html');
 
   anchoEnv.win.SLApp.renderInicio(inicioFicticio);
-  assert.ok(anchoEnv.mapa.inicioVariedadesBody.innerHTML.includes('is-selected'), 'A 1920 px debe marcar la primera familia como seleccionada');
-  assert.ok(anchoEnv.mapa.inicioDetallePanel.innerHTML.includes('Solar'), 'A 1920 px el panel central debe mostrar el detalle de Solar');
-  assert.ok(anchoEnv.mapa.inicioDetallePanel.innerHTML.includes('Por calibre'), 'El detalle reutiliza la estructura de ficha (Por calibre)');
+  // T-063 regla 4.6: sin columna derecha ni ficha fija central; variedades en lista a todo el ancho con acordeón
+  assert.ok(anchoEnv.mapa.inicioVariedadesBody.innerHTML.includes('data-acordeon-grupo="SOLAR"'), 'Debe renderizar la lista de variedades a todo el ancho');
+  assert.ok(anchoEnv.mapa.inicioVariedadesBody.innerHTML.includes('aria-expanded="false"'), 'Las variedades inician cerradas con aria-expanded');
+  assert.strictEqual(anchoEnv.mapa.inicioDetallePanel.innerHTML, '', 'T-063: sin ficha fija en el centro');
 
-  // Pulsar ArrowDown cambia la selección a Lunar
-  anchoEnv.doc.dispatchEvent({ type: 'keydown', key: 'ArrowDown', target: { tagName: 'BODY' }, preventDefault() {} });
-  assert.ok(anchoEnv.mapa.inicioDetallePanel.innerHTML.includes('Lunar'), 'Al pulsar ↓ el detalle central debe cambiar a Lunar');
-
-  // Caso B: ancho < 1600 px (1280 px): diseño de T-052 sin cambios
+  // Caso B: ancho < 1600 px (1280 px): mismo diseño limpio sin panel central
   const normalEnv = crearDomBase(idsInicio, { innerWidth: 1280 });
   ejecutarUi(normalEnv.sandbox, 'comun.html');
   ejecutarUi(normalEnv.sandbox, 'ficha.html');
   ejecutarUi(normalEnv.sandbox, 'app.html');
   normalEnv.win.SLApp.renderInicio(inicioFicticio);
-  assert.strictEqual(normalEnv.mapa.inicioDetallePanel.innerHTML, '', 'Por debajo de 1600 px el panel de detalle central debe quedar vacío');
-  assert.strictEqual(normalEnv.mapa.inicioVariedadesBody.innerHTML.includes('is-selected'), false, 'Por debajo de 1600 px no debe aplicar selección lateral');
+  assert.strictEqual(normalEnv.mapa.inicioDetallePanel.innerHTML, '', 'Sin panel de detalle central');
 
   // Verificar CSS de pantallas anchas (>= 1600px y >= 2200px) + Parte C1 fix
   const css = fs.readFileSync(path.join(UI_DIR, 'estilos.html'), 'utf8');
@@ -705,7 +701,7 @@ runTest('9. (vm) Móvil 360 px: barra inferior 5 entradas en una fila (mismo off
   assert.strictEqual(mobEnv.mapa.inicioVariedadesBody.offsetWidth, anchoContenedor,
     'A 360 px la lista de Inicio debe medir lo mismo que su contenedor (328 px)');
   assert.strictEqual(mobEnv.mapa.inicioDetallePanel.innerHTML, '', 'A 360 px el panel de detalle de pantalla ancha no debe renderizarse');
-  assert.ok(mobEnv.mapa.deskUltimosDiasBody.innerHTML.includes('150'), 'Últimos días debe pintar las filas cuando hay datos');
+  assert.ok(mobEnv.mapa.inicioVariedadesBody.innerHTML.includes('150'), 'La lista de variedades debe pintar las cajas en móvil');
 });
 
 console.log('\n================================================================');

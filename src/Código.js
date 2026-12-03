@@ -3054,6 +3054,64 @@ function apiConfirmarCuadreFamilia(params, options = {}) {
 }
 
 /**
+ * Descarta las líneas pendientes de CUADRE_LINEAS de una fecha sin tocar stock (T-063).
+ * Categoría: ESCRITURA (rol mínimo ADMIN). El usuario lo decide el servidor.
+ *
+ * @param {string} fecha - YYYY-MM-DD
+ * @param {string} [nota='']
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function apiDescartarLineasCuadre(fecha, nota = '', options = {}) {
+  exigirSesionApi_();
+  if (!rolAlcanza_(rolActual_(), 'ADMIN')) {
+    throw new Error('Operación reservada al administrador');
+  }
+  const user = usuarioActual_(options && options.session);
+  return _resolveCuadreService_(options).descartarLineas(fecha, nota, user);
+}
+
+/**
+ * Resuelve el servicio de Resumen de la noche (T-063).
+ * Función interna: no se expone en docs/API_PUBLICA.md.
+ * @param {Object} [options]
+ * @returns {ResumenNocheService}
+ */
+function _resolveResumenNocheService_(options = {}) {
+  if (options && options.resumenNocheService) return options.resumenNocheService;
+  const SvcClass = (typeof ResumenNocheService !== 'undefined')
+    ? ResumenNocheService
+    : (typeof require !== 'undefined' ? require('./ResumenNocheService').ResumenNocheService : null);
+  if (!SvcClass) throw new Error('ResumenNocheService no está disponible en este entorno de ejecución.');
+  const repo = _obtenerRepoPeticion_(options);
+  return new SvcClass({
+    repository: repo,
+    catalogoService: options.catalogoService,
+    configCatalogo: options.configCatalogo,
+    reloj: options.reloj !== undefined ? options.reloj : options.clock
+  });
+}
+
+/**
+ * Devuelve el Resumen de la noche para una fecha de negocio (T-063).
+ * Categoría: LECTURA (rol mínimo CONSULTA).
+ *
+ * @param {string|Date} [fecha]
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function apiResumenNoche(fecha, options = {}) {
+  exigirSesionApi_();
+  const opts = (fecha && typeof fecha === 'object' && !(fecha instanceof Date))
+    ? fecha
+    : (options || {});
+  const fechaParam = (fecha && typeof fecha === 'object' && !(fecha instanceof Date))
+    ? fecha.fecha
+    : fecha;
+  return _resolveResumenNocheService_(opts).resumen(fechaParam);
+}
+
+/**
  * Resuelve el servicio del cierre del día (T-043).
  * Función interna: no se expone en docs/API_PUBLICA.md.
  * @param {Object} [options]
@@ -4353,6 +4411,8 @@ if (typeof module !== 'undefined' && module.exports) {
     apiCorregirFechaPartida,
     apiObtenerCierre,
     apiMarcarPasoCierre,
+    apiResumenNoche,
+    apiDescartarLineasCuadre,
     apiObtenerFiabilidad,
     apiExplicarDiferencia,
     apiObtenerPartida,

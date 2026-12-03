@@ -584,13 +584,11 @@ function cargarIndexEnDom({ tokenInicial = 'tok-ficticio', tienePin = true, loca
       reloj: () => new Date(FIJO)
     }).obtenerCierre(FECHA);
 
-    assert.strictEqual(cierreOk.pasos[0].estado, 'HECHO', 'Paso 1 (recepciones ISO) debe ser HECHO');
+    assert.strictEqual(cierreOk.pasos[0].estado, 'HECHO', 'Paso 1 (importar: recepciones ISO + ventas Date) debe ser HECHO');
     assert.strictEqual(cierreOk.pasos[0].hora, '21:18');
     assert.strictEqual(cierreOk.pasos[0].usuario, 'Juan Alberto');
-    assert.strictEqual(cierreOk.pasos[1].estado, 'HECHO', 'Paso 2 (ventas Date) debe ser HECHO');
-    assert.strictEqual(cierreOk.pasos[1].hora, '21:18');
-    assert.strictEqual(cierreOk.pasos[1].usuario, 'Juan Alberto');
-    assert.strictEqual(cierreOk.pasos[3].estado, 'HECHO', 'Paso 4 con 0 pendientes e importaciones hoy debe ser HECHO');
+    assert.strictEqual(cierreOk.pasos[0].recepciones.estado, 'HECHO');
+    assert.strictEqual(cierreOk.pasos[0].ventas.estado, 'HECHO');
 
     // 6b: importación solo de ayer → paso PENDIENTE con motivo legible que cita la última
     const envAyer = crearEntorno();
@@ -626,7 +624,7 @@ function cargarIndexEnDom({ tokenInicial = 'tok-ficticio', tienePin = true, loca
       reloj: () => new Date(FIJO)
     }).obtenerCierre(FECHA);
 
-    assert.strictEqual(cierreFallo.pasos.length, 6, 'No debe romper aunque falle IMPORTACIONES');
+    assert.strictEqual(cierreFallo.pasos.length, 3, 'No debe romper aunque falle IMPORTACIONES');
     assert.ok(
       cierreFallo.avisos.some(a => a.includes('No se pudo leer IMPORTACIONES') && a.includes('Permiso denegado')),
       'Debe añadir aviso de error de lectura en avisos'
@@ -634,10 +632,6 @@ function cargarIndexEnDom({ tokenInicial = 'tok-ficticio', tienePin = true, loca
     assert.ok(
       cierreFallo.pasos[0].motivo.includes('No se pudo leer IMPORTACIONES'),
       'Paso 1 debe mostrar el error en motivo'
-    );
-    assert.ok(
-      cierreFallo.pasos[1].motivo.includes('No se pudo leer IMPORTACIONES'),
-      'Paso 2 debe mostrar el error en motivo'
     );
   });
 
@@ -842,7 +836,8 @@ function cargarIndexEnDom({ tokenInicial = 'tok-ficticio', tienePin = true, loca
     assert.strictEqual(JSON.stringify(inicioBloque), JSON.stringify(inicioNormal), 'obtenerInicio con batchGet (27/11/2026 y 27/11/2026 21:18:55) debe ser idéntico al normal con Date');
     assert.strictEqual(JSON.stringify(cierreBloque), JSON.stringify(cierreNormal), 'obtenerCierre con batchGet (27/11/2026 y 27/11/2026 21:18:55) debe ser idéntico al normal con Date');
     assert.strictEqual(cierreBloque.pasos[0].estado, 'HECHO');
-    assert.strictEqual(cierreBloque.pasos[1].estado, 'HECHO');
+    assert.strictEqual(cierreBloque.pasos[0].recepciones.estado, 'HECHO');
+    assert.strictEqual(cierreBloque.pasos[0].ventas.estado, 'HECHO');
     assert.strictEqual(cierreBloque.pasos[0].hora, '21:18');
 
     // adminCompararLecturas sobre esas mismas hojas → IGUALES (0 diferencias)

@@ -1,14 +1,14 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-  <style>html,body{background:#0A0A0B;color:#EDEDEF}</style>
+  <style>html,body{background:#0e0e10;color:#ecebe8}</style>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Stock Light</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap" media="print" onload="this.media='all'">
-  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap"></noscript>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap"></noscript>
   <style>
     /* Garantía mínima en armazón para área táctil del teclado PIN (T-020 7.5) */
     .entrada-tecla { min-height: 56px; }
@@ -74,9 +74,7 @@
           <button type="button" id="navImportar" class="sl2-nav-link" data-solo-escritura="1">Importar<span id="navPendientesBadge" class="sl2-nav-badge sl-hidden">0</span></button>
           <button type="button" id="navPendientes" class="sl2-nav-link sl-consulta-only">Pendientes<span id="navPendientesConsultaBadge" class="sl2-nav-badge sl-hidden">0</span></button>
           <button type="button" id="navCambios" class="sl2-nav-link" data-solo-escritura="1">Cambiar</button>
-          <button type="button" id="navCuadre" class="sl2-nav-link" data-solo-escritura="1">Cuadre</button>
-          <button type="button" id="navDescuadres" class="sl2-nav-link" data-solo-escritura="1">Descuadres</button>
-          <button type="button" id="navCierre" class="sl2-nav-link" data-solo-escritura="1">Cierre<span id="navCierreBadge" class="sl2-nav-badge sl-hidden">0/6</span></button>
+          <button type="button" id="navCierre" class="sl2-nav-link" data-solo-escritura="1">Cierre<span id="navCierreBadge" class="sl2-nav-badge sl-hidden">0/3</span></button>
         </nav>
 
         <div class="sl2-desktop-right">
@@ -85,10 +83,13 @@
             <span>Buscar</span>
             <kbd class="sl2-kbd">/</kbd>
           </button>
-          <div class="sl3-settings-wrap" data-solo-admin="1" data-solo-escritura="1">
-            <button type="button" id="btnAjustesDesk" class="sl2-nav-link" data-solo-admin="1" data-solo-escritura="1" aria-expanded="false" aria-controls="menuAjustesDesk" aria-label="Ajustes">Ajustes</button>
-            <div id="menuAjustesDesk" class="sl3-settings-menu sl-hidden" role="menu" aria-label="Ajustes de administrador">
+          <div class="sl3-settings-wrap" data-solo-escritura="1">
+            <button type="button" id="btnAjustesDesk" class="sl2-nav-link" data-solo-escritura="1" aria-expanded="false" aria-controls="menuAjustesDesk" aria-label="Ajustes">Ajustes</button>
+            <div id="menuAjustesDesk" class="sl3-settings-menu sl-hidden" role="menu" aria-label="Ajustes">
               <button type="button" id="btnAjustesStockInicial" class="sl3-settings-item" role="menuitem" data-solo-admin="1" data-solo-escritura="1">Cargar stock inicial</button>
+              <div class="sl3-settings-sep" role="separator" data-solo-escritura="1">Herramientas</div>
+              <button type="button" id="btnAjustesCuadre" class="sl3-settings-item" role="menuitem" data-solo-escritura="1">Cuadre</button>
+              <button type="button" id="btnAjustesDescuadres" class="sl3-settings-item" role="menuitem" data-solo-escritura="1">Descuadres</button>
             </div>
           </div>
           <span id="lblUsuarioAvatar" class="sl-avatar">SL</span>
@@ -158,14 +159,6 @@
           <span class="sl2-more-row-left">Cierre del día</span>
           <span class="sl2-more-row-sub">Pasos diarios</span>
         </button>
-        <button type="button" id="masCuadre" class="sl2-more-row" data-solo-escritura="1">
-          <span class="sl2-more-row-left">Cuadre</span>
-          <span class="sl2-more-row-sub">Conteo de cámara</span>
-        </button>
-        <button type="button" id="masDescuadres" class="sl2-more-row" data-solo-escritura="1">
-          <span class="sl2-more-row-left">Revisar descuadres</span>
-          <span class="sl2-more-row-sub">Confección y diferencias</span>
-        </button>
         <button type="button" id="masCambiar" class="sl2-more-row" data-solo-escritura="1">
           <span class="sl2-more-row-left">Cambiar</span>
           <span class="sl2-more-row-sub">Cambio de caja o envase</span>
@@ -185,6 +178,15 @@
         <button type="button" id="masStockInicial" class="sl2-more-row" data-solo-admin="1" data-solo-escritura="1">
           <span class="sl2-more-row-left">Stock inicial</span>
           <span class="sl2-more-row-sub">Ajustes · solo administrador</span>
+        </button>
+        <div class="sl2-more-section-label" data-solo-escritura="1">Ajustes · Herramientas</div>
+        <button type="button" id="masHerrCuadre" class="sl2-more-row sl2-more-row-subtle" data-solo-escritura="1">
+          <span class="sl2-more-row-left">Cuadre</span>
+          <span class="sl2-more-row-sub">Herramienta de conteo</span>
+        </button>
+        <button type="button" id="masHerrDescuadres" class="sl2-more-row sl2-more-row-subtle" data-solo-escritura="1">
+          <span class="sl2-more-row-left">Descuadres</span>
+          <span class="sl2-more-row-sub">Revisión puntual</span>
         </button>
       </div>
       <div class="sl2-more-foot">
