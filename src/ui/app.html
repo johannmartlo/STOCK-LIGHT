@@ -3250,6 +3250,12 @@
         .catch(function () { return null; });
     }
 
+    function fmtConMenosTipografico(n) {
+      const num = Number(n || 0);
+      if (num < 0) return '\u2212' + fmt(Math.abs(num));
+      return fmt(num);
+    }
+
     function renderResumenLineaInicio(diaSeleccionado) {
       const lineaEl = document.getElementById('inicioResumenLinea');
       const deltaHoyEl = document.getElementById('inicioDeltaHoy');
@@ -3267,7 +3273,7 @@
         const conf = Number(diaSeleccionado.confeccion || 0);
         const aju = Number(diaSeleccionado.ajustes || 0);
         lineaEl.innerHTML =
-          esc(etq) + ' (<b>' + esc(stockStr) + '</b>): entran <b>' + esc(fmt(ent)) + '</b> · salen <b>' + esc(fmt(sal)) + '</b> · confección <b>' + esc(fmt(conf)) + '</b> · ajustes <b>' + esc(fmt(aju)) + '</b>';
+          esc(etq) + ' (<b>' + esc(stockStr) + '</b>): entran <b>' + esc(fmt(ent)) + '</b> · salen <b>' + esc(fmt(sal)) + '</b> · confección <b>' + esc(fmt(conf)) + '</b> · ajustes <b>' + esc(fmtConMenosTipografico(aju)) + '</b>';
         return;
       }
 
@@ -3278,7 +3284,7 @@
         const conf = Number(ayer.confeccion || 0);
         const aju = Number(ayer.ajustes || 0);
         lineaEl.innerHTML =
-          'Ayer: entran <b>' + esc(fmt(ent)) + '</b> · salen <b>' + esc(fmt(sal)) + '</b> · confección <b>' + esc(fmt(conf)) + '</b> · ajustes <b>' + esc(fmt(aju)) + '</b>';
+          'Ayer: entran <b>' + esc(fmt(ent)) + '</b> · salen <b>' + esc(fmt(sal)) + '</b> · confección <b>' + esc(fmt(conf)) + '</b> · ajustes <b>' + esc(fmtConMenosTipografico(aju)) + '</b>';
       } else if (deltaHoyEl && deskDelta) {
         deltaHoyEl.textContent = calcularDeltaSemanal(SL.inicio.serie, SL.inicio.fecha_inicio_datos).texto;
         deskDelta.textContent = '';

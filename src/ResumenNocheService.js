@@ -80,20 +80,23 @@ function _fechaResumen_(valor) {
   const s = String(valor).trim();
   if (!s) return '';
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-  const mIso = s.match(/^(\d{4})-(\d{2})-(\d{2})[ T]\d{1,2}:\d{2}/);
-  if (mIso) return `${mIso[1]}-${mIso[2]}-${mIso[3]}`;
+  // Cualquier fecha y hora se pasa a fecha de Madrid (hoyMadrid), nunca cortando el texto ISO UTC
+  if (/^\d{4}-\d{2}-\d{2}[ T]\d{1,2}:\d{2}/.test(s)) {
+    const dtIso = new Date(s.includes('T') ? s : s.replace(' ', 'T'));
+    if (!isNaN(dtIso.getTime())) return _fechaResumen_(dtIso);
+  }
   const mBarras = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
   if (mBarras) {
     return `${mBarras[3]}-${String(Number(mBarras[2])).padStart(2, '0')}-${String(Number(mBarras[1])).padStart(2, '0')}`;
   }
+  const dt = new Date(s);
+  if (!isNaN(dt.getTime())) return _fechaResumen_(dt);
   try {
     const fn = typeof normalizarFechaNegocio === 'function'
       ? normalizarFechaNegocio
       : (typeof global !== 'undefined' ? global.normalizarFechaNegocio : null);
     if (typeof fn === 'function') return fn(s);
   } catch (e) {}
-  const dt = new Date(s);
-  if (!isNaN(dt.getTime())) return _fechaResumen_(dt);
   return '';
 }
 
@@ -237,6 +240,62 @@ function calcularResumenNochePuro_(fecha, datos) {
     }
   }
 
+  // Atribuir cada importación al día de negocio (dia_carga || fecha_documento) de los documentos que importó
+  const fechasPorHashImp = new Map();
+  for (const d of documentos) {
+    if (!d) continue;
+    const h = String(d.sha256_hash || '').trim();
+    if (!h) continue;
+    const fDoc = _fechaResumen_(d.dia_carga) || _fechaResumen_(d.fecha_documento);
+    if (!fDoc) continue;
+    if (!fechasPorHashImp.has(h)) fechasPorHashImp.set(h, new Map());
+    const porFecha = fechasPorHashImp.get(h);
+    const cajasDoc = Math.abs(Number(d.total_cajas || 0)) || 1;
+    porFecha.set(fDoc, (porFecha.get(fDoc) || 0) + cajasDoc);
+  }
+
+  const fechasPorIdImpPend = new Map();
+  for (const p of pendientes) {
+    if (!p) continue;
+    const idImp = String(p.id_importacion || '').trim();
+    if (!idImp) continue;
+    const fPend = _fechaResumen_(p.fecha_negocio);
+    if (!fPend) continue;
+    if (!fechasPorIdImpPend.has(idImp)) fechasPorIdImpPend.set(idImp, new Map());
+    const porFecha = fechasPorIdImpPend.get(idImp);
+    porFecha.set(fPend, (porFecha.get(fPend) || 0) + (Math.abs(Number(p.cajas || 0)) || 1));
+  }
+
+  const fechaNegocioImportacion = (imp) => {
+    const h = String(imp.hash || '').trim();
+    if (h && fechasPorHashImp.has(h)) {
+      const porFecha = fechasPorHashImp.get(h);
+      let mejorFecha = '';
+      let mejorPeso = -1;
+      for (const [f, peso] of porFecha.entries()) {
+        if (peso > mejorPeso || (peso === mejorPeso && f > mejorFecha)) {
+          mejorPeso = peso;
+          mejorFecha = f;
+        }
+      }
+      if (mejorFecha) return mejorFecha;
+    }
+    const idImp = String(imp.id_importacion || '').trim();
+    if (idImp && fechasPorIdImpPend.has(idImp)) {
+      const porFecha = fechasPorIdImpPend.get(idImp);
+      let mejorFecha = '';
+      let mejorPeso = -1;
+      for (const [f, peso] of porFecha.entries()) {
+        if (peso > mejorPeso || (peso === mejorPeso && f > mejorFecha)) {
+          mejorPeso = peso;
+          mejorFecha = f;
+        }
+      }
+      if (mejorFecha) return mejorFecha;
+    }
+    return _fechaResumen_(imp.fecha_hora);
+  };
+
   let cajasCsv = 0;
   let cajasConDeuda = 0;
   let deudasSaldadasImp = 0;
@@ -244,7 +303,7 @@ function calcularResumenNochePuro_(fecha, datos) {
     if (!imp) continue;
     const est = String(imp.estado || '').trim().toUpperCase();
     if (est !== 'CONFIRMADA') continue;
-    const fImp = _fechaResumen_(imp.fecha_hora);
+    const fImp = fechaNegocioImportacion(imp);
     if (fImp !== fechaObj) continue;
     cajasCsv += Number(imp.cajas_csv || 0);
     cajasConDeuda += Number(imp.cajas_con_deuda || 0);

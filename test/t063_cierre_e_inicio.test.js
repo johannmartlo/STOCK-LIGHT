@@ -14,7 +14,7 @@ const { MovementService } = require('../src/MovementService');
 const { CatalogoService } = require('../src/CatalogoService');
 const { RecetasService } = require('../src/Recetas');
 const { CierreService, CIERRE_PASOS_ } = require('../src/CierreService');
-const { ResumenNocheService } = require('../src/ResumenNocheService');
+const { ResumenNocheService, calcularResumenNochePuro_ } = require('../src/ResumenNocheService');
 const { InicioService } = require('../src/InicioService');
 const { CuadreService } = require('../src/CuadreService');
 const { ImportacionService } = require('../src/importacion/ImportacionService');
@@ -550,6 +550,85 @@ runTest('7. UI estática: menú sin Cuadre/Descuadres, existencias sin overflow 
   for (const tok of escala) {
     assert.ok(estilosHtml.includes(tok), `Falta variable de escala tipográfica ${tok} en estilos.html`);
   }
+});
+
+// ---------------------------------------------------------------------------
+// 9. Corrección 1: Resumen de la noche por noche de negocio + hora Madrid (23:30)
+// ---------------------------------------------------------------------------
+runTest('8. ResumenNocheService: tres noches importadas en días distintos (incl. 23:30 Madrid) -> cada noche da sus cajas_csv = entradas + salidas', () => {
+  const env = crearEntorno('2026-12-04T10:00:00+01:00');
+  const importarConReloj = (isoReloj, tipo, csv) => {
+    const lote = new ImportacionLoteService({
+      repository: env.repo,
+      movementService: env.movService,
+      catalogoService: env.catalogo,
+      recetasService: env.recetas,
+      lockService: env.lockService,
+      fuenteEntradas: 'RECEPCIONES',
+      reloj: () => new Date(isoReloj)
+    });
+    const prev = lote.previsualizar([csv]);
+    const conf = lote.confirmar([csv], prev.hash_lote, 'Ana');
+    assert.strictEqual(conf.success, true, `Importación ${tipo} (${isoReloj}) debe tener éxito`);
+    return conf;
+  };
+
+  // Noche 1 (2026-12-01): importada tres días después (04/12 a las 10:00 Madrid)
+  importarConReloj('2026-12-04T10:00:00+01:00', 'RECEPCIONES', csvRecepciones([
+    { fecha: '01/12/2026', numero: 9101, articulo: 'TOMATE FICTICIO SOLAR I G', envase: 'CAJA M', cajas: 50 }
+  ]));
+  importarConReloj('2026-12-04T10:05:00+01:00', 'VENTAS', csvVentas([
+    { fecha: '01/12/2026', numero: 9201, articulo: 'TOMATE FICTICIO SOLAR I G', envase: 'CAJA M', cajas: 30 }
+  ]));
+
+  // Noche 2 (2026-12-02): importada al día siguiente (03/12 a las 09:00 Madrid)
+  importarConReloj('2026-12-03T09:00:00+01:00', 'RECEPCIONES', csvRecepciones([
+    { fecha: '02/12/2026', numero: 9102, articulo: 'TOMATE FICTICIO SOLAR I G', envase: 'CAJA M', cajas: 80 }
+  ]));
+  importarConReloj('2026-12-03T09:05:00+01:00', 'VENTAS', csvVentas([
+    { fecha: '02/12/2026', numero: 9202, articulo: 'TOMATE FICTICIO SOLAR I G', envase: 'CAJA M', cajas: 45 }
+  ]));
+
+  // Noche 3 (2026-12-03): importada a las 23:30 hora de Madrid (22:30 UTC)
+  importarConReloj('2026-12-03T23:30:00+01:00', 'RECEPCIONES', csvRecepciones([
+    { fecha: '03/12/2026', numero: 9103, articulo: 'TOMATE FICTICIO SOLAR I G', envase: 'CAJA M', cajas: 60 }
+  ]));
+  importarConReloj('2026-12-03T23:30:00+01:00', 'VENTAS', csvVentas([
+    { fecha: '03/12/2026', numero: 9203, articulo: 'TOMATE FICTICIO SOLAR I G', envase: 'CAJA M', cajas: 25 }
+  ]));
+
+  const esperados = [
+    { fecha: '2026-12-01', entran: 50, salen: 30 },
+    { fecha: '2026-12-02', entran: 80, salen: 45 },
+    { fecha: '2026-12-03', entran: 60, salen: 25 }
+  ];
+  for (const esp of esperados) {
+    const r = env.resumenService.resumen(esp.fecha);
+    assert.strictEqual(r.importado.cajas_entran, esp.entran, `${esp.fecha}: entran`);
+    assert.strictEqual(r.importado.cajas_salen, esp.salen, `${esp.fecha}: salen`);
+    assert.strictEqual(
+      r.importado.cajas_csv,
+      esp.entran + esp.salen,
+      `${esp.fecha}: cajas_csv (${r.importado.cajas_csv}) debe ser entradas+salidas (${esp.entran + esp.salen})`
+    );
+  }
+
+  // Fallback por fecha_hora sin documentos: 2026-12-02T23:30:00.000Z es 2026-12-03 00:30 en Madrid (nunca corta el texto ISO UTC)
+  const soloFechaHora = calcularResumenNochePuro_('2026-12-03', {
+    importaciones: [
+      { id_importacion: 'IMP-UTC-MADRID', estado: 'CONFIRMADA', hash: '', fecha_hora: '2026-12-02T23:30:00.000Z', cajas_csv: 19, cajas_con_deuda: 4, deudas_saldadas: 2 }
+    ]
+  });
+  assert.strictEqual(soloFechaHora.importado.cajas_csv, 19, '23:30Z debe caer en 03/12 hora de Madrid');
+  assert.strictEqual(soloFechaHora.importado.cajas_con_deuda, 4);
+  assert.strictEqual(soloFechaHora.importado.deudas_saldadas, 2);
+
+  const diaPrevioUtc = calcularResumenNochePuro_('2026-12-02', {
+    importaciones: [
+      { id_importacion: 'IMP-UTC-MADRID', estado: 'CONFIRMADA', hash: '', fecha_hora: '2026-12-02T23:30:00.000Z', cajas_csv: 19, cajas_con_deuda: 4, deudas_saldadas: 2 }
+    ]
+  });
+  assert.strictEqual(diaPrevioUtc.importado.cajas_csv, 0, '23:30Z NO debe atribuirse al 02/12 UTC');
 });
 
 console.log('\n================================================================');

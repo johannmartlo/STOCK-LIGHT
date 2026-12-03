@@ -91,3 +91,31 @@ En cumplimiento del punto 6 de `AGENTS.md`, se detalla todo cambio no listado li
 2. **`desglose_envases` en `src/InicioService.js`:** para no romper la aserción estricta `assert.deepStrictEqual(variedad.desglose, construirDesgloseOrdenado(variedad.partidas))` de `test/t039_orden_calibre.test.js`, se conservó `variedad.desglose` intacto y se expuso además `variedad.desglose_envases` con `{ articulo, envase, cajas, fecha_mas_antigua, dias, es_vieja }` para alimentar la tabla desplegable de Inicio (regla 4.3).
 3. **Actualización de 14 suites existentes (sección 3):** más allá del paso de 6 a 3 pasos en `t043_cierre.test.js`, otras 13 suites verificaban selectores del menú principal antiguo, el color de fondo `#0A0A0B`, la versión de esquema de caché o la maquetación anterior de Inicio; se actualizaron a los nuevos contratos de T-063 sin reducir el número de pruebas ni debilitar invariantes de negocio.
 4. **Vista móvil a 360 px (`inicio-movil-360.png`):** la barra inferior móvil heredada (en `estilos.html` / `Index.html`) no se rediseñó globalmente para no salir del alcance del ticket; a 360 px la línea «Ayer» larga y la barra inferior heredada quedan ajustadas al borde derecho. Si se desea pulir la barra inferior móvil global en un ticket dedicado, queda anotado.
+
+## 6. Corrección 1
+
+Aplicadas las tres correcciones solicitadas sobre `ticket/T-063-cierre-e-inicio`:
+
+1. **Resumen de la noche por noche de negocio y hora de Madrid (`src/ResumenNocheService.js`, `test/t063_cierre_e_inicio.test.js`):**
+   - `_fechaResumen_` deja de cortar los 10 primeros caracteres de textos ISO UTC y convierte cualquier fecha/hora a fecha local de Madrid mediante `hoyMadrid` (`Europe/Madrid`).
+   - Cada fila confirmada de `IMPORTACIONES` se atribuye al día de negocio (`dia_carga || fecha_documento`) de los documentos que importó (enlace `DOCUMENTOS.sha256_hash === IMPORTACIONES.hash`, con respaldo en `PENDIENTES.id_importacion` y respaldo final en `IMPORTACIONES.fecha_hora` en hora de Madrid).
+   - Nueva prueba 8 en `test/t063_cierre_e_inicio.test.js`: tres noches (`2026-12-01`, `2026-12-02`, `2026-12-03`) importadas en días distintos e incluyendo una importación a las 23:30 hora de Madrid (`+01:00`), más verificación de respaldo `2026-12-02T23:30:00.000Z` → `2026-12-03` (Madrid, no `2026-12-02` UTC). Cada noche devuelve sus propias cajas y `cajas_csv === cajas_entran + cajas_salen`.
+
+2. **Móvil a 360 px sin desplazamiento horizontal (`scrollWidth <= 360`):**
+   - El script de capturas utiliza Chrome DevTools Protocol (`Emulation.setDeviceMetricsOverride` con `width: 360, height: 840, mobile: true`) en lugar del `--window-size` de escritorio de Windows (que imponía un mínimo de 497 px y recortaba la captura).
+   - Comprobación automática ejecutada y superada (falla con código de salida 1 si no se cumple):
+     - `Inicio` (360 px, variedad `Solar` abierta): `innerWidth=360, scrollWidth=360`
+     - `Cierre` (360 px): `innerWidth=360, scrollWidth=360`
+     - `Resumen de la noche` (360 px): `innerWidth=360, scrollWidth=360`
+   - Nuevas capturas en `logs/T-063/`:
+     - `logs/T-063/inicio-movil-360.png`
+     - `logs/T-063/resumen-noche-movil-360.png`
+     - `logs/T-063/inicio-desktop-1280.png`
+     - `logs/T-063/resumen-noche-1280.png`
+
+3. **Signo menos tipográfico «−» y captura de Importar con dos archivos (`src/ui/app.html`):**
+   - En `renderResumenLineaInicio` («Ayer: … ajustes»), los valores negativos usan el signo menos tipográfico `−` (`\u2212`, p. ej. `ajustes −2`) en lugar del guion ASCII `-`.
+   - Repetida la captura `logs/T-063/importar-dos-archivos-1280.png` con los dos archivos (`recepciones_03dic.csv` y `ventas_03dic.csv`) y el resumen conjunto sumado (`4 recepciones y 6 ventas · Entran 210 cj · salen 184 cj · Integridad: 394 cj del CSV · 12 con deuda · 8 deudas saldadas`).
+
+- **Pruebas tras Corrección 1 (`node test/run_all.js`):** **71 suites, 710 pruebas superadas, 0 fallos** (`logs/T-063/tests.txt`).
+- **Dudas:** ninguna nueva fuera de las correcciones solicitadas.
