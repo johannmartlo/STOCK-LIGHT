@@ -109,3 +109,12 @@ Cualquier otro archivo, en «Dudas» del informe con el motivo.
 
 ## Informe
 `logs/T-062/informe.md` en tu carpeta: resumen, pruebas que cambian (antes/después), salida de `git status` y `git log --oneline -5`, y «Dudas» (todo lo que hayas cambiado fuera de los archivos previstos o interpretado distinto). Sube la rama a GitHub. **No fusiones en main.**
+
+## Anexo 1 (03/12, 13:20) — rendimiento por origen y origen sin envase
+Decisión del responsable: el Rosa 500, el Primagusto y el Rosa I EPS 104 también pueden hacerse con Rosa Sabor I M, G y GG, que es una caja más pequeña que el Rosa I granel. Una sola receta tiene ahora orígenes de distinto tamaño, así que:
+1. Rendimiento por origen. Cada origen de `origenes` admite un campo opcional `rendimiento` (> 0). Si no viene, se usa el `rendimiento` de la receta (compatibilidad con las recetas actuales). La cadena del punto 2 y `saldarDeudas_` usan el del origen: consumidas = ⌈faltan ÷ rendimiento_origen⌉, fabricadas = ⌊consumidas × rendimiento_origen⌋, origen a origen. `validarRecetaPura_` lo valida.
+2. Origen sin envase. Un origen con `envase` vacío significa «cualquier envase de ese artículo», de la partida más antigua (como ya hace `_origenesDisponiblesEnEstado_`). `validarRecetaPura_` deja de exigir el envase solo en modos FIJO y PREGUNTAR (EQUIVALENTE sigue exigiéndolo). Dos orígenes con el mismo artículo, uno sin envase y otro con envase, son válidos.
+3. Pruebas nuevas:
+   - receta con dos orígenes de rendimiento distinto (1 y 0,78): cuando el primero se acaba, el resto sale del segundo con su rendimiento, y las cajas sobrantes se quedan en el destino;
+   - origen sin envase con stock en dos envases del mismo artículo: consume primero la partida más antigua, sea del envase que sea;
+   - una receta antigua sin `rendimiento` por origen se comporta exactamente igual que antes.
