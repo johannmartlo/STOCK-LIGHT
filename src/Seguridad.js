@@ -125,6 +125,7 @@ const PERMISOS_API = {
   apiDeshacerDescuadre: 'ENCARGADO',
   apiResolverConfeccion: 'ENCARGADO',
   apiDescartarConfeccion: 'ENCARGADO',
+  apiConciliar: 'ENCARGADO',
   apiMarcarPasoCierre: 'ENCARGADO',
   apiDecidirSeguimiento: 'ENCARGADO',
   apiUpsertGrupoComercial: 'ENCARGADO',

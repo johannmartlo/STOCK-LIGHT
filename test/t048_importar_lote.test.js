@@ -134,10 +134,28 @@ test('6. Las APIs nuevas exigen ENCARGADO y bloquean llamadas sin sesión', () =
 });
 
 test('7. El resumen conjunto incluye confección bajo pedido y fecha de entrega', () => {
-  const { service } = setup({
-    reglas: [{ id: 'R-CONF', atributo: 'CONFECCION', valor: 'BAJO_PEDIDO', prioridad: 1, articulo_contiene: 'FORMATO FICTICIO', articulo_excluye: '', envase_contiene: '', envase_excluye: '', activo: true }],
+  const { service, env } = setup({
+    reglas: [{
+      id: 'R-CONF',
+      atributo: 'CONFECCION',
+      valor: 'BAJO_PEDIDO',
+      prioridad: 1,
+      articulo_contiene: 'FORMATO FICTICIO',
+      articulo_excluye: '',
+      envase_contiene: '',
+      envase_excluye: '',
+      activo: true,
+      observaciones: JSON.stringify({ origenes: [{ articulo: 'TOMATE FICTICIO', envase: 'CAJA FICTICIA' }] })
+    }],
     clientesFechaEntrega: ['CLIENTE ENTREGA FICTICIO']
   });
+  env.movService.registrarEntrada({
+    tipo_documento: 'COMPRA',
+    serie: 'REC',
+    numero: '700',
+    fecha_documento: '2026-11-28',
+    entidad_nombre: 'PROVEEDOR FICTICIO'
+  }, [{ codigo_articulo: 'TOMATE FICTICIO', codigo_envase: 'CAJA FICTICIA', cajas: 10 }], 'test@ficticio');
   const textos = [
     ventas([
       { numero: 807, articulo: 'FORMATO FICTICIO', envase: 'CAJA FORMATO FICTICIO', cajas: 3 },

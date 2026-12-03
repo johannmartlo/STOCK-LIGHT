@@ -18,6 +18,12 @@ const PENDIENTES_LIBRO_NODE = typeof module !== 'undefined' && module.exports
 const PENDIENTES_RECETAS_NODE = typeof module !== 'undefined' && module.exports
   ? require('../Recetas')
   : null;
+const PENDIENTES_MOTOR_NODE = typeof module !== 'undefined' && module.exports
+  ? require('./MotorConciliacion')
+  : null;
+const PENDIENTES_FECHAS_NODE = typeof module !== 'undefined' && module.exports
+  ? require('../Fechas')
+  : null;
 
 class PendientesService {
   /**
@@ -197,11 +203,35 @@ class PendientesService {
     return this._compararTextoNumerico_(a.id_pendiente, b.id_pendiente);
   }
 
+  _motor_() {
+    const resolverSalida = (PENDIENTES_MOTOR_NODE && typeof PENDIENTES_MOTOR_NODE.resolverSalida_ === 'function')
+      ? PENDIENTES_MOTOR_NODE.resolverSalida_
+      : (typeof resolverSalida_ === 'function' ? resolverSalida_ : null);
+    const saldarDeudas = (PENDIENTES_MOTOR_NODE && typeof PENDIENTES_MOTOR_NODE.saldarDeudas_ === 'function')
+      ? PENDIENTES_MOTOR_NODE.saldarDeudas_
+      : (typeof saldarDeudas_ === 'function' ? saldarDeudas_ : null);
+    if (!resolverSalida || !saldarDeudas) {
+      throw new Error('MotorConciliacion no está disponible en PendientesService');
+    }
+    return { resolverSalida_: resolverSalida, saldarDeudas_: saldarDeudas };
+  }
+
+  _hoy_() {
+    const fn = (PENDIENTES_FECHAS_NODE && typeof PENDIENTES_FECHAS_NODE.hoyMadrid === 'function')
+      ? PENDIENTES_FECHAS_NODE.hoyMadrid
+      : (typeof hoyMadrid === 'function' ? hoyMadrid : null);
+    if (fn) return fn();
+    return new Date().toISOString().slice(0, 10);
+  }
+
   /**
-   * Reintenta todas las filas de PENDIENTES con `estado = PENDIENTE` en un único lock (T-008):
-   * - `STOCK_INSUFICIENTE`: todo o nada por documento en orden D-007.
-   * - `SEGUIMIENTO_DESCONOCIDO`: reevalúa `esCombinacionSeguida`; si es SEGUIDA aplica, si es NO_SEGUIDA pasa a IGNORADA.
+   * Reintenta todas las filas de PENDIENTES con `estado = PENDIENTE` en un único lock (T-008, T-062):
+   * - `STOCK_INSUFICIENTE`: usa MotorConciliacion.resolverSalida_ (toda salida se aplica siempre).
+   * - `SEGUIMIENTO_DESCONOCIDO`: reevalúa `esCombinacionSeguida`; si es SEGUIDA aplica (con el motor
+   *   para salidas), si es NO_SEGUIDA pasa a IGNORADA.
    * - `MODIFICADO_EN_ERP`: nunca se aplica automáticamente; permanece PENDIENTE.
+   * - Al final ejecuta `saldarDeudas_` sobre las deudas abiertas de CONFECCIONES_PENDIENTES
+   *   dentro del mismo lock y el mismo `_persistir` (T-062 regla 4).
    *
    * @param {string} [usuario='SISTEMA']
    * @param {Object} [opciones={}]
@@ -210,12 +240,19 @@ class PendientesService {
   reintentarPendientes(usuario = 'SISTEMA', opciones = {}) {
     const opcionesSeguras = opciones || {};
     const ahoraIso = new Date().toISOString();
+    const motor = this._motor_();
 
     this.movementService._acquireLock(opcionesSeguras.timeoutMs || 30000);
     try {
       const todasPendientes = (this.repo && typeof this.repo.getPendientes === 'function')
         ? this.repo.getPendientes()
         : [];
+      const todasConfeccionesInicial = (this.repo && typeof this.repo.getConfeccionesPendientes === 'function')
+        ? this.repo.getConfeccionesPendientes()
+        : [];
+      const hayDeudasAbiertasInicial = todasConfeccionesInicial.some(d =>
+        d && String(d.estado || '').trim().toUpperCase() === 'DEUDA' && Number(d.cajas || 0) > 0
+      );
 
       const aplicados = {
         STOCK_INSUFICIENTE: 0,
@@ -243,13 +280,17 @@ class PendientesService {
         fila => String(fila.estado || '').trim().toUpperCase() === 'PENDIENTE'
       );
 
-      if (pendientesActivas.length === 0) {
+      if (pendientesActivas.length === 0 && !hayDeudasAbiertasInicial) {
         return {
           aplicados: { total: 0, ...aplicados },
+          lineasAplicadas: 0,
           ignorados: { total: 0, ...ignorados },
           siguenPendientes: contarSiguenPendientes(),
           documentosConfirmados: 0,
-          movimientosGenerados: []
+          movimientosGenerados: [],
+          deudasGeneradas: 0,
+          deudasSaldadas: 0,
+          deudasParciales: 0
         };
       }
 
@@ -283,8 +324,6 @@ class PendientesService {
             pendientesModificadas = true;
             docsAfectados.add(clave);
           } else if (seguimiento === 'SEGUIDA') {
-            // La línea deja de ser desconocida: sus cajas entran en total_cajas una sola vez,
-            // tanto si se aplica en este reintento como si pasa a STOCK_INSUFICIENTE.
             cajasNuevasPorClave.set(
               clave,
               (cajasNuevasPorClave.get(clave) || 0) + Math.abs(Number(fila.cajas) || 0)
@@ -338,8 +377,10 @@ class PendientesService {
       let movimientosExistentes = null;
       let documentosExistentes = null;
       const generatedMovements = [];
-      const generatedConfeccionesPendientes = [];
+      const generatedDeudas = [];
       const aplicadasPorClave = new Set();
+      let secuenciaLocal = 0;
+      let fechaMaxReintento = '';
 
       if (gruposOrdenados.length > 0 || docsAfectados.size > 0) {
         documentosExistentes = (this.repo && typeof this.repo.getDocumentos === 'function')
@@ -347,253 +388,48 @@ class PendientesService {
           : [];
       }
 
-      if (gruposOrdenados.length > 0) {
+      if (gruposOrdenados.length > 0 || hayDeudasAbiertasInicial) {
         const cargado = this.movementService._cargarEstado();
         estado = cargado.estado;
         movimientosExistentes = cargado.movimientos;
+      }
 
-        let gruposRestantes = gruposOrdenados;
-        let huboAplicados = true;
+      if (gruposOrdenados.length > 0) {
+        for (const grupo of gruposOrdenados) {
+          const docExistente = documentosExistentes.find(
+            d => this._claveDocumento_(d.tipo_documento, d.serie, d.numero) === grupo.clave
+          );
+          const docId = (docExistente && docExistente.id_documento)
+            ? docExistente.id_documento
+            : this._nuevoId_('DOC');
 
-        while (huboAplicados && gruposRestantes.length > 0) {
-          huboAplicados = false;
-          const siguientePasada = [];
+          for (let idxItem = 0; idxItem < grupo.items.length; idxItem++) {
+            const item = grupo.items[idxItem];
+            const { fila, motivo } = item;
+            const esEntrada = grupo.tipo_doc === 'ENTRADA';
+            const cajasLinea = Number(fila.cajas);
+            const fechaLinea = fila.fecha_negocio || grupo.fecha_negocio || '';
+            if (/^\d{4}-\d{2}-\d{2}$/.test(fechaLinea) && (!fechaMaxReintento || fechaLinea > fechaMaxReintento)) {
+              fechaMaxReintento = fechaLinea;
+            }
+            const numLinea = (fila.linea !== undefined && fila.linea !== null && String(fila.linea).trim() !== '')
+              ? String(fila.linea).trim()
+              : String(idxItem + 1);
+            const kgLinea = (fila.kg !== undefined && fila.kg !== null && fila.kg !== '')
+              ? Number(fila.kg)
+              : '';
 
-          for (const grupo of gruposRestantes) {
-            const docExistente = documentosExistentes.find(
-              d => this._claveDocumento_(d.tipo_documento, d.serie, d.numero) === grupo.clave
-            );
-            const docId = (docExistente && docExistente.id_documento)
-              ? docExistente.id_documento
-              : this._nuevoId_('DOC');
-
-            // T-054 puntos 7 y 11: aplicar cada línea pendiente de una en una;
-            // las que ya tienen stock se aplican y cierran sin esperar a las que siguen sin stock.
-            const itemsRestantes = [];
-
-            for (let idxItem = 0; idxItem < grupo.items.length; idxItem++) {
-              const item = grupo.items[idxItem];
-              const { fila, motivo } = item;
-              const esEntrada = grupo.tipo_doc === 'ENTRADA';
-              const cajasLinea = Number(fila.cajas);
-              const fechaLinea = fila.fecha_negocio || grupo.fecha_negocio || '';
-              const numLinea = (fila.linea !== undefined && fila.linea !== null && String(fila.linea).trim() !== '')
-                ? String(fila.linea).trim()
-                : String(idxItem + 1);
-
-              const estadoAntesLinea = estado;
-              const movsLinea = [];
-              const pendConfLinea = [];
-              const destArt = this._normalizar_(fila.articulo);
-              const destEnv = this._normalizar_(fila.envase);
-              const claveStock = `${destArt}|${destEnv}`;
-              const receta = !esEntrada ? this._obtenerReceta_(fila.articulo, fila.envase, fechaLinea) : null;
-              const kgLinea = (fila.kg !== undefined && fila.kg !== null && fila.kg !== '')
-                ? Number(fila.kg)
-                : '';
-
-              if (!esEntrada && receta) {
-                const disponible = Math.max(0, Number(estado.stock[claveStock] || 0));
-                const faltan = Math.max(0, cajasLinea - disponible);
-
-                if (receta.modo === 'EQUIVALENTE' && faltan > 0) {
-                  const origEq = Array.isArray(receta.origenes) && receta.origenes[0] ? receta.origenes[0] : null;
-                  const origArt = origEq ? this._normalizar_(origEq.articulo || destArt) : '';
-                  const origEnv = origEq ? this._normalizar_(origEq.envase) : '';
-                  const dispOrig = (origArt && origEnv) ? Math.max(0, Number(estado.stock[`${origArt}|${origEnv}`] || 0)) : 0;
-                  if (!origEnv || (disponible + dispOrig) < cajasLinea) {
-                    estado = estadoAntesLinea;
-                    itemsRestantes.push(item);
-                    continue;
-                  }
-                  let falloEq = false;
-                  if (disponible > 0) {
-                    const movEq1 = {
-                      id_movimiento: this._nuevoId_('MOV'),
-                      fecha_hora: ahoraIso,
-                      tipo_movimiento: 'SALIDA',
-                      id_documento_ref: docId,
-                      documento_ref: `${grupo.serie}/${grupo.numero}`,
-                      codigo_articulo: fila.articulo,
-                      codigo_envase: fila.envase,
-                      cajas: disponible,
-                      signo: -1,
-                      partida_origen: '',
-                      motivo_ajuste: '',
-                      usuario: usuario || 'SISTEMA',
-                      observaciones: '',
-                      estado: 'CONFIRMADO',
-                      fecha_negocio: fechaLinea,
-                      entidad_nombre: String(fila.entidad || grupo.entidad || '').trim(),
-                      secuencia: '',
-                      origen_dato: 'CSV',
-                      kg_informativo: '',
-                      id_movimiento_ref: '',
-                      id_capa_objetivo: '',
-                      id_capa_creada: ''
-                    };
-                    const resEq1 = this.movementService._aplicar(estado, movEq1);
-                    if (!resEq1.ok) { falloEq = true; } else { estado = resEq1.estado; movsLinea.push(movEq1); }
-                  }
-                  if (!falloEq) {
-                    const movEq2 = {
-                      id_movimiento: this._nuevoId_('MOV'),
-                      fecha_hora: ahoraIso,
-                      tipo_movimiento: 'SALIDA',
-                      id_documento_ref: docId,
-                      documento_ref: `${grupo.serie}/${grupo.numero}`,
-                      codigo_articulo: origArt,
-                      codigo_envase: origEnv,
-                      cajas: faltan,
-                      signo: -1,
-                      partida_origen: '',
-                      motivo_ajuste: '',
-                      usuario: usuario || 'SISTEMA',
-                      observaciones: `FACTURADO_COMO:${destEnv}`,
-                      estado: 'CONFIRMADO',
-                      fecha_negocio: fechaLinea,
-                      entidad_nombre: String(fila.entidad || grupo.entidad || '').trim(),
-                      secuencia: '',
-                      origen_dato: 'CSV',
-                      kg_informativo: kgLinea,
-                      id_movimiento_ref: '',
-                      id_capa_objetivo: '',
-                      id_capa_creada: ''
-                    };
-                    const resEq2 = this.movementService._aplicar(estado, movEq2);
-                    if (!resEq2.ok) { falloEq = true; } else { estado = resEq2.estado; movsLinea.push(movEq2); }
-                  }
-                  if (falloEq) {
-                    estado = estadoAntesLinea;
-                    itemsRestantes.push(item);
-                    continue;
-                  }
-                  huboAplicados = true;
-                  for (const m of movsLinea) generatedMovements.push(m);
-                  fila.estado = 'APLICADA';
-                  fila.fecha_resolucion = ahoraIso;
-                  aplicados[motivo] = (aplicados[motivo] || 0) + 1;
-                  pendientesModificadas = true;
-                  docsAfectados.add(grupo.clave);
-                  aplicadasPorClave.add(grupo.clave);
-                  continue;
-                }
-
-                if ((receta.modo === 'FIJO' || receta.modo === 'PREGUNTAR') && faltan > 0) {
-                  const rendimiento = Number(receta.rendimiento || 1) > 0 ? Number(receta.rendimiento || 1) : 1;
-                  let sinCubrir = faltan;
-                  if (receta.modo === 'FIJO') {
-                    let restanteOrigen = Math.ceil(faltan / rendimiento);
-                    let consumidoOrigen = 0;
-                    const origs = (Array.isArray(receta.origenes) ? receta.origenes.slice() : [])
-                      .sort((a, b) => Number(a.prioridad || 999) - Number(b.prioridad || 999));
-                    for (const orig of origs) {
-                      if (restanteOrigen <= 0) break;
-                      const oArt = this._normalizar_(orig.articulo);
-                      const oEnv = this._normalizar_(orig.envase);
-                      if (!oArt || !oEnv) continue;
-                      const dispO = Math.max(0, Number(estado.stock[`${oArt}|${oEnv}`] || 0));
-                      const aCons = Math.min(restanteOrigen, dispO);
-                      if (aCons <= 0) continue;
-                      const movOrig = {
-                        id_movimiento: this._nuevoId_('MOV'),
-                        fecha_hora: ahoraIso,
-                        tipo_movimiento: 'AJUSTE',
-                        id_documento_ref: docId,
-                        documento_ref: `${grupo.serie}/${grupo.numero}`,
-                        codigo_articulo: oArt,
-                        codigo_envase: oEnv,
-                        cajas: aCons,
-                        signo: -1,
-                        partida_origen: '',
-                        motivo_ajuste: 'A_CONFECCION',
-                        usuario: usuario || 'SISTEMA',
-                        observaciones: `RECETA:${receta.id_receta};DOC:${grupo.serie}/${grupo.numero};LINEA:${numLinea};DESTINO:${destArt}|${destEnv};CONFECCION:${faltan}`,
-                        estado: 'CONFIRMADO',
-                        fecha_negocio: fechaLinea,
-                        entidad_nombre: '',
-                        secuencia: '',
-                        origen_dato: 'CSV',
-                        kg_informativo: '',
-                        id_movimiento_ref: '',
-                        id_capa_objetivo: '',
-                        id_capa_creada: ''
-                      };
-                      const resOrig = this.movementService._aplicar(estado, movOrig);
-                      if (!resOrig.ok) {
-                        throw new Error(`Error inesperado al descontar origen de receta en pendiente: ${resOrig.error}`);
-                      }
-                      estado = resOrig.estado;
-                      movsLinea.push(movOrig);
-                      consumidoOrigen += aCons;
-                      restanteOrigen -= aCons;
-                    }
-                    sinCubrir = Math.max(0, faltan - Math.floor(consumidoOrigen * rendimiento + 1e-9));
-                  }
-
-                  const movConf = {
-                    id_movimiento: this._nuevoId_('MOV'),
-                    fecha_hora: ahoraIso,
-                    tipo_movimiento: 'AJUSTE',
-                    id_documento_ref: docId,
-                    documento_ref: `${grupo.serie}/${grupo.numero}`,
-                    codigo_articulo: fila.articulo,
-                    codigo_envase: fila.envase,
-                    cajas: faltan,
-                    signo: 1,
-                    partida_origen: this._partidaConfeccion_(fechaLinea),
-                    motivo_ajuste: 'CONFECCION',
-                    usuario: usuario || 'SISTEMA',
-                    observaciones: `CONFECCION ${grupo.serie}/${grupo.numero} L${numLinea}`,
-                    estado: 'CONFIRMADO',
-                    fecha_negocio: fechaLinea,
-                    entidad_nombre: '',
-                    secuencia: '',
-                    origen_dato: 'CSV',
-                    kg_informativo: '',
-                    id_movimiento_ref: '',
-                    id_capa_objetivo: '',
-                    id_capa_creada: this._nuevoId_('CAPA')
-                  };
-                  const resConf = this.movementService._aplicar(estado, movConf);
-                  if (!resConf.ok) {
-                    throw new Error(
-                      `Error inesperado al confeccionar la línea ${numLinea} de ${grupo.serie}/${grupo.numero}: ${resConf.error}`
-                    );
-                  }
-                  estado = resConf.estado;
-                  movsLinea.push(movConf);
-
-                  if (sinCubrir > 0) {
-                    pendConfLinea.push({
-                      id: this._nuevoId_('CPEND'),
-                      fecha: fechaLinea,
-                      destino_articulo: destArt,
-                      destino_envase: destEnv,
-                      cajas: sinCubrir,
-                      id_receta: receta.id_receta || '',
-                      documento_ref: `${grupo.serie}/${grupo.numero}`,
-                      candidatos: JSON.stringify(Array.isArray(receta.origenes) ? receta.origenes : []),
-                      estado: 'PENDIENTE',
-                      resuelta_por: '',
-                      resuelta_en: '',
-                      ids_movimientos: '',
-                      nota: ''
-                    });
-                  }
-                }
-              }
-
+            if (esEntrada) {
               const mov = {
                 id_movimiento: this._nuevoId_('MOV'),
                 fecha_hora: ahoraIso,
-                tipo_movimiento: grupo.tipo_doc,
+                tipo_movimiento: 'ENTRADA',
                 id_documento_ref: docId,
                 documento_ref: `${grupo.serie}/${grupo.numero}`,
                 codigo_articulo: fila.articulo,
                 codigo_envase: fila.envase,
                 cajas: cajasLinea,
-                signo: esEntrada ? 1 : -1,
+                signo: 1,
                 partida_origen: '',
                 motivo_ajuste: '',
                 usuario: usuario || 'SISTEMA',
@@ -606,52 +442,86 @@ class PendientesService {
                 kg_informativo: kgLinea,
                 id_movimiento_ref: '',
                 id_capa_objetivo: '',
-                id_capa_creada: esEntrada ? this._nuevoId_('CAPA') : ''
+                id_capa_creada: this._nuevoId_('CAPA')
               };
-
               const res = this.movementService._aplicar(estado, mov);
               if (!res.ok) {
-                if (res.errorCode === 'STOCK_INSUFICIENTE') {
-                  estado = estadoAntesLinea;
-                  itemsRestantes.push(item);
-                  continue;
-                }
                 throw new Error(
                   `Error inesperado al reintentar la línea ${fila.linea} de ${grupo.serie}/${grupo.numero}: ${res.error}`
                 );
               }
               estado = res.estado;
-              movsLinea.push(mov);
-
-              huboAplicados = true;
-              for (const m of movsLinea) generatedMovements.push(m);
-              for (const cp of pendConfLinea) generatedConfeccionesPendientes.push(cp);
-              fila.estado = 'APLICADA';
-              fila.fecha_resolucion = ahoraIso;
-              aplicados[motivo] = (aplicados[motivo] || 0) + 1;
-              pendientesModificadas = true;
-              docsAfectados.add(grupo.clave);
-              aplicadasPorClave.add(grupo.clave);
+              generatedMovements.push(mov);
+            } else {
+              const resSalida = motor.resolverSalida_(estado, {
+                articulo: fila.articulo,
+                envase: fila.envase,
+                cajas: cajasLinea,
+                fecha: fechaLinea,
+                linea: numLinea,
+                entidad: String(fila.entidad || grupo.entidad || '').trim(),
+                kg: kgLinea,
+                origenDato: 'CSV'
+              }, {
+                obtenerReceta: (art, env, f) => this._obtenerReceta_(art, env, f),
+                fecha: fechaLinea,
+                usuario: usuario || 'SISTEMA',
+                nextSeq: () => ++secuenciaLocal,
+                docId,
+                serie: grupo.serie,
+                numero: grupo.numero,
+                documento_ref: `${grupo.serie}/${grupo.numero}`,
+                numLinea,
+                ahora: ahoraIso,
+                simulado: false,
+                nuevoId: (prefijo) => this._nuevoId_(prefijo),
+                aplicarMovimiento: (est, mov) => this.movementService._aplicar(est, mov),
+                origen_dato: 'CSV'
+              });
+              estado = resSalida.estado;
+              for (const m of resSalida.movimientos) generatedMovements.push(m);
+              for (const d of (resSalida.deudas || [])) generatedDeudas.push(d);
             }
 
-            if (itemsRestantes.length > 0) {
-              siguientePasada.push(Object.assign({}, grupo, { items: itemsRestantes }));
-            }
+            fila.estado = 'APLICADA';
+            fila.fecha_resolucion = ahoraIso;
+            aplicados[motivo] = (aplicados[motivo] || 0) + 1;
+            pendientesModificadas = true;
+            docsAfectados.add(grupo.clave);
+            aplicadasPorClave.add(grupo.clave);
           }
-
-          gruposRestantes = siguientePasada;
         }
+      }
 
-        // Si una fila SEGUIMIENTO_DESCONOCIDO ya es SEGUIDA pero su documento no entra por stock,
-        // su motivo pasa a STOCK_INSUFICIENTE (sigue PENDIENTE)
-        for (const grupo of gruposRestantes) {
-          for (const { fila } of grupo.items) {
-            if (String(fila.motivo || '').trim().toUpperCase() === 'SEGUIMIENTO_DESCONOCIDO') {
-              fila.motivo = 'STOCK_INSUFICIENTE';
-              pendientesModificadas = true;
-            }
-          }
+      // Ejecutar saldarDeudas_ dentro del mismo lock y el mismo _persistir (T-062 regla 4)
+      let deudasSaldadas = 0;
+      let deudasParciales = 0;
+      let deudasFinalesGuardar = null;
+      const todasDeudas = todasConfeccionesInicial.concat(generatedDeudas);
+      const hayAbiertas = todasDeudas.some(d =>
+        d && String(d.estado || '').trim().toUpperCase() === 'DEUDA' && Number(d.cajas || 0) > 0
+      );
+      if (hayAbiertas && estado) {
+        const resSaldo = motor.saldarDeudas_(estado, todasDeudas, {
+          obtenerReceta: (art, env, f) => this._obtenerReceta_(art, env, f),
+          fecha: fechaMaxReintento || this._hoy_(),
+          usuario: 'SISTEMA',
+          ahora: ahoraIso,
+          simulado: false,
+          nextSeq: () => ++secuenciaLocal,
+          nuevoId: (prefijo) => this._nuevoId_(prefijo),
+          aplicarMovimiento: (est, mov) => this.movementService._aplicar(est, mov),
+          origen_dato: 'CSV'
+        });
+        estado = resSaldo.estado;
+        for (const m of resSaldo.movimientos) generatedMovements.push(m);
+        deudasSaldadas = resSaldo.saldadas;
+        deudasParciales = resSaldo.parciales;
+        if (generatedDeudas.length > 0 || resSaldo.huboCambiosDeudas) {
+          deudasFinalesGuardar = resSaldo.deudas;
         }
+      } else if (generatedDeudas.length > 0) {
+        deudasFinalesGuardar = todasDeudas;
       }
 
       // Actualizar estado_proceso en DOCUMENTOS para documentos afectados
@@ -714,8 +584,8 @@ class PendientesService {
         this.repo.savePendientes(todasPendientes);
       }
 
-      if (generatedConfeccionesPendientes.length > 0 && this.repo && typeof this.repo.appendConfeccionesPendientes === 'function') {
-        this.repo.appendConfeccionesPendientes(generatedConfeccionesPendientes);
+      if (deudasFinalesGuardar !== null && this.repo && typeof this.repo.saveConfeccionesPendientes === 'function') {
+        this.repo.saveConfeccionesPendientes(deudasFinalesGuardar);
       }
 
       const totalAplicados = Object.values(aplicados).reduce((acc, n) => acc + n, 0);
@@ -727,7 +597,10 @@ class PendientesService {
         ignorados: { total: totalIgnorados, ...ignorados },
         siguenPendientes: contarSiguenPendientes(),
         documentosConfirmados,
-        movimientosGenerados: generatedMovements.map(m => m.id_movimiento)
+        movimientosGenerados: generatedMovements.map(m => m.id_movimiento),
+        deudasGeneradas: generatedDeudas.length,
+        deudasSaldadas,
+        deudasParciales
       };
     } finally {
       this.movementService._releaseLock();

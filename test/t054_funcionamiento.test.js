@@ -589,9 +589,9 @@ runTest('6. apiCambiarDiaCarga cambia dia_carga sin tocar movimientos/stock/capa
 });
 
 // ---------------------------------------------------------------------------
-// 7. Aplicación parcial de albarán (4 líneas, 1 sin stock) + reproceso + reintento + idempotencia
+// 7. Venta de 4 líneas (1 sin stock) + deuda T-062 + reproceso + reintento + idempotencia
 // ---------------------------------------------------------------------------
-runTest('7. Aplicación parcial: 4 líneas (1 sin stock) aplica 3, queda CONFIRMADO_PARCIAL; reproceso + reintentar confirma 1 línea y 1 doc', () => {
+runTest('7. Venta de 4 líneas (1 sin stock): aplica las 4 (CONFIRMADO) con deuda en línea 4; reproceso + reintentar salda la deuda', () => {
   const env = crearEntorno();
   const cat = catalogoSeguido();
   const imp = new ImportacionService({
@@ -622,17 +622,20 @@ runTest('7. Aplicación parcial: 4 líneas (1 sin stock) aplica 3, queda CONFIRM
     { fecha: '30/11/2026', serie: 'AVT99', numero: 700, linea: 4, articulo: 'TOMATE DELTA 500G', cajas: 8 }
   ]);
   const prev = imp.previsualizar(csvVenta4);
-  assert.strictEqual(prev.documentos[0].estado, 'CONFIRMADO_PARCIAL');
+  assert.strictEqual(prev.documentos[0].estado, 'NUEVO');
+  assert.strictEqual(prev.cajas_con_deuda, 8);
   const conf = imp.confirmar(csvVenta4, prev.hash, 'Ana');
   assert.strictEqual(conf.success, true);
-  assert.strictEqual(conf.documentos[0].estadoProceso, 'CONFIRMADO_PARCIAL');
+  assert.strictEqual(conf.documentos[0].estadoProceso, 'CONFIRMADO');
+  assert.strictEqual(conf.cajas_con_deuda, 8);
 
-  const docParcial = env.repo.getDocumentos().find(d => d.serie === 'AVT99' && d.numero === '700');
-  assert.strictEqual(docParcial.estado_proceso, 'CONFIRMADO_PARCIAL');
-  const pendientesAntes = env.repo.getPendientes().filter(p => p.estado === 'PENDIENTE');
-  assert.strictEqual(pendientesAntes.length, 1);
-  assert.strictEqual(pendientesAntes[0].articulo, 'TOMATE DELTA 500G');
-  assert.strictEqual(pendientesAntes[0].motivo, 'STOCK_INSUFICIENTE');
+  const docConfirmado = env.repo.getDocumentos().find(d => d.serie === 'AVT99' && d.numero === '700');
+  assert.strictEqual(docConfirmado.estado_proceso, 'CONFIRMADO');
+  assert.strictEqual(env.repo.getPendientes().filter(p => p.estado === 'PENDIENTE').length, 0);
+  const deudasAntes = env.repo.getConfeccionesPendientes().filter(d => d.estado === 'DEUDA');
+  assert.strictEqual(deudasAntes.length, 1);
+  assert.strictEqual(deudasAntes[0].destino_articulo, 'TOMATE DELTA 500G');
+  assert.strictEqual(Number(deudasAntes[0].cajas), 8);
   verificarInvariantesFifo(env);
 
   // Importar el mismo CSV otra vez no duplica nada
@@ -642,8 +645,7 @@ runTest('7. Aplicación parcial: 4 líneas (1 sin stock) aplica 3, queda CONFIRM
   assert.strictEqual(env.repo.getMovimientos().length, movsAntesReimp);
   verificarInvariantesFifo(env);
 
-  // Registrar reproceso que da stock a TOMATE DELTA 500G (sin auto-reintento para verificar reintentarPendientes directo,
-  // y luego llamar a reintentarPendientes comprobando 1 línea y 1 documento)
+  // Registrar reproceso que da stock a TOMATE DELTA 500G y saldar deuda vía reintentarPendientes
   const capaGranel = env.repo.getCapasFifo().find(c => c.codigo_articulo === 'TOMATE DELTA GRANEL');
   const pendNoop = { reintentarPendientes: () => null };
   env.movService.pendientesService = pendNoop;
@@ -661,13 +663,14 @@ runTest('7. Aplicación parcial: 4 líneas (1 sin stock) aplica 3, queda CONFIRM
     catalogoService: cat
   });
   const reint = pendSvc.reintentarPendientes('Ana');
-  assert.strictEqual(reint.aplicados.total, 1, 'Debe contar 1 línea aplicada');
-  assert.strictEqual(reint.lineasAplicadas, 1);
-  assert.strictEqual(reint.documentosConfirmados, 1, 'Debe contar 1 documento confirmado');
+  assert.strictEqual(reint.deudasSaldadas, 1, 'Debe saldar la deuda de la línea 4');
   assert.strictEqual(reint.siguenPendientes.total, 0);
 
   const docFinal = env.repo.getDocumentos().find(d => d.serie === 'AVT99' && d.numero === '700');
   assert.strictEqual(docFinal.estado_proceso, 'CONFIRMADO');
+  assert.strictEqual(env.repo.getConfeccionesPendientes().filter(d => d.estado === 'DEUDA').length, 0);
+  const stockDelta = env.repo.getStockActual().find(s => s.codigo_articulo === 'TOMATE DELTA 500G');
+  assert.strictEqual(Number(stockDelta.cajas_actuales), 2);
   verificarInvariantesFifo(env);
 });
 

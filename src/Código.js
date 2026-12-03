@@ -3841,6 +3841,26 @@ function apiDescartarConfeccion(id, nota, options = {}) {
   return _resolveRecetasService_(options).descartarConfeccion(id, nota, user);
 }
 
+/**
+ * Concilia deudas abiertas ejecutando `saldarDeudas_` sobre CONFECCIONES_PENDIENTES (T-062 regla 6).
+ * Con `simular: true` (por defecto) no escribe nada; con `simular: false` opera en un lock y un `_persistir`,
+ * y es idempotente.
+ * Categoría: ESCRITURA (rol mínimo ENCARGADO; cubre ADMIN y ENCARGADO).
+ *
+ * @param {{ desde?: string, hasta?: string, simular?: boolean }} [params={}]
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function apiConciliar(params = {}, options = {}) {
+  exigirSesionApi_();
+  if (!rolAlcanza_(rolActual_(), 'ENCARGADO')) {
+    throw new Error('Permiso denegado');
+  }
+  const user = usuarioActual_(options && options.session);
+  const opts = _extraerOpcionesInfraAgente_(options);
+  return _resolveRecetasService_(opts).conciliarDeudas(params || {}, user);
+}
+
 // ---------------------------------------------------------------------------
 // Agente de IA «Pregúntale» (T-056a, solo lectura + LOG_IA)
 // ---------------------------------------------------------------------------
@@ -4314,6 +4334,7 @@ if (typeof module !== 'undefined' && module.exports) {
     apiListarConfeccionesPendientes,
     apiResolverConfeccion,
     apiDescartarConfeccion,
+    apiConciliar,
     apiPreguntarAgente,
     apiProgresoAgente,
     apiEstadoAgente,

@@ -37,6 +37,7 @@ if (typeof require !== 'undefined') {
 }
 
 const MODOS_RECETA_ = new Set(['FIJO', 'PREGUNTAR', 'EQUIVALENTE']);
+const ORIGEN_NO_CONTROLADO_ = '*NO_CONTROLADO*';
 
 function _normReceta_(texto) {
   const fn = typeof normalizarNombre === 'function'
@@ -183,6 +184,7 @@ function validarRecetaPura_(receta, existentes = [], fechaDefecto = '') {
 
   const origenes = [];
   const vistos = new Set();
+  let tieneNoControlado = false;
   for (let i = 0; i < origenesRaw.length; i++) {
     const o = origenesRaw[i];
     if (!o || typeof o !== 'object') {
@@ -190,6 +192,19 @@ function validarRecetaPura_(receta, existentes = [], fechaDefecto = '') {
     }
     const oArt = _normReceta_(o.articulo !== undefined ? o.articulo : (o.codigo_articulo !== undefined ? o.codigo_articulo : (modo === 'EQUIVALENTE' ? destArt : '')));
     const oEnv = _normReceta_(o.envase !== undefined ? o.envase : (o.codigo_envase !== undefined ? o.codigo_envase : ''));
+    if (oArt === ORIGEN_NO_CONTROLADO_) {
+      tieneNoControlado = true;
+      if (modo === 'EQUIVALENTE') {
+        throw new Error('Una receta en modo EQUIVALENTE no puede usar el origen *NO_CONTROLADO*.');
+      }
+      if (origenesRaw.length !== 1) {
+        throw new Error('Una receta con origen *NO_CONTROLADO* debe tener un único origen.');
+      }
+      const prioNumNc = Number(o.prioridad);
+      const prioridadNc = Number.isFinite(prioNumNc) && prioNumNc > 0 ? Math.round(prioNumNc) : 1;
+      origenes.push({ articulo: ORIGEN_NO_CONTROLADO_, envase: oEnv, prioridad: prioridadNc });
+      continue;
+    }
     if (!oArt || !oEnv) {
       throw new Error(`Cada origen de la receta requiere articulo y envase (origen ${i + 1}).`);
     }
@@ -206,6 +221,10 @@ function validarRecetaPura_(receta, existentes = [], fechaDefecto = '') {
     origenes.push({ articulo: oArt, envase: oEnv, prioridad });
   }
   origenes.sort((a, b) => a.prioridad - b.prioridad);
+
+  if (tieneNoControlado && origenes.length !== 1) {
+    throw new Error('Una receta con origen *NO_CONTROLADO* debe tener un único origen.');
+  }
 
   if (modo === 'EQUIVALENTE') {
     if (origenes.length !== 1) {
@@ -641,7 +660,7 @@ class RecetasService {
 
       const fila = filas[idx];
       const estadoActual = String(fila.estado || 'PENDIENTE').trim().toUpperCase();
-      if (estadoActual === 'RESUELTA') {
+      if (estadoActual === 'RESUELTA' || estadoActual === 'SALDADA') {
         const idsExistentes = String(fila.ids_movimientos || '')
           .split(',')
           .map(s => s.trim())
@@ -650,7 +669,7 @@ class RecetasService {
           success: true,
           idempotente: true,
           id: idLimpio,
-          estado: 'RESUELTA',
+          estado: estadoActual,
           ids_movimientos: idsExistentes,
           resuelta_por: String(fila.resuelta_por || ''),
           resuelta_en: String(fila.resuelta_en || '')
@@ -748,10 +767,15 @@ class RecetasService {
       }
 
       const ahora = this._ahoraIso_();
+      const idsPrevios = String(fila.ids_movimientos || '')
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean);
+      const idsCombinados = idsPrevios.concat(idsMovimientos);
       fila.estado = 'RESUELTA';
       fila.resuelta_por = user;
       fila.resuelta_en = ahora;
-      fila.ids_movimientos = idsMovimientos.join(',');
+      fila.ids_movimientos = idsCombinados.join(',');
       this.repo.saveConfeccionesPendientes(filas);
 
       return {
@@ -767,7 +791,140 @@ class RecetasService {
   }
 
   /**
-   * Descarta una confección pendiente sin crear movimientos (T-055 C4).
+   * Lista las deudas registradas en CONFECCIONES_PENDIENTES con su antigüedad en días (T-062 regla 4).
+   *
+   * @param {Object} [opciones={}]
+   * @param {boolean} [opciones.abiertas=true] - Si true (defecto), devuelve solo `estado === 'DEUDA'`.
+   * @param {string} [opciones.desde] - Fecha mínima YYYY-MM-DD (opcional).
+   * @param {string} [opciones.hasta] - Fecha máxima YYYY-MM-DD (opcional).
+   * @returns {Array<Object>}
+   */
+  listarDeudas(opciones = {}) {
+    const opts = opciones && typeof opciones === 'object' ? opciones : {};
+    const filas = this.repo && typeof this.repo.getConfeccionesPendientes === 'function'
+      ? this.repo.getConfeccionesPendientes()
+      : [];
+    return listarDeudasPuro_({
+      filas,
+      abiertas: opts.abiertas !== false,
+      desde: opts.desde ? _fechaReceta_(opts.desde, '') : '',
+      hasta: opts.hasta ? _fechaReceta_(opts.hasta, '') : '',
+      hoy: this._hoy_()
+    });
+  }
+
+  /**
+   * Ejecuta `saldarDeudas_` sobre las deudas abiertas (opcionalmente filtradas por fecha `desde`/`hasta`)
+   * (T-062 regla 6). Con `simular: true` (defecto) no escribe nada; con `simular: false` opera dentro
+   * de un único lock y un único `_persistir`, y es idempotente.
+   *
+   * @param {Object} [params={}]
+   * @param {string} [params.desde]
+   * @param {string} [params.hasta]
+   * @param {boolean} [params.simular=true]
+   * @param {string} [usuario='SISTEMA']
+   * @returns {Object}
+   */
+  conciliarDeudas(params = {}, usuario = 'SISTEMA') {
+    const p = params && typeof params === 'object' ? params : {};
+    const simular = !(p.simular === false);
+    const desde = p.desde ? _fechaReceta_(p.desde, '') : '';
+    const hasta = p.hasta ? _fechaReceta_(p.hasta, '') : '';
+    const hoy = this._hoy_();
+    const ahoraIso = this._ahoraIso_();
+
+    const saldarFn = (typeof saldarDeudas_ === 'function')
+      ? saldarDeudas_
+      : (typeof require !== 'undefined' ? require('./importacion/MotorConciliacion').saldarDeudas_ : null);
+    if (typeof saldarFn !== 'function') {
+      throw new Error('MotorConciliacion.saldarDeudas_ no está disponible.');
+    }
+
+    const movSvc = this._obtenerMovementService_();
+
+    const ejecutar = () => {
+      const { estado, movimientos: movimientosExistentes } = movSvc._cargarEstado();
+      const filasOriginales = this.repo && typeof this.repo.getConfeccionesPendientes === 'function'
+        ? this.repo.getConfeccionesPendientes()
+        : [];
+
+      const abiertasAntes = listarDeudasPuro_({
+        filas: filasOriginales,
+        abiertas: true,
+        desde,
+        hasta,
+        hoy
+      });
+      const cajasAntes = abiertasAntes.reduce((acc, d) => acc + Number(d.cajas || 0), 0);
+
+      let seq = 0;
+      const resSaldo = saldarFn(estado, filasOriginales, {
+        obtenerReceta: (art, env, f) => this.obtenerReceta(art, env, f),
+        fecha: hoy,
+        desde,
+        hasta,
+        usuario: 'SISTEMA',
+        ahora: ahoraIso,
+        simulado: simular,
+        nextSeq: () => ++seq,
+        nuevoId: (prefijo) => _nuevoIdReceta_(prefijo),
+        aplicarMovimiento: (est, mov) => movSvc._aplicar(est, mov),
+        origen_dato: 'MANUAL'
+      });
+
+      if (!simular && (resSaldo.movimientos.length > 0 || resSaldo.huboCambiosDeudas)) {
+        if (resSaldo.movimientos.length > 0) {
+          movSvc._persistir({
+            movimientos: resSaldo.movimientos,
+            movimientosExistentes,
+            estado: resSaldo.estado
+          });
+        }
+        if (this.repo && typeof this.repo.saveConfeccionesPendientes === 'function') {
+          this.repo.saveConfeccionesPendientes(resSaldo.deudas);
+        }
+      }
+
+      const abiertasDespues = listarDeudasPuro_({
+        filas: resSaldo.deudas,
+        abiertas: true,
+        desde,
+        hasta,
+        hoy
+      });
+      const cajasDespues = abiertasDespues.reduce((acc, d) => acc + Number(d.cajas || 0), 0);
+
+      return {
+        success: true,
+        simulado: simular,
+        desde,
+        hasta,
+        deudas_abiertas_antes: abiertasAntes.length,
+        deudas_abiertas_despues: abiertasDespues.length,
+        cajas_deuda_antes: cajasAntes,
+        cajas_deuda_despues: cajasDespues,
+        deudas_saldadas: resSaldo.saldadas,
+        deudas_parciales: resSaldo.parciales,
+        movimientos_creados: resSaldo.movimientos.length,
+        ids_movimientos: resSaldo.movimientos.map(m => m.id_movimiento),
+        movimientos: resSaldo.movimientos,
+        deudas_abiertas: abiertasDespues
+      };
+    };
+
+    if (simular) {
+      return ejecutar();
+    }
+    movSvc._acquireLock(30000);
+    try {
+      return ejecutar();
+    } finally {
+      movSvc._releaseLock();
+    }
+  }
+
+  /**
+   * Descarta una confección pendiente o deuda sin crear movimientos (T-055 C4, T-062 regla 4).
    * La nota es obligatoria.
    *
    * @param {string} id
@@ -808,8 +965,8 @@ class RecetasService {
           resuelta_en: String(fila.resuelta_en || '')
         };
       }
-      if (estadoActual === 'RESUELTA') {
-        throw new Error(`La confección pendiente '${idLimpio}' ya está resuelta y no se puede descartar.`);
+      if (estadoActual === 'RESUELTA' || estadoActual === 'SALDADA') {
+        throw new Error(`La confección pendiente '${idLimpio}' ya está ${estadoActual.toLowerCase()} y no se puede descartar.`);
       }
 
       const ahora = this._ahoraIso_();
@@ -1078,13 +1235,84 @@ function listarConfeccionesPendientesPuro_(datos) {
   });
 }
 
+function _diasEntreFechasIso_(fechaDesde, fechaHasta) {
+  const m1 = String(fechaDesde || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const m2 = String(fechaHasta || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m1 || !m2) return 0;
+  const t1 = Date.UTC(Number(m1[1]), Number(m1[2]) - 1, Number(m1[3]));
+  const t2 = Date.UTC(Number(m2[1]), Number(m2[2]) - 1, Number(m2[3]));
+  return Math.max(0, Math.round((t2 - t1) / 86400000));
+}
+
+/**
+ * Calcula de forma pura la lista de deudas de CONFECCIONES_PENDIENTES con su antigüedad en días (T-062).
+ * @param {Object} datos
+ * @returns {Array<Object>}
+ * @private
+ */
+function listarDeudasPuro_(datos) {
+  const filas = Array.isArray(datos && datos.filas) ? datos.filas : [];
+  const abiertas = !(datos && datos.abiertas === false);
+  const desde = String((datos && datos.desde) || '').trim();
+  const hasta = String((datos && datos.hasta) || '').trim();
+  const hoy = _fechaReceta_(datos && datos.hoy, _hoyReceta_());
+
+  const resultado = [];
+  for (let idx = 0; idx < filas.length; idx++) {
+    const fila = filas[idx];
+    if (!fila) continue;
+    const estado = String(fila.estado || '').trim().toUpperCase();
+    if (abiertas) {
+      if (estado !== 'DEUDA') continue;
+    } else {
+      if (estado === 'PENDIENTE') continue;
+    }
+    const fechaRow = _fechaReceta_(fila.fecha, '');
+    if (desde && fechaRow && fechaRow < desde) continue;
+    if (hasta && fechaRow && fechaRow > hasta) continue;
+
+    const dias = _diasEntreFechasIso_(fechaRow, hoy);
+    resultado.push({
+      id: String(fila.id || '').trim(),
+      fecha: fechaRow,
+      destino_articulo: _normReceta_(fila.destino_articulo),
+      destino_envase: _normReceta_(fila.destino_envase),
+      cajas: Math.abs(Number(fila.cajas || 0)),
+      id_receta: String(fila.id_receta || '').trim(),
+      documento_ref: String(fila.documento_ref || '').trim(),
+      estado,
+      antiguedad_dias: dias,
+      dias,
+      resuelta_por: String(fila.resuelta_por || '').trim(),
+      resuelta_en: String(fila.resuelta_en || '').trim(),
+      ids_movimientos: String(fila.ids_movimientos || '').trim(),
+      nota: String(fila.nota || '').trim(),
+      _idx: idx
+    });
+  }
+
+  resultado.sort((a, b) => {
+    if (a.fecha !== b.fecha) return a.fecha < b.fecha ? -1 : 1;
+    if (a._idx !== b._idx) return a._idx - b._idx;
+    return a.id.localeCompare(b.id);
+  });
+
+  return resultado.map(item => {
+    const copia = Object.assign({}, item);
+    delete copia._idx;
+    return copia;
+  });
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     RecetasService,
     MODOS_RECETA_,
+    ORIGEN_NO_CONTROLADO_,
     validarRecetaPura_,
     seleccionarRecetaVigentePura_,
     listarConfeccionesPendientesPuro_,
+    listarDeudasPuro_,
     _hidratarReceta_,
     _parsearOrigenesReceta_
   };

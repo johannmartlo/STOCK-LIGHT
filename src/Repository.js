@@ -90,7 +90,19 @@ const SCHEMA_DEFINITIONS = {
     'lineas_error',
     'estado',
     'ultimo_tramo',
-    'lineas_anteriores_corte'
+    'lineas_anteriores_corte',
+    'cajas_csv',
+    'cajas_aplicadas',
+    'cajas_no_seguidas',
+    'cajas_cliente_excluido',
+    'cajas_anteriores_corte',
+    'cajas_serie_ignorada',
+    'cajas_abono',
+    'cajas_pendiente_catalogo',
+    'cajas_ya_importadas',
+    'cajas_error',
+    'cajas_con_deuda',
+    'deudas_saldadas'
   ],
   VERSIONES_DOCUMENTO: [
     'id_version',

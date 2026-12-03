@@ -160,9 +160,9 @@ console.log(' TEST SUITE T-008 — PENDIENTES Y REINTENTO AUTOMÁTICO');
 console.log('================================================================\n');
 
 // --------------------------------------------------------------------------
-// 1. ACEPTACIÓN 1: VENTA ANTES QUE LA COMPRA
+// 1. ACEPTACIÓN 1: VENTA ANTES QUE LA COMPRA (actualizado por T-062: deuda + saldo automático)
 // --------------------------------------------------------------------------
-runTest('1. Venta antes que la compra: venta queda PENDIENTE_REVISION; al importar compra se aplica sola y cuadra FIFO', () => {
+runTest('1. Venta antes que la compra: venta aplica con DEUDA; al importar compra se salda sola y cuadra FIFO', () => {
   const env = crearEntorno();
   const cat = catalogoTomate(env.repo);
   const imp = new ImportacionService({
@@ -171,7 +171,7 @@ runTest('1. Venta antes que la compra: venta queda PENDIENTE_REVISION; al import
     catalogoService: cat
   });
 
-  // 1) Importar venta de 30 cajas sin stock
+  // 1) Importar venta de 30 cajas sin stock -> aplica con PENDIENTE_ORIGEN + DEUDA
   const csvVenta = crearCsv(HEADER_VENTAS, [
     filaVenta({ fecha: '03/11/2026', serie: 'AVT27', numero: '301', linea: 1, articulo: 'TOMATE FICTICIO', envase: 'CAJA FICTICIA', cajas: 30 })
   ]);
@@ -180,46 +180,45 @@ runTest('1. Venta antes que la compra: venta queda PENDIENTE_REVISION; al import
   assert.strictEqual(confV.success, true);
 
   const docVentaAntes = env.repo.getDocumentos().find(d => d.serie === 'AVT27' && d.numero === '301');
-  assert.strictEqual(docVentaAntes.estado_proceso, 'PENDIENTE_REVISION');
-  assert.strictEqual(env.repo.getPendientes().length, 1);
-  assert.strictEqual(env.repo.getPendientes()[0].motivo, 'STOCK_INSUFICIENTE');
-  assert.strictEqual(env.repo.getPendientes()[0].estado, 'PENDIENTE');
+  assert.strictEqual(docVentaAntes.estado_proceso, 'CONFIRMADO');
+  assert.strictEqual(env.repo.getPendientes().length, 0);
+  const deudasAntes = env.repo.getConfeccionesPendientes().filter(d => d.estado === 'DEUDA');
+  assert.strictEqual(deudasAntes.length, 1);
+  assert.strictEqual(Number(deudasAntes[0].cajas), 30);
 
-  // 2) Importar compra de 50 cajas -> dispara reintento automático
+  // 2) Importar compra de 50 cajas -> salda la deuda automáticamente en el mismo lock
   const csvCompra = crearCsv(HEADER_COMPRAS, [
     filaCompra({ fecha: '02/11/2026', serie: 'ACT27', numero: '101', linea: 1, articulo: 'TOMATE FICTICIO', envase: 'CAJA FICTICIA', cajas: 50 })
   ]);
   const prevC = imp.previsualizar(csvCompra);
   const confC = imp.confirmar(csvCompra, prevC.hash, 'encargado@test');
   assert.strictEqual(confC.success, true);
-  assert.ok(confC.reintentoPendientes, 'Debe devolver el resultado del reintento automático');
-  assert.strictEqual(confC.reintentoPendientes.aplicados.STOCK_INSUFICIENTE, 1);
+  assert.strictEqual(confC.deudas_saldadas, 1);
 
   // Stock final = 50 - 30 = 20
   const stock = env.repo.getStockActual().find(s => s.codigo_articulo === 'TOMATE FICTICIO' && s.codigo_envase === 'CAJA FICTICIA');
   assert.strictEqual(Number(stock.cajas_actuales), 20);
 
-  // Documento de venta pasa a CONFIRMADO y pendiente pasa a APLICADA con fecha_resolucion
+  // Documento de venta CONFIRMADO y deuda pasa a SALDADA con resuelta_en
   const docVentaDespues = env.repo.getDocumentos().find(d => d.serie === 'AVT27' && d.numero === '301');
   assert.strictEqual(docVentaDespues.estado_proceso, 'CONFIRMADO');
-  const pend = env.repo.getPendientes()[0];
-  assert.strictEqual(pend.estado, 'APLICADA');
-  assert.ok(pend.fecha_resolucion, 'Debe rellenar fecha_resolucion');
+  const deuda = env.repo.getConfeccionesPendientes()[0];
+  assert.strictEqual(deuda.estado, 'SALDADA');
+  assert.ok(deuda.resuelta_en, 'Debe rellenar resuelta_en');
 
-  // CONSUMOS_FIFO apunta a la capa de la compra
-  const capaCompra = env.repo.getCapasFifo()[0];
-  const consumos = env.repo.getConsumosFifo();
-  assert.strictEqual(consumos.length, 1);
-  assert.strictEqual(consumos[0].id_capa, capaCompra.id_capa);
-  assert.strictEqual(Number(consumos[0].cajas), 30);
+  // CONSUMOS_FIFO apunta a la capa de la compra (SALDO_DEUDA de 30 cajas)
+  const capaCompra = env.repo.getCapasFifo().find(c => c.origen_dato === 'CSV' && Number(c.cajas_iniciales) === 50);
+  const consumosCompra = env.repo.getConsumosFifo().filter(c => c.id_capa === capaCompra.id_capa);
+  assert.strictEqual(consumosCompra.length, 1);
+  assert.strictEqual(Number(consumosCompra[0].cajas), 30);
 
   verificarCoherencia(env);
 });
 
 // --------------------------------------------------------------------------
-// 2. ACEPTACIÓN 2: VENTA DE PRODUCTO REPROCESADO
+// 2. ACEPTACIÓN 2: VENTA DE PRODUCTO REPROCESADO (actualizado por T-062)
 // --------------------------------------------------------------------------
-runTest('2. Venta de producto reprocesado: venta de ROSA 500 queda pendiente; al registrar reproceso se aplica sola', () => {
+runTest('2. Venta de producto reprocesado: venta de ROSA 500 crea DEUDA; al registrar reproceso se salda sola', () => {
   const env = crearEntorno();
   const cat = catalogoTomate(env.repo);
   const imp = new ImportacionService({
@@ -240,16 +239,16 @@ runTest('2. Venta de producto reprocesado: venta de ROSA 500 queda pendiente; al
     { codigo_articulo: 'TOMATE ROSA M', codigo_envase: 'CARTON', cajas: 100, partida: 'P-10' }
   ], 'encargado@test');
 
-  // Venta de ROSA 500 | EPS 106 sin stock -> pendiente
+  // Venta de ROSA 500 | EPS 106 sin stock -> aplica con DEUDA de 40
   const csvVenta = crearCsv(HEADER_VENTAS, [
     filaVenta({ fecha: '02/11/2026', serie: 'AVT27', numero: '401', linea: 1, articulo: 'ROSA 500', envase: 'EPS 106', cajas: 40 })
   ]);
   const prevV = imp.previsualizar(csvVenta);
   imp.confirmar(csvVenta, prevV.hash, 'encargado@test');
-  assert.strictEqual(env.repo.getPendientes().length, 1);
-  assert.strictEqual(env.repo.getPendientes()[0].estado, 'PENDIENTE');
+  assert.strictEqual(env.repo.getPendientes().length, 0);
+  assert.strictEqual(env.repo.getConfeccionesPendientes().filter(d => d.estado === 'DEUDA').length, 1);
 
-  // Reproceso que crea 60 cajas de ROSA 500 | EPS 106
+  // Reproceso que crea 60 cajas de ROSA 500 | EPS 106 -> dispara reintento automático y salda la deuda
   const capaOrig = env.repo.getCapasFifo().find(c => c.codigo_articulo === 'TOMATE ROSA M');
   const resRepro = env.movService.registrarReproceso({
     origenes: [{ id_capa: capaOrig.id_capa, cajas: 50 }],
@@ -259,20 +258,20 @@ runTest('2. Venta de producto reprocesado: venta de ROSA 500 queda pendiente; al
 
   assert.strictEqual(resRepro.success, true);
   assert.ok(resRepro.reintentoPendientes, 'registrarReproceso debe lanzar reintento automático');
-  assert.strictEqual(resRepro.reintentoPendientes.aplicados.STOCK_INSUFICIENTE, 1);
+  assert.strictEqual(resRepro.reintentoPendientes.deudasSaldadas, 1);
 
   // Stock de ROSA 500 = 60 - 40 = 20
   const stockRosa = env.repo.getStockActual().find(s => s.codigo_articulo === 'ROSA 500' && s.codigo_envase === 'EPS 106');
   assert.strictEqual(Number(stockRosa.cajas_actuales), 20);
 
-  // La venta consumió la capa creada por el reproceso
-  const capaRepro = env.repo.getCapasFifo().find(c => c.codigo_articulo === 'ROSA 500' && c.codigo_envase === 'EPS 106');
+  // El saldo de deuda consumió la capa creada por el reproceso
+  const capaRepro = env.repo.getCapasFifo().find(c => c.codigo_articulo === 'ROSA 500' && c.codigo_envase === 'EPS 106' && Number(c.cajas_iniciales) === 60);
   const consumoRepro = env.repo.getConsumosFifo().find(c => c.id_capa === capaRepro.id_capa);
   assert.ok(consumoRepro, 'Debe existir consumo FIFO sobre la capa del reproceso');
   assert.strictEqual(Number(consumoRepro.cajas), 40);
 
-  // Pendiente en APLICADA y documento CONFIRMADO
-  assert.strictEqual(env.repo.getPendientes()[0].estado, 'APLICADA');
+  // Deuda en SALDADA y documento CONFIRMADO
+  assert.strictEqual(env.repo.getConfeccionesPendientes()[0].estado, 'SALDADA');
   const docVenta = env.repo.getDocumentos().find(d => d.serie === 'AVT27' && d.numero === '401');
   assert.strictEqual(docVenta.estado_proceso, 'CONFIRMADO');
 
@@ -280,9 +279,9 @@ runTest('2. Venta de producto reprocesado: venta de ROSA 500 queda pendiente; al
 });
 
 // --------------------------------------------------------------------------
-// 3. ACEPTACIÓN 3: APLICACIÓN PARCIAL POR LÍNEA (actualizado por T-054 punto 7)
+// 3. ACEPTACIÓN 3: DOCUMENTO CON UNA LÍNEA CON STOCK Y OTRA SIN STOCK (actualizado por T-062)
 // --------------------------------------------------------------------------
-runTest('3. Aplicación parcial: documento de dos líneas (una con stock, otra sin él) aplica la de stock y deja solo la otra pendiente', () => {
+runTest('3. Documento de dos líneas (una con stock, otra sin él): aplica ambas, crea DEUDA por B y al llegar compra se salda', () => {
   const env = crearEntorno();
   const cat = catalogoTomate(env.repo);
   const imp = new ImportacionService({
@@ -304,32 +303,34 @@ runTest('3. Aplicación parcial: documento de dos líneas (una con stock, otra s
   ]);
   imp.confirmar(csvVentaAB, imp.previsualizar(csvVentaAB).hash, 'encargado@test');
 
-  // La línea A se aplica (20 -> 10) y solo B queda en PENDIENTE; el documento queda CONFIRMADO_PARCIAL
+  // Ambas líneas se aplican (CONFIRMADO); B queda en DEUDA de 15 cajas, 0 PENDIENTES
   const stockAAntes = env.repo.getStockActual().find(s => s.codigo_articulo === 'TOMATE A');
   assert.strictEqual(Number(stockAAntes.cajas_actuales), 10);
-  assert.strictEqual(env.repo.getPendientes().length, 1);
-  assert.strictEqual(env.repo.getPendientes()[0].articulo, 'TOMATE B');
-  assert.strictEqual(env.repo.getDocumentos().find(d => d.serie === 'AVT27' && d.numero === '501').estado_proceso, 'CONFIRMADO_PARCIAL');
+  assert.strictEqual(env.repo.getPendientes().length, 0);
+  const deudasB = env.repo.getConfeccionesPendientes().filter(d => d.estado === 'DEUDA');
+  assert.strictEqual(deudasB.length, 1);
+  assert.strictEqual(deudasB[0].destino_articulo, 'TOMATE B');
+  assert.strictEqual(Number(deudasB[0].cajas), 15);
+  assert.strictEqual(env.repo.getDocumentos().find(d => d.serie === 'AVT27' && d.numero === '501').estado_proceso, 'CONFIRMADO');
 
   // Reintentar manualmente mientras B sigue sin stock -> nada cambia
   const pendSvc = new PendientesService({ repository: env.repo, movementService: env.movService, catalogoService: cat });
   const reint1 = pendSvc.reintentarPendientes('encargado@test');
   assert.strictEqual(reint1.aplicados.total, 0);
-  assert.strictEqual(reint1.siguenPendientes.STOCK_INSUFICIENTE, 1);
+  assert.strictEqual(reint1.deudasSaldadas, 0);
   assert.strictEqual(Number(env.repo.getStockActual().find(s => s.codigo_articulo === 'TOMATE A').cajas_actuales), 10);
 
-  // Ahora llega compra de B (25 cajas) -> se aplica la línea pendiente B y el documento pasa a CONFIRMADO
+  // Ahora llega compra de B (25 cajas) -> se salda la deuda de B
   const csvCompraB = crearCsv(HEADER_COMPRAS, [
     filaCompra({ fecha: '02/11/2026', serie: 'ACT27', numero: '202', linea: 1, articulo: 'TOMATE B', envase: 'CAJA', cajas: 25 })
   ]);
   const confB = imp.confirmar(csvCompraB, imp.previsualizar(csvCompraB).hash, 'encargado@test');
-  assert.strictEqual(confB.reintentoPendientes.aplicados.STOCK_INSUFICIENTE, 1);
-  assert.strictEqual(confB.reintentoPendientes.documentosConfirmados, 1);
+  assert.strictEqual(confB.deudas_saldadas, 1);
 
   assert.strictEqual(Number(env.repo.getStockActual().find(s => s.codigo_articulo === 'TOMATE A').cajas_actuales), 10);
   assert.strictEqual(Number(env.repo.getStockActual().find(s => s.codigo_articulo === 'TOMATE B').cajas_actuales), 10);
   assert.strictEqual(env.repo.getDocumentos().find(d => d.serie === 'AVT27' && d.numero === '501').estado_proceso, 'CONFIRMADO');
-  assert.ok(env.repo.getPendientes().every(p => p.estado === 'APLICADA'));
+  assert.ok(env.repo.getConfeccionesPendientes().every(d => d.estado === 'SALDADA'));
 
   verificarCoherencia(env);
 });
@@ -436,7 +437,7 @@ runTest('5. Idempotencia: reintentar dos veces seguidas no duplica movimientos n
 
   const pendSvc = new PendientesService({ repository: env.repo, movementService: env.movService, catalogoService: cat });
   const r1 = pendSvc.reintentarPendientes('encargado@test');
-  assert.strictEqual(r1.aplicados.STOCK_INSUFICIENTE, 1);
+  assert.strictEqual(r1.deudasSaldadas, 1);
 
   const movsTras1 = env.repo.getMovimientos().length;
   const consumosTras1 = env.repo.getConsumosFifo().length;
@@ -446,6 +447,7 @@ runTest('5. Idempotencia: reintentar dos veces seguidas no duplica movimientos n
   // Segundo reintento consecutivo -> 0 movimientos, 0 consumos nuevos, stock idéntico
   const r2 = pendSvc.reintentarPendientes('encargado@test');
   assert.strictEqual(r2.aplicados.total, 0);
+  assert.strictEqual(r2.deudasSaldadas, 0);
   assert.strictEqual(r2.ignorados.total, 0);
   assert.strictEqual(r2.movimientosGenerados.length, 0);
   assert.strictEqual(env.repo.getMovimientos().length, movsTras1);
@@ -679,9 +681,9 @@ runTest('9. Punto fijo: compra del día 4 desbloquea venta del día 2 en la mism
 });
 
 // --------------------------------------------------------------------------
-// 10. CORRECCIÓN PUNTO 2: SEGUIMIENTO_DESCONOCIDO -> SEGUIDA SIN STOCK PASA A STOCK_INSUFICIENTE
+// 10. SEGUIMIENTO_DESCONOCIDO -> SEGUIDA SIN STOCK SE APLICA CON DEUDA (actualizado por T-062)
 // --------------------------------------------------------------------------
-runTest('10. Fila SEGUIMIENTO_DESCONOCIDO ya SEGUIDA que no entra por stock pasa a motivo STOCK_INSUFICIENTE', () => {
+runTest('10. Fila SEGUIMIENTO_DESCONOCIDO ya SEGUIDA sin stock se aplica inmediatamente con DEUDA (T-062)', () => {
   const env = crearEntorno();
   const cat = catalogoTomate(env.repo);
   const imp = new ImportacionService({
@@ -697,7 +699,7 @@ runTest('10. Fila SEGUIMIENTO_DESCONOCIDO ya SEGUIDA que no entra por stock pasa
   imp.confirmar(csvVenta, imp.previsualizar(csvVenta).hash, 'encargado@test');
   assert.strictEqual(env.repo.getPendientes()[0].motivo, 'SEGUIMIENTO_DESCONOCIDO');
 
-  // Regla que la convierte en SEGUIDA, pero sigue sin haber stock
+  // Regla que la convierte en SEGUIDA, sin stock -> el motor T-062 aplica la venta con PENDIENTE_ORIGEN + DEUDA
   env.repo.upsertReglaClasificacion({
     id: 'R-SS',
     atributo: 'SEGUIMIENTO',
@@ -710,14 +712,15 @@ runTest('10. Fila SEGUIMIENTO_DESCONOCIDO ya SEGUIDA que no entra por stock pasa
   const pendSvc = new PendientesService({ repository: env.repo, movementService: env.movService, catalogoService: cat });
   const res = pendSvc.reintentarPendientes('encargado@test');
 
-  assert.strictEqual(res.aplicados.total, 0);
-  assert.strictEqual(res.siguenPendientes.STOCK_INSUFICIENTE, 1);
-  assert.strictEqual(res.siguenPendientes.SEGUIMIENTO_DESCONOCIDO, 0);
-  assert.strictEqual(res.siguenPendientes.total, 1);
+  assert.strictEqual(res.aplicados.SEGUIMIENTO_DESCONOCIDO, 1);
+  assert.strictEqual(res.aplicados.total, 1);
+  assert.strictEqual(res.siguenPendientes.total, 0);
 
   const pend = env.repo.getPendientes()[0];
-  assert.strictEqual(pend.estado, 'PENDIENTE');
-  assert.strictEqual(pend.motivo, 'STOCK_INSUFICIENTE');
+  assert.strictEqual(pend.estado, 'APLICADA');
+  const deudas = env.repo.getConfeccionesPendientes().filter(d => d.estado === 'DEUDA');
+  assert.strictEqual(deudas.length, 1);
+  assert.strictEqual(Number(deudas[0].cajas), 20);
 
   verificarCoherencia(env);
 });
@@ -734,14 +737,28 @@ runTest('11. marcarPendienteResuelto rechaza motivos distintos de MODIFICADO_EN_
     catalogoService: cat
   });
 
-  // Crear un pendiente STOCK_INSUFICIENTE y uno SEGUIMIENTO_DESCONOCIDO
-  const csvVentaStock = crearCsv(HEADER_VENTAS, [
-    filaVenta({ fecha: '03/11/2026', serie: 'AVT27', numero: '904', linea: 1, articulo: 'TOMATE FICTICIO', envase: 'CAJA', cajas: 10 })
-  ]);
+  // Sembrar un pendiente histórico STOCK_INSUFICIENTE y uno SEGUIMIENTO_DESCONOCIDO
+  env.repo.appendPendientes([{
+    id_pendiente: 'PEND-HIST-STOCK',
+    fecha_alta: '2026-11-03T10:00:00.000Z',
+    motivo: 'STOCK_INSUFICIENTE',
+    tipo_doc: 'SALIDA',
+    serie: 'AVT27',
+    numero: '904',
+    linea: 1,
+    fecha_doc: '2026-11-03',
+    entidad: 'CLIENTE FICTICIO',
+    articulo: 'TOMATE FICTICIO',
+    envase: 'CAJA',
+    cajas: 10,
+    kg: '',
+    estado: 'PENDIENTE',
+    fecha_resolucion: '',
+    observaciones: ''
+  }]);
   const csvVentaDesc = crearCsv(HEADER_VENTAS, [
     filaVenta({ fecha: '03/11/2026', serie: 'AVT27', numero: '905', linea: 1, articulo: 'BERENJENA DESC', envase: 'CAJA', cajas: 5 })
   ]);
-  imp.confirmar(csvVentaStock, imp.previsualizar(csvVentaStock).hash, 'encargado@test');
   imp.confirmar(csvVentaDesc, imp.previsualizar(csvVentaDesc).hash, 'encargado@test');
 
   const pStock = env.repo.getPendientes().find(p => p.motivo === 'STOCK_INSUFICIENTE');

@@ -57,7 +57,8 @@ runTest('1. Reintento de dos líneas FIJO conserva LINEA y DescuadreService no l
   ]);
   const preview = imp.previsualizar(text);
   imp.confirmar(text, preview.hash, 'USUARIO FICTICIO');
-  assert.strictEqual(env.repo.getPendientes().filter(p => p.estado === 'PENDIENTE').length, 2);
+  assert.strictEqual(env.repo.getPendientes().filter(p => p.estado === 'PENDIENTE').length, 0);
+  assert.strictEqual(env.repo.getConfeccionesPendientes().filter(d => d.estado === 'DEUDA').length, 2);
   imp.recetasService.guardar({
     destino_articulo: 'TOMATE FICTICIO 500', destino_envase: 'CAJA 500', modo: 'FIJO', rendimiento: 1,
     origenes: [{ articulo: 'TOMATE FICTICIO GRANEL', envase: 'CAJA G', prioridad: 1 }], desde: '2026-12-01'

@@ -576,7 +576,7 @@ runTest('7. Tras dos partidas iniciales, una venta T-007 consume primero la más
 // Aceptación 8: venta pendiente T-008 aplicada tras la carga
 // ---------------------------------------------------------------------------
 
-runTest('8. Una venta pendiente de T-008 se aplica sola después de cargar el stock inicial', () => {
+runTest('8. Una venta con deuda (T-062) se salda sola después de cargar el stock inicial', () => {
   const env = crearEntorno();
   const catalogo = crearCatalogoStockInicial();
   const importacion = new ImportacionService({
@@ -591,21 +591,22 @@ runTest('8. Una venta pendiente de T-008 se aplica sola después de cargar el st
   const previewVenta = importacion.previsualizar(venta);
   const confirmada = importacion.confirmar(venta, previewVenta.hash, 'Operador Ficticio');
   assert.strictEqual(confirmada.success, true);
-  assert.strictEqual(env.repo.getPendientes().length, 1);
-  assert.strictEqual(env.repo.getPendientes()[0].motivo, 'STOCK_INSUFICIENTE');
-  assert.strictEqual(env.repo.getPendientes()[0].estado, 'PENDIENTE');
+  assert.strictEqual(env.repo.getPendientes().length, 0);
+  const deudasAntes = env.repo.getConfeccionesPendientes().filter((d) => d.estado === 'DEUDA');
+  assert.strictEqual(deudasAntes.length, 1);
+  assert.strictEqual(Number(deudasAntes[0].cajas), 30);
 
   const { servicio } = crearServicioStockInicial(env, { catalogoService: catalogo });
   const filas = [filaStock({ fecha: '01/10/2026', cajas: 50 })];
   const preview = servicio.previsualizar(filas);
-  const carga = servicio.confirmar(filas, preview.hash, 'Operador Ficticio', {});
+  const carga = servicio.confirmar(filas, preview.hash, 'Operador Ficticio', { anadir: true });
   assert.strictEqual(carga.success, true, carga.error || '');
   assert.ok(carga.reintentoPendientes, 'Debe devolver el resultado del reintento');
-  assert.strictEqual(carga.reintentoPendientes.aplicados.STOCK_INSUFICIENTE, 1);
+  assert.strictEqual(carga.reintentoPendientes.deudasSaldadas, 1);
 
-  const pendiente = env.repo.getPendientes()[0];
-  assert.strictEqual(pendiente.estado, 'APLICADA');
-  assert.ok(pendiente.fecha_resolucion);
+  const deuda = env.repo.getConfeccionesPendientes()[0];
+  assert.strictEqual(deuda.estado, 'SALDADA');
+  assert.ok(deuda.resuelta_en);
 
   const stock = env.repo.getStockActual().find((fila) => (
     fila.codigo_articulo === 'TOMATE FICTICIO' && fila.codigo_envase === 'CAJA FICTICIA'

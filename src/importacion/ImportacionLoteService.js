@@ -5,6 +5,21 @@
 const LOTE_CRYPTO_NODE = typeof module !== 'undefined' && module.exports ? require('crypto') : null;
 const LOTE_NOMBRES_NODE = typeof module !== 'undefined' && module.exports ? require('../NombresLegibles') : null;
 
+const LOTE_CAMPOS_INTEGRIDAD_ = [
+  'cajas_csv',
+  'cajas_aplicadas',
+  'cajas_no_seguidas',
+  'cajas_cliente_excluido',
+  'cajas_anteriores_corte',
+  'cajas_serie_ignorada',
+  'cajas_abono',
+  'cajas_pendiente_catalogo',
+  'cajas_ya_importadas',
+  'cajas_error',
+  'cajas_con_deuda',
+  'deudas_saldadas'
+];
+
 class ImportacionLoteService {
   constructor(options = {}) {
     const ImportacionClass = typeof ImportacionService !== 'undefined'
@@ -135,6 +150,18 @@ class ImportacionLoteService {
     return salida;
   }
 
+  _sumarIntegridad_(fuentes) {
+    const totales = {};
+    for (const campo of LOTE_CAMPOS_INTEGRIDAD_) totales[campo] = 0;
+    for (const f of (Array.isArray(fuentes) ? fuentes : [])) {
+      if (!f || typeof f !== 'object') continue;
+      for (const campo of LOTE_CAMPOS_INTEGRIDAD_) {
+        totales[campo] += Number(f[campo] || 0);
+      }
+    }
+    return totales;
+  }
+
   _resumen_(archivos) {
     const resumen = {
       documentosNuevos: { RECEPCIONES: 0, VENTAS: 0 },
@@ -153,6 +180,7 @@ class ImportacionLoteService {
       avisoFechaManana: '',
       avisos: []
     };
+    for (const campo of LOTE_CAMPOS_INTEGRIDAD_) resumen[campo] = 0;
     const avisosRaw = [];
     for (const archivo of archivos) {
       const prev = archivo.preview;
@@ -182,6 +210,9 @@ class ImportacionLoteService {
           resumen.modificadosEnErp++;
         }
       }
+      for (const campo of LOTE_CAMPOS_INTEGRIDAD_) {
+        resumen[campo] += Number(prev[campo] || 0);
+      }
       resumen.lineasPendientes += Number(prev.resumen && prev.resumen.porEstado && prev.resumen.porEstado.PENDIENTE || 0);
       resumen.lineasClienteExcluido += Number(prev.lineasClienteExcluido || prev.resumen && prev.resumen.porEstado && prev.resumen.porEstado.CLIENTE_EXCLUIDO || 0);
       resumen.documentosFechaEntrega += Number(prev.documentosFechaEntrega || 0);
@@ -210,7 +241,9 @@ class ImportacionLoteService {
     const ordenados = this._prepararOrden_(lista);
     let estado = this.movementService._cargarEstado().estado;
     let documentosSimulados = this.importacion._documentos_().slice();
-    let secuencia = 0;
+    let deudasSimuladas = (this.repository && typeof this.repository.getConfeccionesPendientes === 'function')
+      ? this.repository.getConfeccionesPendientes().map(d => Object.assign({}, d))
+      : [];
     const archivos = [];
 
     for (const item of ordenados) {
@@ -220,7 +253,9 @@ class ImportacionLoteService {
       }
       const movementSimulado = Object.create(this.movementService);
       movementSimulado._cargarEstado = () => ({ estado: this.importacion._clonarEstado_(estado) });
-      const service = new this.ImportacionClass({ ...this.options, repository: this.repository, movementService: movementSimulado });
+      const repoSimulado = Object.create(this.repository);
+      repoSimulado.getConfeccionesPendientes = () => deudasSimuladas.map(d => Object.assign({}, d));
+      const service = new this.ImportacionClass({ ...this.options, repository: repoSimulado, movementService: movementSimulado });
       service._documentos_ = () => documentosSimulados.slice();
       let preview;
       let preparado;
@@ -232,18 +267,17 @@ class ImportacionLoteService {
         continue;
       }
 
+      if (preview && preview._estadoSimulado) {
+        estado = preview._estadoSimulado;
+      }
+      if (preview && Array.isArray(preview._deudasSimuladas)) {
+        deudasSimuladas = preview._deudasSimuladas.map(d => Object.assign({}, d));
+      }
+
       const docsPrev = Array.isArray(preview.documentos) ? preview.documentos : [];
       for (let i = 0; i < preparado.documentos.length; i++) {
         const documento = preparado.documentos[i];
         const docPreview = docsPrev[i] || {};
-        if (docPreview.estado === 'NUEVO' || docPreview.estado === 'CONFIRMADO_PARCIAL') {
-          const aplicado = service._aplicarDocumentoEnMemoria_(estado, documento, {
-            docId: `SIM-DOC-${secuencia + 1}`,
-            ahora: '', usuario: 'SIMULACION', simulado: true,
-            nextSeq: () => ++secuencia
-          });
-          if (aplicado.ok || aplicado.parcial) estado = aplicado.estado;
-        }
         if (docPreview.estado === 'NUEVO' || docPreview.estado === 'CONFIRMADO_PARCIAL' || docPreview.estado === 'STOCK_INSUFICIENTE') {
           documentosSimulados.push({
             tipo_documento: documento.tipoDoc === 'ENTRADA' ? 'COMPRA' : 'SALIDA',
@@ -258,7 +292,8 @@ class ImportacionLoteService {
     }
 
     const resumen = this._resumen_(archivos);
-    return { hash_lote: hashLote, archivos, resumen };
+    const totalesIntegridad = this._sumarIntegridad_(archivos.map(a => a.preview));
+    return Object.assign({ hash_lote: hashLote, archivos, resumen }, totalesIntegridad);
   }
 
   confirmar(textos, hashLote, usuario = 'SISTEMA') {
@@ -269,11 +304,15 @@ class ImportacionLoteService {
     }
     const previa = this.previsualizar(lista);
     const importados = [];
+    const fuentesIntegridad = [];
     for (const archivo of previa.archivos) {
       if (archivo.error || !archivo.preview) continue;
       const docs = Array.isArray(archivo.preview.documentos) ? archivo.preview.documentos : [];
       const nuevos = docs.some(doc => doc.estado !== 'YA_IMPORTADO' && doc.estado !== 'ANTERIOR_AL_CORTE' && doc.estado !== 'SIN_LINEAS_APLICABLES');
-      if (!nuevos) continue;
+      if (!nuevos) {
+        fuentesIntegridad.push(archivo.preview);
+        continue;
+      }
       let resultado;
       try {
         resultado = this.importacion.confirmar(lista[archivo.indice], archivo.preview.hash, usuario);
@@ -286,11 +325,13 @@ class ImportacionLoteService {
           return { success: false, status: resultado && resultado.status || 'ERROR', importados, archivo: archivo.indice, resultado, error: resultado && (resultado.error || resultado.message) || 'No se pudo confirmar este archivo.' };
         }
         importados.push({ indice: archivo.indice, tipoCsv: archivo.tipoCsv, resultado });
+        fuentesIntegridad.push(resultado);
       } catch (error) {
         return { success: false, status: 'ERROR_PARCIAL', importados, archivo: archivo.indice, error: error && error.message ? error.message : String(error) };
       }
     }
-    return { success: true, status: importados.length ? 'CONFIRMADO' : 'SIN_CAMBIOS', hash_lote: hashCalculado, importados };
+    const totalesIntegridad = this._sumarIntegridad_(fuentesIntegridad);
+    return Object.assign({ success: true, status: importados.length ? 'CONFIRMADO' : 'SIN_CAMBIOS', hash_lote: hashCalculado, importados }, totalesIntegridad);
   }
 }
 

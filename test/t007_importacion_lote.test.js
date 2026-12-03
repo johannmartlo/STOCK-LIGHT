@@ -377,9 +377,9 @@ runTest('3. Un albarán ya importado con otras cajas o una línea de más queda 
 });
 
 // --------------------------------------------------------------------------
-// Aceptación 4: salida con una línea sin stock (aplicación parcial desde T-054 punto 7)
+// Aceptación 4: salida con una línea con stock y otra sin compra (actualizado por T-062)
 // --------------------------------------------------------------------------
-runTest('4. Una venta con una línea con stock y otra sin compra aplica la línea con stock y deja solo la otra pendiente (CONFIRMADO_PARCIAL)', () => {
+runTest('4. Una venta con una línea con stock y otra sin compra aplica ambas, queda CONFIRMADO y crea DEUDA por la línea sin stock', () => {
   const entorno = crearEntorno();
   const servicio = crearServicio(entorno, catalogoBase());
 
@@ -393,25 +393,34 @@ runTest('4. Una venta con una línea con stock y otra sin compra aplica la líne
   ]);
 
   const previa = servicio.previsualizar(venta);
-  assert.strictEqual(previa.documentos[0].estado, 'CONFIRMADO_PARCIAL');
+  assert.strictEqual(previa.documentos[0].estado, 'NUEVO');
+  assert.strictEqual(previa.cajas_con_deuda, 5);
 
   const confirmada = servicio.confirmar(venta, previa.hash, 'operador@stocklight.test');
   assert.strictEqual(confirmada.documentos[0].estado, 'NUEVO');
-  assert.strictEqual(confirmada.documentos[0].estadoProceso, 'CONFIRMADO_PARCIAL');
+  assert.strictEqual(confirmada.documentos[0].estadoProceso, 'CONFIRMADO');
+  assert.strictEqual(confirmada.cajas_con_deuda, 5);
 
   const documentos = entorno.repo.getDocumentos();
   const documentoVenta = documentos.find(doc => doc.serie === 'AVT27' && doc.numero === '910');
-  assert.strictEqual(documentoVenta.estado_proceso, 'CONFIRMADO_PARCIAL');
+  assert.strictEqual(documentoVenta.estado_proceso, 'CONFIRMADO');
 
-  const pendientes = entorno.repo.getPendientes();
-  assert.strictEqual(pendientes.length, 1);
-  assert.strictEqual(pendientes[0].motivo, 'STOCK_INSUFICIENTE');
-  assert.strictEqual(pendientes[0].articulo, 'TOMATE SIN COMPRA');
-  assert.strictEqual(Number(pendientes[0].cajas), 5);
+  // T-062: ninguna venta se aparca en PENDIENTES por falta de stock; queda DEUDA en CONFECCIONES_PENDIENTES.
+  assert.strictEqual(entorno.repo.getPendientes().length, 0);
+  const deudas = entorno.repo.getConfeccionesPendientes().filter(d => d.estado === 'DEUDA');
+  assert.strictEqual(deudas.length, 1);
+  assert.strictEqual(deudas[0].destino_articulo, 'TOMATE SIN COMPRA');
+  assert.strictEqual(Number(deudas[0].cajas), 5);
 
-  assert.strictEqual(entorno.repo.getMovimientos().length, 2, 'La compra y la línea con stock generan movimiento');
-  assert.deepStrictEqual(stockMap(entorno.repo), { 'TOMATE FICTICIO|CAJA FICTICIA': 5 });
-  assert.strictEqual(entorno.repo.getConsumosFifo().length, 1);
+  const movsPendOrigen = entorno.repo.getMovimientos().filter(m => m.motivo_ajuste === 'PENDIENTE_ORIGEN');
+  assert.strictEqual(movsPendOrigen.length, 1);
+  assert.strictEqual(Number(movsPendOrigen[0].cajas), 5);
+  assert.strictEqual(entorno.repo.getMovimientos().length, 4, 'Compra + salida L1 + PENDIENTE_ORIGEN L2 + salida L2');
+  assert.deepStrictEqual(stockMap(entorno.repo), {
+    'TOMATE FICTICIO|CAJA FICTICIA': 5,
+    'TOMATE SIN COMPRA|CAJA FICTICIA': 0
+  });
+  assert.strictEqual(entorno.repo.getConsumosFifo().length, 2);
 });
 
 // --------------------------------------------------------------------------
@@ -608,9 +617,9 @@ runTest('10. Interrumpir tras el primer tramo y reintentar da el mismo resultado
       return { entorno, servicio, resultado };
     }
 
-    const original = entorno.movService.aplicarDocumentosEnLote.bind(entorno.movService);
+    const original = servicio._aplicarLoteConConfeccion_.bind(servicio);
     let llamadas = 0;
-    entorno.movService.aplicarDocumentosEnLote = (...args) => {
+    servicio._aplicarLoteConConfeccion_ = (...args) => {
       llamadas++;
       if (llamadas === 1) return original(...args);
       throw new Error('INTERRUPCION SIMULADA');
@@ -631,7 +640,7 @@ runTest('10. Interrumpir tras el primer tramo y reintentar da el mismo resultado
     assert.strictEqual(enCurso.estado, 'EN_CURSO');
     assert.strictEqual(Number(enCurso.ultimo_tramo), 1);
 
-    entorno.movService.aplicarDocumentosEnLote = original;
+    servicio._aplicarLoteConConfeccion_ = original;
     const resultado = servicio.confirmar(ventas, previa.hash, 'operador@stocklight.test');
     return { entorno, servicio, resultado };
   }

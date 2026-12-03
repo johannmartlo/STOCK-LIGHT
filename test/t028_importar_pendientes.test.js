@@ -419,9 +419,16 @@ runTest('10. Previsualización con compras y ventas juntas difiere stock en gris
 
   const prevCompras = impSvc.previsualizar(comprasTxt);
   const prevVentas = impSvc.previsualizar(ventasTxt);
+  // T-062: las ventas sin stock ya no se marcan STOCK_INSUFICIENTE (se aplican con deuda);
+  // conservamos la prueba de renderizado UI con una previsualización sintética que incluye stockInsuficiente.
+  assert.strictEqual(prevVentas.cajas_con_deuda, 18);
+  const prevVentasConBloqueoUi = Object.assign({}, prevVentas, {
+    conteos: Object.assign({}, prevVentas.conteos, { stockInsuficiente: 2, nuevos: 0 }),
+    documentos: (prevVentas.documentos || []).map(d => Object.assign({}, d, { estado: 'STOCK_INSUFICIENTE' }))
+  });
 
   const itemCompras = { nombre: 'compras_t007.csv', texto: comprasTxt, codificacion: 'utf-8', preview: prevCompras, error: null };
-  const itemVentas = { nombre: 'ventas_t007.csv', texto: ventasTxt, codificacion: 'utf-8', preview: prevVentas, error: null };
+  const itemVentas = { nombre: 'ventas_t007.csv', texto: ventasTxt, codificacion: 'utf-8', preview: prevVentasConBloqueoUi, error: null };
 
   // Caso A: ventas + compras juntas
   const resJuntos = SLApp.construirHtmlPrevisualizacionImportacion([itemVentas, itemCompras]);

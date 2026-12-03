@@ -339,9 +339,9 @@ runTest('2. Dos orígenes por prioridad: 50 + 30 consumidos en orden de priorida
 });
 
 // ---------------------------------------------------------------------------
-// 3. Origen insuficiente
+// 3. Origen insuficiente (actualizado por T-062: crea DEUDA en vez de PENDIENTE)
 // ---------------------------------------------------------------------------
-runTest('3. Origen insuficiente: 20 disponibles y hacen falta 50 -> consume 20 y crea confeccion pendiente de 30', () => {
+runTest('3. Origen insuficiente: 20 disponibles y hacen falta 50 -> consume 20 y crea DEUDA de 30 (T-062)', () => {
   const env = crearEntorno();
   env.movService.registrarEntrada({ codigo_articulo: 'TOMATE FICTICIO GRANEL', codigo_envase: 'CAJA G', cajas: 20, fecha: '2026-12-01' }, 'Ana');
 
@@ -356,23 +356,25 @@ runTest('3. Origen insuficiente: 20 disponibles y hacen falta 50 -> consume 20 y
 
   const csv = csvVentas([{ numero: 103, articulo: 'TOMATE FICTICIO 500', envase: 'CAJA 500', cajas: 50 }]);
   const prev = env.impService.previsualizar(csv);
-  env.impService.confirmar(csv, prev.hash, 'Ana');
+  const conf = env.impService.confirmar(csv, prev.hash, 'Ana');
 
   assert.strictEqual(stockDe(env.repo, 'TOMATE FICTICIO GRANEL', 'CAJA G'), 0);
   assert.strictEqual(stockDe(env.repo, 'TOMATE FICTICIO 500', 'CAJA 500'), 0);
+  assert.strictEqual(conf.cajas_con_deuda, 30);
 
-  const pendientes = env.recetasService.listarConfeccionesPendientes('2026-12-02');
-  assert.strictEqual(pendientes.length, 1);
-  assert.strictEqual(pendientes[0].cajas, 30);
-  assert.strictEqual(pendientes[0].propuesta.sin_stock, true);
-  assert.strictEqual(pendientes[0].propuesta.texto, 'sin stock en los orígenes');
+  // T-062: listarConfeccionesPendientes sigue devolviendo solo PENDIENTE (0), las deudas salen por listarDeudas
+  assert.strictEqual(env.recetasService.listarConfeccionesPendientes('2026-12-02').length, 0);
+  const deudas = env.recetasService.listarDeudas({ abiertas: true, hoy: '2026-12-02' });
+  assert.strictEqual(deudas.length, 1);
+  assert.strictEqual(deudas[0].estado, 'DEUDA');
+  assert.strictEqual(deudas[0].cajas, 30);
   assert.strictEqual(env.movService.comprobarConsistencia().consistente, true);
 });
 
 // ---------------------------------------------------------------------------
-// 4. PREGUNTAR: propuesta FIFO por prioridad, resolver (idempotente), corregir, rechazo sin stock, descartar
+// 4. PREGUNTAR automático por prioridad + resolverConfeccion / descartarConfeccion sobre DEUDA (T-062)
 // ---------------------------------------------------------------------------
-runTest('4. PREGUNTAR: propuesta FIFO prioridad, resolver idempotente, corregir, rechazar sin stock y descartar con nota', () => {
+runTest('4. PREGUNTAR automático por prioridad + resolver (idempotente, corregir, sin stock) y descartar con nota', () => {
   const env = crearEntorno();
   env.movService.registrarEntrada({ codigo_articulo: 'TOMATE FICTICIO G', codigo_envase: 'CAJA G', cajas: 30, fecha: '2026-12-01' }, 'Ana');
   env.movService.registrarEntrada({ codigo_articulo: 'TOMATE FICTICIO GG', codigo_envase: 'CAJA G', cajas: 40, fecha: '2026-12-02' }, 'Ana');
@@ -389,73 +391,78 @@ runTest('4. PREGUNTAR: propuesta FIFO prioridad, resolver idempotente, corregir,
     desde: '2026-12-01'
   }, 'Admin');
 
+  // T-062: PREGUNTAR descuenta automáticamente por prioridad (G 30 + GG 26) sin crear PENDIENTE
   const csv1 = csvVentas([{ numero: 104, articulo: 'TOMATE FICTICIO M', envase: 'CAJA M', cajas: 56 }]);
   const prev1 = env.impService.previsualizar(csv1);
-  assert.match(prev1.recetasLineas[0], /56.*sin origen.*cierre/i);
+  assert.match(prev1.recetasLineas[0], /56.*30.*26/i);
   env.impService.confirmar(csv1, prev1.hash, 'Ana');
+  assert.strictEqual(stockDe(env.repo, 'TOMATE FICTICIO G', 'CAJA G'), 0);
+  assert.strictEqual(stockDe(env.repo, 'TOMATE FICTICIO GG', 'CAJA G'), 14);
+  assert.strictEqual(env.recetasService.listarConfeccionesPendientes('2026-12-02').length, 0);
+  assert.strictEqual(env.recetasService.listarDeudas({ abiertas: true }).length, 0);
 
-  // Propuesta FIFO por prioridad: G 30, GG 26
-  const lista1 = ejecutarConContextoUsuario_('Ana', 'ENCARGADO', () =>
-    api.apiListarConfeccionesPendientes('2026-12-02', { repository: env.repo, recetasService: env.recetasService })
-  );
-  assert.strictEqual(lista1.length, 1);
-  assert.strictEqual(lista1[0].propuesta.sin_stock, false);
-  assert.strictEqual(lista1[0].propuesta.origenes.length, 2);
-  assert.strictEqual(lista1[0].propuesta.origenes[0].articulo, 'TOMATE FICTICIO G');
-  assert.strictEqual(lista1[0].propuesta.origenes[0].cajas, 30);
-  assert.strictEqual(lista1[0].propuesta.origenes[1].articulo, 'TOMATE FICTICIO GG');
-  assert.strictEqual(lista1[0].propuesta.origenes[1].cajas, 26);
+  // Venta adicional de 34 cajas: consume las 14 restantes de GG y deja DEUDA de 20 para probar resolverConfeccion
+  const csvDeuda1 = csvVentas([{ numero: 1041, articulo: 'TOMATE FICTICIO M', envase: 'CAJA M', cajas: 34 }]);
+  env.impService.confirmar(csvDeuda1, env.impService.previsualizar(csvDeuda1).hash, 'Ana');
+  const deudas1 = env.recetasService.listarDeudas({ abiertas: true });
+  assert.strictEqual(deudas1.length, 1);
+  assert.strictEqual(deudas1[0].cajas, 20);
 
-  // Rechazo sin stock: pedir 50 de G (solo hay 30) -> rechaza y NO cambia nada
+  // Reponer 15 de G y 15 de GG para resolver manualmente la deuda con propuesta corregida
+  env.movService.registrarEntrada({ codigo_articulo: 'TOMATE FICTICIO G', codigo_envase: 'CAJA G', cajas: 15, fecha: '2026-12-02' }, 'Ana');
+  env.movService.registrarEntrada({ codigo_articulo: 'TOMATE FICTICIO GG', codigo_envase: 'CAJA G', cajas: 15, fecha: '2026-12-02' }, 'Ana');
+
+  // Rechazo sin stock: pedir 50 de G (solo hay 15) -> rechaza y NO cambia nada
   const movsAntes = env.repo.getMovimientos().length;
   const rechazo = ejecutarConContextoUsuario_('Ana', 'ENCARGADO', () =>
-    api.apiResolverConfeccion(lista1[0].id, [
+    api.apiResolverConfeccion(deudas1[0].id, [
       { articulo: 'TOMATE FICTICIO G', envase: 'CAJA G', cajas: 50 }
     ], { repository: env.repo, recetasService: env.recetasService })
   );
   assert.strictEqual(rechazo.success, false);
   assert.strictEqual(rechazo.errorCode, 'STOCK_INSUFICIENTE');
   assert.strictEqual(env.repo.getMovimientos().length, movsAntes);
-  assert.strictEqual(stockDe(env.repo, 'TOMATE FICTICIO G', 'CAJA G'), 30);
-  assert.strictEqual(env.recetasService.listarConfeccionesPendientes('2026-12-02').length, 1);
+  assert.strictEqual(stockDe(env.repo, 'TOMATE FICTICIO G', 'CAJA G'), 15);
+  assert.strictEqual(env.recetasService.listarDeudas({ abiertas: true }).length, 1);
 
-  // Resolver con propuesta corregida (20 G + 36 GG) + idempotencia
+  // Resolver con propuesta corregida (8 G + 12 GG) + idempotencia
   const res1 = ejecutarConContextoUsuario_('Ana', 'ENCARGADO', () =>
-    api.apiResolverConfeccion(lista1[0].id, [
-      { articulo: 'TOMATE FICTICIO G', envase: 'CAJA G', cajas: 20 },
-      { articulo: 'TOMATE FICTICIO GG', envase: 'CAJA G', cajas: 36 }
+    api.apiResolverConfeccion(deudas1[0].id, [
+      { articulo: 'TOMATE FICTICIO G', envase: 'CAJA G', cajas: 8 },
+      { articulo: 'TOMATE FICTICIO GG', envase: 'CAJA G', cajas: 12 }
     ], { repository: env.repo, recetasService: env.recetasService })
   );
   assert.strictEqual(res1.success, true);
   assert.strictEqual(res1.idempotente, false);
-  assert.strictEqual(stockDe(env.repo, 'TOMATE FICTICIO G', 'CAJA G'), 10);
-  assert.strictEqual(stockDe(env.repo, 'TOMATE FICTICIO GG', 'CAJA G'), 4);
-  assert.strictEqual(env.recetasService.listarConfeccionesPendientes('2026-12-02').length, 0);
+  assert.strictEqual(stockDe(env.repo, 'TOMATE FICTICIO G', 'CAJA G'), 7);
+  assert.strictEqual(stockDe(env.repo, 'TOMATE FICTICIO GG', 'CAJA G'), 3);
+  assert.strictEqual(env.recetasService.listarDeudas({ abiertas: true }).length, 0);
 
   const movsTrasRes = env.repo.getMovimientos().length;
   const resDup = ejecutarConContextoUsuario_('Ana', 'ENCARGADO', () =>
-    api.apiResolverConfeccion(lista1[0].id, [
-      { articulo: 'TOMATE FICTICIO G', envase: 'CAJA G', cajas: 20 }
+    api.apiResolverConfeccion(deudas1[0].id, [
+      { articulo: 'TOMATE FICTICIO G', envase: 'CAJA G', cajas: 8 }
     ], { repository: env.repo, recetasService: env.recetasService })
   );
   assert.strictEqual(resDup.success, true);
   assert.strictEqual(resDup.idempotente, true);
   assert.strictEqual(env.repo.getMovimientos().length, movsTrasRes);
 
-  // Segunda venta para probar descartar (nota obligatoria, sin movimientos)
-  const csv2 = csvVentas([{ numero: 105, articulo: 'TOMATE FICTICIO M', envase: 'CAJA M', cajas: 10 }]);
+  // Segunda venta sin stock suficiente (20 cajas, quedan 10 en orígenes -> 10 de deuda) para probar descartar con nota
+  const csv2 = csvVentas([{ numero: 105, articulo: 'TOMATE FICTICIO M', envase: 'CAJA M', cajas: 20 }]);
   const prev2 = env.impService.previsualizar(csv2);
   env.impService.confirmar(csv2, prev2.hash, 'Ana');
-  const lista2 = env.recetasService.listarConfeccionesPendientes('2026-12-02');
-  assert.strictEqual(lista2.length, 1);
+  const deudas2 = env.recetasService.listarDeudas({ abiertas: true });
+  assert.strictEqual(deudas2.length, 1);
+  assert.strictEqual(deudas2[0].cajas, 10);
 
   assert.throws(() => ejecutarConContextoUsuario_('Ana', 'ENCARGADO', () =>
-    api.apiDescartarConfeccion(lista2[0].id, '   ', { repository: env.repo, recetasService: env.recetasService })
+    api.apiDescartarConfeccion(deudas2[0].id, '   ', { repository: env.repo, recetasService: env.recetasService })
   ), /nota es obligatoria/i);
 
   const movsAntesDesc = env.repo.getMovimientos().length;
   const desc = ejecutarConContextoUsuario_('Ana', 'ENCARGADO', () =>
-    api.apiDescartarConfeccion(lista2[0].id, 'Salió de mercancía no registrada', { repository: env.repo, recetasService: env.recetasService })
+    api.apiDescartarConfeccion(deudas2[0].id, 'Salió de mercancía no registrada', { repository: env.repo, recetasService: env.recetasService })
   );
   assert.strictEqual(desc.success, true);
   assert.strictEqual(desc.estado, 'DESCARTADA');
@@ -464,9 +471,9 @@ runTest('4. PREGUNTAR: propuesta FIFO prioridad, resolver idempotente, corregir,
 });
 
 // ---------------------------------------------------------------------------
-// 5. Compatibilidad BAJO_PEDIDO sin receta -> se comporta como PREGUNTAR
+// 5. Compatibilidad BAJO_PEDIDO sin receta -> descuenta origen automático o deja DEUDA (T-062)
 // ---------------------------------------------------------------------------
-runTest('5. Compatibilidad BAJO_PEDIDO sin receta genera confeccion pendiente (nunca crea de la nada en silencio)', () => {
+runTest('5. Compatibilidad BAJO_PEDIDO sin receta descuenta origen disponible automáticamente y nunca crea de la nada', () => {
   const env = crearEntorno();
   env.movService.registrarEntrada({ codigo_articulo: 'TOMATE FICTICIO GRANEL', codigo_envase: 'CAJA G', cajas: 100, fecha: '2026-12-01' }, 'Ana');
 
@@ -486,10 +493,19 @@ runTest('5. Compatibilidad BAJO_PEDIDO sin receta genera confeccion pendiente (n
   const prev = env.impService.previsualizar(csv);
   env.impService.confirmar(csv, prev.hash, 'Ana');
 
-  const pendientes = env.recetasService.listarConfeccionesPendientes('2026-12-02');
-  assert.strictEqual(pendientes.length, 1);
-  assert.strictEqual(pendientes[0].cajas, 25);
-  assert.strictEqual(pendientes[0].propuesta.origenes[0].cajas, 25);
+  assert.strictEqual(stockDe(env.repo, 'TOMATE FICTICIO GRANEL', 'CAJA G'), 75);
+  assert.strictEqual(stockDe(env.repo, 'TOMATE FICTICIO LEGACY', 'CAJA 500'), 0);
+  assert.strictEqual(env.recetasService.listarConfeccionesPendientes('2026-12-02').length, 0);
+  assert.strictEqual(env.recetasService.listarDeudas({ abiertas: true }).length, 0);
+
+  // Si excede el granel (pide 90 con 75 disponibles), consume 75 y crea DEUDA de 15 (nunca crea de la nada)
+  const csvExceso = csvVentas([{ numero: 1061, articulo: 'TOMATE FICTICIO LEGACY', envase: 'CAJA 500', cajas: 90 }]);
+  env.impService.confirmar(csvExceso, env.impService.previsualizar(csvExceso).hash, 'Ana');
+  assert.strictEqual(stockDe(env.repo, 'TOMATE FICTICIO GRANEL', 'CAJA G'), 0);
+  const deudas = env.recetasService.listarDeudas({ abiertas: true });
+  assert.strictEqual(deudas.length, 1);
+  assert.strictEqual(deudas[0].cajas, 15);
+  assert.strictEqual(env.movService.comprobarConsistencia().consistente, true);
 });
 
 // ---------------------------------------------------------------------------
@@ -535,12 +551,12 @@ runTest('6. EQUIVALENTE: 0 facturada + 108 equiv -> 8 de equiv sin crear nada; 5
 });
 
 // ---------------------------------------------------------------------------
-// 7. Cierre: paso 3 bloqueado con pendientes del día y liberado al resolver/descartar
+// 7. Cierre: paso 3 bloqueado con pendientes históricas (PENDIENTE) y liberado al resolver (DEUDA no bloquea)
 // ---------------------------------------------------------------------------
 runTest('7. Cierre: paso 3 PENDIENTE con confecciones pendientes y HECHO tras resolver/descartar y marcar', () => {
   const env = crearEntorno();
   env.movService.registrarEntrada({ codigo_articulo: 'TOMATE FICTICIO GRANEL', codigo_envase: 'CAJA G', cajas: 60, fecha: '2026-12-02' }, 'Ana');
-  env.recetasService.guardar({
+  const receta = env.recetasService.guardar({
     destino_articulo: 'TOMATE FICTICIO M',
     destino_envase: 'CAJA M',
     modo: 'PREGUNTAR',
@@ -549,9 +565,21 @@ runTest('7. Cierre: paso 3 PENDIENTE con confecciones pendientes y HECHO tras re
     desde: '2026-12-01'
   }, 'Admin');
 
-  const csv = csvVentas([{ numero: 109, articulo: 'TOMATE FICTICIO M', envase: 'CAJA M', cajas: 20 }]);
-  const prev = env.impService.previsualizar(csv);
-  env.impService.confirmar(csv, prev.hash, 'Ana');
+  // Sembrar una fila PENDIENTE histórica (T-055) para comprobar que el paso 3 sigue bloqueando PENDIENTE
+  env.repo.appendConfeccionesPendientes([{
+    id: 'CONFP-HIST-7',
+    fecha: '2026-12-02',
+    destino_articulo: 'TOMATE FICTICIO M',
+    destino_envase: 'CAJA M',
+    cajas: 20,
+    id_receta: receta.id,
+    documento_ref: 'AVT99/109',
+    estado: 'PENDIENTE',
+    resuelta_por: '',
+    resuelta_en: '',
+    ids_movimientos: '',
+    nota: ''
+  }]);
 
   const cierreAntes = env.cierreService.obtenerCierre('2026-12-02');
   assert.strictEqual(cierreAntes.pasos[2].clave, 'cambios');
@@ -589,8 +617,9 @@ runTest('8. Cuadre/Descuadres: receta FIJO ya cubierta no se re-propone; confirm
     desde: '2026-12-01'
   }, 'Admin');
 
-  // Receta PREGUNTAR (genera pendiente sin origen aún)
-  env.recetasService.guardar({
+  // Receta PREGUNTAR (T-062 también la cubre automáticamente si hay stock; para probar DescuadreService con pendiente
+  // histórica, sembramos el CONFECCION sin A_CONFECCION y la fila PENDIENTE).
+  const recM = env.recetasService.guardar({
     destino_articulo: 'TOMATE FICTICIO M',
     destino_envase: 'CAJA M',
     modo: 'PREGUNTAR',
@@ -600,11 +629,42 @@ runTest('8. Cuadre/Descuadres: receta FIJO ya cubierta no se re-propone; confirm
   }, 'Admin');
 
   const csv = csvVentas([
-    { numero: 110, articulo: 'TOMATE FICTICIO 500', envase: 'CAJA 500', cajas: 40 },
-    { numero: 111, articulo: 'TOMATE FICTICIO M', envase: 'CAJA M', cajas: 30 }
+    { numero: 110, articulo: 'TOMATE FICTICIO 500', envase: 'CAJA 500', cajas: 40 }
   ]);
   const prev = env.impService.previsualizar(csv);
   env.impService.confirmar(csv, prev.hash, 'Ana');
+
+  // Sembrar confección histórica sin origen descontado de TOMATE FICTICIO M + fila PENDIENTE
+  env.movService.registrarAjustePositivo({
+    codigo_articulo: 'TOMATE FICTICIO M',
+    codigo_envase: 'CAJA M',
+    cajas: 30,
+    motivo: 'CONFECCION',
+    fecha: '2026-12-02',
+    observaciones: 'CONFECCION AVT99/111 L1'
+  }, 'Ana');
+  env.movService.registrarSalida({
+    id_documento: 'DOC-HIST-111',
+    tipo_documento: 'SALIDA',
+    serie: 'AVT99',
+    numero: '111',
+    fecha_documento: '2026-12-02',
+    entidad_nombre: 'CLIENTE FICTICIO'
+  }, [{ codigo_articulo: 'TOMATE FICTICIO M', codigo_envase: 'CAJA M', cajas: 30 }], 'Ana');
+  env.repo.appendConfeccionesPendientes([{
+    id: 'CONFP-HIST-8',
+    fecha: '2026-12-02',
+    destino_articulo: 'TOMATE FICTICIO M',
+    destino_envase: 'CAJA M',
+    cajas: 30,
+    id_receta: recM.id,
+    documento_ref: 'AVT99/111',
+    estado: 'PENDIENTE',
+    resuelta_por: '',
+    resuelta_en: '',
+    ids_movimientos: '',
+    nota: ''
+  }]);
 
   // Cuadre de la noche: GRANEL coincide en 60 (ya descontado por receta), GRANEL 2 faltan 30 (hay 70 vs debería 100)
   const cuadre = env.cuadreService.obtenerCuadre();

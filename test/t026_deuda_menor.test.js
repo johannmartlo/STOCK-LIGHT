@@ -164,18 +164,21 @@ runTest('1. Una línea desconocida que pasa a SEGUIDA sin stock suma total_cajas
   });
 
   const primero = pendientes.reintentarPendientes('operador@test');
-  assert.strictEqual(primero.aplicados.total, 0);
-  assert.strictEqual(primero.siguenPendientes.STOCK_INSUFICIENTE, 1);
+  assert.strictEqual(primero.aplicados.total, 1);
+  assert.strictEqual(primero.aplicados.SEGUIMIENTO_DESCONOCIDO, 1);
+  assert.strictEqual(primero.siguenPendientes.total, 0);
   documento = documentoDe(env.repo, 'SALIDA', 'AVT26', '1001');
-  assert.strictEqual(documento.estado_proceso, 'PENDIENTE_REVISION');
+  assert.strictEqual(documento.estado_proceso, 'CONFIRMADO');
   assert.strictEqual(
     Number(documento.total_cajas),
     15,
-    'Al pasar a SEGUIDA sin stock, las cajas deben entrar en total_cajas'
+    'Al pasar a SEGUIDA sin stock, se aplica con deuda y las cajas entran una sola vez en total_cajas'
   );
-  assert.strictEqual(env.repo.getMovimientos().length, 0);
+  const deudasAntes = env.repo.getConfeccionesPendientes().filter(d => d.estado === 'DEUDA');
+  assert.strictEqual(deudasAntes.length, 1);
+  assert.strictEqual(Number(deudasAntes[0].cajas), 15);
 
-  // Llega el stock y se reintenta más tarde.
+  // Llega el stock y se reintenta más tarde para saldar la deuda sin duplicar total_cajas.
   env.movService.registrarEntrada({
     id_documento: 'DOC-COMPRA-T026-1',
     tipo_documento: 'COMPRA',
@@ -188,7 +191,7 @@ runTest('1. Una línea desconocida que pasa a SEGUIDA sin stock suma total_cajas
   ], 'operador@test');
 
   const segundo = pendientes.reintentarPendientes('operador@test');
-  assert.strictEqual(segundo.aplicados.STOCK_INSUFICIENTE, 1);
+  assert.strictEqual(segundo.deudasSaldadas, 1);
   documento = documentoDe(env.repo, 'SALIDA', 'AVT26', '1001');
   assert.strictEqual(documento.estado_proceso, 'CONFIRMADO');
   assert.strictEqual(Number(documento.total_cajas), 15, 'No debe sumarse una segunda vez');
@@ -315,8 +318,8 @@ runTest('3. 30 semillas: documentos CONFIRMADOS con total_cajas correcto y sin M
     const venta2 = documentoDe(env.repo, 'SALIDA', 'AVT26', String(3000 + semilla * 10 + 3));
     assert.strictEqual(Number(venta1.total_cajas), 5, `Semilla ${semilla}: venta 1 sin stock`);
     assert.strictEqual(Number(venta2.total_cajas), 7, `Semilla ${semilla}: venta 2 sin stock`);
-    assert.strictEqual(venta1.estado_proceso, 'PENDIENTE_REVISION');
-    assert.strictEqual(venta2.estado_proceso, 'PENDIENTE_REVISION');
+    assert.strictEqual(venta1.estado_proceso, 'CONFIRMADO');
+    assert.strictEqual(venta2.estado_proceso, 'CONFIRMADO');
 
     // Compra grande que desbloquea todo.
     importar(crearCsv(HEADER_COMPRAS, [

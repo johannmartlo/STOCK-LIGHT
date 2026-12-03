@@ -360,14 +360,15 @@ runTest('4. Una compra corregida con menos cajas de las vendidas deja la venta e
 
   const resultado = correccion.aplicarVersion(pendiente.id_pendiente, 'La compra real trae menos cajas', 'test@user');
   assert.strictEqual(resultado.success, true);
-  assert.strictEqual(stockTotal(entorno), 20);
+  // T-062: el reintento automático aplica la venta con los 20 disponibles y crea DEUDA de 60 (stock = 0, 0 PENDIENTES)
+  assert.strictEqual(stockTotal(entorno), 0);
   const pendientesStock = entorno.repo.getPendientes().filter(p => p.motivo === 'STOCK_INSUFICIENTE' && p.estado === 'PENDIENTE');
-  assert.strictEqual(pendientesStock.length, 1);
-  assert.strictEqual(Number(pendientesStock[0].cajas), 80);
-  assert.strictEqual(pendientesStock[0].serie, 'AVT27');
-  assert.strictEqual(pendientesStock[0].numero, '280');
+  assert.strictEqual(pendientesStock.length, 0);
+  const deudas = entorno.repo.getConfeccionesPendientes().filter(d => d.estado === 'DEUDA');
+  assert.strictEqual(deudas.length, 1);
+  assert.strictEqual(Number(deudas[0].cajas), 60);
   const ventaDoc = entorno.repo.getDocumentos().find(d => d.serie === 'AVT27' && d.numero === '280');
-  assert.strictEqual(ventaDoc.estado_proceso, 'PENDIENTE_REVISION');
+  assert.strictEqual(ventaDoc.estado_proceso, 'CONFIRMADO');
   comprobarSanidad(entorno);
 });
 
@@ -778,11 +779,14 @@ runTest('11. Todo o nada: si una línea de una venta dependiente no tiene stock,
     String(p.serie) === 'AVT27' &&
     String(p.numero) === '300'
   );
-  // T-054 punto 7: el reintento automático aplica las líneas con stock (A y B) y deja solo C pendiente.
-  assert.strictEqual(pendientesStock.length, 1);
-  assert.deepStrictEqual(pendientesStock.map(p => p.articulo), ['TOMATE C']);
+  // T-062: el reintento automático aplica las 3 líneas (A y B de stock, C con DEUDA de 2)
+  assert.strictEqual(pendientesStock.length, 0);
+  const deudasC = entorno.repo.getConfeccionesPendientes().filter(d => d.estado === 'DEUDA');
+  assert.strictEqual(deudasC.length, 1);
+  assert.strictEqual(deudasC[0].destino_articulo, 'TOMATE C');
+  assert.strictEqual(Number(deudasC[0].cajas), 2);
   const docVenta = entorno.repo.getDocumentos().find(d => d.id_documento === 'DOC-S-3LINEAS');
-  assert.strictEqual(docVenta.estado_proceso, 'CONFIRMADO_PARCIAL');
+  assert.strictEqual(docVenta.estado_proceso, 'CONFIRMADO');
   assert.strictEqual(stockTotal(entorno), 16);
 
   const movimientosSalidaActivos = entorno.movService._cargarEstado().estado.consumosPorMovimiento;
@@ -792,9 +796,9 @@ runTest('11. Todo o nada: si una línea de una venta dependiente no tiene stock,
     const mov = entorno.repo.getMovimientos().find(m => String(m.id_movimiento) === String(idMov));
     return mov && mov.tipo_movimiento === 'SALIDA' && mov.id_documento_ref === 'DOC-S-3LINEAS';
   });
-  assert.strictEqual(salidasActivas.length, 2, 'Las dos líneas con stock (A y B) quedan aplicadas');
+  assert.strictEqual(salidasActivas.length, 3, 'Las tres líneas (A, B y C con deuda) quedan aplicadas');
 
-  // Entra stock del artículo que faltaba y el reintento aplica el albarán entero.
+  // Entra stock del artículo que faltaba y el reintento salda la deuda.
   entorno.movService.registrarEntrada({
     id_documento: 'DOC-C-EXTRA',
     tipo_documento: 'COMPRA',
@@ -810,19 +814,15 @@ runTest('11. Todo o nada: si una línea de una venta dependiente no tiene stock,
     catalogoService: catalogo
   });
   const reintento = pendientesSvc.reintentarPendientes('test@user');
-  assert.strictEqual(reintento.aplicados.total, 1);
-  assert.strictEqual(reintento.documentosConfirmados, 1);
+  assert.strictEqual(reintento.deudasSaldadas, 1);
   const docVentaFinal = entorno.repo.getDocumentos().find(d => d.id_documento === 'DOC-S-3LINEAS');
   assert.strictEqual(docVentaFinal.estado_proceso, 'CONFIRMADO');
-  assert.strictEqual(entorno.repo.getPendientes().filter(p =>
-    p.motivo === 'STOCK_INSUFICIENTE' && p.estado === 'PENDIENTE' &&
-    String(p.serie) === 'AVT27' && String(p.numero) === '300'
-  ).length, 0);
+  assert.strictEqual(entorno.repo.getConfeccionesPendientes().filter(d => d.estado === 'DEUDA').length, 0);
   assert.strictEqual(stockTotal(entorno), 16); // 30 iniciales - 6 vendidas + 2 del tomate C que faltaba - 10 quitadas de la compra
   comprobarSanidad(entorno);
 });
 
-runTest('12. La versión nueva de una venta sin stock deja el albarán entero en PENDIENTES, sin aplicar ninguna línea', () => {
+runTest('12. La versión nueva de una venta sin stock suficiente aplica el albarán con DEUDA tras el reintento (T-062)', () => {
   const entorno = crearEntorno();
   const catalogo = crearCatalogo();
   const importacion = crearImportacion(entorno, catalogo);
@@ -854,10 +854,13 @@ runTest('12. La versión nueva de una venta sin stock deja el albarán entero en
     p.motivo === 'STOCK_INSUFICIENTE' && p.estado === 'PENDIENTE' &&
     String(p.serie) === 'AVT27' && String(p.numero) === '400'
   );
-  assert.strictEqual(pends.length, 2);
+  assert.strictEqual(pends.length, 0);
+  const deudas = entorno.repo.getConfeccionesPendientes().filter(d => d.estado === 'DEUDA');
+  assert.strictEqual(deudas.length, 2);
+  assert.strictEqual(deudas.reduce((s, d) => s + Number(d.cajas), 0), 20);
   const docVenta = entorno.repo.getDocumentos().find(d => d.serie === 'AVT27' && d.numero === '400');
-  assert.strictEqual(docVenta.estado_proceso, 'PENDIENTE_REVISION');
-  assert.strictEqual(stockTotal(entorno), 20);
+  assert.strictEqual(docVenta.estado_proceso, 'CONFIRMADO');
+  assert.strictEqual(stockTotal(entorno), 0);
   const consumos = entorno.movService._cargarEstado().estado.consumosPorMovimiento;
   const activas = Object.keys(consumos).filter(id => {
     const lista = consumos[id] || [];
@@ -865,7 +868,7 @@ runTest('12. La versión nueva de una venta sin stock deja el albarán entero en
     const mov = entorno.repo.getMovimientos().find(m => String(m.id_movimiento) === String(id));
     return mov && mov.tipo_movimiento === 'SALIDA' && mov.id_documento_ref === docVenta.id_documento;
   });
-  assert.strictEqual(activas.length, 0);
+  assert.strictEqual(activas.length, 2);
   comprobarSanidad(entorno);
 });
 

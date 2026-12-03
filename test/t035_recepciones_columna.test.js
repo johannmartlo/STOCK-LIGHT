@@ -184,10 +184,11 @@ runTest('3. Una venta pendiente cuenta como pareja y quita SIN_PAREJA_EN_VENTAS'
   const previewVenta = importador.previsualizar(venta);
   const confirmadaVenta = importador.confirmar(venta, previewVenta.hash, 'operador@test');
   assert.strictEqual(confirmadaVenta.success, true);
-  const pendientesSalida = env.repo.getPendientes().filter(p =>
-    String(p.tipo_doc || '').toUpperCase() === 'SALIDA'
-  );
-  assert.ok(pendientesSalida.length > 0, 'La venta sin stock debe quedar en PENDIENTES');
+  // T-062: la venta sin stock se aplica inmediatamente con deuda (y sigue contando como pareja)
+  const salidasVenta = env.repo.getMovimientos().filter(m => m.tipo_movimiento === 'SALIDA');
+  assert.ok(salidasVenta.length > 0, 'La venta sin stock debe quedar aplicada como SALIDA');
+  const deudasSalida = env.repo.getConfeccionesPendientes().filter(d => d.estado === 'DEUDA');
+  assert.ok(deudasSalida.length > 0, 'La venta sin stock debe registrar DEUDA');
 
   const preview = importador.previsualizar(COLUMNA_TEXTO);
   const linea = preview.documentos

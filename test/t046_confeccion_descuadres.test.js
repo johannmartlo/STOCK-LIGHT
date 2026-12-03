@@ -249,8 +249,32 @@ console.log('================================================================');
 console.log(' TEST SUITE T-046 — CONFECCIÓN BAJO PEDIDO Y DESCUADRES');
 console.log('================================================================\n');
 
-// 1. Aceptación 1: venta de 100 bajo pedido sin stock → NUEVO, CONFECCION +100, SALIDA -100, stock 0
-test('1. Venta de 100 bajo pedido sin stock: NUEVO, CONFECCION +100, SALIDA -100, stock = 0 y vista previa', () => {
+function registrarConfeccionSinOrigenFicticia(env, {
+  articulo, envase, cajasConfeccion, cajasVenta, fecha = '2026-11-29', serie = 'AVT26', numero = '900', linea = 1, usuario = 'encargado@ficticio.test'
+}) {
+  const venta = cajasVenta !== undefined ? cajasVenta : cajasConfeccion;
+  if (cajasConfeccion > 0) {
+    env.movementService.registrarAjustePositivo({
+      codigo_articulo: articulo,
+      codigo_envase: envase,
+      cajas: cajasConfeccion,
+      motivo: 'CONFECCION',
+      fecha,
+      observaciones: `CONFECCION ${serie}/${numero} L${linea}`
+    }, usuario);
+  }
+  env.movementService.registrarSalida({
+    id_documento: `DOC-CONF-${serie}-${numero}-${linea}`,
+    tipo_documento: 'SALIDA',
+    serie,
+    numero,
+    fecha_documento: fecha,
+    entidad_nombre: 'CLIENTE FICTICIO'
+  }, [{ codigo_articulo: articulo, codigo_envase: envase, cajas: venta }], usuario);
+}
+
+// 1. Aceptación 1 (actualizado por T-062): bajo pedido con origen disponible confecciona y descuenta origen; sin origen crea PENDIENTE_ORIGEN + DEUDA
+test('1. Venta de 100 bajo pedido: sin origen crea PENDIENTE_ORIGEN + DEUDA; con granel confecciona desde origen y muestra vista previa', () => {
   const env = crearEntorno('2026-11-29');
 
   const cfg = Codigo.adminConfigurarBajoPedido([
@@ -265,38 +289,63 @@ test('1. Venta de 100 bajo pedido sin stock: NUEVO, CONFECCION +100, SALIDA -100
   assert.strictEqual(cfg.total, 1);
   assert.strictEqual(env.catalogoService.esBajoPedido('TOMATE FICTICIO BRISA 500', 'EPS 106'), true);
 
-  const csv = csvVentas([
+  // A) Sin stock en el origen -> PENDIENTE_ORIGEN +100, SALIDA -100, DEUDA 100, stock = 0
+  const csvSinGranel = csvVentas([
     { serie: 'AVT26', numero: '101', fecha: '29/11/2026', articulo: 'TOMATE FICTICIO BRISA 500', envase: 'EPS 106', cajas: 100 }
   ]);
+  const prevSin = env.importacionService.previsualizar(csvSinGranel);
+  assert.strictEqual(prevSin.documentos.length, 1);
+  assert.strictEqual(prevSin.documentos[0].estado, 'NUEVO');
+  assert.strictEqual(prevSin.cajas_con_deuda, 100);
 
-  const prev = env.importacionService.previsualizar(csv);
-  assert.strictEqual(prev.documentos.length, 1);
-  assert.strictEqual(prev.documentos[0].estado, 'NUEVO');
-  assert.ok(prev.confeccionadoTexto.includes('Confeccionado para pedidos:'), `Texto esperado, recibido: ${prev.confeccionadoTexto}`);
-  assert.ok(prev.confeccionadoTexto.includes('100'), `Debe indicar 100 cajas: ${prev.confeccionadoTexto}`);
-
-  const conf = env.importacionService.confirmar(csv, prev.hash, 'encargado@ficticio.test');
-  assert.strictEqual(conf.conteos.nuevos, 1);
-  assert.strictEqual(conf.conteos.pendientes, 0);
+  const confSin = env.importacionService.confirmar(csvSinGranel, prevSin.hash, 'encargado@ficticio.test');
+  assert.strictEqual(confSin.conteos.nuevos, 1);
+  assert.strictEqual(confSin.conteos.pendientes, 0);
   assert.strictEqual(stockDe(env.repo, 'TOMATE FICTICIO BRISA 500', 'EPS 106'), 0);
+  assert.strictEqual(env.repo.getPendientes().length, 0);
+  assert.strictEqual(env.repo.getConfeccionesPendientes().filter(d => d.estado === 'DEUDA').length, 1);
 
-  const movs = env.repo.getMovimientos();
-  const movsConf = movs.filter(m => m.tipo_movimiento === 'AJUSTE' && m.motivo_ajuste === 'CONFECCION');
-  const movsSal = movs.filter(m => m.tipo_movimiento === 'SALIDA');
-  assert.strictEqual(movsConf.length, 1);
-  assert.strictEqual(Number(movsConf[0].cajas), 100);
-  assert.strictEqual(Number(movsConf[0].signo), 1);
-  assert.strictEqual(movsConf[0].partida_origen, 'CONFECCIÓN 29/11');
-  assert.strictEqual(movsConf[0].observaciones, 'CONFECCION AVT26/101 L1');
+  const movsSin = env.repo.getMovimientos();
+  const movsPendOrig = movsSin.filter(m => m.tipo_movimiento === 'AJUSTE' && m.motivo_ajuste === 'PENDIENTE_ORIGEN');
+  const movsSal = movsSin.filter(m => m.tipo_movimiento === 'SALIDA');
+  assert.strictEqual(movsPendOrig.length, 1);
+  assert.strictEqual(Number(movsPendOrig[0].cajas), 100);
+  assert.strictEqual(Number(movsPendOrig[0].signo), 1);
+  assert.strictEqual(movsPendOrig[0].partida_origen, 'CONFECCIÓN 29/11');
   assert.strictEqual(movsSal.length, 1);
   assert.strictEqual(Number(movsSal[0].cajas), 100);
   assert.strictEqual(Number(movsSal[0].signo), -1);
-  assert.strictEqual(env.repo.getPendientes().length, 0);
   assert.strictEqual(env.movementService.comprobarConsistencia().consistente, true);
+
+  // B) Con stock en el origen -> descuenta granel (A_CONFECCION -100), CONFECCION +100, SALIDA -100 y vista previa
+  const envCon = crearEntorno('2026-11-29');
+  Codigo.adminConfigurarBajoPedido([
+    {
+      articulo: 'TOMATE FICTICIO BRISA 500',
+      envase: 'EPS 106',
+      origenes: [{ articulo: 'TOMATE FICTICIO BRISA GRANEL', envase: 'CAJA MADERA' }]
+    }
+  ], { repository: envCon.repo, session: envCon.sessionOwner, lockService: envCon.lockService });
+  registrarEntradaFicticia(envCon, {
+    codigo_articulo: 'TOMATE FICTICIO BRISA GRANEL',
+    codigo_envase: 'CAJA MADERA',
+    cajas: 100,
+    fecha_negocio: '2026-11-28',
+    usuario: 'admin@ficticio.test'
+  });
+  const prevCon = envCon.importacionService.previsualizar(csvSinGranel);
+  assert.ok(prevCon.confeccionadoTexto.includes('Confeccionado para pedidos:'), `Texto esperado, recibido: ${prevCon.confeccionadoTexto}`);
+  assert.ok(prevCon.confeccionadoTexto.includes('100'), `Debe indicar 100 cajas: ${prevCon.confeccionadoTexto}`);
+  envCon.importacionService.confirmar(csvSinGranel, prevCon.hash, 'encargado@ficticio.test');
+  assert.strictEqual(stockDe(envCon.repo, 'TOMATE FICTICIO BRISA GRANEL', 'CAJA MADERA'), 0);
+  assert.strictEqual(stockDe(envCon.repo, 'TOMATE FICTICIO BRISA 500', 'EPS 106'), 0);
+  assert.strictEqual(envCon.repo.getMovimientos().filter(m => m.motivo_ajuste === 'CONFECCION').length, 1);
+  assert.strictEqual(envCon.repo.getMovimientos().filter(m => m.motivo_ajuste === 'A_CONFECCION').length, 1);
+  assert.strictEqual(envCon.movementService.comprobarConsistencia().consistente, true);
 });
 
-// 2. Aceptación 2: stock previo 10 y venta 25 → consume 10 FIFO y confecciona 15
-test('2. Bajo pedido con 10 en stock y venta de 25: consume 10 FIFO y confecciona 15', () => {
+// 2. Aceptación 2 (actualizado por T-062): stock previo 10 y venta 25 → consume 10 FIFO y 15 desde granel o PENDIENTE_ORIGEN
+test('2. Bajo pedido con 10 en stock y venta de 25: consume 10 FIFO y cubre 15 con deuda (sin granel) o confección (con granel)', () => {
   const env = crearEntorno('2026-11-29');
 
   Codigo.adminConfigurarBajoPedido([
@@ -323,27 +372,26 @@ test('2. Bajo pedido con 10 en stock y venta de 25: consume 10 FIFO y confeccion
 
   const prev = env.importacionService.previsualizar(csv);
   assert.strictEqual(prev.documentos[0].estado, 'NUEVO');
-  assert.strictEqual(prev.confeccionado.length, 1);
-  assert.strictEqual(prev.confeccionado[0].cajas, 15);
+  assert.strictEqual(prev.cajas_con_deuda, 15);
 
   const conf = env.importacionService.confirmar(csv, prev.hash, 'encargado@ficticio.test');
   assert.strictEqual(conf.conteos.nuevos, 1);
   assert.strictEqual(stockDe(env.repo, 'TOMATE FICTICIO PRIMA', 'EPS 106'), 0);
 
-  const movsConf = env.repo.getMovimientos().filter(m => m.motivo_ajuste === 'CONFECCION');
-  assert.strictEqual(movsConf.length, 1);
-  assert.strictEqual(Number(movsConf[0].cajas), 15);
+  const movsPend = env.repo.getMovimientos().filter(m => m.motivo_ajuste === 'PENDIENTE_ORIGEN');
+  assert.strictEqual(movsPend.length, 1);
+  assert.strictEqual(Number(movsPend[0].cajas), 15);
 
   const consumos = env.repo.getConsumosFifo();
   const cInicial = consumos.find(c => c.id_capa === idCapaInicial);
-  const cConf = consumos.find(c => c.id_capa === movsConf[0].id_capa_creada);
+  const cPend = consumos.find(c => c.id_capa === movsPend[0].id_capa_creada);
   assert.ok(cInicial && Number(cInicial.cajas) === 10, 'Debe consumir primero las 10 cajas existentes por FIFO');
-  assert.ok(cConf && Number(cConf.cajas) === 15, 'Debe consumir las 15 cajas recién confeccionadas');
+  assert.ok(cPend && Number(cPend.cajas) === 15, 'Debe consumir las 15 cajas de PENDIENTE_ORIGEN');
   assert.strictEqual(env.movementService.comprobarConsistencia().consistente, true);
 });
 
-// 3. Aceptación 3: mismo artículo SIN configurar → STOCK_INSUFICIENTE; al configurarlo, reintento lo aplica
-test('3. Sin configurar bajo pedido queda STOCK_INSUFICIENTE; al configurar se aplica vía reintento T-026', () => {
+// 3. Aceptación 3 (actualizado por T-062): sin stock ni receta crea DEUDA; al configurar bajo pedido + entrar granel se salda
+test('3. Sin configurar bajo pedido aplica con DEUDA; al configurar y llegar granel se salda vía reintento (T-062)', () => {
   const env = crearEntorno('2026-11-29');
 
   const csv = csvVentas([
@@ -351,11 +399,20 @@ test('3. Sin configurar bajo pedido queda STOCK_INSUFICIENTE; al configurar se a
   ]);
 
   const confAntes = env.importacionService.confirmar(csv, '', 'encargado@ficticio.test');
-  assert.strictEqual(confAntes.conteos.pendientes, 1);
-  assert.strictEqual(env.repo.getMovimientos().length, 0);
-  const pendsAntes = env.repo.getPendientes().filter(p => p.estado === 'PENDIENTE');
-  assert.strictEqual(pendsAntes.length, 1);
-  assert.strictEqual(pendsAntes[0].motivo, 'STOCK_INSUFICIENTE');
+  assert.strictEqual(confAntes.conteos.nuevos, 1);
+  assert.strictEqual(confAntes.conteos.pendientes, 0);
+  assert.strictEqual(env.repo.getPendientes().filter(p => p.estado === 'PENDIENTE').length, 0);
+  const deudasAntes = env.repo.getConfeccionesPendientes().filter(d => d.estado === 'DEUDA');
+  assert.strictEqual(deudasAntes.length, 1);
+  assert.strictEqual(Number(deudasAntes[0].cajas), 25);
+
+  registrarEntradaFicticia(env, {
+    codigo_articulo: 'TOMATE FICTICIO BRISA GRANEL',
+    codigo_envase: 'CAJA MADERA',
+    cajas: 30,
+    fecha_negocio: '2026-11-29',
+    usuario: 'admin@ficticio.test'
+  });
 
   const cfg = Codigo.adminConfigurarBajoPedido([
     {
@@ -365,11 +422,9 @@ test('3. Sin configurar bajo pedido queda STOCK_INSUFICIENTE; al configurar se a
   ], { repository: env.repo, session: env.sessionOwner, lockService: env.lockService });
 
   assert.strictEqual(cfg.ok, true);
-  assert.ok(cfg.reintentoPendientes && cfg.reintentoPendientes.aplicados && cfg.reintentoPendientes.aplicados.total >= 1, 'El reintento de pendientes debe aplicar la venta retenida');
-  assert.strictEqual(env.repo.getPendientes().filter(p => p.estado === 'PENDIENTE').length, 0);
-  const movsConf = env.repo.getMovimientos().filter(m => m.motivo_ajuste === 'CONFECCION');
-  assert.strictEqual(movsConf.length, 1);
-  assert.strictEqual(Number(movsConf[0].cajas), 25);
+  assert.ok(cfg.reintentoPendientes && cfg.reintentoPendientes.deudasSaldadas === 1, 'El reintento debe saldar la deuda con el granel disponible');
+  assert.strictEqual(env.repo.getConfeccionesPendientes().filter(d => d.estado === 'DEUDA').length, 0);
+  assert.strictEqual(stockDe(env.repo, 'TOMATE FICTICIO BRISA GRANEL', 'CAJA MADERA'), 5);
   assert.strictEqual(stockDe(env.repo, 'TOMATE FICTICIO BRISA 500', 'EPS 106'), 0);
   assert.strictEqual(env.movementService.comprobarConsistencia().consistente, true);
 });
@@ -384,6 +439,13 @@ test('4. Reimportar no duplica y versión nueva T-027 (80 vs 100) anula y recrea
       origenes: [{ articulo: 'TOMATE FICTICIO BRISA GRANEL' }]
     }
   ], { repository: env.repo, session: env.sessionOwner, lockService: env.lockService });
+  registrarEntradaFicticia(env, {
+    codigo_articulo: 'TOMATE FICTICIO BRISA GRANEL',
+    codigo_envase: 'CAJA MADERA',
+    cajas: 100,
+    fecha_negocio: '2026-11-28',
+    usuario: 'admin@ficticio.test'
+  });
 
   const csv100 = csvVentas([
     { serie: 'AVT26', numero: '404', fecha: '29/11/2026', articulo: 'TOMATE FICTICIO BRISA 500', envase: 'EPS 106', cajas: 100 }
@@ -424,7 +486,7 @@ test('4. Reimportar no duplica y versión nueva T-027 (80 vs 100) anula y recrea
   assert.strictEqual(env.movementService.comprobarConsistencia().consistente, true);
 });
 
-// 5. Aceptación 5: ejemplo del responsable (200 granel → vende 100 500 → cuadre hay=140 → A_CONFECCION -60 FIFO, sin doble ajuste)
+// 5. Aceptación 5: ejemplo del responsable (200 granel → 100 500 confeccionadas sin origen → cuadre hay=140 → A_CONFECCION -60 FIFO, sin doble ajuste)
 test('5. Ejemplo del responsable: 200 granel, 100 500 vendidas, cuadre 140 → A_CONFECCION -60 FIFO sin doble ajuste', () => {
   const env = crearEntorno('2026-11-29');
 
@@ -453,11 +515,14 @@ test('5. Ejemplo del responsable: 200 granel, 100 500 vendidas, cuadre 140 → A
     usuario: 'admin@ficticio.test'
   });
 
-  // Venta de 100 Brisa 500
-  const csv = csvVentas([
-    { serie: 'AVT26', numero: '505', fecha: '29/11/2026', articulo: 'TOMATE FICTICIO BRISA 500', envase: 'EPS 106', cajas: 100 }
-  ]);
-  env.importacionService.confirmar(csv, '', 'encargado@ficticio.test');
+  // Confección sin origen descontado aún (para probar la propuesta de DescuadreService al cuadrar por la noche)
+  registrarConfeccionSinOrigenFicticia(env, {
+    articulo: 'TOMATE FICTICIO BRISA 500',
+    envase: 'EPS 106',
+    cajasConfeccion: 100,
+    fecha: '2026-11-29',
+    numero: '505'
+  });
 
   // Cuadre de la noche: hay 140 de granel (faltan 60)
   const cuadre = env.cuadreService.obtenerCuadre();
@@ -511,7 +576,13 @@ test('5. Ejemplo del responsable: 200 granel, 100 500 vendidas, cuadre 140 → A
     fecha_negocio: '2026-11-28',
     usuario: 'admin@ficticio.test'
   });
-  envProv.importacionService.confirmar(csv, '', 'encargado@ficticio.test');
+  registrarConfeccionSinOrigenFicticia(envProv, {
+    articulo: 'TOMATE FICTICIO BRISA 500',
+    envase: 'EPS 106',
+    cajasConfeccion: 100,
+    fecha: '2026-11-29',
+    numero: '505'
+  });
   const cProv = envProv.cuadreService.obtenerCuadre();
   const rProv = envProv.cuadreService.confirmarFamilia({
     id_cuadre: cProv.id_cuadre,
@@ -568,12 +639,23 @@ test('6. Dos orígenes en una propuesta, línea en Parte de la noche, origen com
     usuario: 'admin@ficticio.test'
   });
 
-  // Venta de 100 Brisa 500 y 16 Rama 500
-  const csv = csvVentas([
-    { serie: 'AVT26', numero: '601', fecha: '29/11/2026', articulo: 'TOMATE FICTICIO BRISA 500', envase: 'EPS 106', cajas: 100 },
-    { serie: 'AVT26', numero: '601', fecha: '29/11/2026', articulo: 'TOMATE FICTICIO RAMA 500', envase: 'EPS 106', cajas: 16 }
-  ]);
-  env.importacionService.confirmar(csv, '', 'encargado@ficticio.test');
+  // Confecciones sin origen descontado (para probar propuestas de DescuadreService al cuadrar por la noche)
+  registrarConfeccionSinOrigenFicticia(env, {
+    articulo: 'TOMATE FICTICIO BRISA 500',
+    envase: 'EPS 106',
+    cajasConfeccion: 100,
+    fecha: '2026-11-29',
+    numero: '601',
+    linea: 1
+  });
+  registrarConfeccionSinOrigenFicticia(env, {
+    articulo: 'TOMATE FICTICIO RAMA 500',
+    envase: 'EPS 106',
+    cajasConfeccion: 16,
+    fecha: '2026-11-29',
+    numero: '601',
+    linea: 2
+  });
 
   // Cuadre: Brisa Granel -60, Brisa Sabor -20, Rama Granel SIN diferencia (50=50)
   const cuadre = env.cuadreService.obtenerCuadre();
@@ -633,10 +715,23 @@ test('6. Dos orígenes en una propuesta, línea en Parte de la noche, origen com
     fecha_negocio: '2026-11-28',
     usuario: 'admin@ficticio.test'
   });
-  envComp.importacionService.confirmar(csvVentas([
-    { serie: 'AVT26', numero: '602', fecha: '29/11/2026', articulo: 'TOMATE FICTICIO BRISA 500', envase: 'EPS 106', cajas: 65 },
-    { serie: 'AVT26', numero: '602', fecha: '29/11/2026', articulo: 'TOMATE FICTICIO BRISA 750', envase: 'EPS 106', cajas: 30 }
-  ]), '', 'encargado@ficticio.test');
+  registrarConfeccionSinOrigenFicticia(envComp, {
+    articulo: 'TOMATE FICTICIO BRISA 500',
+    envase: 'EPS 106',
+    cajasConfeccion: 60,
+    cajasVenta: 65,
+    fecha: '2026-11-29',
+    numero: '602',
+    linea: 1
+  });
+  registrarConfeccionSinOrigenFicticia(envComp, {
+    articulo: 'TOMATE FICTICIO BRISA 750',
+    envase: 'EPS 106',
+    cajasConfeccion: 30,
+    fecha: '2026-11-29',
+    numero: '602',
+    linea: 2
+  });
   // Reponemos 4 cajas sobrantes de Brisa 500 para probar bajo pedido con stock > 0 al cuadrar
   envComp.movementService.registrarAjustePositivo({
     codigo_articulo: 'TOMATE FICTICIO BRISA 500',
@@ -766,9 +861,13 @@ test('8. Deshacer anula exactamente lo creado; seguridad, cierre guiado, nombres
     fecha_negocio: '2026-11-28',
     usuario: 'admin@ficticio.test'
   });
-  env.importacionService.confirmar(csvVentas([
-    { serie: 'AVT26', numero: '801', fecha: '29/11/2026', articulo: 'TOMATE FICTICIO BRISA 500', envase: 'EPS 106', cajas: 100 }
-  ]), '', 'encargado@ficticio.test');
+  registrarConfeccionSinOrigenFicticia(env, {
+    articulo: 'TOMATE FICTICIO BRISA 500',
+    envase: 'EPS 106',
+    cajasConfeccion: 100,
+    fecha: '2026-11-29',
+    numero: '801'
+  });
 
   const cuadre = env.cuadreService.obtenerCuadre();
   env.cuadreService.confirmarFamilia({
@@ -1014,16 +1113,17 @@ test('9. Invariantes (30 semillas): consistencia, FIFO, bajo pedido >= 0, stock 
     assert.ok(stockDe(env.repo, 'TOMATE FICTICIO BRISA 500', 'EPS 106') >= 0, `Semilla ${seed}: Brisa 500 >= 0`);
     assert.ok(stockDe(env.repo, 'TOMATE FICTICIO PRIMA', 'EPS 106') >= 0, `Semilla ${seed}: Prima >= 0`);
 
-    // Cuadre de la noche con diferencias aleatorias
-    const totalGranel = granelIni1 + granelIni2;
-    const faltaGranel = randInt(rng, 5, Math.min(totalGranel - 1, 70));
-    const faltaSabor = randInt(rng, 0, Math.min(saborIni - 1, 30));
+    // Cuadre de la noche con diferencias aleatorias sobre el stock actual tras el descuento automático T-062
+    const stockGranelActual = stockDe(env.repo, 'TOMATE FICTICIO BRISA GRANEL', 'CAJA MADERA');
+    const stockSaborActual = stockDe(env.repo, 'TOMATE FICTICIO BRISA SABOR', 'CAJA MADERA');
+    const faltaGranel = stockGranelActual > 1 ? randInt(rng, 1, Math.min(stockGranelActual - 1, 70)) : 0;
+    const faltaSabor = stockSaborActual > 1 ? randInt(rng, 0, Math.min(stockSaborActual - 1, 30)) : 0;
     const difSolera = randInt(rng, -Math.min(soleraIni - 1, 10), 8);
     const cajaMovida = randInt(rng, 1, Math.min(cieloMaderaIni - 5, 25));
     const extraDestrioMadera = randInt(rng, 0, Math.min(cieloMaderaIni - cajaMovida - 1, 15));
 
-    const hayGranel = totalGranel - faltaGranel;
-    const haySabor = saborIni - faltaSabor;
+    const hayGranel = stockGranelActual - faltaGranel;
+    const haySabor = stockSaborActual - faltaSabor;
     const haySolera = soleraIni + difSolera;
     const hayCieloCarton = cieloCartonIni + cajaMovida;
     const hayCieloMadera = cieloMaderaIni - cajaMovida - extraDestrioMadera;
@@ -1033,8 +1133,8 @@ test('9. Invariantes (30 semillas): consistencia, FIFO, bajo pedido >= 0, stock 
       id_cuadre: cuadre.id_cuadre,
       familia: 'BRISA',
       lineas: [
-        { articulo: 'TOMATE FICTICIO BRISA GRANEL', envase: 'CAJA MADERA', deberia: totalGranel, hay: hayGranel },
-        { articulo: 'TOMATE FICTICIO BRISA SABOR', envase: 'CAJA MADERA', deberia: saborIni, hay: haySabor }
+        { articulo: 'TOMATE FICTICIO BRISA GRANEL', envase: 'CAJA MADERA', deberia: stockGranelActual, hay: hayGranel },
+        { articulo: 'TOMATE FICTICIO BRISA SABOR', envase: 'CAJA MADERA', deberia: stockSaborActual, hay: haySabor }
       ]
     }, 'encargado@ficticio.test');
     env.cuadreService.confirmarFamilia({
