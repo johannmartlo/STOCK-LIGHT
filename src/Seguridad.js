@@ -543,8 +543,11 @@ class ServicioAcceso {
     this.prefijoCache = options.prefijoCache || 'SL_SESION_';
     const ttl = options.sessionTtlSeconds !== undefined ? options.sessionTtlSeconds : options.duracionSesionSegundos;
     this.sessionTtlSeconds = Number(ttl) > 0 ? Number(ttl) : 6 * 60 * 60;
+    const valTtl = options.validationCacheTtlSeconds !== undefined ? options.validationCacheTtlSeconds : options.duracionCacheValidacionSegundos;
+    this.validationCacheTtlSeconds = Number(valTtl) > 0 ? Math.min(60, Number(valTtl)) : 60;
     this.intentosMaximos = Number(options.intentosMaximos) > 0 ? Number(options.intentosMaximos) : 5;
     this.bloqueoMinutos = Number(options.bloqueoMinutos) > 0 ? Number(options.bloqueoMinutos) : 15;
+    this._sesionesVersionLocal = 1;
   }
 
   // --- utilidades internas ---
@@ -1017,13 +1020,45 @@ class ServicioAcceso {
       return null;
     }
 
+    const sesVer = this._leerSesionesVersion_();
+    const claveVal = this._claveCacheValidacion_(idSesion, sesVer);
+    let valHit = null;
+    try {
+      const crudoVal = this.cache.get(claveVal);
+      if (crudoVal) valHit = JSON.parse(String(crudoVal));
+    } catch (e) {
+      valHit = null;
+    }
+    if (valHit && Number(valHit.cache_expira_en || 0) > ahora
+        && String(valHit.id_usuario || '') === String(datos.id_usuario)
+        && Number(valHit.version_credenciales || 0) === Number(datos.version_credenciales || 0)
+        && valHit.activo === true && valHit.rol) {
+      const nuevaExpiracion = ahora + this.sessionTtlSeconds * 1000;
+      try {
+        this.cache.put(clave, JSON.stringify({
+          id_usuario: String(datos.id_usuario),
+          version_credenciales: Number(datos.version_credenciales),
+          expira_en: nuevaExpiracion
+        }), this.sessionTtlSeconds);
+      } catch (e) {}
+      return {
+        id_usuario: String(valHit.id_usuario),
+        nombre: String(valHit.nombre || ''),
+        rol: String(valHit.rol || '').toUpperCase(),
+        activo: true,
+        version_credenciales: Number(valHit.version_credenciales || 1)
+      };
+    }
+
     const usuario = this._buscarPorId_(datos.id_usuario);
     if (!usuario || !_usuarioEstaActivo_(usuario)) {
       try { this.cache.remove(clave); } catch (e) {}
+      try { this.cache.remove(claveVal); } catch (e) {}
       return null;
     }
     if (Number(usuario.version_credenciales || 1) !== Number(datos.version_credenciales || 0)) {
       try { this.cache.remove(clave); } catch (e) {}
+      try { this.cache.remove(claveVal); } catch (e) {}
       return null;
     }
 
@@ -1037,11 +1072,25 @@ class ServicioAcceso {
       }), this.sessionTtlSeconds);
     } catch (e) {}
 
-    return this._usuarioPublico_(usuario);
+    const usuarioPub = this._usuarioPublico_(usuario);
+    const valTtlMs = Math.min(this.validationCacheTtlSeconds * 1000, Math.max(1000, nuevaExpiracion - ahora));
+    const valTtlSeg = Math.max(1, Math.min(60, Math.ceil(valTtlMs / 1000)));
+    try {
+      this.cache.put(claveVal, JSON.stringify({
+        id_usuario: usuarioPub.id_usuario,
+        nombre: usuarioPub.nombre,
+        rol: usuarioPub.rol,
+        activo: usuarioPub.activo,
+        version_credenciales: usuarioPub.version_credenciales,
+        cache_expira_en: ahora + valTtlMs
+      }), valTtlSeg);
+    } catch (e) {}
+
+    return usuarioPub;
   }
 
   /**
-   * Borra una sesión.
+   * Borra una sesión e invalida la caché de validación al instante (T-066).
    *
    * @param {string} sesion
    * @returns {boolean}
@@ -1050,7 +1099,10 @@ class ServicioAcceso {
     const idSesion = String(sesion || '').trim();
     if (!idSesion || !this.cache) return false;
     try {
+      const sesVer = this._leerSesionesVersion_();
       this.cache.remove(this.prefijoCache + idSesion);
+      this.cache.remove(this._claveCacheValidacion_(idSesion, sesVer));
+      this._subirSesionesVersion_();
       return true;
     } catch (e) {
       return false;

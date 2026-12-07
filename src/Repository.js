@@ -580,6 +580,63 @@ class SheetsRepository {
     }
     this._datosVersionLocal = siguiente;
     SheetsRepository._datosVersionMemoria.set(clave, siguiente);
+    if (String(sheetName || '').trim().toUpperCase() === 'USUARIOS') {
+      this.incrementarSesionesVersion();
+    }
+  }
+
+  /**
+   * Devuelve la versión global de sesiones (`SESIONES_VERSION`).
+   * Sube cada vez que cambia la hoja `USUARIOS` para invalidar cachés de sesión (T-066).
+   * @returns {string}
+   */
+  getSesionesVersion() {
+    const clave = this._claveVersionMemoria_();
+    let maxVer = Number(SheetsRepository._sesionesVersionMemoria.get(clave) || this._sesionesVersionLocal || 1);
+    const props = this._getPropertiesService_();
+    if (props && typeof props.getProperty === 'function') {
+      try {
+        const val = Number(props.getProperty('SESIONES_VERSION'));
+        if (Number.isFinite(val) && val > maxVer) maxVer = val;
+      } catch (e) {}
+    }
+    if (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function') {
+      try {
+        const c = CacheService.getScriptCache();
+        if (c && typeof c.get === 'function') {
+          const valC = Number(c.get('SL_SESIONES_VERSION'));
+          if (Number.isFinite(valC) && valC > maxVer) maxVer = valC;
+        }
+      } catch (e) {}
+    }
+    return String(maxVer);
+  }
+
+  /**
+   * Incrementa `SESIONES_VERSION` en PropertiesService, CacheService y memoria (T-066).
+   * @returns {string}
+   */
+  incrementarSesionesVersion() {
+    const clave = this._claveVersionMemoria_();
+    const actual = Number(this.getSesionesVersion() || 1);
+    const siguiente = (Number.isFinite(actual) && actual >= 1 ? actual : 1) + 1;
+    const props = this._getPropertiesService_();
+    if (props && typeof props.setProperty === 'function') {
+      try {
+        props.setProperty('SESIONES_VERSION', String(siguiente));
+      } catch (e) {}
+    }
+    if (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function') {
+      try {
+        const c = CacheService.getScriptCache();
+        if (c && typeof c.put === 'function') {
+          c.put('SL_SESIONES_VERSION', String(siguiente), 21600);
+        }
+      } catch (e) {}
+    }
+    this._sesionesVersionLocal = siguiente;
+    SheetsRepository._sesionesVersionMemoria.set(clave, siguiente);
+    return String(siguiente);
   }
 
   /**
@@ -2174,6 +2231,7 @@ class SheetsRepository {
 
 SheetsRepository._lecturasGlobales = 0;
 SheetsRepository._datosVersionMemoria = new Map();
+SheetsRepository._sesionesVersionMemoria = new Map();
 
 // Exportación compatible
 if (typeof module !== 'undefined' && module.exports) {
