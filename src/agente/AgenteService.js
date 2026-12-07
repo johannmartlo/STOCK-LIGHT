@@ -407,10 +407,14 @@ class AgenteService {
     this.ordenes = opts.ordenesAgente || (OrdenesClass ? new OrdenesClass({
       repository: this.repo,
       lockService: this.lockService,
+      propertiesService: this.propertiesService,
       reloj: this.reloj,
       movementService: opts.movementService,
       operacionesService: opts.operacionesService,
-      correccionService: opts.correccionService
+      correccionService: opts.correccionService,
+      recetasService: opts.recetasService,
+      catalogoService: opts.catalogoService,
+      seguimientoService: opts.seguimientoService
     }) : null);
 
     this.herramientas = opts.herramientas || (HerrClass ? new HerrClass({
@@ -1161,6 +1165,68 @@ class AgenteService {
         descartados = val.descartados;
       }
 
+      // Regla B (T-067): candidatos deterministas del servidor + filtro persistido de descartados
+      const descartadasSet = (this.herramientas && typeof this.herramientas._leerClavesDescartadasRevisiones_ === 'function')
+        ? this.herramientas._leerClavesDescartadasRevisiones_()
+        : new Set();
+      const estaDesc = (h) => {
+        if (!descartadasSet || descartadasSet.size === 0 || !h) return false;
+        if (this.herramientas && typeof this.herramientas._estaHallazgoDescartado_ === 'function') {
+          return this.herramientas._estaHallazgoDescartado_(
+            descartadasSet,
+            h.tipo,
+            h.articulo,
+            h.envase || h.envase_destino || '',
+            h.clave_descarte
+          );
+        }
+        return false;
+      };
+
+      hallazgos = hallazgos.filter(h => !estaDesc(h));
+
+      let candidatosSrv = [];
+      if (this.herramientas && typeof this.herramientas.candidatosCorreccion === 'function') {
+        try {
+          const det = this.herramientas.candidatosCorreccion(fechaObjetivo);
+          if (det && Array.isArray(det.candidatos)) candidatosSrv = det.candidatos;
+        } catch (e) {}
+      }
+
+      for (const c of candidatosSrv) {
+        if (!c || estaDesc(c)) continue;
+        const tipoC = String(c.tipo || '').toUpperCase();
+        const artC = String(c.articulo || '').toUpperCase();
+        const envC = String(c.envase || '').toUpperCase();
+        const matchIdx = hallazgos.findIndex(h => (
+          h && String(h.tipo || '').toUpperCase() === tipoC && (
+            (String(h.articulo || '').toUpperCase() === artC && String(h.envase || '').toUpperCase() === envC)
+            || (!h.articulo && tipoC === 'DEUDA_COMPENSABLE')
+            || (!h.articulo && artC && String(h.titulo || '').toUpperCase().includes(artC.split(' ')[0]))
+          )
+        ));
+        if (matchIdx >= 0) {
+          hallazgos[matchIdx] = Object.assign({}, c, hallazgos[matchIdx], {
+            articulo: c.articulo,
+            envase: c.envase,
+            envase_origen: c.envase_origen || hallazgos[matchIdx].envase_origen,
+            envase_destino: c.envase_destino || hallazgos[matchIdx].envase_destino,
+            desde: c.desde || hallazgos[matchIdx].desde,
+            clave_descarte: c.clave_descarte,
+            propone: c.propone,
+            pruebas: c.pruebas,
+            orden_sugerida: hallazgos[matchIdx].orden_sugerida || c.orden_sugerida
+          });
+        } else {
+          hallazgos.push(Object.assign({}, c));
+        }
+      }
+
+      const ordGravedad = { ALTA: 0, MEDIA: 1, BAJA: 2 };
+      if (candidatosSrv.length > 0) {
+        hallazgos.sort((a, b) => (ordGravedad[a && a.gravedad] ?? 9) - (ordGravedad[b && b.gravedad] ?? 9));
+      }
+
       const cacheFuentesRev = {};
       const hallazgosSeguros = hallazgos.map(h => {
         const copia = Object.assign({}, h, {
@@ -1289,7 +1355,9 @@ class AgenteService {
     const filas = this._leerRevisionesIa_();
     let ultima = null;
     for (let i = filas.length - 1; i >= 0; i--) {
-      if (filas[i] && String(filas[i].fecha || '').trim().slice(0, 10) === fechaObjetivo) {
+      if (!filas[i]) continue;
+      if (String(filas[i].modelo || '').trim().toUpperCase() === 'DESCARTADO') continue;
+      if (String(filas[i].fecha || '').trim().slice(0, 10) === fechaObjetivo) {
         ultima = filas[i];
         break;
       }
@@ -1313,6 +1381,18 @@ class AgenteService {
       if (Array.isArray(parsed)) hallazgos = parsed;
     } catch (e) {
       hallazgos = [];
+    }
+    const descartadasSet = (this.herramientas && typeof this.herramientas._leerClavesDescartadasRevisiones_ === 'function')
+      ? this.herramientas._leerClavesDescartadasRevisiones_()
+      : new Set();
+    if (descartadasSet && descartadasSet.size > 0 && this.herramientas && typeof this.herramientas._estaHallazgoDescartado_ === 'function') {
+      hallazgos = hallazgos.filter(h => !this.herramientas._estaHallazgoDescartado_(
+        descartadasSet,
+        h && h.tipo,
+        h && h.articulo,
+        h && (h.envase || h.envase_destino || ''),
+        h && h.clave_descarte
+      ));
     }
     const cacheFuentesObt = {};
     const hallazgosLegibles = hallazgos.map(h => (
@@ -1350,6 +1430,19 @@ class AgenteService {
       usuario: _agenteUsuarioActual_(),
       rol: _agenteRolActual_()
     });
+  }
+
+  /**
+   * Descarta un hallazgo de la revisión del día guardándolo en REVISIONES_IA (T-067).
+   *
+   * @param {Object} hallazgo
+   * @returns {Object}
+   */
+  descartarHallazgo(hallazgo) {
+    if (!this.herramientas || typeof this.herramientas.descartarHallazgo !== 'function') {
+      throw new Error('HerramientasAgente no está disponible.');
+    }
+    return this.herramientas.descartarHallazgo(hallazgo);
   }
 
   /**

@@ -567,23 +567,59 @@
         cuerpoHtml = '<div class="sl3-muted">Sin incidencias detectadas en la última revisión.</div>';
       } else {
         estadoAttr = 'hallazgos';
-        cuerpoHtml = '<div class="sl3-rev-lista">' + hallazgos.map(function (h) {
+        cuerpoHtml = '<div class="sl3-rev-lista">' + hallazgos.map(function (h, idxH) {
+          var tipoH = String(h && h.tipo || '').toUpperCase();
+          var esCorreccionB = tipoH === 'ENVASE_CRUZADO' || tipoH === 'SIN_ENTRADAS' || tipoH === 'DEUDA_COMPENSABLE';
           var grav = String(h && h.gravedad || 'MEDIA').toUpperCase();
           var clsGrav = grav === 'ALTA' ? 'is-alta' : (grav === 'BAJA' ? 'is-baja' : 'is-media');
           var fuentesHtml = renderFuentesRevisionHtml(h && h.fuentes);
-          var btnPedir = (h && h.orden_sugerida)
-            ? '<button type="button" class="sl3-btn sl3-btn-primary sl3-rev-btn" data-cierre-pedir-orden="' + esc(h.orden_sugerida) + '">Pedir esto</button>'
+          var partesPrueba = [];
+          if (h && h.pruebas && typeof h.pruebas === 'object') {
+            if (Array.isArray(h.pruebas.albaranes) && h.pruebas.albaranes.length > 0) {
+              partesPrueba.push('Albaranes: ' + h.pruebas.albaranes.join(', '));
+            }
+            if (h.pruebas.cajas !== undefined && h.pruebas.cajas !== null) {
+              partesPrueba.push(String(h.pruebas.cajas) + ' cj');
+            }
+            if (Array.isArray(h.pruebas.fechas) && h.pruebas.fechas.length > 0) {
+              partesPrueba.push('Fechas: ' + h.pruebas.fechas.map(function (f) { return fmtDdMm(f); }).join(', '));
+            }
+          }
+          var pruebasHtml = partesPrueba.length > 0
+            ? '<div class="sl3-muted sl3-rev-pruebas">' + esc(partesPrueba.join(' · ')) + '</div>'
             : '';
-          var barraAcciones = (fuentesHtml || btnPedir)
-            ? '<div class="sl3-rev-actions">' + fuentesHtml + btnPedir + '</div>'
+          var ordenPrompt = h && h.orden_sugerida ? String(h.orden_sugerida) : '';
+          if (esCorreccionB && h) {
+            if (!ordenPrompt) {
+              if (tipoH === 'ENVASE_CRUZADO') {
+                ordenPrompt = 'Prepara equivalencia (sin ejecutar) para ' + (h.articulo || '') + ' de ' + (h.envase_origen || '') + ' a ' + (h.envase_destino || h.envase || '') + (h.desde ? ' desde ' + h.desde : '');
+              } else if (tipoH === 'SIN_ENTRADAS') {
+                ordenPrompt = 'Prepara no seguir (sin ejecutar) ' + (h.articulo || '') + (h.envase ? ' (' + h.envase + ')' : '');
+              } else if (tipoH === 'DEUDA_COMPENSABLE') {
+                ordenPrompt = 'Prepara saldar deudas abiertas (sin ejecutar)' + (h.desde ? ' desde ' + h.desde : '');
+              }
+            }
+            if (partesPrueba.length > 0 && ordenPrompt.indexOf('(') < 0) {
+              ordenPrompt += ' [' + partesPrueba.join(' · ') + ']';
+            }
+          }
+          var btnPedir = ordenPrompt
+            ? '<button type="button" class="sl3-btn sl3-btn-primary sl3-rev-btn" data-cierre-pedir-orden="' + esc(ordenPrompt) + '">' + (esCorreccionB ? 'Prepáralo' : 'Pedir esto') + '</button>'
+            : '';
+          var btnDescartar = esCorreccionB
+            ? '<button type="button" class="sl3-btn sl3-btn-ghost sl3-rev-btn" data-cierre-descartar-hallazgo="' + idxH + '">No, está bien</button>'
+            : '';
+          var barraAcciones = (fuentesHtml || btnPedir || btnDescartar)
+            ? '<div class="sl3-rev-actions">' + fuentesHtml + btnPedir + btnDescartar + '</div>'
             : '';
           return (
-            '<article class="sl3-rev-item" data-rev-gravedad="' + esc(grav) + '" data-rev-tipo="' + esc(h && h.tipo || '') + '">' +
+            '<article class="sl3-rev-item" data-rev-gravedad="' + esc(grav) + '" data-rev-tipo="' + esc(tipoH) + '">' +
               '<div class="sl3-rev-item-head">' +
                 '<span class="sl3-rev-sev ' + clsGrav + '">' + esc(grav) + '</span>' +
                 '<span class="sl3-rev-item-title">' + esc(h && h.titulo || '') + '</span>' +
               '</div>' +
               '<div class="sl3-rev-item-detalle">' + esc(h && h.detalle || '') + '</div>' +
+              pruebasHtml +
               barraAcciones +
             '</article>'
           );
@@ -880,6 +916,31 @@
               if (orden && window.SLAgente && typeof window.SLAgente.preguntar === 'function') {
                 window.SLAgente.preguntar(orden);
               }
+            });
+          });
+          lista.querySelectorAll('[data-cierre-descartar-hallazgo]').forEach(function (boton) {
+            boton.addEventListener('click', function () {
+              var idx = Number(boton.getAttribute('data-cierre-descartar-hallazgo'));
+              var listaActual = ordenarHallazgosRevision(estado.revision && estado.revision.hallazgos);
+              var item = listaActual[idx];
+              if (!item || !window.SLBridge || typeof window.SLBridge.call !== 'function') return;
+              boton.disabled = true;
+              window.SLBridge.call('apiDescartarHallazgoRevision', {
+                tipo: item.tipo,
+                articulo: item.articulo,
+                envase: item.envase || item.envase_destino || '',
+                clave_descarte: item.clave_descarte || '',
+                fecha: estado.datos && estado.datos.fecha ? estado.datos.fecha : ''
+              }).then(function () {
+                if (estado.revision && Array.isArray(estado.revision.hallazgos)) {
+                  estado.revision.hallazgos = estado.revision.hallazgos.filter(function (h) {
+                    return h !== item && (!item.clave_descarte || h.clave_descarte !== item.clave_descarte);
+                  });
+                }
+                render();
+              }).catch(function () {
+                boton.disabled = false;
+              });
             });
           });
           lista.querySelectorAll('[data-cierre-rev-fuente-tipo]').forEach(function (enlace) {

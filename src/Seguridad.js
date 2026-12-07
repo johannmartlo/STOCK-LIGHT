@@ -136,6 +136,7 @@ const PERMISOS_API = {
   apiObtenerRevisionAgente: 'ENCARGADO',
   apiConfirmarOrdenAgente: 'ENCARGADO',
   apiRechazarOrdenAgente: 'ENCARGADO',
+  apiDescartarHallazgoRevision: 'ENCARGADO',
   apiExplicarDiferencia: 'ENCARGADO',
 
   // ESCRITURA de configuración y usuarios — ADMIN

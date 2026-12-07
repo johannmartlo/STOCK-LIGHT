@@ -4261,6 +4261,7 @@ function _resolveAgenteService_(options = {}) {
     movementService: options.movementService,
     descuadreService: options.descuadreService,
     correccionService: options.correccionService,
+    seguimientoService: options.seguimientoService,
     ordenesAgente: options.ordenesAgente
   });
 }
@@ -4458,7 +4459,16 @@ function apiConfirmarOrdenAgente(id_orden, argExtra, options) {
     throw new Error('Permiso denegado');
   }
   const opts = _extraerOpcionesInfraAgente_(argExtra, options);
-  return _resolveAgenteService_(opts).confirmarOrden(id_orden);
+  const res = _resolveAgenteService_(opts).confirmarOrden(id_orden);
+  if (res && res.ok) {
+    return _adjuntarRespuestaEscritura_(res, opts, {
+      inicio: true,
+      cierre: true,
+      resumen_noche: true,
+      movimientos: true
+    });
+  }
+  return res;
 }
 
 /**
@@ -4475,6 +4485,23 @@ function apiRechazarOrdenAgente(id_orden, options = {}) {
   }
   const opts = _extraerOpcionesInfraAgente_(options);
   return _resolveAgenteService_(opts).rechazarOrden(id_orden);
+}
+
+/**
+ * Marca como descartado un hallazgo de la revisión del día en REVISIONES_IA (T-067).
+ * Categoría: ESCRITURA (rol mínimo ENCARGADO).
+ *
+ * @param {Object} hallazgo
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function apiDescartarHallazgoRevision(hallazgo, options = {}) {
+  exigirSesionApi_();
+  if (!rolAlcanza_(rolActual_(), 'ENCARGADO')) {
+    throw new Error('Permiso denegado');
+  }
+  const opts = _extraerOpcionesInfraAgente_(options);
+  return _resolveAgenteService_(opts).descartarHallazgo(hallazgo);
 }
 
 /**
@@ -4709,6 +4736,7 @@ if (typeof module !== 'undefined' && module.exports) {
     apiObtenerRevisionAgente,
     apiConfirmarOrdenAgente,
     apiRechazarOrdenAgente,
+    apiDescartarHallazgoRevision,
     adminRepararImportaciones,
     adminConfigurarClientesFechaEntrega,
     apiAnalizarDescuadres,

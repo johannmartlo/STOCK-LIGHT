@@ -179,3 +179,19 @@ El contador del menú se actualiza solo. Si un dato cambia (por ejemplo, entra u
 - Un albarán no se borra: se corrige en Hispatec y se aplica la versión nueva.
 - Los cambios, destríos y ajustes se pueden deshacer desde **Movimientos**, siempre con vista previa y motivo.
 - El parte se copia tal cual; no hace falta retocarlo.
+
+### Arreglar lo que no cuadra hablando con el asistente (T-067)
+
+Las entradas y salidas de Hispatec se suben sin depurar. Cuando algo no cuadra suele ser un ajuste de configuración (envase cruzado, receta o artículo que no se sigue). En lugar de editar hojas, puedes resolverlo hablando con el asistente (**la IA propone, el servidor simula las cifras y tú confirmas**):
+
+- **Revisión automática de desajustes (en Cierre → Revisión del día):** el servidor detecta candidatos con sus albaranes, cajas y fechas de prueba:
+  - **Envase cruzado:** deuda o venta sin stock en un envase cuando el mismo artículo tiene cajas en otro envase sin receta entre ambos → pulsa **Prepáralo** para que el asistente prepare una equivalencia 1:1.
+  - **Sin entradas en 30 días:** artículo seguido con ventas recientes pero sin entradas ni stock → pulsa **Prepáralo** para marcarlo como no seguido (`IGNORAR`).
+  - **Deuda compensable:** deudas abiertas que ya tienen stock o receta para saldarse → pulsa **Prepáralo** para preparar el saldado.
+  - Si un aviso es normal («no, eso está bien»), pulsa **No, está bien** (o pídeselo al asistente) y quedará descartado para ese artículo y envase.
+- **Ejemplo real (Volley):**
+  1. Entran 40 cajas de *Volley* en envase `60x40x11` y las ventas llegan facturadas en `40x30x11`, dejando 12 cajas de deuda.
+  2. La **Revisión del día** detecta `ENVASE_CRUZADO` mostrando los albaranes y cajas de deuda. Pulsas **Prepáralo** (o escribes: *«Pon equivalencia en Volley de 60x40x11 a 40x30x11 desde el 03/12»*).
+  3. El asistente simula en memoria y enseña una tarjeta con el resumen, la fila **Efecto: Salda 1 deuda · quedan 0** y la tabla **Antes / Después** con las cajas reales de cada envase.
+  4. Al pulsar **Confirmar**, el servidor crea la receta equivalente y concilia esas deudas exactamente como indicaba la simulación.
+- **Permisos:** crear equivalencias, recetas nuevas o dejar de seguir artículos (`NO_SEGUIR`) está reservado al administrador (**ADMIN**). Encargados (**ENCARGADO**) y administradores pueden preparar el saldado de deudas que ya tienen origen y descartar hallazgos de revisión. El perfil comercial (**CONSULTA**) nunca ve tarjetas ni botones de escritura.

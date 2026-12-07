@@ -49,10 +49,16 @@ const AGENTE_ETIQUETAS_PROGRESO_ = {
   cobertura_entrega: 'Revisando cobertura de entregas…',
   novedades_catalogo: 'Buscando novedades de catálogo…',
   entregar_revision: 'Preparando resumen de la revisión…',
+  candidatos_correccion: 'Buscando desajustes de configuración…',
   preparar_cambio: 'Preparando propuesta de cambio…',
   preparar_ajuste: 'Preparando propuesta de ajuste…',
   preparar_anular: 'Preparando propuesta de anulación…',
-  preparar_dia_carga: 'Preparando propuesta de día de carga…'
+  preparar_dia_carga: 'Preparando propuesta de día de carga…',
+  preparar_equivalencia: 'Simulando y preparando equivalencia…',
+  preparar_receta: 'Simulando y preparando receta…',
+  preparar_no_seguir: 'Preparando propuesta para dejar de seguir…',
+  preparar_saldar_deudas: 'Simulando conciliación de deudas…',
+  descartar_hallazgo: 'Guardando descarte del hallazgo…'
 };
 
 function _agenteExigirSesion_() {
@@ -461,10 +467,13 @@ class HerramientasAgente {
     this._ordenesAgente = new Cls({
       repository: this.repo,
       lockService: this.lockService,
+      propertiesService: this.propertiesService,
       reloj: this.reloj,
       movementService: this._movementService,
       operacionesService: this._operacionesService,
-      correccionService: this._correccionService
+      correccionService: this._correccionService,
+      recetasService: this._recetasService,
+      catalogoService: this._catalogoService
     });
     return this._ordenesAgente;
   }
@@ -496,11 +505,17 @@ class HerramientasAgente {
         case 'vecinos_albaran': return this.vecinosAlbaran(args.serie, args.numero);
         case 'cobertura_entrega': return this.coberturaEntrega(args.fecha);
         case 'novedades_catalogo': return this.novedadesCatalogo(args.fecha);
+        case 'candidatos_correccion': return this.candidatosCorreccion(args.fecha);
         case 'entregar_revision': return this.entregarRevision(args.hallazgos);
         case 'preparar_cambio': return this.prepararCambio(args);
         case 'preparar_ajuste': return this.prepararAjuste(args);
         case 'preparar_anular': return this.prepararAnular(args);
         case 'preparar_dia_carga': return this.prepararDiaCarga(args);
+        case 'preparar_equivalencia': return this.prepararEquivalencia(args);
+        case 'preparar_receta': return this.prepararReceta(args);
+        case 'preparar_no_seguir': return this.prepararNoSeguir(args);
+        case 'preparar_saldar_deudas': return this.prepararSaldarDeudas(args);
+        case 'descartar_hallazgo': return this.descartarHallazgo(args);
         default:
           return { error: `Herramienta desconocida: «${clave || '(vacía)'}».` };
       }
@@ -1898,6 +1913,489 @@ class HerramientasAgente {
     const ctx = this._contextoOrden_('ADMIN');
     if (!ctx.permitido) return { error: ctx.error };
     return this._ordenes_().prepararDiaCarga(args, ctx);
+  }
+
+  /**
+   * 21. preparar_equivalencia(args) — T-067 (solo ADMIN; solo escribe en ORDENES_IA)
+   */
+  prepararEquivalencia(args) {
+    const ctx = this._contextoOrden_('ADMIN');
+    if (!ctx.permitido) return { error: ctx.error };
+    return this._ordenes_().prepararEquivalencia(args, ctx);
+  }
+
+  /**
+   * 22. preparar_receta(args) — T-067 (solo ADMIN; solo escribe en ORDENES_IA)
+   */
+  prepararReceta(args) {
+    const ctx = this._contextoOrden_('ADMIN');
+    if (!ctx.permitido) return { error: ctx.error };
+    return this._ordenes_().prepararReceta(args, ctx);
+  }
+
+  /**
+   * 23. preparar_no_seguir(args) — T-067 (solo ADMIN; solo escribe en ORDENES_IA)
+   */
+  prepararNoSeguir(args) {
+    const ctx = this._contextoOrden_('ADMIN');
+    if (!ctx.permitido) return { error: ctx.error };
+    return this._ordenes_().prepararNoSeguir(args, ctx);
+  }
+
+  /**
+   * 24. preparar_saldar_deudas(args) — T-067 (ENCARGADO o ADMIN; solo escribe en ORDENES_IA)
+   */
+  prepararSaldarDeudas(args) {
+    const ctx = this._contextoOrden_('ENCARGADO');
+    if (!ctx.permitido) return { error: ctx.error };
+    return this._ordenes_().prepararSaldarDeudas(args, ctx);
+  }
+
+  _leerClavesDescartadasRevisiones_() {
+    const claves = new Set();
+    try {
+      const ss = this.repo.getSpreadsheet();
+      if (!ss || !ss.getSheetByName('REVISIONES_IA')) return claves;
+      const filas = this.repo.readTable('REVISIONES_IA') || [];
+      for (const fila of filas) {
+        if (!fila) continue;
+        const esMarcadorDescarte = String(fila.modelo || '').trim().toUpperCase() === 'DESCARTADO';
+        let items = [];
+        try {
+          const parsed = typeof fila.hallazgos === 'string' ? JSON.parse(fila.hallazgos || '[]') : fila.hallazgos;
+          if (Array.isArray(parsed)) items = parsed;
+        } catch (e) {
+          items = [];
+        }
+        for (const it of items) {
+          if (!it || typeof it !== 'object') continue;
+          if (!esMarcadorDescarte && it.descartado !== true) continue;
+          const tipo = String(it.tipo || '').trim().toUpperCase();
+          const art = _agenteHerrNorm_(it.articulo);
+          const env = _agenteHerrNorm_(it.envase);
+          const envDest = _agenteHerrNorm_(it.envase_destino);
+          if (it.clave_descarte) claves.add(String(it.clave_descarte).trim().toUpperCase());
+          if (tipo && art) {
+            claves.add(`${tipo}|${art}|${env}`);
+            if (envDest) claves.add(`${tipo}|${art}|${envDest}`);
+            if (!env && !envDest) claves.add(`${tipo}|${art}|`);
+          } else if (tipo) {
+            claves.add(`${tipo}||`);
+          }
+        }
+      }
+    } catch (e) {}
+    return claves;
+  }
+
+  _estaHallazgoDescartado_(clavesSet, tipo, art, env, extraClave) {
+    if (!clavesSet || clavesSet.size === 0) return false;
+    const t = String(tipo || '').trim().toUpperCase();
+    const a = _agenteHerrNorm_(art);
+    const e = _agenteHerrNorm_(env);
+    if (extraClave && clavesSet.has(String(extraClave).trim().toUpperCase())) return true;
+    if (clavesSet.has(`${t}|${a}|${e}`)) return true;
+    if (clavesSet.has(`${t}|${a}|`)) return true;
+    return false;
+  }
+
+  descartarHallazgo(args = {}) {
+    const ctx = this._contextoOrden_('ENCARGADO');
+    if (!ctx.permitido) return { error: ctx.error };
+    const p = args && typeof args === 'object' ? args : {};
+    const tipo = String(p.tipo || '').trim().toUpperCase();
+    const art = _agenteHerrNorm_(p.articulo);
+    const env = _agenteHerrNorm_(p.envase || p.envase_destino || '');
+    const motivo = String(p.motivo || 'Descartado por usuario').trim().slice(0, 240);
+    if (!tipo) return { error: 'Se requiere tipo de hallazgo para descartar.' };
+    if (!art && tipo !== 'DEUDA_COMPENSABLE') {
+      return { error: 'Se requiere artículo del hallazgo para descartar.' };
+    }
+    const clave = String(p.clave_descarte || `${tipo}|${art}|${env}`).trim().toUpperCase();
+    const ahoraDate = this.reloj
+      ? (typeof this.reloj === 'function' ? new Date(this.reloj()) : new Date(this.reloj))
+      : new Date();
+    const ahoraIso = !isNaN(ahoraDate.getTime()) ? ahoraDate.toISOString() : new Date().toISOString();
+    const fechaIso = _agenteFechaNorm_(p.fecha) || _agenteHoy_(this.reloj);
+
+    const registro = [{
+      tipo,
+      articulo: art,
+      envase: env,
+      clave_descarte: clave,
+      motivo,
+      descartado: true
+    }];
+
+    const escribir = () => {
+      const ss = this.repo.getSpreadsheet();
+      if (ss && !ss.getSheetByName('REVISIONES_IA')) {
+        const schema = (typeof SCHEMA_DEFINITIONS !== 'undefined' && SCHEMA_DEFINITIONS.REVISIONES_IA)
+          ? SCHEMA_DEFINITIONS.REVISIONES_IA
+          : (AGENTE_HERR_MODS_NODE_ && AGENTE_HERR_MODS_NODE_.repo && AGENTE_HERR_MODS_NODE_.repo.SCHEMA_DEFINITIONS
+            ? AGENTE_HERR_MODS_NODE_.repo.SCHEMA_DEFINITIONS.REVISIONES_IA
+            : ['fecha', 'fecha_hora', 'usuario', 'modelo', 'hallazgos', 'descartados', 'coste_usd', 'error']);
+        const sh = ss.insertSheet('REVISIONES_IA');
+        sh.getRange(1, 1, 1, schema.length).setValues([schema]);
+        if (typeof sh.setFrozenRows === 'function') sh.setFrozenRows(1);
+      }
+      this.repo.appendRecords('REVISIONES_IA', [{
+        fecha: fechaIso,
+        fecha_hora: ahoraIso,
+        usuario: ctx.usuario,
+        modelo: 'DESCARTADO',
+        hallazgos: JSON.stringify(registro),
+        descartados: 1,
+        coste_usd: 0,
+        error: ''
+      }]);
+    };
+
+    const lockSvc = this.lockService;
+    const lock = lockSvc && typeof lockSvc.getScriptLock === 'function'
+      ? lockSvc.getScriptLock()
+      : (lockSvc && typeof lockSvc.waitLock === 'function' ? lockSvc : null);
+    let adquirido = false;
+    if (lock && typeof lock.waitLock === 'function') {
+      lock.waitLock(30000);
+      adquirido = true;
+    }
+    try {
+      escribir();
+    } finally {
+      if (adquirido && typeof lock.releaseLock === 'function') {
+        try { lock.releaseLock(); } catch (e) {}
+      }
+    }
+
+    return {
+      ok: true,
+      descartado: true,
+      tipo,
+      articulo: art,
+      envase: env,
+      clave_descarte: clave
+    };
+  }
+
+  /**
+   * 14b. candidatos_correccion(fecha) — T-067 (solo lectura, detección determinista en servidor)
+   * Detecta: ENVASE_CRUZADO, SIN_ENTRADAS y DEUDA_COMPENSABLE.
+   */
+  candidatosCorreccion(fecha) {
+    _agenteExigirSesion_();
+    const parsed = _agenteParsearFechaOpcional_(fecha, this.reloj);
+    if (!parsed.ok) return { error: parsed.error };
+    const fechaObjetivo = parsed.fecha || _agenteHoy_(this.reloj);
+    const fechaHace30 = _agenteHerrSumarDias_(fechaObjetivo, -30);
+
+    const descartadas = this._leerClavesDescartadasRevisiones_();
+    const capas = _agenteLeerSeguro_(() => this.repo.getCapasFifo());
+    const stockRows = _agenteLeerSeguro_(() => this.repo.getStockActual());
+    const movs = _agenteLeerSeguro_(() => this.repo.getMovimientos());
+    const deudas = _agenteLeerSeguro_(() => this.repo.getConfeccionesPendientes());
+    const pends = _agenteLeerSeguro_(() => this.repo.getPendientes());
+    const docs = _agenteLeerSeguro_(() => this.repo.getDocumentos());
+
+    const recetasActivas = (() => {
+      try { return this._recetas_().listar({ soloActivas: true }) || []; }
+      catch (e) { return []; }
+    })();
+
+    // 1. Mapa de stock vivo por artículo -> envase -> info
+    const stockPorArt = new Map();
+    const stockTotalArt = new Map();
+    const agregarStock = (artRaw, envRaw, cajasRaw, fechaRaw) => {
+      const art = _agenteHerrNorm_(artRaw);
+      const env = _agenteHerrNorm_(envRaw);
+      const cj = Number(cajasRaw || 0);
+      if (!art || !env || cj <= 0) return;
+      if (!stockPorArt.has(art)) stockPorArt.set(art, new Map());
+      const mEnv = stockPorArt.get(art);
+      if (!mEnv.has(env)) mEnv.set(env, { cajas: 0, fechas: new Set() });
+      const info = mEnv.get(env);
+      info.cajas += cj;
+      const f = _agenteFechaNorm_(fechaRaw);
+      if (f) info.fechas.add(f);
+      stockTotalArt.set(art, (stockTotalArt.get(art) || 0) + cj);
+    };
+
+    const tieneCapas = capas.some(c => c && String(c.estado_capa || 'ACTIVA').toUpperCase() === 'ACTIVA' && Number(c.cajas_restantes || 0) > 0);
+    if (tieneCapas) {
+      for (const c of capas) {
+        if (!c || String(c.estado_capa || 'ACTIVA').toUpperCase() !== 'ACTIVA') continue;
+        agregarStock(c.codigo_articulo, c.codigo_envase, c.cajas_restantes, c.fecha_capa);
+      }
+    } else {
+      for (const s of stockRows) {
+        if (!s) continue;
+        agregarStock(s.codigo_articulo, s.codigo_envase, s.cajas_actuales, s.ultima_actualizacion);
+      }
+    }
+
+    const candidatos = [];
+
+    // Helper recetas entre (art, envA) y (art, envB)
+    const existeRecetaEntre = (art, envA, envB) => {
+      return recetasActivas.some(r => {
+        if (!r || !r.activa) return false;
+        const dA = _agenteHerrNorm_(r.destino_articulo);
+        const dE = _agenteHerrNorm_(r.destino_envase);
+        const origs = Array.isArray(r.origenes) ? r.origenes : [];
+        const enlaza = (a1, e1, a2, e2) => dA === a1 && dE === e1 && origs.some(o => (
+          o && _agenteHerrNorm_(o.articulo) === a2 && (!_agenteHerrNorm_(o.envase) || _agenteHerrNorm_(o.envase) === e2)
+        ));
+        return enlaza(art, envA, art, envB) || enlaza(art, envB, art, envA);
+      });
+    };
+
+    // 2. Regla A: ENVASE_CRUZADO
+    // Acumular deudas abiertas y ventas pendientes por falta de stock por (art, envase)
+    const faltantesPorClave = new Map();
+    const addFaltante = (artRaw, envRaw, cajasRaw, fechaRaw, docRefRaw) => {
+      const art = _agenteHerrNorm_(artRaw);
+      const env = _agenteHerrNorm_(envRaw);
+      const cj = Math.abs(Number(cajasRaw || 0));
+      if (!art || !env || cj <= 0) return;
+      const clave = `${art}|${env}`;
+      if (!faltantesPorClave.has(clave)) {
+        faltantesPorClave.set(clave, {
+          articulo: art,
+          envase: env,
+          cajas: 0,
+          fechas: new Set(),
+          albaranes: new Set()
+        });
+      }
+      const item = faltantesPorClave.get(clave);
+      item.cajas += cj;
+      const f = _agenteFechaNorm_(fechaRaw);
+      if (f) item.fechas.add(f);
+      const ref = String(docRefRaw || '').trim();
+      if (ref) item.albaranes.add(ref);
+    };
+
+    for (const d of deudas) {
+      if (!d || String(d.estado || '').trim().toUpperCase() !== 'DEUDA') continue;
+      addFaltante(d.destino_articulo, d.destino_envase, d.cajas, d.fecha, d.documento_ref);
+    }
+    for (const p of pends) {
+      if (!p || String(p.estado || 'PENDIENTE').trim().toUpperCase() !== 'PENDIENTE') continue;
+      const mot = String(p.motivo || p.tipo_pendiente || '').toUpperCase();
+      if (mot.includes('SEGUIMIENTO')) continue;
+      const ref = (p.serie && p.numero) ? `${String(p.serie).trim()}/${String(p.numero).trim()}` : '';
+      addFaltante(p.articulo, p.envase, p.cajas, p.fecha_negocio, ref);
+    }
+
+    for (const falt of faltantesPorClave.values()) {
+      const envsConStock = stockPorArt.get(falt.articulo);
+      if (!envsConStock) continue;
+      for (const [envStock, infoStock] of envsConStock.entries()) {
+        if (envStock === falt.envase || infoStock.cajas <= 0) continue;
+        if (existeRecetaEntre(falt.articulo, falt.envase, envStock)) continue;
+        const claveDesc = `ENVASE_CRUZADO|${falt.articulo}|${falt.envase}`;
+        if (this._estaHallazgoDescartado_(descartadas, 'ENVASE_CRUZADO', falt.articulo, falt.envase, claveDesc)) continue;
+
+        const fechasOrdenadas = Array.from(falt.fechas).sort();
+        const minFecha = fechasOrdenadas[0] || fechaObjetivo;
+        const albaranesLista = Array.from(falt.albaranes);
+        const artLeg = _agenteNombreLegible_(falt.articulo);
+        const envDeudaLeg = _agenteNombreLegible_(falt.envase);
+        const envStockLeg = _agenteNombreLegible_(envStock);
+        const ddmm = `${minFecha.slice(8, 10)}/${minFecha.slice(5, 7)}`;
+        const fuentes = albaranesLista.slice(0, 3).map(a => `doc:${a}`);
+
+        candidatos.push({
+          tipo: 'ENVASE_CRUZADO',
+          gravedad: 'ALTA',
+          articulo: falt.articulo,
+          envase: falt.envase,
+          envase_origen: envStock,
+          envase_destino: falt.envase,
+          desde: minFecha,
+          clave_descarte: claveDesc,
+          propone: 'preparar_equivalencia',
+          titulo: `Envase cruzado: ${artLeg} (${envDeudaLeg} vs ${envStockLeg})`.slice(0, 90),
+          detalle: `${falt.cajas} cj con deuda/sin stock en ${envDeudaLeg} desde ${ddmm} (${albaranesLista.join(', ') || 'sin ref.'}) y hay ${infoStock.cajas} cj en ${envStockLeg}. ¿Te preparo la equivalencia?`.slice(0, 400),
+          pruebas: {
+            albaranes: albaranesLista,
+            cajas: falt.cajas,
+            cajas_deuda: falt.cajas,
+            cajas_stock: infoStock.cajas,
+            fechas: fechasOrdenadas,
+            envase_origen: envStock,
+            envase_destino: falt.envase
+          },
+          fuentes,
+          orden_sugerida: `Pon equivalencia en ${artLeg} de ${envStockLeg} a ${envDeudaLeg} desde ${minFecha}`
+        });
+      }
+    }
+
+    // 3. Regla B: SIN_ENTRADAS (últimos 30 días, seguido, con ventas pero 0 entradas y 0 stock)
+    const entradasRecientesArt = new Map();
+    const ventasRecientesPorComb = new Map();
+
+    const registrarVenta30 = (artRaw, envRaw, cajasRaw, fechaRaw, docRefRaw) => {
+      const art = _agenteHerrNorm_(artRaw);
+      const env = _agenteHerrNorm_(envRaw);
+      const f = _agenteFechaNorm_(fechaRaw);
+      const cj = Math.abs(Number(cajasRaw || 0));
+      if (!art || !env || !f || cj <= 0) return;
+      if (f < fechaHace30 || f > fechaObjetivo) return;
+      const clave = `${art}|${env}`;
+      if (!ventasRecientesPorComb.has(clave)) {
+        ventasRecientesPorComb.set(clave, {
+          articulo: art,
+          envase: env,
+          cajas: 0,
+          fechas: new Set(),
+          albaranes: new Set()
+        });
+      }
+      const reg = ventasRecientesPorComb.get(clave);
+      reg.cajas += cj;
+      reg.fechas.add(f);
+      if (docRefRaw) reg.albaranes.add(String(docRefRaw).trim());
+    };
+
+    for (const m of movs) {
+      if (!m || String(m.estado || 'CONFIRMADO').toUpperCase() !== 'CONFIRMADO') continue;
+      const f = _agenteFechaNorm_(m.fecha_negocio || m.fecha_hora);
+      if (!f || f < fechaHace30 || f > fechaObjetivo) continue;
+      const art = _agenteHerrNorm_(m.codigo_articulo);
+      const tipoMov = String(m.tipo_movimiento || '').toUpperCase();
+      if (!art) continue;
+      if (tipoMov === 'ENTRADA' || tipoMov === 'STOCK_INICIAL' || (tipoMov === 'REPROCESO' && Number(m.signo || 0) > 0)) {
+        entradasRecientesArt.set(art, (entradasRecientesArt.get(art) || 0) + Math.abs(Number(m.cajas || 0)));
+      } else if (tipoMov === 'SALIDA') {
+        const ref = m.documento_ref || (() => {
+          const doc = docs.find(d => d && String(d.id_documento || '') === String(m.id_documento_ref || ''));
+          return doc ? `${doc.serie || ''}/${doc.numero || ''}` : (m.id_documento_ref || '');
+        })();
+        registrarVenta30(art, m.codigo_envase, m.cajas, f, ref);
+      }
+    }
+    for (const d of deudas) {
+      if (!d || String(d.estado || '').trim().toUpperCase() !== 'DEUDA') continue;
+      registrarVenta30(d.destino_articulo, d.destino_envase, d.cajas, d.fecha, d.documento_ref);
+    }
+    for (const p of pends) {
+      if (!p || String(p.estado || 'PENDIENTE').trim().toUpperCase() !== 'PENDIENTE') continue;
+      const mot = String(p.motivo || p.tipo_pendiente || '').toUpperCase();
+      if (mot.includes('SEGUIMIENTO')) continue;
+      const ref = (p.serie && p.numero) ? `${String(p.serie).trim()}/${String(p.numero).trim()}` : '';
+      registrarVenta30(p.articulo, p.envase, p.cajas, p.fecha_negocio, ref);
+    }
+
+    const catSvc = this._catalogo_();
+    for (const v of ventasRecientesPorComb.values()) {
+      if ((stockTotalArt.get(v.articulo) || 0) > 0) continue;
+      if ((entradasRecientesArt.get(v.articulo) || 0) > 0) continue;
+      let esSeguido = true;
+      if (catSvc && typeof catSvc.clasificar === 'function') {
+        try {
+          const cl = catSvc.clasificar(v.articulo, v.envase) || {};
+          esSeguido = cl.seguimiento !== false;
+        } catch (e) {}
+      }
+      if (!esSeguido) continue;
+      const claveDesc = `SIN_ENTRADAS|${v.articulo}|${v.envase}`;
+      if (this._estaHallazgoDescartado_(descartadas, 'SIN_ENTRADAS', v.articulo, v.envase, claveDesc)) continue;
+
+      const fechasOrd = Array.from(v.fechas).sort();
+      const albaranesLista = Array.from(v.albaranes);
+      const artLeg = _agenteNombreLegible_(v.articulo);
+      const envLeg = _agenteNombreLegible_(v.envase);
+      const ultFecha = fechasOrd[fechasOrd.length - 1] || fechaObjetivo;
+      const ddmm = `${ultFecha.slice(8, 10)}/${ultFecha.slice(5, 7)}`;
+
+      candidatos.push({
+        tipo: 'SIN_ENTRADAS',
+        gravedad: 'MEDIA',
+        articulo: v.articulo,
+        envase: v.envase,
+        clave_descarte: claveDesc,
+        propone: 'preparar_no_seguir',
+        titulo: `Sin entradas en 30 días: ${artLeg} · ${envLeg}`.slice(0, 90),
+        detalle: `Ventas de ${v.cajas} cj (${albaranesLista.join(', ') || ddmm}) sin ninguna entrada ni stock en los últimos 30 días. ¿Lo dejamos de seguir?`.slice(0, 400),
+        pruebas: {
+          albaranes: albaranesLista,
+          cajas: v.cajas,
+          fechas: fechasOrd
+        },
+        fuentes: albaranesLista.slice(0, 3).map(a => `doc:${a}`),
+        orden_sugerida: `Deja de seguir ${v.articulo} (${v.envase})`
+      });
+    }
+
+    // 4. Regla C: DEUDA_COMPENSABLE (conciliarDeudas simular:true saldaría deudas abiertas)
+    const abiertasAntes = deudas.filter(d => d && String(d.estado || '').trim().toUpperCase() === 'DEUDA');
+    if (abiertasAntes.length > 0) {
+      try {
+        const simRes = this._recetas_().conciliarDeudas({ simular: true });
+        if (simRes && (Number(simRes.deudas_saldadas || 0) > 0 || Number(simRes.deudas_parciales || 0) > 0)) {
+          const despuesIdsRestantes = new Map(
+            (Array.isArray(simRes.deudas_abiertas) ? simRes.deudas_abiertas : [])
+              .map(d => [String(d.id || ''), Number(d.cajas || 0)])
+          );
+          const compensables = [];
+          for (const d of abiertasAntes) {
+            const idD = String(d.id || '');
+            const cjAntes = Math.abs(Number(d.cajas || 0));
+            const cjDesp = despuesIdsRestantes.has(idD) ? despuesIdsRestantes.get(idD) : 0;
+            if (cjDesp < cjAntes) {
+              const artD = _agenteHerrNorm_(d.destino_articulo);
+              const envD = _agenteHerrNorm_(d.destino_envase);
+              if (!this._estaHallazgoDescartado_(descartadas, 'DEUDA_COMPENSABLE', artD, envD, `DEUDA_COMPENSABLE|${artD}|${envD}`)) {
+                compensables.push({
+                  id: idD,
+                  articulo: artD,
+                  envase: envD,
+                  cajas: cjAntes - cjDesp,
+                  fecha: _agenteFechaNorm_(d.fecha),
+                  documento_ref: String(d.documento_ref || '').trim()
+                });
+              }
+            }
+          }
+          if (compensables.length > 0) {
+            const prin = compensables[0];
+            const totalCjComp = compensables.reduce((s, c) => s + c.cajas, 0);
+            const albs = Array.from(new Set(compensables.map(c => c.documento_ref).filter(Boolean)));
+            const fchs = Array.from(new Set(compensables.map(c => c.fecha).filter(Boolean))).sort();
+            const claveDesc = `DEUDA_COMPENSABLE|${prin.articulo}|${prin.envase}`;
+            if (!this._estaHallazgoDescartado_(descartadas, 'DEUDA_COMPENSABLE', prin.articulo, prin.envase, claveDesc)) {
+              candidatos.push({
+                tipo: 'DEUDA_COMPENSABLE',
+                gravedad: 'MEDIA',
+                articulo: prin.articulo,
+                envase: prin.envase,
+                desde: fchs[0] || '',
+                clave_descarte: claveDesc,
+                propone: 'preparar_saldar_deudas',
+                titulo: `${compensables.length} ${compensables.length === 1 ? 'deuda ya tiene' : 'deudas ya tienen'} stock/receta para saldarse`.slice(0, 90),
+                detalle: `Se pueden saldar ${totalCjComp} cj (${albs.join(', ') || fchs.join(', ')}) con el stock y recetas actuales. ¿Te preparo el saldado?`.slice(0, 400),
+                pruebas: {
+                  albaranes: albs,
+                  cajas: totalCjComp,
+                  fechas: fchs,
+                  deudas_saldadas: Number(simRes.deudas_saldadas || 0)
+                },
+                fuentes: albs.slice(0, 3).map(a => `doc:${a}`),
+                orden_sugerida: 'Salda las deudas abiertas que ya tienen origen'
+              });
+            }
+          }
+        }
+      } catch (e) {}
+    }
+
+    return {
+      fecha: fechaObjetivo,
+      total: candidatos.length,
+      candidatos
+    };
   }
 
   /**

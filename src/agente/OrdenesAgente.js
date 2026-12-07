@@ -1,13 +1,17 @@
 /**
- * STOCK-LIGHT — OrdenesAgente.js (T-056b)
+ * STOCK-LIGHT — OrdenesAgente.js (T-056b, ampliado T-067)
  *
  * Preparación, validación por huella y confirmación humana de órdenes del asistente:
- * - prepararCambio      (CAMBIO / reproceso, rol ENCARGADO)
- * - prepararAjuste      (AJUSTE de partida, rol ENCARGADO)
- * - prepararAnular      (ANULAR_AJUSTE o ANULAR_REPROCESO, rol ENCARGADO)
- * - prepararDiaCarga    (DIA_CARGA, solo ADMIN)
- * - confirmarOrden      (solo recibe id_orden; ejecuta exactamente lo guardado)
- * - rechazarOrden       (marca RECHAZADA solo para quien la pidió)
+ * - prepararCambio        (CAMBIO / reproceso, rol ENCARGADO)
+ * - prepararAjuste        (AJUSTE de partida, rol ENCARGADO)
+ * - prepararAnular        (ANULAR_AJUSTE o ANULAR_REPROCESO, rol ENCARGADO)
+ * - prepararDiaCarga      (DIA_CARGA, solo ADMIN)
+ * - prepararEquivalencia  (EQUIVALENCIA, solo ADMIN)
+ * - prepararReceta        (RECETA, solo ADMIN)
+ * - prepararNoSeguir      (NO_SEGUIR, solo ADMIN)
+ * - prepararSaldarDeudas  (SALDAR_DEUDAS, rol ENCARGADO)
+ * - confirmarOrden        (solo recibe id_orden; ejecuta exactamente lo guardado)
+ * - rechazarOrden         (marca RECHAZADA solo para quien la pidió)
  *
  * Reglas innegociables:
  * - Ninguna preparar_* escribe stock; solo añade una fila PREPARADA en ORDENES_IA.
@@ -25,7 +29,11 @@ const AGENTE_ORD_MODS_NODE_ = (typeof module !== 'undefined' && module.exports) 
   reproceso: require('../Reproceso'),
   movement: require('../MovementService'),
   operaciones: require('../OperacionesService'),
-  correccion: require('../CorreccionService')
+  correccion: require('../CorreccionService'),
+  recetas: require('../Recetas'),
+  seguimiento: require('../SeguimientoService'),
+  catalogo: require('../CatalogoService'),
+  config: require('../Config')
 } : null;
 
 const AGENTE_ORDEN_CADUCIDAD_MS_ = 15 * 60 * 1000;
@@ -137,8 +145,62 @@ function _ordFechaIso_(valor) {
 
 function _ordRolMinimoTipo_(tipo) {
   const t = String(tipo || '').trim().toUpperCase();
-  if (t === 'DIA_CARGA') return 'ADMIN';
+  if (t === 'DIA_CARGA' || t === 'EQUIVALENCIA' || t === 'RECETA' || t === 'NO_SEGUIR') {
+    return 'ADMIN';
+  }
   return 'ENCARGADO';
+}
+
+function _ordClonarFilaTabla_(fila) {
+  return fila && typeof fila === 'object' ? Object.assign({}, fila) : fila;
+}
+
+function _ordRecetasMod_() {
+  if (AGENTE_ORD_MODS_NODE_ && AGENTE_ORD_MODS_NODE_.recetas) return AGENTE_ORD_MODS_NODE_.recetas;
+  return null;
+}
+
+function _ordValidarReceta_(receta, existentes, fechaDefecto) {
+  const mod = _ordRecetasMod_();
+  const fn = typeof validarRecetaPura_ === 'function'
+    ? validarRecetaPura_
+    : (mod && mod.validarRecetaPura_);
+  if (typeof fn === 'function') return fn(receta, existentes, fechaDefecto);
+  throw new Error('validarRecetaPura_ no está disponible.');
+}
+
+function _ordHidratarReceta_(fila) {
+  const mod = _ordRecetasMod_();
+  const fn = typeof _hidratarReceta_ === 'function'
+    ? _hidratarReceta_
+    : (mod && mod._hidratarReceta_);
+  if (typeof fn === 'function') return fn(fila);
+  const origRaw = fila && fila.origenes;
+  let origenes = [];
+  if (Array.isArray(origRaw)) origenes = origRaw.map(o => Object.assign({}, o));
+  else if (typeof origRaw === 'string' && origRaw.trim()) {
+    try { const p = JSON.parse(origRaw); if (Array.isArray(p)) origenes = p; } catch (e) {}
+  }
+  return {
+    id_receta: String((fila && fila.id_receta) || '').trim(),
+    destino_articulo: _ordNormNombre_(fila && fila.destino_articulo),
+    destino_envase: _ordNormNombre_(fila && fila.destino_envase),
+    modo: String((fila && fila.modo) || '').trim().toUpperCase(),
+    origenes,
+    rendimiento: Number((fila && fila.rendimiento) || 1) || 1,
+    activa: fila && fila.activa !== false && String(fila.activa).toUpperCase() !== 'FALSE' && String(fila.activa).toUpperCase() !== 'NO',
+    desde: _ordFechaIso_(fila && fila.desde) || String((fila && fila.desde) || '').slice(0, 10),
+    notas: String((fila && fila.notas) || '').trim()
+  };
+}
+
+function _ordListarDeudasPuro_(params) {
+  const mod = _ordRecetasMod_();
+  const fn = typeof listarDeudasPuro_ === 'function'
+    ? listarDeudasPuro_
+    : (mod && mod.listarDeudasPuro_);
+  if (typeof fn === 'function') return fn(params);
+  return [];
 }
 
 function _ordPlanificarReproceso_(params, capas) {
@@ -180,10 +242,14 @@ class OrdenesAgente {
       throw new Error('SheetsRepository no está disponible en OrdenesAgente.');
     }
     this.lockService = _ordResolverLock_(opts.lockService);
+    this.propertiesService = opts.propertiesService || null;
     this.reloj = _ordRelojValido_(opts.reloj !== undefined ? opts.reloj : opts.clock);
     this._movementService = opts.movementService || null;
     this._operacionesService = opts.operacionesService || null;
     this._correccionService = opts.correccionService || null;
+    this._recetasService = opts.recetasService || null;
+    this._seguimientoService = opts.seguimientoService || null;
+    this._catalogoService = opts.catalogoService || null;
   }
 
   _movement_() {
@@ -214,6 +280,47 @@ class OrdenesAgente {
     if (!Cls) throw new Error('CorreccionService no está disponible.');
     this._correccionService = new Cls({ repository: this.repo, movementService: this._movement_(), lockService: this.lockService });
     return this._correccionService;
+  }
+
+  _catalogo_() {
+    if (this._catalogoService) return this._catalogoService;
+    const Cls = typeof CatalogoService !== 'undefined'
+      ? CatalogoService
+      : (AGENTE_ORD_MODS_NODE_ && AGENTE_ORD_MODS_NODE_.catalogo ? AGENTE_ORD_MODS_NODE_.catalogo.CatalogoService : null);
+    if (!Cls) return null;
+    this._catalogoService = new Cls({ repository: this.repo });
+    return this._catalogoService;
+  }
+
+  _recetas_() {
+    if (this._recetasService) return this._recetasService;
+    const Cls = typeof RecetasService !== 'undefined'
+      ? RecetasService
+      : (AGENTE_ORD_MODS_NODE_ && AGENTE_ORD_MODS_NODE_.recetas ? AGENTE_ORD_MODS_NODE_.recetas.RecetasService : null);
+    if (!Cls) throw new Error('RecetasService no está disponible.');
+    this._recetasService = new Cls({
+      repository: this.repo,
+      catalogoService: this._catalogo_(),
+      movementService: this._movement_(),
+      lockService: this.lockService,
+      reloj: this.reloj
+    });
+    return this._recetasService;
+  }
+
+  _seguimiento_() {
+    if (this._seguimientoService) return this._seguimientoService;
+    const Cls = typeof SeguimientoService !== 'undefined'
+      ? SeguimientoService
+      : (AGENTE_ORD_MODS_NODE_ && AGENTE_ORD_MODS_NODE_.seguimiento ? AGENTE_ORD_MODS_NODE_.seguimiento.SeguimientoService : null);
+    if (!Cls) throw new Error('SeguimientoService no está disponible.');
+    this._seguimientoService = new Cls({
+      repository: this.repo,
+      movementService: this._movement_(),
+      catalogoService: this._catalogo_(),
+      lockService: this.lockService
+    });
+    return this._seguimientoService;
   }
 
   _conBloqueo_(fn) {
@@ -388,6 +495,113 @@ class OrdenesAgente {
         dia_carga: doc ? String(doc.dia_carga || '').trim() : 'FALTA',
         estado: doc ? String(doc.estado_proceso || '').trim() : 'FALTA'
       }));
+    }
+
+    if (t === 'EQUIVALENCIA' || t === 'RECETA' || t === 'SALDAR_DEUDAS') {
+      const desde = String(p.desde || '').trim();
+      const clavesSet = new Set(Array.isArray(p.articulos_huella) ? p.articulos_huella.map(String) : []);
+      if (p.receta && p.receta.destino_articulo && p.receta.destino_envase) {
+        clavesSet.add(`${_ordNormNombre_(p.receta.destino_articulo)}|${_ordNormNombre_(p.receta.destino_envase)}`);
+      }
+      if (p.receta && Array.isArray(p.receta.origenes)) {
+        for (const o of p.receta.origenes) {
+          if (o && o.articulo && o.articulo !== '*NO_CONTROLADO*') {
+            clavesSet.add(`${_ordNormNombre_(o.articulo)}|${_ordNormNombre_(o.envase)}`);
+          }
+        }
+      }
+      const recetasFilas = typeof this.repo.getRecetas === 'function' ? (this.repo.getRecetas() || []) : [];
+      const recetasDest = recetasFilas
+        .map(r => _ordHidratarReceta_(r))
+        .filter(r => {
+          if (!r) return false;
+          if (p.sustituye && r.id_receta === String(p.sustituye)) return true;
+          const kDest = `${r.destino_articulo}|${r.destino_envase}`;
+          if (clavesSet.size === 0 || clavesSet.has(kDest)) return r.activa;
+          return false;
+        })
+        .map(r => ({
+          id: r.id_receta,
+          dest: `${r.destino_articulo}|${r.destino_envase}`,
+          modo: r.modo,
+          rend: r.rendimiento,
+          desde: r.desde,
+          act: r.activa,
+          origs: r.origenes
+        }))
+        .sort((a, b) => String(a.id).localeCompare(String(b.id)));
+
+      const pendFilas = typeof this.repo.getConfeccionesPendientes === 'function'
+        ? (this.repo.getConfeccionesPendientes() || [])
+        : [];
+      const deudasEstado = pendFilas
+        .filter(d => {
+          if (!d) return false;
+          const est = String(d.estado || '').trim().toUpperCase();
+          if (est !== 'DEUDA' && est !== 'PENDIENTE') return false;
+          if (t === 'SALDAR_DEUDAS') {
+            const fd = _ordFechaIso_(d.fecha) || String(d.fecha || '').slice(0, 10);
+            return !desde || !fd || fd >= desde;
+          }
+          const kDest = `${_ordNormNombre_(d.destino_articulo)}|${_ordNormNombre_(d.destino_envase)}`;
+          if (clavesSet.has(kDest)) return true;
+          const fd = _ordFechaIso_(d.fecha) || String(d.fecha || '').slice(0, 10);
+          return !desde || !fd || fd >= desde;
+        })
+        .map(d => ({
+          id: String(d.id || ''),
+          f: String(d.fecha || '').slice(0, 10),
+          dest: `${_ordNormNombre_(d.destino_articulo)}|${_ordNormNombre_(d.destino_envase)}`,
+          c: Number(d.cajas || 0),
+          est: String(d.estado || '').toUpperCase()
+        }))
+        .sort((a, b) => String(a.id).localeCompare(String(b.id)));
+
+      const stockMapa = this._stockActualMapa_();
+      const stockHuella = {};
+      const clavesStock = (t === 'SALDAR_DEUDAS' && clavesSet.size === 0)
+        ? Array.from(stockMapa.keys()).sort()
+        : Array.from(clavesSet).sort();
+      for (const k of clavesStock) {
+        if (k.endsWith('|') && t !== 'SALDAR_DEUDAS') {
+          const pref = k;
+          for (const [sk, sv] of stockMapa.entries()) {
+            if (sk.startsWith(pref)) stockHuella[sk] = Number(sv || 0);
+          }
+        } else {
+          stockHuella[k] = Number(stockMapa.get(k) || 0);
+        }
+      }
+
+      return _ordSha256_(JSON.stringify({
+        t,
+        desde,
+        sustituye: String(p.sustituye || ''),
+        recetasDest,
+        deudasEstado,
+        stockHuella
+      }));
+    }
+
+    if (t === 'NO_SEGUIR') {
+      const artNorm = _ordNormNombre_(p.articulo);
+      const envs = Array.isArray(p.envases) ? p.envases.map(_ordNormNombre_).filter(Boolean).sort() : [];
+      const catFilas = typeof this.repo.getCatalogo === 'function' ? (this.repo.getCatalogo() || []) : [];
+      const excSeg = catFilas
+        .filter(c => c && _ordNormNombre_(c.articulo) === artNorm && _ordNormNombre_(c.atributo) === 'SEGUIMIENTO')
+        .filter(c => envs.length === 0 || envs.includes(_ordNormNombre_(c.envase)))
+        .map(c => ({ env: _ordNormNombre_(c.envase), val: _ordNormNombre_(c.valor) }))
+        .sort((a, b) => a.env.localeCompare(b.env));
+      const pendFilas = typeof this.repo.getPendientes === 'function' ? (this.repo.getPendientes() || []) : [];
+      const pendsArt = pendFilas
+        .filter(x => x && _ordNormNombre_(x.articulo) === artNorm && String(x.estado || 'PENDIENTE').toUpperCase() === 'PENDIENTE')
+        .filter(x => envs.length === 0 || envs.includes(_ordNormNombre_(x.envase)))
+        .map(x => `${String(x.id || '')}:${_ordNormNombre_(x.envase)}:${Number(x.cajas || 0)}`)
+        .sort();
+      const stockMapa = this._stockActualMapa_();
+      const stockArt = {};
+      for (const e of envs) stockArt[e] = Number(stockMapa.get(`${artNorm}|${e}`) || 0);
+      return _ordSha256_(JSON.stringify({ t, artNorm, envs, excSeg, pendsArt, stockArt }));
     }
 
     return _ordSha256_(JSON.stringify({ t, p }));
@@ -804,6 +1018,801 @@ class OrdenesAgente {
   }
 
   // -------------------------------------------------------------------------
+  // Helpers de catálogo, validación y simulación in-memory (T-067)
+  // -------------------------------------------------------------------------
+  _recolectarCatalogoConocido_() {
+    const leer = (fnName) => {
+      try {
+        return typeof this.repo[fnName] === 'function' ? (this.repo[fnName]() || []) : [];
+      } catch (e) {
+        return [];
+      }
+    };
+    const articulos = new Set();
+    const envases = new Set();
+    const envasesPorArt = new Map();
+
+    const addArt = (raw) => {
+      const n = _ordNormNombre_(raw);
+      if (n && n !== '*NO_CONTROLADO*') articulos.add(n);
+      return n;
+    };
+    const addEnv = (raw) => {
+      const n = _ordNormNombre_(raw);
+      if (n) envases.add(n);
+      return n;
+    };
+    const addPar = (artRaw, envRaw) => {
+      const a = addArt(artRaw);
+      const e = addEnv(envRaw);
+      if (a && e) {
+        if (!envasesPorArt.has(a)) envasesPorArt.set(a, new Set());
+        envasesPorArt.get(a).add(e);
+      }
+    };
+
+    for (const r of leer('getMaestroArticulos')) {
+      if (r && r.activo !== false && String(r.activo || '').toUpperCase() !== 'FALSE') {
+        addArt(r.codigo_articulo !== undefined ? r.codigo_articulo : (r.articulo || r.nombre));
+      }
+    }
+    for (const r of leer('getMaestroEnvases')) {
+      if (r && r.activo !== false && String(r.activo || '').toUpperCase() !== 'FALSE') {
+        addEnv(r.codigo_envase !== undefined ? r.codigo_envase : (r.envase || r.nombre));
+      }
+    }
+    for (const r of leer('getMaestro')) {
+      if (!r || r.activo === false || String(r.activo || '').toUpperCase() === 'FALSE') continue;
+      addPar(r.codigo_articulo, r.codigo_envase);
+    }
+    for (const r of leer('getCatalogo')) {
+      if (r) addPar(r.articulo, r.envase);
+    }
+    for (const r of leer('getCapasFifo')) {
+      if (r) addPar(r.codigo_articulo, r.codigo_envase);
+    }
+    for (const r of leer('getStockActual')) {
+      if (r) addPar(r.codigo_articulo, r.codigo_envase);
+    }
+    for (const r of leer('getMovimientos')) {
+      if (r) addPar(r.codigo_articulo, r.codigo_envase);
+    }
+    for (const r of leer('getConfeccionesPendientes')) {
+      if (r) addPar(r.destino_articulo, r.destino_envase);
+    }
+    for (const r of leer('getPendientes')) {
+      if (r) addPar(r.articulo, r.envase);
+    }
+    for (const r of leer('getRecetas')) {
+      const hid = _ordHidratarReceta_(r);
+      addPar(hid.destino_articulo, hid.destino_envase);
+      for (const o of (hid.origenes || [])) {
+        if (o && o.articulo !== '*NO_CONTROLADO*') addPar(o.articulo, o.envase);
+      }
+    }
+
+    return {
+      articulos: Array.from(articulos).sort(),
+      envases: Array.from(envases).sort(),
+      envasesPorArt
+    };
+  }
+
+  _resolverNombreCatalogo_(consultaRaw, candidatos, etiquetaTipo) {
+    const raw = String(consultaRaw === null || consultaRaw === undefined ? '' : consultaRaw).trim();
+    if (!raw) {
+      return { vacio: true };
+    }
+    const norm = _ordNormNombre_(raw);
+    const sinAc = _ordSinAcentos_(raw);
+
+    const exact = candidatos.filter(c => c === norm || _ordSinAcentos_(c) === sinAc);
+    if (exact.length === 1) {
+      return { ok: true, valor: exact[0] };
+    }
+
+    const palabras = sinAc.split(/\s+/).filter(Boolean);
+    const matches = candidatos.filter(c => {
+      const hay = `${_ordSinAcentos_(c)} ${_ordSinAcentos_(_ordLegible_(c))}`;
+      if (hay.includes(sinAc)) return true;
+      return palabras.length > 0 && palabras.every(w => hay.includes(w));
+    });
+
+    if (matches.length === 1) {
+      return { ok: true, valor: matches[0] };
+    }
+    if (matches.length > 1) {
+      return {
+        ambigua: true,
+        necesita: `El texto «${raw}» coincide con varios ${etiquetaTipo}s. Indica exactamente cuál quieres usar.`,
+        opciones: matches.slice(0, 10).map(m => ({
+          valor: m,
+          nombre_legible: _ordLegible_(m)
+        }))
+      };
+    }
+    return {
+      no_encontrado: true,
+      error: `No existe en el catálogo ningún ${etiquetaTipo} que coincida con «${raw}».`
+    };
+  }
+
+  _obtenerFechaCorteSeguro_() {
+    try {
+      const fn = typeof getFechaCorteImportacionConfig === 'function'
+        ? getFechaCorteImportacionConfig
+        : (AGENTE_ORD_MODS_NODE_ && AGENTE_ORD_MODS_NODE_.config ? AGENTE_ORD_MODS_NODE_.config.getFechaCorteImportacionConfig : null);
+      if (typeof fn === 'function') {
+        return fn({ propertiesService: this.propertiesService, repository: this.repo }) || '';
+      }
+    } catch (e) {}
+    return '';
+  }
+
+  _validarDesdeReceta_(desdeRaw, obligatoria = true) {
+    const raw = String(desdeRaw === null || desdeRaw === undefined ? '' : desdeRaw).trim();
+    const hoy = _ordHoy_(this.reloj);
+    if (!raw) {
+      if (!obligatoria) return { ok: true, desde: '' };
+      return {
+        ambigua: true,
+        necesita: 'Indica desde qué fecha (YYYY-MM-DD o dd/mm/yyyy) quieres aplicar la regla.',
+        opciones: [{ desde: hoy, etiqueta: `Desde hoy (${_ordDdMm_(hoy)})` }]
+      };
+    }
+    const iso = _ordFechaIso_(raw);
+    if (!iso) {
+      return { error: `Fecha 'desde' no válida: «${raw}». Usa formato YYYY-MM-DD o dd/mm/yyyy.` };
+    }
+    if (iso > hoy) {
+      return { error: `La fecha desde (${iso}) no puede ser futura.` };
+    }
+    const corte = this._obtenerFechaCorteSeguro_();
+    if (corte && iso < corte) {
+      return { error: `La fecha desde (${iso}) no puede ser anterior a la fecha de corte (${corte}).` };
+    }
+    return { ok: true, desde: iso };
+  }
+
+  _detectarCicloRecetas_(recetaNueva, recetasExistentes, sustituyeId) {
+    const grafo = new Map();
+    const agregarArista = (destKey, origKey) => {
+      if (!destKey || !origKey || destKey === origKey) return;
+      if (!grafo.has(destKey)) grafo.set(destKey, new Set());
+      grafo.get(destKey).add(origKey);
+    };
+
+    for (const r of (Array.isArray(recetasExistentes) ? recetasExistentes : [])) {
+      const hid = _ordHidratarReceta_(r);
+      if (!hid.activa) continue;
+      if (sustituyeId && hid.id_receta === sustituyeId) continue;
+      const dKey = `${hid.destino_articulo}|${hid.destino_envase}`;
+      for (const o of (hid.origenes || [])) {
+        if (!o || !o.articulo || o.articulo === '*NO_CONTROLADO*') continue;
+        const oEnv = o.envase || hid.destino_envase;
+        agregarArista(dKey, `${_ordNormNombre_(o.articulo)}|${_ordNormNombre_(oEnv)}`);
+      }
+    }
+
+    const dNueva = `${_ordNormNombre_(recetaNueva.destino_articulo)}|${_ordNormNombre_(recetaNueva.destino_envase)}`;
+    for (const o of (recetaNueva.origenes || [])) {
+      if (!o || !o.articulo || o.articulo === '*NO_CONTROLADO*') continue;
+      const oEnv = o.envase || recetaNueva.destino_envase;
+      agregarArista(dNueva, `${_ordNormNombre_(o.articulo)}|${_ordNormNombre_(oEnv)}`);
+    }
+
+    // Buscar si partiendo de dNueva se vuelve a dNueva siguiendo orígenes
+    const visitado = new Set();
+    const pila = [dNueva];
+    while (pila.length > 0) {
+      const actual = pila.pop();
+      const vecinos = grafo.get(actual);
+      if (!vecinos) continue;
+      for (const sig of vecinos) {
+        if (sig === dNueva) return true;
+        if (!visitado.has(sig)) {
+          visitado.add(sig);
+          pila.push(sig);
+        }
+      }
+    }
+    return false;
+  }
+
+  _crearRepoEnMemoriaSimulacion_() {
+    const leer = (fnName) => {
+      try {
+        return typeof this.repo[fnName] === 'function'
+          ? (this.repo[fnName]() || []).map(_ordClonarFilaTabla_)
+          : [];
+      } catch (e) {
+        return [];
+      }
+    };
+    const tablas = {
+      RECETAS: leer('getRecetas'),
+      CONFECCIONES_PENDIENTES: leer('getConfeccionesPendientes'),
+      CAPAS_FIFO: leer('getCapasFifo'),
+      STOCK_ACTUAL: leer('getStockActual'),
+      MOVIMIENTOS: leer('getMovimientos'),
+      CONSUMOS_FIFO: leer('getConsumosFifo'),
+      CATALOGO: leer('getCatalogo'),
+      MAESTRO: leer('getMaestro'),
+      AGRUPACIONES: leer('getAgrupaciones'),
+      ATRIBUTOS: leer('getAtributos'),
+      PENDIENTES: leer('getPendientes')
+    };
+    const ssReal = typeof this.repo.getSpreadsheet === 'function' ? this.repo.getSpreadsheet() : null;
+    const sheetStub = {
+      getSheetByName: (name) => (ssReal && typeof ssReal.getSheetByName === 'function' ? ssReal.getSheetByName(name) : (tablas[name] ? true : null))
+    };
+
+    const cloneList = (key) => (tablas[key] || []).map(_ordClonarFilaTabla_);
+    return {
+      getSpreadsheet: () => sheetStub,
+      readTable: (name) => cloneList(name),
+      replaceTable: (name, recs) => { tablas[name] = (Array.isArray(recs) ? recs : []).map(_ordClonarFilaTabla_); },
+      appendRecords: (name, recs) => {
+        if (!tablas[name]) tablas[name] = [];
+        for (const r of (Array.isArray(recs) ? recs : [])) tablas[name].push(_ordClonarFilaTabla_(r));
+      },
+      preloadTables: () => {},
+      getRecetas: () => cloneList('RECETAS'),
+      saveRecetas: (recs) => { tablas.RECETAS = (Array.isArray(recs) ? recs : []).map(_ordClonarFilaTabla_); },
+      appendRecetas: (recs) => { for (const r of (Array.isArray(recs) ? recs : [])) tablas.RECETAS.push(_ordClonarFilaTabla_(r)); },
+      getConfeccionesPendientes: () => cloneList('CONFECCIONES_PENDIENTES'),
+      saveConfeccionesPendientes: (recs) => { tablas.CONFECCIONES_PENDIENTES = (Array.isArray(recs) ? recs : []).map(_ordClonarFilaTabla_); },
+      getCapasFifo: () => cloneList('CAPAS_FIFO'),
+      replaceCapasFifo: (recs) => { tablas.CAPAS_FIFO = (Array.isArray(recs) ? recs : []).map(_ordClonarFilaTabla_); },
+      getStockActual: () => cloneList('STOCK_ACTUAL'),
+      replaceStockActual: (recs) => { tablas.STOCK_ACTUAL = (Array.isArray(recs) ? recs : []).map(_ordClonarFilaTabla_); },
+      getMovimientos: () => cloneList('MOVIMIENTOS'),
+      appendMovimientos: (recs) => { for (const r of (Array.isArray(recs) ? recs : [])) tablas.MOVIMIENTOS.push(_ordClonarFilaTabla_(r)); },
+      getConsumosFifo: () => cloneList('CONSUMOS_FIFO'),
+      replaceConsumosFifo: (recs) => { tablas.CONSUMOS_FIFO = (Array.isArray(recs) ? recs : []).map(_ordClonarFilaTabla_); },
+      getCatalogo: () => cloneList('CATALOGO'),
+      saveCatalogo: (recs) => { tablas.CATALOGO = (Array.isArray(recs) ? recs : []).map(_ordClonarFilaTabla_); },
+      getMaestro: () => cloneList('MAESTRO'),
+      getAgrupaciones: () => cloneList('AGRUPACIONES'),
+      getAtributos: () => cloneList('ATRIBUTOS'),
+      getPendientes: () => cloneList('PENDIENTES'),
+      appendLogOperacion: () => {}
+    };
+  }
+
+  _simularEfectoConciliacion_({ recetaNueva = null, sustituyeId = '', desde = '', clavesBase = [] }, ctx) {
+    const RecetasClass = typeof RecetasService !== 'undefined'
+      ? RecetasService
+      : (_ordRecetasMod_() && _ordRecetasMod_().RecetasService);
+    if (!RecetasClass) {
+      throw new Error('RecetasService no está disponible para simular.');
+    }
+    const memRepo = this._crearRepoEnMemoriaSimulacion_();
+    const lockNoOp = { getScriptLock: () => ({ waitLock() {}, tryLock: () => true, releaseLock() {} }) };
+    const CatClass = typeof CatalogoService !== 'undefined'
+      ? CatalogoService
+      : (AGENTE_ORD_MODS_NODE_ && AGENTE_ORD_MODS_NODE_.catalogo ? AGENTE_ORD_MODS_NODE_.catalogo.CatalogoService : null);
+    const simCat = CatClass ? new CatClass({ repository: memRepo }) : null;
+    const MovClass = typeof MovementService !== 'undefined'
+      ? MovementService
+      : (AGENTE_ORD_MODS_NODE_ && AGENTE_ORD_MODS_NODE_.movement ? AGENTE_ORD_MODS_NODE_.movement.MovementService : null);
+    const simMov = MovClass ? new MovClass({ repository: memRepo, lockService: lockNoOp }) : null;
+
+    const stockAntesMap = new Map();
+    if (simMov) {
+      const { estado } = simMov._cargarEstado();
+      const stockObj = (estado && estado.stock) || {};
+      for (const [k, v] of Object.entries(stockObj)) {
+        stockAntesMap.set(k, Number(v || 0));
+      }
+    } else {
+      for (const [k, v] of this._stockActualMapa_().entries()) stockAntesMap.set(k, v);
+    }
+
+    const simRec = new RecetasClass({
+      repository: memRepo,
+      catalogoService: simCat,
+      movementService: simMov,
+      lockService: lockNoOp,
+      reloj: this.reloj
+    });
+
+    if (sustituyeId) {
+      simRec.desactivar(sustituyeId, ctx.usuario);
+    }
+    if (recetaNueva) {
+      simRec.guardar(recetaNueva, ctx.usuario);
+    }
+
+    const resSim = simRec.conciliarDeudas({ desde, simular: true }, ctx.usuario);
+
+    const deltas = new Map();
+    const keysSet = new Set();
+    for (const kb of (Array.isArray(clavesBase) ? clavesBase : [])) {
+      const s = String(kb || '').trim();
+      if (s && s.includes('|') && !s.endsWith('|')) keysSet.add(s);
+    }
+    for (const m of (resSim.movimientos || [])) {
+      if (!m) continue;
+      const art = _ordNormNombre_(m.codigo_articulo);
+      const env = _ordNormNombre_(m.codigo_envase);
+      if (!art || !env) continue;
+      const key = `${art}|${env}`;
+      const delta = Number(m.cajas || 0) * Number(m.signo || 0);
+      deltas.set(key, (deltas.get(key) || 0) + delta);
+      keysSet.add(key);
+    }
+
+    const claves = Array.from(keysSet).sort();
+    const antes = [];
+    const despues = [];
+    const articulos = [];
+    for (const k of claves) {
+      const partes = k.split('|');
+      const codArt = partes[0];
+      const codEnv = partes.slice(1).join('|');
+      const vAntes = Number(stockAntesMap.get(k) || 0);
+      const vDesp = vAntes + Number(deltas.get(k) || 0);
+      const artLeg = _ordLegible_(codArt);
+      const envLeg = _ordLegible_(codEnv);
+      antes.push({ articulo: artLeg, envase: envLeg, codigo_articulo: codArt, codigo_envase: codEnv, cajas: vAntes });
+      despues.push({ articulo: artLeg, envase: envLeg, codigo_articulo: codArt, codigo_envase: codEnv, cajas: vDesp });
+      articulos.push({
+        codigo_articulo: codArt,
+        codigo_envase: codEnv,
+        articulo: artLeg,
+        envase: envLeg,
+        cajas_antes: vAntes,
+        cajas_despues: vDesp
+      });
+    }
+
+    const saldadas = Number(resSim.deudas_saldadas || 0);
+    const parciales = Number(resSim.deudas_parciales || 0);
+    const quedan = Number(resSim.deudas_abiertas_despues || 0);
+    const deudasTexto = saldadas === 1 ? '1 deuda' : `${saldadas} deudas`;
+    const parcialTxt = parciales > 0 ? ` · ${parciales} parcial${parciales === 1 ? '' : 'es'}` : '';
+
+    return {
+      simRes: resSim,
+      clavesHuella: claves,
+      antes,
+      despues,
+      efecto: {
+        deudas_saldadas: saldadas,
+        deudas_parciales: parciales,
+        deudas_abiertas_antes: Number(resSim.deudas_abiertas_antes || 0),
+        deudas_abiertas_despues: quedan,
+        cajas_deuda_antes: Number(resSim.cajas_deuda_antes || 0),
+        cajas_deuda_despues: Number(resSim.cajas_deuda_despues || 0),
+        texto: `Salda ${deudasTexto}${parcialTxt} · quedan ${quedan}`,
+        articulos
+      }
+    };
+  }
+
+  _resolverEnvaseConFallback_(consultaRaw, candidatosArticulo, todosCatalogo, etiquetaTipo) {
+    if (Array.isArray(candidatosArticulo) && candidatosArticulo.length > 0) {
+      const r1 = this._resolverNombreCatalogo_(consultaRaw, candidatosArticulo, etiquetaTipo);
+      if (!r1.no_encontrado) return r1;
+    }
+    return this._resolverNombreCatalogo_(consultaRaw, todosCatalogo, etiquetaTipo);
+  }
+
+  // -------------------------------------------------------------------------
+  // 5. preparar_equivalencia(articulo, envase_origen, envase_destino, desde) — SOLO ADMIN
+  // -------------------------------------------------------------------------
+  prepararEquivalencia(params, ctx) {
+    if (!_ordRolAlcanza_(ctx.rol, 'ADMIN')) {
+      return { error: 'Operación reservada al administrador: solo el propietario puede preparar equivalencias.' };
+    }
+    const p = params && typeof params === 'object' ? params : {};
+    const cat = this._recolectarCatalogoConocido_();
+
+    const artRes = this._resolverNombreCatalogo_(p.articulo, cat.articulos, 'artículo');
+    if (artRes.vacio) {
+      return {
+        necesita: 'Indica el artículo para el que quieres crear la equivalencia.',
+        opciones: cat.articulos.slice(0, 10).map(a => ({ articulo: a, nombre_legible: _ordLegible_(a) }))
+      };
+    }
+    if (artRes.ambigua) return { necesita: artRes.necesita, opciones: artRes.opciones };
+    if (artRes.no_encontrado) return { error: artRes.error };
+    const artNorm = artRes.valor;
+
+    const envsArt = cat.envasesPorArt.has(artNorm)
+      ? Array.from(cat.envasesPorArt.get(artNorm)).sort()
+      : [];
+    const envCandidatos = envsArt.length > 0 ? envsArt : cat.envases;
+
+    const origRaw = p.envase_origen !== undefined ? p.envase_origen : p.origen;
+    const destRaw = p.envase_destino !== undefined ? p.envase_destino : p.destino;
+
+    if (!origRaw || !destRaw) {
+      const opcionesEnv = envCandidatos.slice(0, 10).map(e => ({
+        envase: e,
+        nombre_legible: _ordLegible_(e)
+      }));
+      return {
+        necesita: `Indica los dos envases (origen con stock y destino con venta/deuda) para ${_ordLegible_(artNorm)}.`,
+        opciones: opcionesEnv
+      };
+    }
+
+    const origRes = this._resolverEnvaseConFallback_(origRaw, envCandidatos, cat.envases, 'envase de origen');
+    if (origRes.ambigua) return { necesita: origRes.necesita, opciones: origRes.opciones };
+    if (origRes.no_encontrado) return { error: origRes.error };
+
+    const destRes = this._resolverEnvaseConFallback_(destRaw, envCandidatos, cat.envases, 'envase de destino');
+    if (destRes.ambigua) return { necesita: destRes.necesita, opciones: destRes.opciones };
+    if (destRes.no_encontrado) return { error: destRes.error };
+
+    const envOrigNorm = origRes.valor;
+    const envDestNorm = destRes.valor;
+    if (envOrigNorm === envDestNorm) {
+      return { error: 'El envase de origen y el de destino no pueden ser iguales.' };
+    }
+
+    const valFecha = this._validarDesdeReceta_(p.desde, true);
+    if (valFecha.ambigua) return { necesita: valFecha.necesita, opciones: valFecha.opciones };
+    if (valFecha.error) return { error: valFecha.error };
+    const desde = valFecha.desde;
+
+    const recetaNueva = {
+      destino_articulo: artNorm,
+      destino_envase: envDestNorm,
+      modo: 'EQUIVALENTE',
+      origenes: [{ articulo: artNorm, envase: envOrigNorm, prioridad: 1 }],
+      rendimiento: 1,
+      activa: true,
+      desde,
+      notas: String(p.notas || 'Equivalencia preparada con asistente').trim()
+    };
+
+    const recetasExistentes = typeof this.repo.getRecetas === 'function' ? (this.repo.getRecetas() || []) : [];
+    const hoy = _ordHoy_(this.reloj);
+    try {
+      _ordValidarReceta_(recetaNueva, recetasExistentes, hoy);
+    } catch (e) {
+      return { error: e && e.message ? String(e.message) : String(e) };
+    }
+
+    if (this._detectarCicloRecetas_(recetaNueva, recetasExistentes, '')) {
+      return { error: `La equivalencia entre ${_ordLegible_(envOrigNorm)} y ${_ordLegible_(envDestNorm)} crearía un ciclo entre recetas.` };
+    }
+
+    const clavesBase = [`${artNorm}|${envOrigNorm}`, `${artNorm}|${envDestNorm}`];
+    const sim = this._simularEfectoConciliacion_({ recetaNueva, desde, clavesBase }, ctx);
+
+    const parametros = {
+      articulo: artNorm,
+      envase_origen: envOrigNorm,
+      envase_destino: envDestNorm,
+      desde,
+      receta: recetaNueva,
+      articulos_huella: sim.clavesHuella
+    };
+    const resumen = `Equivalencia · ${_ordLegible_(artNorm)}: ${_ordLegible_(envOrigNorm)} = ${_ordLegible_(envDestNorm)} · desde ${_ordDdMm_(desde)}`;
+
+    return this._guardarYDevolverTarjeta_('EQUIVALENCIA', parametros, resumen, sim.antes, sim.despues, ctx, {
+      efecto: sim.efecto
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // 6. preparar_receta(destino, origenes, desde, sustituye?) — SOLO ADMIN
+  // -------------------------------------------------------------------------
+  prepararReceta(params, ctx) {
+    if (!_ordRolAlcanza_(ctx.rol, 'ADMIN')) {
+      return { error: 'Operación reservada al administrador: solo el propietario puede preparar recetas.' };
+    }
+    const p = params && typeof params === 'object' ? params : {};
+    const destIn = p.destino && typeof p.destino === 'object' ? p.destino : null;
+    if (!destIn) {
+      return { necesita: 'Indica el destino de la receta (artículo y envase).', opciones: [] };
+    }
+    const origenesIn = Array.isArray(p.origenes) ? p.origenes : [];
+    if (origenesIn.length === 0) {
+      return { necesita: 'Indica al menos un origen (artículo, envase y cantidad/rendimiento).', opciones: [] };
+    }
+
+    const cat = this._recolectarCatalogoConocido_();
+    const dArtRes = this._resolverNombreCatalogo_(
+      destIn.articulo !== undefined ? destIn.articulo : destIn.codigo_articulo,
+      cat.articulos,
+      'artículo de destino'
+    );
+    if (dArtRes.vacio) return { necesita: 'Indica el artículo de destino de la receta.', opciones: [] };
+    if (dArtRes.ambigua) return { necesita: dArtRes.necesita, opciones: dArtRes.opciones };
+    if (dArtRes.no_encontrado) return { error: dArtRes.error };
+    const destArt = dArtRes.valor;
+
+    const dEnvCandidates = cat.envasesPorArt.has(destArt)
+      ? Array.from(cat.envasesPorArt.get(destArt)).sort()
+      : cat.envases;
+    const dEnvRes = this._resolverEnvaseConFallback_(
+      destIn.envase !== undefined ? destIn.envase : destIn.codigo_envase,
+      dEnvCandidates,
+      cat.envases,
+      'envase de destino'
+    );
+    if (dEnvRes.vacio) {
+      return {
+        necesita: `Indica el envase de destino para ${_ordLegible_(destArt)}.`,
+        opciones: dEnvCandidates.slice(0, 10).map(e => ({ envase: e, nombre_legible: _ordLegible_(e) }))
+      };
+    }
+    if (dEnvRes.ambigua) return { necesita: dEnvRes.necesita, opciones: dEnvRes.opciones };
+    if (dEnvRes.no_encontrado) return { error: dEnvRes.error };
+    const destEnv = dEnvRes.valor;
+
+    const origsNorm = [];
+    const clavesBase = [`${destArt}|${destEnv}`];
+    for (let i = 0; i < origenesIn.length; i++) {
+      const o = origenesIn[i];
+      if (!o || typeof o !== 'object') {
+        return { error: `Origen ${i + 1} no válido.` };
+      }
+      const oArtRaw = String(o.articulo !== undefined ? o.articulo : (o.codigo_articulo || '')).trim();
+      let oArt = '';
+      if (_ordNormNombre_(oArtRaw) === '*NO_CONTROLADO*') {
+        oArt = '*NO_CONTROLADO*';
+      } else {
+        const oArtRes = this._resolverNombreCatalogo_(oArtRaw, cat.articulos, `artículo de origen ${i + 1}`);
+        if (oArtRes.vacio) return { necesita: `Indica el artículo del origen ${i + 1}.`, opciones: [] };
+        if (oArtRes.ambigua) return { necesita: oArtRes.necesita, opciones: oArtRes.opciones };
+        if (oArtRes.no_encontrado) return { error: oArtRes.error };
+        oArt = oArtRes.valor;
+      }
+
+      const oEnvRaw = String(o.envase !== undefined ? o.envase : (o.codigo_envase || '')).trim();
+      let oEnv = '';
+      if (oEnvRaw) {
+        const oEnvCands = (oArt !== '*NO_CONTROLADO*' && cat.envasesPorArt.has(oArt))
+          ? Array.from(cat.envasesPorArt.get(oArt)).sort()
+          : cat.envases;
+        const oEnvRes = this._resolverEnvaseConFallback_(oEnvRaw, oEnvCands, cat.envases, `envase de origen ${i + 1}`);
+        if (oEnvRes.ambigua) return { necesita: oEnvRes.necesita, opciones: oEnvRes.opciones };
+        if (oEnvRes.no_encontrado) return { error: oEnvRes.error };
+        oEnv = oEnvRes.valor;
+      }
+
+      const cantVal = o.rendimiento !== undefined ? Number(o.rendimiento)
+        : (o.cantidad !== undefined ? Number(o.cantidad) : NaN);
+      if (o.cantidad !== undefined && (!Number.isFinite(cantVal) || cantVal <= 0)) {
+        return { error: `La cantidad/rendimiento del origen ${i + 1} debe ser mayor que 0.` };
+      }
+
+      const item = { articulo: oArt, envase: oEnv, prioridad: i + 1 };
+      if (Number.isFinite(cantVal) && cantVal > 0) item.rendimiento = cantVal;
+      origsNorm.push(item);
+      if (oArt !== '*NO_CONTROLADO*') {
+        clavesBase.push(`${oArt}|${oEnv || destEnv}`);
+      }
+    }
+
+    const valFecha = this._validarDesdeReceta_(p.desde, true);
+    if (valFecha.ambigua) return { necesita: valFecha.necesita, opciones: valFecha.opciones };
+    if (valFecha.error) return { error: valFecha.error };
+    const desde = valFecha.desde;
+
+    let rendimientoReceta = p.rendimiento !== undefined && p.rendimiento !== null && p.rendimiento !== ''
+      ? Number(p.rendimiento)
+      : NaN;
+    if (!Number.isFinite(rendimientoReceta)) {
+      if (origsNorm.length === 1 && origsNorm[0].rendimiento !== undefined) {
+        rendimientoReceta = origsNorm[0].rendimiento;
+        delete origsNorm[0].rendimiento;
+      } else {
+        rendimientoReceta = 1;
+      }
+    }
+
+    const recetasExistentes = typeof this.repo.getRecetas === 'function' ? (this.repo.getRecetas() || []) : [];
+    const activasDestino = recetasExistentes
+      .map(_ordHidratarReceta_)
+      .filter(r => r.activa && r.destino_articulo === destArt && r.destino_envase === destEnv);
+
+    let sustituyeId = '';
+    if (p.sustituye === true) {
+      if (activasDestino.length === 0) {
+        return { error: `No hay ninguna receta activa para ${_ordLegible_(destArt)} · ${_ordLegible_(destEnv)} que sustituir.` };
+      }
+      if (activasDestino.length > 1) {
+        return {
+          necesita: `Hay varias recetas vigentes para ${_ordLegible_(destArt)} · ${_ordLegible_(destEnv)}. Indica cuál sustituye.`,
+          opciones: activasDestino.map(r => ({
+            id_receta: r.id_receta,
+            modo: r.modo,
+            rendimiento: r.rendimiento,
+            desde: r.desde
+          }))
+        };
+      }
+      sustituyeId = activasDestino[0].id_receta;
+    } else if (typeof p.sustituye === 'string' && p.sustituye.trim()) {
+      const idBusq = p.sustituye.trim();
+      const encontrada = recetasExistentes.map(_ordHidratarReceta_).find(r => r.id_receta === idBusq);
+      if (!encontrada || !encontrada.activa) {
+        return { error: `No se encontró ninguna receta activa con id «${idBusq}».` };
+      }
+      sustituyeId = encontrada.id_receta;
+    }
+
+    const recetaNueva = {
+      destino_articulo: destArt,
+      destino_envase: destEnv,
+      modo: 'FIJO',
+      origenes: origsNorm,
+      rendimiento: rendimientoReceta,
+      activa: true,
+      desde,
+      notas: String(p.notas || 'Receta preparada con asistente').trim()
+    };
+
+    const hoy = _ordHoy_(this.reloj);
+    const existentesSinSust = sustituyeId
+      ? recetasExistentes.filter(r => String(r && r.id_receta || '').trim() !== sustituyeId)
+      : recetasExistentes;
+    try {
+      _ordValidarReceta_(recetaNueva, existentesSinSust, hoy);
+    } catch (e) {
+      if (activasDestino.length > 1 && !sustituyeId) {
+        return {
+          necesita: `Ya existe más de una receta activa para ${_ordLegible_(destArt)} · ${_ordLegible_(destEnv)}. Indica cuál sustituye.`,
+          opciones: activasDestino.map(r => ({ id_receta: r.id_receta, modo: r.modo, rendimiento: r.rendimiento, desde: r.desde }))
+        };
+      }
+      return { error: e && e.message ? String(e.message) : String(e) };
+    }
+
+    if (this._detectarCicloRecetas_(recetaNueva, recetasExistentes, sustituyeId)) {
+      return { error: `La receta para ${_ordLegible_(destArt)} · ${_ordLegible_(destEnv)} crearía un ciclo con otras recetas activas.` };
+    }
+
+    const sim = this._simularEfectoConciliacion_({ recetaNueva, sustituyeId, desde, clavesBase }, ctx);
+    const parametros = {
+      receta: recetaNueva,
+      sustituye: sustituyeId,
+      desde,
+      articulos_huella: sim.clavesHuella
+    };
+    const rendTxt = rendimientoReceta !== 1 ? ` ×${rendimientoReceta}` : '';
+    const origResumen = origsNorm.map(o => `${_ordLegible_(o.articulo)}${o.envase ? ' · ' + _ordLegible_(o.envase) : ''}`).join(' + ');
+    const sustTxt = sustituyeId ? ` · sustituye ${sustituyeId}` : '';
+    const resumen = `Receta FIJO${rendTxt} · ${_ordLegible_(destArt)} · ${_ordLegible_(destEnv)} ← ${origResumen} · desde ${_ordDdMm_(desde)}${sustTxt}`;
+
+    return this._guardarYDevolverTarjeta_('RECETA', parametros, resumen, sim.antes, sim.despues, ctx, {
+      efecto: sim.efecto
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // 7. preparar_no_seguir(articulo, envase?) — SOLO ADMIN
+  // -------------------------------------------------------------------------
+  prepararNoSeguir(params, ctx) {
+    if (!_ordRolAlcanza_(ctx.rol, 'ADMIN')) {
+      return { error: 'Operación reservada al administrador: solo el propietario puede dejar de seguir artículos.' };
+    }
+    const p = params && typeof params === 'object' ? params : {};
+    const cat = this._recolectarCatalogoConocido_();
+    const artRes = this._resolverNombreCatalogo_(p.articulo, cat.articulos, 'artículo');
+    if (artRes.vacio) {
+      return {
+        necesita: 'Indica qué artículo quieres dejar de seguir.',
+        opciones: cat.articulos.slice(0, 10).map(a => ({ articulo: a, nombre_legible: _ordLegible_(a) }))
+      };
+    }
+    if (artRes.ambigua) return { necesita: artRes.necesita, opciones: artRes.opciones };
+    if (artRes.no_encontrado) return { error: artRes.error };
+    const artNorm = artRes.valor;
+
+    const envsArt = cat.envasesPorArt.has(artNorm)
+      ? Array.from(cat.envasesPorArt.get(artNorm)).sort()
+      : [];
+
+    let envasesObjetivo = [];
+    const envRaw = String(p.envase !== undefined ? p.envase : (p.codigo_envase || '')).trim();
+    if (envRaw) {
+      const envRes = this._resolverNombreCatalogo_(envRaw, envsArt.length > 0 ? envsArt : cat.envases, 'envase');
+      if (envRes.ambigua) return { necesita: envRes.necesita, opciones: envRes.opciones };
+      if (envRes.no_encontrado) return { error: envRes.error };
+      envasesObjetivo = [envRes.valor];
+    } else if (envsArt.length > 0) {
+      envasesObjetivo = envsArt;
+    } else {
+      return { error: `No se encontraron envases asociados en el catálogo para ${_ordLegible_(artNorm)}.` };
+    }
+
+    const stockMapa = this._stockActualMapa_();
+    const catSvc = this._catalogo_();
+    const pendientes = typeof this.repo.getPendientes === 'function' ? (this.repo.getPendientes() || []) : [];
+
+    let pendientesAfectados = 0;
+    const antes = [];
+    const despues = [];
+    const articulosEfecto = [];
+
+    for (const e of envasesObjetivo) {
+      const k = `${artNorm}|${e}`;
+      const cajas = Number(stockMapa.get(k) || 0);
+      let estadoSeg = 'SEGUIR';
+      if (catSvc && typeof catSvc.clasificar === 'function') {
+        try {
+          const cl = catSvc.clasificar(artNorm, e) || {};
+          estadoSeg = cl.seguimiento === false ? 'IGNORADO' : 'SEGUIR';
+        } catch (err) {}
+      }
+      const pendEnv = pendientes.filter(x => (
+        x && _ordNormNombre_(x.articulo) === artNorm
+        && _ordNormNombre_(x.envase) === e
+        && String(x.estado || 'PENDIENTE').toUpperCase() === 'PENDIENTE'
+      )).length;
+      pendientesAfectados += pendEnv;
+
+      const artLeg = _ordLegible_(artNorm);
+      const envLeg = _ordLegible_(e);
+      antes.push({ articulo: artLeg, envase: envLeg, valor: `${estadoSeg} (${cajas} cj)` });
+      despues.push({ articulo: artLeg, envase: envLeg, valor: `IGNORAR (${cajas} cj)` });
+      articulosEfecto.push({
+        codigo_articulo: artNorm,
+        codigo_envase: e,
+        articulo: artLeg,
+        envase: envLeg,
+        cajas_antes: cajas,
+        cajas_despues: cajas
+      });
+    }
+
+    const parametros = {
+      articulo: artNorm,
+      envases: envasesObjetivo
+    };
+    const envDesc = envasesObjetivo.length === 1 ? ` · ${_ordLegible_(envasesObjetivo[0])}` : ` (${envasesObjetivo.length} envases)`;
+    const resumen = `No seguir · ${_ordLegible_(artNorm)}${envDesc}`;
+
+    return this._guardarYDevolverTarjeta_('NO_SEGUIR', parametros, resumen, antes, despues, ctx, {
+      efecto: {
+        deudas_saldadas: 0,
+        deudas_parciales: 0,
+        deudas_abiertas_antes: pendientesAfectados,
+        deudas_abiertas_despues: 0,
+        texto: `Marca IGNORAR (${envasesObjetivo.length} ${envasesObjetivo.length === 1 ? 'envase' : 'envases'}); ${pendientesAfectados} pendientes afectados`,
+        articulos: articulosEfecto
+      }
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // 8. preparar_saldar_deudas(desde?) — ENCARGADO
+  // -------------------------------------------------------------------------
+  prepararSaldarDeudas(params, ctx) {
+    if (!_ordRolAlcanza_(ctx.rol, 'ENCARGADO')) {
+      return { error: 'Tu rol no permite preparar el saldado de deudas.' };
+    }
+    const p = params && typeof params === 'object' ? params : {};
+    const valFecha = this._validarDesdeReceta_(p.desde, false);
+    if (valFecha.error) return { error: valFecha.error };
+    const desde = valFecha.desde;
+
+    const sim = this._simularEfectoConciliacion_({ desde, clavesBase: [] }, ctx);
+    if (sim.efecto.deudas_saldadas === 0 && sim.efecto.deudas_parciales === 0) {
+      return { error: 'No hay deudas abiertas que se puedan saldar con el stock y las recetas actuales.' };
+    }
+
+    const parametros = {
+      desde,
+      articulos_huella: sim.clavesHuella
+    };
+    const desdeTxt = desde ? ` · desde ${_ordDdMm_(desde)}` : '';
+    const resumen = `Saldar deudas${desdeTxt} · ${sim.efecto.texto}`;
+
+    return this._guardarYDevolverTarjeta_('SALDAR_DEUDAS', parametros, resumen, sim.antes, sim.despues, ctx, {
+      efecto: sim.efecto
+    });
+  }
+
+  // -------------------------------------------------------------------------
   // Confirmar orden (SOLO recibe id_orden; ignora cualquier parámetro externo)
   // -------------------------------------------------------------------------
   confirmarOrden(idOrden, ctx) {
@@ -979,6 +1988,54 @@ class OrdenesAgente {
             numero: doc.numero,
             dia_anterior: diaAnterior,
             dia_carga: parametros.dia
+          };
+        } else if (tipo === 'EQUIVALENCIA') {
+          const recSvc = this._recetas_();
+          const guardada = recSvc.guardar(parametros.receta, usuarioActual);
+          const conc = recSvc.conciliarDeudas({ desde: parametros.desde, simular: false }, usuarioActual);
+          idsMovs = Array.isArray(conc.ids_movimientos) ? conc.ids_movimientos.map(String).filter(Boolean) : [];
+          resEjecucion = {
+            success: true,
+            receta: guardada,
+            conciliacion: conc
+          };
+        } else if (tipo === 'RECETA') {
+          const recSvc = this._recetas_();
+          let desactivada = null;
+          if (parametros.sustituye) {
+            desactivada = recSvc.desactivar(parametros.sustituye, usuarioActual);
+          }
+          const guardada = recSvc.guardar(parametros.receta, usuarioActual);
+          const conc = recSvc.conciliarDeudas({ desde: parametros.desde, simular: false }, usuarioActual);
+          idsMovs = Array.isArray(conc.ids_movimientos) ? conc.ids_movimientos.map(String).filter(Boolean) : [];
+          resEjecucion = {
+            success: true,
+            desactivada,
+            receta: guardada,
+            conciliacion: conc
+          };
+        } else if (tipo === 'NO_SEGUIR') {
+          tocaStock = false;
+          const segSvc = this._seguimiento_();
+          const envs = Array.isArray(parametros.envases) ? parametros.envases : [];
+          const aplicadas = [];
+          for (const e of envs) {
+            const rSeg = segSvc.decidirSeguimiento(parametros.articulo, e, 'IGNORAR', '', usuarioActual);
+            aplicadas.push(rSeg);
+          }
+          resEjecucion = {
+            success: true,
+            articulo: parametros.articulo,
+            envases: envs,
+            decisiones: aplicadas
+          };
+        } else if (tipo === 'SALDAR_DEUDAS') {
+          const recSvc = this._recetas_();
+          const conc = recSvc.conciliarDeudas({ desde: parametros.desde || '', simular: false }, usuarioActual);
+          idsMovs = Array.isArray(conc.ids_movimientos) ? conc.ids_movimientos.map(String).filter(Boolean) : [];
+          resEjecucion = {
+            success: true,
+            conciliacion: conc
           };
         } else {
           throw new Error(`Tipo de orden no soportado: ${tipo}`);

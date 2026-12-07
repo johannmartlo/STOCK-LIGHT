@@ -1,0 +1,14 @@
+# Verificación de Aceptación — T-067 («Agente de correcciones»)
+
+Todas las comprobaciones ejecutadas con `node test/t067_agente_correcciones.test.js` y `node test/run_all.js` (`logs/T-067/tests.txt`):
+
+1. **Envase cruzado (modelo reducido ficticio):** entrada en `CAJA 60X40X11` + venta en `CAJA 40X30X11` dejando deuda -> `apiRevisarDiaAgente` detecta `ENVASE_CRUZADO` con albarán/cajas/fechas de prueba -> `preparar_equivalencia` simula en memoria (`efecto.deudas_saldadas === 1`, `deudas_abiertas_despues === 0`, 0 cambios fuera de `ORDENES_IA`) -> `apiConfirmarOrdenAgente` guarda la receta `EQUIVALENTE`, salda esa deuda exactamente y `comprobarConsistencia().consistente === true`.
+2. **Receta FIJO ×2 con `sustituye`:** `preparar_receta` desactiva al confirmar la receta previa, crea la nueva receta `FIJO` con rendimiento `2`, concilia desde `desde` y rechaza `desde` futura, anterior a `FECHA_CORTE_IMPORTACION`, artículo inexistente en catálogo y ciclos (`A -> B` con `B -> A`).
+3. **Ambigüedad:** sin envases claros o con coincidencia múltiple parcial (y cuando falta `desde`), `preparar_equivalencia` devuelve `{ necesita, opciones }` sin guardar ninguna fila en `ORDENES_IA`.
+4. **Huella:** una venta nueva que cambia las deudas entre `preparar_*` y `confirmarOrden` hace fallar la confirmación (`ok: false`, `estado: 'ERROR'`, `datos_cambiados: true`) sin tocar stock ni recetas.
+5. **Roles:** `ENCARGADO` no ve ni puede preparar/confirmar `preparar_equivalencia`, `preparar_receta` ni `preparar_no_seguir`, pero sí prepara y confirma `preparar_saldar_deudas`; `CONSULTA` solo ve lectura y no ve tarjetas.
+6. **Sin entradas (`SIN_ENTRADAS`) + `preparar_no_seguir`:** artículo seguido con ventas sin entradas ni stock en 30 días aparece en revisión; al confirmar `NO_SEGUIR` llama a `SeguimientoService.decidirSeguimiento(..., 'IGNORAR')` y la siguiente importación CSV lo ignora sin movimientos ni pendientes nuevos.
+7. **Descartado + UI:** `apiDescartarHallazgoRevision` persiste en `REVISIONES_IA` (`modelo: 'DESCARTADO'`), evitando que vuelva a salir tanto en `apiObtenerRevisionAgente` como en `apiRevisarDiaAgente`; en VM real y Chrome headless (360 px y 1280 px), las tarjetas muestran `Efecto:` y la tabla Antes/Después, y Cierre muestra `Prepáralo` y `No, está bien`.
+8. **Simulación = realidad (25 semillas aleatorias):** en 25 semillas con `EQUIVALENCIA`, `RECETA` y `SALDAR_DEUDAS`, `efecto.deudas_saldadas`, `efecto.deudas_abiertas_despues` y `cajas_despues` por artículo coinciden 1:1 con el libro tras confirmar.
+9. **Seguridad:** `apiDescartarHallazgoRevision`, `apiConfirmarOrdenAgente`, `apiRechazarOrdenAgente`, `apiRevisarDiaAgente`, `apiObtenerRevisionAgente` y `apiPreguntarAgente` sin sesión lanzan `Acceso no autorizado`, y `CONSULTA` lanza `Permiso denegado`.
+10. **Regresión global:** `node test/run_all.js` completa **74/74 suites (733 pruebas, 0 fallos)** sin debilitar ninguna prueba existente.

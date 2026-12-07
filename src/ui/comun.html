@@ -513,6 +513,14 @@
     function renderTablaOrdenIa(orden) {
       var antes = Array.isArray(orden && orden.antes) ? orden.antes : [];
       var despues = Array.isArray(orden && orden.despues) ? orden.despues : [];
+      if (antes.length === 0 && despues.length === 0 && orden && orden.efecto && Array.isArray(orden.efecto.articulos)) {
+        antes = orden.efecto.articulos.map(function (a) {
+          return { articulo: a.articulo || a.codigo_articulo || '', envase: a.envase || a.codigo_envase || '', cajas: a.cajas_antes };
+        });
+        despues = orden.efecto.articulos.map(function (a) {
+          return { articulo: a.articulo || a.codigo_articulo || '', envase: a.envase || a.codigo_envase || '', cajas: a.cajas_despues };
+        });
+      }
       if (antes.length === 0 && despues.length === 0) return '';
       var filas = [];
       var maxLen = Math.max(antes.length, despues.length);
@@ -543,6 +551,21 @@
       );
     }
 
+    function textoEfectoOrdenIa(orden) {
+      var ef = orden && orden.efecto;
+      if (!ef) return '';
+      if (typeof ef === 'string') return ef.trim();
+      if (typeof ef === 'object') {
+        if (ef.texto) return String(ef.texto).trim();
+        if (ef.deudas_saldadas !== undefined || ef.deudas_abiertas_despues !== undefined) {
+          var s = Number(ef.deudas_saldadas || 0);
+          var q = Number(ef.deudas_abiertas_despues || 0);
+          return 'Salda ' + s + (s === 1 ? ' deuda' : ' deudas') + ' · quedan ' + q;
+        }
+      }
+      return '';
+    }
+
     function renderOrdenesHtml(ordenes, opciones) {
       var opts = opciones || {};
       if (esConsultaIa(opts)) return '';
@@ -556,6 +579,10 @@
         var estRaw = String(ord.estado || 'PREPARADA').toUpperCase();
         var caducada = estRaw === 'PREPARADA' && ordenEstaCaducadaIa(ord, ahoraMs);
         var est = caducada ? 'CADUCADA' : estRaw;
+        var efectoTxt = textoEfectoOrdenIa(ord);
+        var efectoHtml = efectoTxt
+          ? '<div class="sl-ia-orden-meta sl-ia-orden-efecto"><strong>Efecto:</strong> ' + escIa(efectoTxt) + '</div>'
+          : '';
         var tablaHtml = renderTablaOrdenIa(ord);
         var pieHtml = '';
 
@@ -589,6 +616,7 @@
         return (
           '<article class="sl-ia-orden" data-ia-orden-id="' + escIa(id) + '" data-ia-orden-estado="' + escIa(est) + '">' +
           '<div class="sl-ia-orden-resumen">' + escIa(ord.resumen || id) + '</div>' +
+          efectoHtml +
           tablaHtml +
           pieHtml +
           '</article>'
