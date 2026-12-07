@@ -341,6 +341,62 @@ runTest('3. Cada ÁMBAR detecta su señal (A1 deuda 3d, A2 doble kg/caja, A3 3 a
 });
 
 // ---------------------------------------------------------------------------
+// Corrección 1: A3_AJUSTES_REPETIDOS ignora PENDIENTE_ORIGEN / SALDO_DEUDA / CSV
+// ---------------------------------------------------------------------------
+runTest('3b. A3_AJUSTES_REPETIDOS: 3 deudas PENDIENTE_ORIGEN (CSV) + 1 RECUENTO manual -> OK; 3 ajustes manuales -> FALLO', () => {
+  const env = crearEntornoBase();
+  const reloj = () => new Date('2026-12-07T22:30:00Z');
+  const art = 'TOMATE SOLAR RUBI I G';
+  const envase = 'CAJA 5KG';
+
+  env.movService.registrarEntrada({
+    tipo_documento: 'COMPRA', serie: 'C1', numero: '801',
+    fecha_documento: '2026-12-03', entidad_nombre: 'FINCA ALFA'
+  }, [{ codigo_articulo: art, codigo_envase: envase, cajas: 60 }], 'Ana');
+
+  // 3 deudas PENDIENTE_ORIGEN (origen_dato = CSV) en 3 días distintos + 1 SALDO_DEUDA
+  for (let d = 4; d <= 6; d++) {
+    env.movService.registrarAjuste({
+      codigo_articulo: art, codigo_envase: envase,
+      cajas: 5, signo: 1, motivo: 'PENDIENTE_ORIGEN', origen_dato: 'CSV',
+      fecha_negocio: `2026-12-0${d}`
+    }, 'SISTEMA');
+  }
+  env.movService.registrarAjuste({
+    codigo_articulo: art, codigo_envase: envase,
+    cajas: 5, signo: -1, motivo: 'SALDO_DEUDA', origen_dato: 'CSV',
+    fecha_negocio: '2026-12-06'
+  }, 'SISTEMA');
+
+  // 1 ajuste RECUENTO manual -> A3 debe salir OK
+  env.movService.registrarAjuste({
+    codigo_articulo: art, codigo_envase: envase,
+    cajas: 2, signo: 1, motivo: 'RECUENTO', origen_dato: 'MANUAL',
+    fecha_negocio: '2026-12-07'
+  }, 'Ana');
+
+  const resOk = new AuditoriaService({ repository: env.repo, reloj }).auditar('2026-12-07');
+  const a3Ok = resOk.comprobaciones.find(c => c.id === 'A3_AJUSTES_REPETIDOS');
+  assert.strictEqual(a3Ok.estado, 'OK', `Con 3 PENDIENTE_ORIGEN + 1 RECUENTO manual A3 debe ser OK (obtenido: ${a3Ok.detalle})`);
+
+  // Añadir 2 ajustes manuales más (total 3 manuales en 7 días) -> A3 debe salir FALLO
+  env.movService.registrarAjuste({
+    codigo_articulo: art, codigo_envase: envase,
+    cajas: 1, signo: -1, motivo: 'DESTRIO', origen_dato: 'MANUAL',
+    fecha_negocio: '2026-12-07'
+  }, 'Ana');
+  env.movService.registrarAjuste({
+    codigo_articulo: art, codigo_envase: envase,
+    cajas: 1, signo: 1, motivo: 'RECUENTO', origen_dato: 'MANUAL',
+    fecha_negocio: '2026-12-07'
+  }, 'Ana');
+
+  const resFallo = new AuditoriaService({ repository: env.repo, reloj }).auditar('2026-12-07');
+  const a3Fallo = resFallo.comprobaciones.find(c => c.id === 'A3_AJUSTES_REPETIDOS');
+  assert.strictEqual(a3Fallo.estado, 'FALLO', 'Con 3 ajustes manuales en 7 días A3 debe salir FALLO');
+});
+
+// ---------------------------------------------------------------------------
 // Aceptación 4: Solo escribe en AUDITORIA (todas las demás hojas intactas)
 // ---------------------------------------------------------------------------
 runTest('4. La auditoría no escribe en ninguna hoja salvo AUDITORIA', () => {

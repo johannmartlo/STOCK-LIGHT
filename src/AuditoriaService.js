@@ -636,6 +636,14 @@ class AuditoriaService {
       const clasificarFn = typeof clasificarCombinacion === 'function'
         ? clasificarCombinacion
         : (typeof global !== 'undefined' && typeof global.clasificarCombinacion === 'function' ? global.clasificarCombinacion : null);
+      const motivosExcluidos = new Set([
+        'STOCK_INICIAL',
+        'CONFECCION',
+        'A_CONFECCION',
+        'REPROCESO',
+        'PENDIENTE_ORIGEN',
+        'SALDO_DEUDA'
+      ]);
       const conteoPorVar = new Map();
       for (const m of movimientos) {
         if (!m) continue;
@@ -644,7 +652,8 @@ class AuditoriaService {
         const mot = String(m.motivo_ajuste || '').trim().toUpperCase();
         const orig = String(m.origen_dato || '').trim().toUpperCase();
         const ref = String(m.id_documento_ref || '').trim().toUpperCase();
-        if (mot === 'STOCK_INICIAL' || orig === 'STOCK_INICIAL' || mot === 'CONFECCION' || mot === 'A_CONFECCION' || mot === 'REPROCESO' || orig === 'REPROCESO' || ref.startsWith('REPROCESO:')) {
+        if (orig !== '' && orig !== 'MANUAL') continue;
+        if (motivosExcluidos.has(mot) || ref.startsWith('REPROCESO:')) {
           continue;
         }
         const f = _fechaAud_(m.fecha_negocio) || _fechaAud_(m.fecha_hora);
