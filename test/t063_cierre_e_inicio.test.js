@@ -225,6 +225,17 @@ runTest('1. Cierre: 3 pasos (importar, resumen, parte); importar exige rec+ven; 
 // 2. Aceptación 2a: Resumen de la noche — escenario real completo
 // ---------------------------------------------------------------------------
 runTest('2a. ResumenNocheService: escenario con FIJO, PREGUNTAR, cascada, deuda abierta y deuda saldada cumple invariantes', () => {
+  const RealDate = global.Date;
+  class RelojFijoDate extends RealDate {
+    constructor(...args) {
+      super(...(args.length === 0 ? ['2026-12-03T21:00:00.000Z'] : args));
+    }
+    static now() {
+      return RealDate.parse('2026-12-03T21:00:00.000Z');
+    }
+  }
+  global.Date = RelojFijoDate;
+  try {
   const env = crearEntorno('2026-12-03T21:00:00.000Z');
   const fecha = '2026-12-03';
 
@@ -297,6 +308,9 @@ runTest('2a. ResumenNocheService: escenario con FIJO, PREGUNTAR, cascada, deuda 
   assert.strictEqual(resumen.deudas.total_cajas_abiertas, 8);
   assert.strictEqual(resumen.deudas.saldadas_hoy.length, 1, 'Debe registrar la deuda saldada hoy');
   assert.strictEqual(resumen.estado, 'CON_AVISOS', 'Con deuda abierta el estado es CON_AVISOS');
+  } finally {
+    global.Date = RealDate;
+  }
 });
 
 // ---------------------------------------------------------------------------

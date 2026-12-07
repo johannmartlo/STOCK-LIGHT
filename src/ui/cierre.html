@@ -336,22 +336,41 @@
       );
     }
 
-    function cargarResumenNoche(fecha) {
+    function cargarResumenNoche(fecha, opciones) {
       if (typeof window === 'undefined' || !window.SLBridge || typeof window.SLBridge.call !== 'function') {
         return Promise.resolve(null);
       }
-      estado.resumenCargando = true;
+      var opts = opciones || {};
       var f = fecha || (estado.datos && estado.datos.fecha) || '';
-      return window.SLBridge.call('apiResumenNoche', f)
+      var claveRn = 'resumen_noche:' + f;
+      var cached = (window.SLDatos && typeof window.SLDatos.obtener === 'function')
+        ? (window.SLDatos.obtener(claveRn) || window.SLDatos.obtener('resumen_noche_ultimo'))
+        : null;
+      if (cached && cached.data && String(cached.data.fecha || '') === String(f || cached.data.fecha || '')) {
+        estado.resumenCargando = false;
+        estado.resumenNoche = cached.data;
+        if (estado.datos && !opts.sinRenderInicial) render();
+      } else {
+        estado.resumenCargando = true;
+      }
+      var verConocida = (cached && cached.data && String(cached.data.fecha || '') === String(f || '') && cached.version_datos)
+        ? String(cached.version_datos)
+        : '';
+      return window.SLBridge.call('apiResumenNoche', f, verConocida ? { version_conocida: verConocida } : {})
         .then(function (rn) {
           estado.resumenCargando = false;
+          if (rn && rn.sin_cambios) return estado.resumenNoche;
           estado.resumenNoche = rn || null;
+          if (rn && window.SLDatos && typeof window.SLDatos.guardar === 'function') {
+            window.SLDatos.guardar(claveRn, rn, rn.version_datos);
+            window.SLDatos.guardar('resumen_noche_ultimo', rn, rn.version_datos);
+          }
           if (estado.datos) render();
           return estado.resumenNoche;
         })
         .catch(function () {
           estado.resumenCargando = false;
-          return null;
+          return estado.resumenNoche || null;
         });
     }
 
@@ -885,35 +904,89 @@
 
     function cargar() {
       if (estado.cargando) return Promise.resolve();
+      var t0 = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+      var cached = (window.SLDatos && typeof window.SLDatos.obtener === 'function') ? window.SLDatos.obtener('cierre') : null;
+      var pintoCache = Boolean(cached && cached.data);
+      if (pintoCache) {
+        estado.datos = cached.data;
+        var fCache = cached.data.fecha || '';
+        var cachedRn = (window.SLDatos && typeof window.SLDatos.obtener === 'function')
+          ? (window.SLDatos.obtener('resumen_noche:' + fCache) || window.SLDatos.obtener('resumen_noche_ultimo'))
+          : null;
+        if (cachedRn && cachedRn.data) estado.resumenNoche = cachedRn.data;
+        var cachedFiab = (window.SLDatos && typeof window.SLDatos.obtener === 'function')
+          ? window.SLDatos.obtener('fiabilidad')
+          : null;
+        if (cachedFiab && cachedFiab.data) estado.fiabilidad = cachedFiab.data;
+        ocultarError();
+        render();
+        actualizarBadgeNav();
+        if (window.SLApp && typeof window.SLApp.registrarTiempoPantalla === 'function') {
+          window.SLApp.registrarTiempoPantalla('Cierre', 'memoria', t0, { version_datos: cached.version_datos });
+          if (estado.resumenNoche) {
+            window.SLApp.registrarTiempoPantalla('Resumen de la noche', 'memoria', t0, { version_datos: cached.version_datos });
+          }
+        }
+        if (window.SLApp && typeof window.SLApp.setActualizando === 'function') window.SLApp.setActualizando(true);
+      } else {
+        if (typeof window === 'undefined' || !window.SLBridge || typeof window.SLBridge.call !== 'function') {
+          var titNoConn = el('cierreTitulo');
+          if (titNoConn) titNoConn.textContent = 'No se pudo cargar el cierre';
+          mostrarError('No hay conexión con el servidor. Comprueba tu enlace e inténtalo de nuevo.', true);
+          return Promise.resolve();
+        }
+        estado.datos = null;
+        var cargando = el('cierreCargando');
+        var contenido = el('cierreContenido');
+        if (cargando) cargando.classList.remove('sl-hidden');
+        if (contenido) contenido.classList.add('sl-hidden');
+        ocultarError();
+      }
       if (typeof window === 'undefined' || !window.SLBridge || typeof window.SLBridge.call !== 'function') {
-        var titNoConn = el('cierreTitulo');
-        if (titNoConn) titNoConn.textContent = 'No se pudo cargar el cierre';
-        mostrarError('No hay conexión con el servidor. Comprueba tu enlace e inténtalo de nuevo.', true);
+        if (window.SLApp && typeof window.SLApp.setActualizando === 'function') window.SLApp.setActualizando(false);
         return Promise.resolve();
       }
       estado.cargando = true;
-      estado.datos = null;
-      var cargando = el('cierreCargando');
-      var contenido = el('cierreContenido');
-      if (cargando) cargando.classList.remove('sl-hidden');
-      if (contenido) contenido.classList.add('sl-hidden');
-      ocultarError();
-      return window.SLBridge.call('apiObtenerCierre').then(function (datos) {
+      var verConocida = (pintoCache && cached.version_datos) ? String(cached.version_datos) : '';
+      return window.SLBridge.call('apiObtenerCierre', verConocida ? { version_conocida: verConocida } : {}).then(function (datos) {
         estado.cargando = false;
+        if (window.SLApp && typeof window.SLApp.setActualizando === 'function') window.SLApp.setActualizando(false);
+        if (datos && datos.sin_cambios) {
+          if (estado.datos && estado.datos.fecha) {
+            if (!estado.resumenNoche) cargarResumenNoche(estado.datos.fecha, { sinRenderInicial: true });
+            if (!estado.fiabilidad) cargarFiabilidadLinea();
+            if (!estado.revision) cargarRevisionDia(estado.datos.fecha);
+          }
+          return estado.datos;
+        }
+        var verPrevia = pintoCache ? String(cached.version_datos || '') : '';
+        var verNueva = datos && datos.version_datos !== undefined ? String(datos.version_datos) : '';
         estado.datos = datos || null;
-        render();
-        actualizarBadgeNav();
+        if (datos && window.SLDatos && typeof window.SLDatos.guardar === 'function') {
+          window.SLDatos.guardar('cierre', datos, verNueva);
+        }
+        if (!pintoCache || !verPrevia || !verNueva || verPrevia !== verNueva) {
+          render();
+          actualizarBadgeNav();
+        }
+        if (!pintoCache && window.SLApp && typeof window.SLApp.registrarTiempoPantalla === 'function') {
+          window.SLApp.registrarTiempoPantalla('Cierre', 'servidor', t0, { version_datos: verNueva });
+        }
         if (estado.datos && estado.datos.fecha) {
-          cargarResumenNoche(estado.datos.fecha);
+          cargarResumenNoche(estado.datos.fecha, { sinRenderInicial: true });
           cargarRevisionDia(estado.datos.fecha);
         }
         cargarFiabilidadLinea();
       }).catch(function (err) {
         estado.cargando = false;
-        if (cargando) cargando.classList.add('sl-hidden');
-        var titCatch = el('cierreTitulo');
-        if (titCatch) titCatch.textContent = 'No se pudo cargar el cierre';
-        mostrarError((err && err.message ? err.message : String(err)) + ' Pulsa «Reintentar» para volver a intentarlo.', true);
+        if (window.SLApp && typeof window.SLApp.setActualizando === 'function') window.SLApp.setActualizando(false);
+        if (!pintoCache) {
+          var cargEl = el('cierreCargando');
+          if (cargEl) cargEl.classList.add('sl-hidden');
+          var titCatch = el('cierreTitulo');
+          if (titCatch) titCatch.textContent = 'No se pudo cargar el cierre';
+          mostrarError((err && err.message ? err.message : String(err)) + ' Pulsa «Reintentar» para volver a intentarlo.', true);
+        }
       });
     }
 
@@ -945,11 +1018,40 @@
 
     function marcar(clave, estadoPaso) {
       if (typeof window === 'undefined' || !window.SLBridge || typeof window.SLBridge.call !== 'function') return;
-      window.SLBridge.call('apiMarcarPasoCierre', clave, estadoPaso).then(function () {
+      var btnMarcar = document.querySelector('[data-cierre-accion="marcar-' + clave + '"]');
+      var textoOrig = btnMarcar ? btnMarcar.textContent : '';
+      if (btnMarcar) { btnMarcar.disabled = true; btnMarcar.textContent = 'Guardando…'; }
+      window.SLBridge.call('apiMarcarPasoCierre', clave, estadoPaso).then(function (res) {
+        if (res && res.cierre) {
+          aplicarDatos(res.cierre, { desdeEscritura: true });
+          return res.cierre;
+        }
         return cargar();
       }).catch(function (err) {
         mostrarError(err && err.message ? err.message : String(err));
+        if (btnMarcar) {
+          btnMarcar.disabled = false;
+          if (textoOrig) btnMarcar.textContent = textoOrig;
+        }
       });
+    }
+
+    function aplicarDatos(datos, opts) {
+      if (!datos || typeof datos !== 'object') return;
+      estado.datos = datos;
+      if (opts && opts.soloTarjeta) {
+        actualizarTarjetas(datos);
+        actualizarBadgeNav(datos);
+        return;
+      }
+      render();
+      actualizarBadgeNav(datos);
+    }
+
+    function aplicarResumenNoche(rn) {
+      if (!rn || typeof rn !== 'object') return;
+      estado.resumenNoche = rn;
+      if (estado.datos) render();
     }
 
     function actualizarBadgeNav(datos) {
@@ -1126,7 +1228,16 @@
       if (appEstado && String(appEstado.rol || '').toUpperCase() === 'CONSULTA') {
         return Promise.resolve(null);
       }
-      return window.SLBridge.call('apiObtenerFiabilidad', { dias: 7 }).then(function (datos) {
+      var cached = (window.SLDatos && typeof window.SLDatos.obtener === 'function') ? window.SLDatos.obtener('fiabilidad') : null;
+      if (cached && cached.data) {
+        renderFiabilidadLinea(cached.data);
+      }
+      var vFiab = (cached && cached.version_datos) ? String(cached.version_datos) : '';
+      return window.SLBridge.call('apiObtenerFiabilidad', vFiab ? { dias: 7, version_conocida: vFiab } : { dias: 7 }).then(function (datos) {
+        if (datos && datos.sin_cambios) return estado.fiabilidad || (cached && cached.data) || null;
+        if (datos && window.SLDatos && typeof window.SLDatos.guardar === 'function') {
+          window.SLDatos.guardar('fiabilidad', datos, datos.version_datos);
+        }
         renderFiabilidadLinea(datos || null);
         return datos || null;
       }).catch(function () {
@@ -1184,6 +1295,8 @@
       window.SLCierre = {
         setVisible: setVisible,
         cargar: cargar,
+        aplicarDatos: aplicarDatos,
+        aplicarResumenNoche: aplicarResumenNoche,
         cargarTarjetaSegundoPlano: cargarTarjetaSegundoPlano,
         cargarRevisionDia: cargarRevisionDia,
         revisarDia: revisarDia,

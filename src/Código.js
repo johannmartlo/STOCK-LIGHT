@@ -781,9 +781,10 @@ function apiObtenerDetallePartidas(codigoArticulo, codigoEnvase, options = {}) {
  */
 function apiRegistrarAjustePositivo(params, usuario) {
   exigirSesionApi_();
-  const service = new MovementService();
+  const service = _resolveMovementService_();
   const user = usuarioActual_();
-  return service.registrarAjustePositivo(params, user);
+  const res = service.registrarAjustePositivo(params, user);
+  return _adjuntarRespuestaEscritura_(res, { repository: service.repo }, { inicio: true });
 }
 
 /**
@@ -793,9 +794,10 @@ function apiRegistrarAjustePositivo(params, usuario) {
  */
 function apiRegistrarAjusteNegativo(params, usuario) {
   exigirSesionApi_();
-  const service = new MovementService();
+  const service = _resolveMovementService_();
   const user = usuarioActual_();
-  return service.registrarAjusteNegativo(params, user);
+  const res = service.registrarAjusteNegativo(params, user);
+  return _adjuntarRespuestaEscritura_(res, { repository: service.repo }, { inicio: true });
 }
 
 /**
@@ -896,8 +898,7 @@ function apiRegistrarAjustePartida(params, options = {}) {
     kg: kgVal,
     id_capa_objetivo: idCapa
   }, user);
-  _precalcularInicioTrasEscritura_(Object.assign({}, options, { repository: repo }));
-  return resAj;
+  return _adjuntarRespuestaEscritura_(resAj, Object.assign({}, options, { repository: repo }), { inicio: true });
 }
 
 /**
@@ -1252,7 +1253,7 @@ function apiDecidirSeguimiento(articulo, envase, decision, grupo = '', options =
   if (altaGuiadaRes) {
     res.alta_guiada = altaGuiadaRes;
   }
-  return res;
+  return _adjuntarRespuestaEscritura_(res, Object.assign({}, opts, { repository: repo }), { inicio: true, cierre: true });
 }
 
 /**
@@ -1306,7 +1307,9 @@ function apiObtenerProductosAjustes(options = {}) {
     : (typeof require !== 'undefined' ? require('./CatalogoService').CatalogoService : null);
   if (!CatClass) throw new Error('CatalogoService no está disponible en este entorno de ejecución.');
   const catSvc = options.catalogoService || new CatClass({ repository: repo, config: options.configCatalogo });
-  return catSvc.obtenerProductosAjustes();
+  return _lecturaConMeta_('apiObtenerProductosAjustes', [options], options, function () {
+    return catSvc.obtenerProductosAjustes();
+  });
 }
 
 /**
@@ -1330,7 +1333,12 @@ function apiGuardarProductoAjustes(accion, payload, options = {}) {
     : (typeof require !== 'undefined' ? require('./CatalogoService').CatalogoService : null);
   if (!CatClass) throw new Error('CatalogoService no está disponible en este entorno de ejecución.');
   const catSvc = options.catalogoService || new CatClass({ repository: repo, config: options.configCatalogo });
-  return catSvc.guardarProductoAjustes(accion, payload, user);
+  const res = catSvc.guardarProductoAjustes(accion, payload, user);
+  return _adjuntarRespuestaEscritura_(res, Object.assign({}, options, { repository: repo }), {
+    inicio: true,
+    productos_ajustes: true,
+    catalogoService: catSvc
+  });
 }
 
 function _resolveOperationalSafetyService(options = {}) {
@@ -1449,8 +1457,7 @@ function apiConfirmarImportacionCsv(textoCsv, hash, options = {}) {
     pendientesService: options.pendientesService
   });
   const resImp = service.confirmar(textoCsv, hash, user);
-  _precalcularInicioTrasEscritura_(Object.assign({}, options, { repository: repo }));
-  return resImp;
+  return _adjuntarRespuestaEscritura_(resImp, Object.assign({}, options, { repository: repo }), { inicio: true, cierre: true });
 }
 
 /**
@@ -1515,8 +1522,7 @@ function apiConfirmarLote(textos, hashLote, options = {}) {
     propertiesService: options.propertiesService
   });
   const resLote = service.confirmar(textos, hashLote, user);
-  _precalcularInicioTrasEscritura_(Object.assign({}, options, { repository: repo }));
-  return resLote;
+  return _adjuntarRespuestaEscritura_(resLote, Object.assign({}, options, { repository: repo }), { inicio: true, cierre: true });
 }
 
 /**
@@ -1595,8 +1601,7 @@ function apiConfirmarStockInicial(textoCsv, hash, anadir = false, options = {}) 
     anadir: anadir === true,
     timeoutMs: options.timeoutMs
   });
-  _precalcularInicioTrasEscritura_(options);
-  return resInit;
+  return _adjuntarRespuestaEscritura_(resInit, options, { inicio: true });
 }
 
 function _resolvePendientesService_(options = {}) {
@@ -1611,6 +1616,7 @@ function _resolvePendientesService_(options = {}) {
     movementService: options.movementService,
     catalogoService: options.catalogoService,
     configCatalogo: options.configCatalogo,
+    cacheService: options.cacheService,
     lockService: options.lockService
   });
 }
@@ -1665,7 +1671,8 @@ function apiReintentarPendientes(options = {}) {
   exigirSesionApi_();
   const user = usuarioActual_(options && options.session);
   const service = _resolvePendientesService_(options);
-  return service.reintentarPendientes(user, options);
+  const res = service.reintentarPendientes(user, options);
+  return _adjuntarRespuestaEscritura_(res, options, { inicio: true, cierre: true });
 }
 
 /**
@@ -1680,7 +1687,8 @@ function apiMarcarPendienteResuelto(idPendiente, nota = '', options = {}) {
   exigirSesionApi_();
   const user = usuarioActual_(options && options.session);
   const service = _resolvePendientesService_(options);
-  return service.marcarPendienteResuelto(idPendiente, nota, user);
+  const res = service.marcarPendienteResuelto(idPendiente, nota, user);
+  return _adjuntarRespuestaEscritura_(res, options, { inicio: true, cierre: true, resumen_noche: true });
 }
 
 /**
@@ -1704,7 +1712,8 @@ function apiEjecutarAjusteOperativo(ajustePayload, usuario, options = {}) {
   exigirSesionApi_();
   const user = usuarioActual_(options && options.session);
   const service = _resolveOperationalSafetyService(options);
-  return service.ejecutarAjusteOperativo(ajustePayload, user);
+  const res = service.ejecutarAjusteOperativo(ajustePayload, user);
+  return _adjuntarRespuestaEscritura_(res, options, { inicio: true, movimientos: true });
 }
 
 /**
@@ -1749,8 +1758,7 @@ function apiAnularEntrada(params, usuario, options = {}) {
   const user = usuarioActual_(options && options.session);
   const service = _resolveOperationalSafetyService(options);
   const res = service.anularEntrada(params, user);
-  _precalcularInicioTrasEscritura_(options);
-  return res;
+  return _adjuntarRespuestaEscritura_(res, options, { inicio: true, movimientos: true });
 }
 
 /**
@@ -1761,8 +1769,7 @@ function apiAnularSalida(params, usuario, options = {}) {
   const user = usuarioActual_(options && options.session);
   const service = _resolveOperationalSafetyService(options);
   const res = service.anularSalida(params, user);
-  _precalcularInicioTrasEscritura_(options);
-  return res;
+  return _adjuntarRespuestaEscritura_(res, options, { inicio: true, movimientos: true });
 }
 
 /**
@@ -1772,7 +1779,8 @@ function apiCorregirEntrada(params, usuario, options = {}) {
   exigirSesionApi_();
   const user = usuarioActual_(options && options.session);
   const service = _resolveOperationalSafetyService(options);
-  return service.corregirEntrada(params, user);
+  const res = service.corregirEntrada(params, user);
+  return _adjuntarRespuestaEscritura_(res, options, { inicio: true, movimientos: true });
 }
 
 /**
@@ -1782,7 +1790,8 @@ function apiCorregirSalida(params, usuario, options = {}) {
   exigirSesionApi_();
   const user = usuarioActual_(options && options.session);
   const service = _resolveOperationalSafetyService(options);
-  return service.corregirSalida(params, user);
+  const res = service.corregirSalida(params, user);
+  return _adjuntarRespuestaEscritura_(res, options, { inicio: true, movimientos: true });
 }
 
 /**
@@ -1792,7 +1801,8 @@ function apiDividirEntrada(params, usuario, options = {}) {
   exigirSesionApi_();
   const user = usuarioActual_(options && options.session);
   const service = _resolveOperationalSafetyService(options);
-  return service.dividirEntrada(params, user);
+  const res = service.dividirEntrada(params, user);
+  return _adjuntarRespuestaEscritura_(res, options, { inicio: true, movimientos: true });
 }
 
 function _resolveMovementService_(options = {}) {
@@ -1821,8 +1831,7 @@ function apiRegistrarReproceso(params, options = {}) {
   const user = usuarioActual_(options && options.session);
   const service = _resolveMovementService_(options);
   const res = service.registrarReproceso(params, user);
-  _precalcularInicioTrasEscritura_(options);
-  return res;
+  return _adjuntarRespuestaEscritura_(res, options, { inicio: true, movimientos: true });
 }
 
 /**
@@ -1838,8 +1847,7 @@ function apiAnularReproceso(id, options = {}) {
   const user = usuarioActual_(options && options.session);
   const service = _resolveMovementService_(options);
   const res = service.anularReproceso(id, user);
-  _precalcularInicioTrasEscritura_(options);
-  return res;
+  return _adjuntarRespuestaEscritura_(res, options, { inicio: true, movimientos: true });
 }
 
 /**
@@ -1894,6 +1902,7 @@ function _resolveOperacionesService_(options = {}) {
     movementService: options.movementService,
     catalogoService: options.catalogoService,
     configCatalogo: options.configCatalogo,
+    cacheService: options.cacheService,
     lockService: options.lockService
   });
 }
@@ -1958,7 +1967,9 @@ function apiPrevisualizarAnulacion(tipo, id, options = {}) {
  */
 function apiListarMovimientos(filtros = {}, options = {}) {
   exigirSesionApi_();
-  return _resolveOperacionesService_(options).listarMovimientos(filtros);
+  return _lecturaConMeta_('apiListarMovimientos', [filtros, options], options, function () {
+    return _resolveOperacionesService_(options).listarMovimientos(filtros);
+  });
 }
 
 /**
@@ -2030,7 +2041,8 @@ function apiPrevisualizarVersion(idPendiente, options = {}) {
 function apiAplicarVersion(idPendiente, motivo, options = {}) {
   exigirSesionApi_();
   const user = usuarioActual_(options && options.session);
-  return _resolveCorreccionService_(options).aplicarVersion(idPendiente, motivo, user);
+  const res = _resolveCorreccionService_(options).aplicarVersion(idPendiente, motivo, user);
+  return _adjuntarRespuestaEscritura_(res, options, { inicio: true, cierre: true, resumen_noche: true });
 }
 
 /**
@@ -2056,7 +2068,8 @@ function apiPrevisualizarAnularAjuste(idMovimiento, options = {}) {
 function apiAnularAjuste(idMovimiento, motivo, options = {}) {
   exigirSesionApi_();
   const user = usuarioActual_(options && options.session);
-  return _resolveCorreccionService_(options).anularAjuste(idMovimiento, motivo, user);
+  const res = _resolveCorreccionService_(options).anularAjuste(idMovimiento, motivo, user);
+  return _adjuntarRespuestaEscritura_(res, options, { inicio: true, movimientos: true });
 }
 
 /**
@@ -2094,6 +2107,164 @@ function _obtenerRepoPeticion_(options = {}) {
     ? SheetsRepository
     : (typeof require !== 'undefined' ? require('./Repository').SheetsRepository : null);
   return RepoClass ? new RepoClass() : null;
+}
+
+const _APIS_LECTURA_VERSIONABLES_ = new Set([
+  'apiArranque', 'apiObtenerInicio', 'apiObtenerParte', 'apiObtenerCierre',
+  'apiResumenNoche', 'apiListarMovimientos', 'apiObtenerFichaVariedad',
+  'apiObtenerPartida', 'apiObtenerProductosAjustes', 'apiListarRecetas',
+  'apiObtenerFiabilidad', 'apiObtenerRevisionAgente', 'apiListarPendientes',
+  'apiListarVersionesPendientes', 'apiListarCombinacionesCatalogo',
+  'apiListarExclusiones', 'apiListarEquivalencias', 'apiObtenerCuadre',
+  'apiAnalizarDescuadres', 'apiListarConfeccionesPendientes', 'apiBuscar',
+  'apiObtenerStockActual', 'apiObtenerResumenPorGrupos',
+  'apiObtenerStockPorGrupo', 'apiObtenerDetalleGrupo', 'apiObtenerDetalleStock',
+  'apiObtenerStockVisualResumen', 'apiObtenerStockVisualDetalle',
+  'apiClasificarArticuloEnvase', 'apiObtenerCombinacionesPendientesAsociacion',
+  'apiObtenerDetallePartidas', 'apiGetConfiguracionCatalogo',
+  'apiClasificarCombinacion', 'apiObtenerLogOperaciones',
+  'apiListarReprocesos', 'apiSugerenciasReproceso', 'apiSugerenciasCambio',
+  'apiEvaluarCambio', 'apiSugerirAltaProducto', 'apiListarUsuarios',
+  'apiEstadoAgente', 'apiGetMaestroArticulos', 'apiGetMaestroEnvases'
+]);
+
+const _APIS_LECTURA_SIN_META_ = new Set([
+  'apiObtenerFiabilidad'
+]);
+
+function _extraerVersionConocida_(argsList) {
+  if (!Array.isArray(argsList)) return '';
+  for (let i = argsList.length - 1; i >= 0; i--) {
+    const a = argsList[i];
+    if (a && typeof a === 'object' && !Array.isArray(a) && !(a instanceof Date) && Object.prototype.hasOwnProperty.call(a, 'version_conocida')) {
+      const val = a.version_conocida;
+      if (val !== undefined && val !== null && String(val).trim() !== '') {
+        return String(val).trim();
+      }
+    }
+  }
+  return '';
+}
+
+function _extraerRepoParaVersion_(argsList, repoDefecto) {
+  if (Array.isArray(argsList)) {
+    for (let i = argsList.length - 1; i >= 0; i--) {
+      const a = argsList[i];
+      if (a && typeof a === 'object' && !Array.isArray(a) && !(a instanceof Date) && a.repository) {
+        return a.repository;
+      }
+    }
+  }
+  return repoDefecto || _obtenerRepoPeticion_({});
+}
+
+function _lecturaConMeta_(nombre, argsList, options, fn) {
+  const opts = options && typeof options === 'object' ? options : {};
+  const t0 = Date.now();
+  const lecturasAntes = (typeof SheetsRepository !== 'undefined' && typeof SheetsRepository.getLecturasGlobales === 'function')
+    ? SheetsRepository.getLecturasGlobales()
+    : 0;
+  const repo = _extraerRepoParaVersion_(argsList, _obtenerRepoPeticion_(opts));
+  const versionActual = (repo && typeof repo.getDatosVersion === 'function') ? String(repo.getDatosVersion()) : '0';
+  const verConocida = _extraerVersionConocida_(argsList);
+  if (verConocida !== '' && verConocida === versionActual) {
+    const msSin = Date.now() - t0;
+    const lectSin = (typeof SheetsRepository !== 'undefined' && typeof SheetsRepository.getLecturasGlobales === 'function')
+      ? Math.max(0, SheetsRepository.getLecturasGlobales() - lecturasAntes)
+      : 0;
+    return {
+      sin_cambios: true,
+      version_datos: versionActual,
+      meta: { ms: msSin, lecturas: lectSin, version_datos: versionActual }
+    };
+  }
+  const res = fn();
+  if (typeof globalThis !== 'undefined' && false) { /* no-op */ }
+  return res;
+}
+
+function _adjuntarRespuestaEscritura_(res, options = {}, extras = {}) {
+  if (!res || typeof res !== 'object' || Array.isArray(res)) return res;
+  const opts = options && typeof options === 'object' ? options : {};
+  let repo = null;
+  try { repo = _obtenerRepoPeticion_(opts); } catch (e) { repo = opts.repository || null; }
+  const versionDatos = (repo && typeof repo.getDatosVersion === 'function') ? String(repo.getDatosVersion()) : '0';
+  res.version_datos = versionDatos;
+  if (res.success === false) return res;
+
+  const optsConRepo = Object.assign({}, opts, repo ? { repository: repo } : {});
+  const puedeVerCierre = typeof rolAlcanza_ === 'function'
+    && typeof rolActual_ === 'function'
+    && rolAlcanza_(rolActual_(), 'ENCARGADO');
+
+  if (extras.cierre && puedeVerCierre) {
+    try {
+      const cierreSvc = _resolveCierreService_(optsConRepo);
+      if (cierreSvc && typeof cierreSvc.obtenerCierre === 'function') {
+        const cierreRes = cierreSvc.obtenerCierre(optsConRepo.fecha, { cacheService: optsConRepo.cacheService });
+        if (cierreRes && typeof cierreRes === 'object') cierreRes.version_datos = versionDatos;
+        res.cierre = cierreRes;
+      }
+    } catch (e) {}
+  }
+
+  if (extras.inicio !== false) {
+    try {
+      let inicioRes = _precalcularInicioTrasEscritura_(optsConRepo);
+      if (!inicioRes) {
+        const inicioSvc = _resolveInicioService_(optsConRepo);
+        if (inicioSvc && typeof inicioSvc.obtenerInicio === 'function') {
+          inicioRes = inicioSvc.obtenerInicio(Object.assign({}, optsConRepo, { incluirCierre: puedeVerCierre }));
+        }
+      }
+      if (inicioRes && typeof inicioRes === 'object') {
+        const inicioSeguro = puedeVerCierre ? inicioRes : Object.assign({}, inicioRes, { cierre: null });
+        inicioSeguro.version_datos = versionDatos;
+        res.inicio = inicioSeguro;
+      }
+    } catch (e) {}
+  }
+
+  if (extras.movimientos) {
+    try {
+      const opSvc = _resolveOperacionesService_(optsConRepo);
+      if (opSvc && typeof opSvc.listarMovimientos === 'function') {
+        const movs = opSvc.listarMovimientos({ limite: 50, cacheService: optsConRepo.cacheService });
+        if (movs && typeof movs === 'object') movs.version_datos = versionDatos;
+        res.movimientos = movs;
+      }
+    } catch (e) {}
+  }
+
+  if (extras.resumen_noche && puedeVerCierre) {
+    try {
+      const fechaRn = (res.inicio && res.inicio.ultima_importacion && res.inicio.ultima_importacion.fecha)
+        || (res.cierre && res.cierre.fecha)
+        || (optsConRepo.fecha)
+        || (res.inicio && res.inicio.fecha_referencia)
+        || '';
+      const rnSvc = _resolveResumenNocheService_(optsConRepo);
+      if (rnSvc && typeof rnSvc.resumen === 'function') {
+        const rnRes = rnSvc.resumen(fechaRn, optsConRepo);
+        if (rnRes && typeof rnRes === 'object') rnRes.version_datos = versionDatos;
+        res.resumen_noche = rnRes;
+        res.resumen_noche_fecha = fechaRn;
+      }
+    } catch (e) {}
+  }
+
+  if (extras.productos_ajustes) {
+    try {
+      const catSvc = optsConRepo.catalogoService;
+      if (catSvc && typeof catSvc.obtenerProductosAjustes === 'function') {
+        const prodAj = catSvc.obtenerProductosAjustes();
+        if (prodAj && typeof prodAj === 'object') prodAj.version_datos = versionDatos;
+        res.productos_ajustes = prodAj;
+      }
+    } catch (e) {}
+  }
+
+  return res;
 }
 
 /**
@@ -2164,7 +2335,39 @@ function apiLlamar(sesion, nombreApi, args) {
     }
     ejecutoApi = true;
     return ejecutarConContexto_(usuario.nombre, usuario.rol, function () {
-      return fn.apply(null, argumentos);
+      const esLectura = _APIS_LECTURA_VERSIONABLES_.has(nombre);
+      const repoVer = _extraerRepoParaVersion_(argumentos, repoPeticion);
+      const versionPre = (repoVer && typeof repoVer.getDatosVersion === 'function')
+        ? String(repoVer.getDatosVersion())
+        : '0';
+      if (esLectura) {
+        const verConocida = _extraerVersionConocida_(argumentos);
+        if (verConocida !== '' && verConocida === versionPre) {
+          const msSin = Date.now() - t0;
+          const lectSin = (RepoClass && typeof RepoClass.getLecturasGlobales === 'function')
+            ? Math.max(0, RepoClass.getLecturasGlobales() - lecturasAntes)
+            : 0;
+          return {
+            sin_cambios: true,
+            version_datos: versionPre,
+            meta: { ms: msSin, lecturas: lectSin, version_datos: versionPre }
+          };
+        }
+      }
+      const res = fn.apply(null, argumentos);
+      if (esLectura && !_APIS_LECTURA_SIN_META_.has(nombre) && res && typeof res === 'object' && !Array.isArray(res)) {
+        const ms = Date.now() - t0;
+        const lecturasDespues = (RepoClass && typeof RepoClass.getLecturasGlobales === 'function')
+          ? RepoClass.getLecturasGlobales()
+          : lecturasAntes;
+        const lecturas = Math.max(0, lecturasDespues - lecturasAntes);
+        const versionPost = (repoVer && typeof repoVer.getDatosVersion === 'function')
+          ? String(repoVer.getDatosVersion())
+          : versionPre;
+        res.version_datos = versionPost;
+        res.meta = { ms, lecturas, version_datos: versionPost };
+      }
+      return res;
     });
   } finally {
     _repoPeticionActual_ = repoPrevio;
@@ -2711,7 +2914,9 @@ function _resolveFichaVariedadService_(options = {}) {
  */
 function apiObtenerFichaVariedad(grupo, options = {}) {
   exigirSesionApi_();
-  return _resolveFichaVariedadService_(options).obtenerFichaVariedad(grupo, options);
+  return _lecturaConMeta_('apiObtenerFichaVariedad', [options], options, function () {
+    return _resolveFichaVariedadService_(options).obtenerFichaVariedad(grupo, options);
+  });
 }
 
 /**
@@ -2733,6 +2938,7 @@ function _resolveParteService_(options = {}) {
     catalogoService: options.catalogoService,
     pendientesService: options.pendientesService,
     configCatalogo: options.configCatalogo,
+    cacheService: options.cacheService,
     reloj: options.reloj,
     clock: options.clock
   });
@@ -2757,6 +2963,45 @@ function _precalcularInicioTrasEscritura_(options = {}) {
   return null;
 }
 
+function apiArranque(options = {}) {
+  exigirSesionApi_();
+  const opts = options && typeof options === 'object' ? options : {};
+  const repo = _obtenerRepoPeticion_(opts);
+  return _lecturaConMeta_('apiArranque', [opts], opts, function () {
+    const puedeVerCierre = typeof rolAlcanza_ === 'function'
+      && typeof rolActual_ === 'function'
+      && rolAlcanza_(rolActual_(), 'ENCARGADO');
+    const inicioSvc = _resolveInicioService_(opts);
+    const inicio = inicioSvc.obtenerInicio(Object.assign({}, opts, { incluirCierre: puedeVerCierre }));
+    const fechaHoy = String((inicio && inicio.fecha_referencia) || '').slice(0, 10)
+      || (typeof hoyMadrid === 'function' ? hoyMadrid(opts.reloj !== undefined ? opts.reloj : opts.clock) : new Date().toISOString().slice(0, 10));
+    const parte = _resolveParteService_(opts).obtenerParteMovil(Object.assign({}, opts, { incluirCierre: puedeVerCierre }));
+    const movimientosHoy = _resolveOperacionesService_(opts).listarMovimientos(
+      Object.assign({}, opts, { fecha: fechaHoy })
+    );
+    let cierre = null;
+    let resumenNoche = null;
+    let fechaResumenNoche = '';
+    if (puedeVerCierre) {
+      cierre = _resolveCierreService_(opts).obtenerCierre(opts.fecha);
+      fechaResumenNoche = (inicio && inicio.ultima_importacion && inicio.ultima_importacion.fecha)
+        || (inicio && inicio.importado_hasta && (inicio.importado_hasta.ventas || inicio.importado_hasta.compras))
+        || (cierre && cierre.fecha)
+        || fechaHoy;
+      resumenNoche = _resolveResumenNocheService_(opts).resumen(fechaResumenNoche, opts);
+    }
+    return {
+      inicio,
+      parte,
+      cierre,
+      resumen_noche: resumenNoche,
+      resumen_noche_fecha: fechaResumenNoche,
+      movimientos_hoy: movimientosHoy,
+      version_datos: (repo && typeof repo.getDatosVersion === 'function') ? String(repo.getDatosVersion()) : '0'
+    };
+  });
+}
+
 /**
  * Devuelve el resumen agregado para la pantalla de Existencias (T-024).
  * Categoría: LECTURA (rol mínimo CONSULTA).
@@ -2771,11 +3016,13 @@ function apiObtenerInicio(options = {}) {
     ? SheetsRepository.getLecturasGlobales()
     : 0;
   try {
-    const service = _resolveInicioService_(options);
-    const puedeVerCierre = typeof rolAlcanza_ === 'function'
-      && typeof rolActual_ === 'function'
-      && rolAlcanza_(rolActual_(), 'ENCARGADO');
-    return service.obtenerInicio(Object.assign({}, options, { incluirCierre: puedeVerCierre }));
+    return _lecturaConMeta_('apiObtenerInicio', [options], options, function () {
+      const service = _resolveInicioService_(options);
+      const puedeVerCierre = typeof rolAlcanza_ === 'function'
+        && typeof rolActual_ === 'function'
+        && rolAlcanza_(rolActual_(), 'ENCARGADO');
+      return service.obtenerInicio(Object.assign({}, options, { incluirCierre: puedeVerCierre }));
+    });
   } finally {
     const ms = Date.now() - t0;
     const lecturasDespues = (typeof SheetsRepository !== 'undefined' && typeof SheetsRepository.getLecturasGlobales === 'function')
@@ -3085,7 +3332,8 @@ function apiObtenerCuadre(options = {}) {
 function apiConfirmarCuadreFamilia(params, options = {}) {
   exigirSesionApi_();
   const user = usuarioActual_(options && options.session);
-  return _resolveCuadreService_(options).confirmarFamilia(params || {}, user);
+  const res = _resolveCuadreService_(options).confirmarFamilia(params || {}, user);
+  return _adjuntarRespuestaEscritura_(res, options, { inicio: true, cierre: true });
 }
 
 /**
@@ -3103,7 +3351,8 @@ function apiDescartarLineasCuadre(fecha, nota = '', options = {}) {
     throw new Error('Operación reservada al administrador');
   }
   const user = usuarioActual_(options && options.session);
-  return _resolveCuadreService_(options).descartarLineas(fecha, nota, user);
+  const res = _resolveCuadreService_(options).descartarLineas(fecha, nota, user);
+  return _adjuntarRespuestaEscritura_(res, options, { inicio: true, cierre: true });
 }
 
 /**
@@ -3123,6 +3372,7 @@ function _resolveResumenNocheService_(options = {}) {
     repository: repo,
     catalogoService: options.catalogoService,
     configCatalogo: options.configCatalogo,
+    cacheService: options.cacheService,
     reloj: options.reloj !== undefined ? options.reloj : options.clock
   });
 }
@@ -3143,7 +3393,9 @@ function apiResumenNoche(fecha, options = {}) {
   const fechaParam = (fecha && typeof fecha === 'object' && !(fecha instanceof Date))
     ? fecha.fecha
     : fecha;
-  return _resolveResumenNocheService_(opts).resumen(fechaParam);
+  return _lecturaConMeta_('apiResumenNoche', [opts], opts, function () {
+    return _resolveResumenNocheService_(opts).resumen(fechaParam, opts);
+  });
 }
 
 /**
@@ -3180,7 +3432,9 @@ function _resolveCierreService_(options = {}) {
  */
 function apiObtenerCierre(options = {}) {
   exigirSesionApi_();
-  return _resolveCierreService_(options).obtenerCierre(options && options.fecha);
+  return _lecturaConMeta_('apiObtenerCierre', [options], options, function () {
+    return _resolveCierreService_(options).obtenerCierre(options && options.fecha);
+  });
 }
 
 /**
@@ -3195,7 +3449,8 @@ function apiObtenerCierre(options = {}) {
 function apiMarcarPasoCierre(clave, estado, options = {}) {
   exigirSesionApi_();
   const user = usuarioActual_(options && options.session);
-  return _resolveCierreService_(options).marcarPaso(options && options.fecha, clave, estado, user);
+  const res = _resolveCierreService_(options).marcarPaso(options && options.fecha, clave, estado, user);
+  return _adjuntarRespuestaEscritura_(res, options, { inicio: true, cierre: true });
 }
 
 /**
@@ -3207,11 +3462,13 @@ function apiMarcarPasoCierre(clave, estado, options = {}) {
  */
 function apiObtenerParte(options = {}) {
   exigirSesionApi_();
-  const service = _resolveParteService_(options);
-  const puedeVerCierre = typeof rolAlcanza_ === 'function'
-    && typeof rolActual_ === 'function'
-    && rolAlcanza_(rolActual_(), 'ENCARGADO');
-  return service.obtenerParteMovil(Object.assign({}, options, { incluirCierre: puedeVerCierre }));
+  return _lecturaConMeta_('apiObtenerParte', [options], options, function () {
+    const service = _resolveParteService_(options);
+    const puedeVerCierre = typeof rolAlcanza_ === 'function'
+      && typeof rolActual_ === 'function'
+      && rolAlcanza_(rolActual_(), 'ENCARGADO');
+    return service.obtenerParteMovil(Object.assign({}, options, { incluirCierre: puedeVerCierre }));
+  });
 }
 
 /**
@@ -3224,8 +3481,10 @@ function apiObtenerParte(options = {}) {
  */
 function apiObtenerPartida(idCapa, options = {}) {
   exigirSesionApi_();
-  const service = _resolveInicioService_(options);
-  return service.obtenerPartida(idCapa);
+  return _lecturaConMeta_('apiObtenerPartida', [options], options, function () {
+    const service = _resolveInicioService_(options);
+    return service.obtenerPartida(idCapa);
+  });
 }
 
 /**
@@ -3513,7 +3772,8 @@ function apiAnalizarDescuadres(fechaOpciones, options = {}) {
 function apiConfirmarDescuadre(propuesta, options = {}) {
   exigirSesionApi_();
   const user = usuarioActual_(options && options.session);
-  return _resolveDescuadreService_(options).confirmarPropuesta(propuesta || {}, user);
+  const res = _resolveDescuadreService_(options).confirmarPropuesta(propuesta || {}, user);
+  return _adjuntarRespuestaEscritura_(res, options, { inicio: true, cierre: true });
 }
 
 /**
@@ -3535,7 +3795,8 @@ function apiConfirmarTodasConfecciones(fechaOpciones, opciones, options = {}) {
     fecha = fechaOpciones.fecha;
     optsConfirm = fechaOpciones;
   }
-  return _resolveDescuadreService_(svcOpts).confirmarTodasConfecciones(fecha, optsConfirm, user);
+  const res = _resolveDescuadreService_(svcOpts).confirmarTodasConfecciones(fecha, optsConfirm, user);
+  return _adjuntarRespuestaEscritura_(res, svcOpts, { inicio: true, cierre: true });
 }
 
 /**
@@ -3549,7 +3810,8 @@ function apiConfirmarTodasConfecciones(fechaOpciones, opciones, options = {}) {
 function apiDeshacerDescuadre(idConfirmacion, options = {}) {
   exigirSesionApi_();
   const user = usuarioActual_(options && options.session);
-  return _resolveDescuadreService_(options).deshacerConfirmacion(idConfirmacion, user);
+  const res = _resolveDescuadreService_(options).deshacerConfirmacion(idConfirmacion, user);
+  return _adjuntarRespuestaEscritura_(res, options, { inicio: true, cierre: true });
 }
 
 /**
@@ -3865,7 +4127,8 @@ function apiGuardarReceta(receta, options = {}) {
     throw new Error('Operación reservada al administrador');
   }
   const user = usuarioActual_(options && options.session);
-  return _resolveRecetasService_(options).guardar(receta, user);
+  const res = _resolveRecetasService_(options).guardar(receta, user);
+  return _adjuntarRespuestaEscritura_(res, options, { inicio: true });
 }
 
 /**
@@ -3882,7 +4145,8 @@ function apiDesactivarReceta(idReceta, options = {}) {
     throw new Error('Operación reservada al administrador');
   }
   const user = usuarioActual_(options && options.session);
-  return _resolveRecetasService_(options).desactivar(idReceta, user);
+  const res = _resolveRecetasService_(options).desactivar(idReceta, user);
+  return _adjuntarRespuestaEscritura_(res, options, { inicio: true });
 }
 
 /**
@@ -3916,7 +4180,8 @@ function apiListarConfeccionesPendientes(fechaOpciones, options = {}) {
 function apiResolverConfeccion(id, origenes, options = {}) {
   exigirSesionApi_();
   const user = usuarioActual_(options && options.session);
-  return _resolveRecetasService_(options).resolverConfeccion(id, origenes, user);
+  const res = _resolveRecetasService_(options).resolverConfeccion(id, origenes, user);
+  return _adjuntarRespuestaEscritura_(res, options, { inicio: true, cierre: true, resumen_noche: true });
 }
 
 /**
@@ -3931,7 +4196,8 @@ function apiResolverConfeccion(id, origenes, options = {}) {
 function apiDescartarConfeccion(id, nota, options = {}) {
   exigirSesionApi_();
   const user = usuarioActual_(options && options.session);
-  return _resolveRecetasService_(options).descartarConfeccion(id, nota, user);
+  const res = _resolveRecetasService_(options).descartarConfeccion(id, nota, user);
+  return _adjuntarRespuestaEscritura_(res, options, { inicio: true, cierre: true, resumen_noche: true });
 }
 
 /**
@@ -3951,7 +4217,11 @@ function apiConciliar(params = {}, options = {}) {
   }
   const user = usuarioActual_(options && options.session);
   const opts = _extraerOpcionesInfraAgente_(options);
-  return _resolveRecetasService_(opts).conciliarDeudas(params || {}, user);
+  const res = _resolveRecetasService_(opts).conciliarDeudas(params || {}, user);
+  if (params && params.simular === false) {
+    return _adjuntarRespuestaEscritura_(res, opts, { inicio: true, cierre: true, resumen_noche: true });
+  }
+  return res;
 }
 
 // ---------------------------------------------------------------------------
@@ -4245,7 +4515,9 @@ function apiObtenerFiabilidad(params = {}, options = {}) {
   const dias = (params && typeof params === 'object' && !Array.isArray(params))
     ? params.dias
     : (typeof params === 'number' || typeof params === 'string' ? params : undefined);
-  return _resolveFiabilidadService_(opts).obtenerFiabilidad({ dias });
+  return _lecturaConMeta_('apiObtenerFiabilidad', [params, opts], opts, function () {
+    return _resolveFiabilidadService_(opts).obtenerFiabilidad({ dias });
+  });
 }
 
 /**
@@ -4415,6 +4687,7 @@ if (typeof module !== 'undefined' && module.exports) {
     copiaDiariaProgramada,
     doGet,
     include_,
+    apiArranque,
     apiObtenerInicio,
     apiObtenerParte,
     apiObtenerCuadre,

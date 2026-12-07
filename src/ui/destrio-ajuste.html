@@ -373,8 +373,12 @@
         return;
       }
 
+      const textoPrevio = btnAcc ? btnAcc.textContent : '';
       Da.enviando = true;
-      if (btnAcc) btnAcc.disabled = true;
+      if (btnAcc) {
+        btnAcc.disabled = true;
+        btnAcc.textContent = 'Guardando…';
+      }
 
       const motivoApi = Da.modo === 'DESTRIO' ? 'DESTRIO' : val.motivo;
       const notaFinal = Da.modo === 'DESTRIO'
@@ -424,7 +428,8 @@
           }
           const est = window.SLApp && typeof window.SLApp.obtenerEstadoActual === 'function'
             ? window.SLApp.obtenerEstadoActual() : null;
-          if (window.SLApp && typeof window.SLApp.cargarInicio === 'function') {
+          if ((!res.inicio || !window.SLApp || typeof window.SLApp.aplicarRespuestaEscritura !== 'function')
+              && window.SLApp && typeof window.SLApp.cargarInicio === 'function') {
             window.SLApp.cargarInicio({ silencioso: true });
           }
           const vPart = document.getElementById('viewPartida');
@@ -434,8 +439,8 @@
         })
         .catch(function (err) {
           mostrarErrorDa(err && err.message ? err.message : String(err));
-          Da.confirmandoPaso = false;
-          if (btnAcc) btnAcc.textContent = 'Revisar';
+          Da.confirmandoPaso = true;
+          if (btnAcc) btnAcc.textContent = textoPrevio || (Da.modo === 'DESTRIO' ? 'Confirmar destrío' : 'Confirmar ajuste');
         })
         .finally(function () {
           Da.enviando = false;

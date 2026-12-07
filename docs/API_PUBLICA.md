@@ -109,6 +109,7 @@ no las expone.
 | `apiAnularAjuste` | `src/Código.js` | ESCRITURA | Anula un ajuste o destrío; usuario del servidor (T-027). |
 | `planificarReproceso` | `src/Reproceso.js` | INTERNA | Valida y planifica movimientos de un reproceso (función pura, T-009). |
 | `doGet` | `src/Código.js` | LECTURA | Punto de entrada HTTP que sirve la interfaz. Sin sesión por diseño. |
+| `apiArranque` | `src/Código.js` | LECTURA | Devuelve en una sola llamada Inicio, Parte, Cierre (ENCARGADO+), Resumen de la noche (ENCARGADO+), movimientos de hoy y `version_datos`; rol CONSULTA (T-066). |
 | `apiObtenerInicio` | `src/Código.js` | LECTURA | Devuelve existencias, serie de 30 días, variedades, pendientes, destrío, importado hasta, últimos movimientos, hora del último movimiento y, si está en caché, el resumen mínimo del cierre (la pantalla pide `apiObtenerCierre` después); rol CONSULTA (T-024, T-043, T-045). |
 | `apiObtenerParte` | `src/Código.js` | LECTURA | Devuelve el parte móvil `{ fecha, hora, total, familias: [{ nombre, total, lineas: [{ etiqueta, formato, cajas }] }], sacar_primero, avisos, texto_corto, texto_largo, texto, html, datos }` (estructura VISTA MÓVIL, T-047); rol CONSULTA (T-029). |
 | `apiObtenerCuadre` | `src/Código.js` | LECTURA | Devuelve `{ generado_en, id_cuadre, familias }` del cuadre de la noche, con las cajas que debería haber y el último cuadre de cada familia; rol ENCARGADO (T-040). |

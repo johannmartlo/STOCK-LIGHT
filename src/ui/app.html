@@ -2,6 +2,7 @@
   (function () {
     const SL = {
       inicio: null,
+      datos: { esquema: '8', porClave: {}, version: '' },
       ultimoOkAt: null,
       periodo: '7',
       filtroModo: 'todas',
@@ -21,8 +22,14 @@
       variedadAbierta: null,
       partidaActual: null,
       estadoForzado: null,
-      toastTimer: null
+      toastTimer: null,
+      _vistaActual: 'existencias',
+      _navT0: 0
     };
+
+    if (typeof window !== 'undefined' && !Array.isArray(window.SL_TIEMPOS)) {
+      window.SL_TIEMPOS = [];
+    }
 
     function establecerUsuario(datos) {
       if (!datos) {
@@ -33,7 +40,7 @@
       if (datos.rol) SL.rol = String(datos.rol).trim().toUpperCase();
     }
 
-    const INICIO_CACHE_ESQUEMA = '7';
+    const INICIO_CACHE_ESQUEMA = '8';
 
     function claveCacheInicioLocal(esquema) {
       let nombre = SL.usuarioNombre;
@@ -82,6 +89,111 @@
       try {
         window.localStorage.removeItem(clave);
       } catch (e) {}
+    }
+
+    function claveStoreDatosLocal() {
+      const base = claveCacheInicioLocal();
+      if (!base) return '';
+      return base.replace(/^sl_inicio_/, 'sl_datos_');
+    }
+
+    const SLDatos = {
+      hydrateFromStorage: function () {
+        const k = claveStoreDatosLocal();
+        if (!k || typeof window === 'undefined' || !window.localStorage) return;
+        try {
+          const crudo = window.localStorage.getItem(k);
+          if (!crudo) return;
+          const parsed = JSON.parse(crudo);
+          if (!parsed || parsed.esquema !== INICIO_CACHE_ESQUEMA || !parsed.porClave || typeof parsed.porClave !== 'object') return;
+          SL.datos.porClave = parsed.porClave;
+          SL.datos.version = String(parsed.version || '');
+        } catch (e) {}
+      },
+      persistToStorage: function () {
+        const k = claveStoreDatosLocal();
+        if (!k || typeof window === 'undefined' || !window.localStorage) return;
+        const payloadObj = { esquema: INICIO_CACHE_ESQUEMA, version: SL.datos.version || '', porClave: SL.datos.porClave };
+        try {
+          window.localStorage.setItem(k, JSON.stringify(payloadObj));
+        } catch (e) {
+          // Si supera la cuota de localStorage, recortar fichas antiguas y reintentar
+          try {
+            const reducido = {};
+            Object.keys(SL.datos.porClave).forEach(function (key) {
+              if (!key.startsWith('ficha:')) reducido[key] = SL.datos.porClave[key];
+            });
+            window.localStorage.setItem(k, JSON.stringify({ esquema: INICIO_CACHE_ESQUEMA, version: SL.datos.version || '', porClave: reducido }));
+          } catch (e2) {}
+        }
+      },
+      obtener: function (clave) {
+        if (!clave || !SL.datos || !SL.datos.porClave) return null;
+        return SL.datos.porClave[clave] || null;
+      },
+      versionDe: function (clave) {
+        const ent = this.obtener(clave);
+        if (!ent) return '';
+        return ent.version_datos !== undefined && ent.version_datos !== null ? String(ent.version_datos) : '';
+      },
+      guardar: function (clave, data, versionOpt) {
+        if (!clave || !data || typeof data !== 'object' || data.sin_cambios) return null;
+        const ver = versionOpt !== undefined && versionOpt !== null && String(versionOpt) !== ''
+          ? String(versionOpt)
+          : (data.version_datos !== undefined && data.version_datos !== null ? String(data.version_datos) : (SL.datos.version || ''));
+        const entry = {
+          data: data,
+          version_datos: ver,
+          guardadoEn: new Date().toISOString()
+        };
+        SL.datos.porClave[clave] = entry;
+        if (ver) SL.datos.version = ver;
+        this.persistToStorage();
+        if (clave === 'inicio') guardarCacheInicioLocal(data);
+        return entry;
+      },
+      limpiar: function () {
+        SL.datos.porClave = {};
+        SL.datos.version = '';
+        SL._datosPreloadLanzado = false;
+      }
+    };
+
+    if (typeof window !== 'undefined') {
+      window.SLDatos = SLDatos;
+    }
+
+    function setActualizando(activo) {
+      if (typeof document === 'undefined' || !document.body) return;
+      let pill = document.getElementById('slSyncPill');
+      if (!pill && activo) {
+        pill = document.createElement('div');
+        pill.id = 'slSyncPill';
+        pill.className = 'sl-sync-pill';
+        pill.setAttribute('role', 'status');
+        pill.setAttribute('aria-live', 'polite');
+        pill.textContent = 'Actualizando…';
+        document.body.appendChild(pill);
+      }
+      if (pill) {
+        pill.classList.toggle('is-visible', Boolean(activo));
+      }
+    }
+
+    function registrarTiempoPantalla(pantalla, origen, t0Opt, meta) {
+      if (typeof window === 'undefined') return;
+      if (!Array.isArray(window.SL_TIEMPOS)) window.SL_TIEMPOS = [];
+      const ahora = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+      const base = Number.isFinite(Number(t0Opt)) ? Number(t0Opt) : (SL._navT0 || ahora);
+      const ms = Math.max(0, Math.round(ahora - base));
+      window.SL_TIEMPOS.push({
+        pantalla: String(pantalla || ''),
+        origen: String(origen || 'memoria'),
+        ms: ms,
+        sin_cambios: Boolean(meta && meta.sin_cambios),
+        version_datos: meta && meta.version_datos !== undefined ? String(meta.version_datos) : SL.datos.version,
+        at: new Date().toISOString()
+      });
     }
 
     function formatearHoraCache(iso) {
@@ -650,6 +762,8 @@
     }
 
     function mostrarVista(vista) {
+      SL._vistaActual = vista;
+      SL._navT0 = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
       cerrarDetalleVariedadSilencioso();
       cerrarHojaMas();
       if (typeof document !== 'undefined' && document.body && document.body.classList) {
@@ -672,6 +786,11 @@
       if (window.SLParte) window.SLParte.setVisible(vista === 'parte');
       if (window.SLFicha) window.SLFicha.setVisible(vista === 'ficha');
       actualizarNavActivo(vista);
+      if (vista === 'cambiar') {
+        registrarTiempoPantalla('Cambiar', 'memoria', SL._navT0, { version_datos: SLDatos.versionDe('inicio') });
+      } else if (vista === 'existencias' && SL.inicio) {
+        registrarTiempoPantalla('Inicio', 'memoria', SL._navT0, { version_datos: SLDatos.versionDe('inicio') });
+      }
     }
 
     function cerrarDetalleVariedadSilencioso() {
@@ -1196,41 +1315,91 @@
 
     function cargarAjustesProductosYRecetas() {
       if (!window.SLBridge || typeof window.SLBridge.call !== 'function') return Promise.resolve();
-      SLAjustes.cargando = true;
-      setVisibilidad('ajProdCargando', true);
+      const t0 = SL._navT0 || ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now());
+      const cacheProd = SLDatos.obtener('ajustes_productos');
+      const cacheRec = SLDatos.obtener('ajustes_recetas');
+      const pintoDesdeCache = Boolean(cacheProd && cacheProd.data);
+      if (pintoDesdeCache) {
+        SLAjustes.cargando = false;
+        setVisibilidad('ajProdCargando', false);
+        SLAjustes.datos = cacheProd.data;
+        SLAjustes.recetas = Array.isArray(cacheRec && cacheRec.data) ? cacheRec.data : (SLAjustes.recetas || []);
+        renderAjustesProductos();
+        renderAjustesRecetas();
+        registrarTiempoPantalla('Ajustes', 'memoria', t0, { version_datos: cacheProd.version_datos });
+        setActualizando(true);
+      } else {
+        SLAjustes.cargando = true;
+        setVisibilidad('ajProdCargando', true);
+      }
       mostrarMensajeAjustesProd('', '');
+      const vProd = SLDatos.versionDe('ajustes_productos');
+      const vRec = SLDatos.versionDe('ajustes_recetas');
       return Promise.all([
-        window.SLBridge.call('apiObtenerProductosAjustes'),
-        window.SLBridge.call('apiListarRecetas')
+        window.SLBridge.call('apiObtenerProductosAjustes', vProd ? { version_conocida: vProd } : {}),
+        window.SLBridge.call('apiListarRecetas', vRec ? { version_conocida: vRec } : {})
       ]).then(function (resArr) {
         SLAjustes.cargando = false;
         setVisibilidad('ajProdCargando', false);
-        SLAjustes.datos = resArr[0] || { familias: [], tipos: [], reglas_parte: [], paleta_colores: [], combinaciones_existentes: [] };
-        SLAjustes.recetas = Array.isArray(resArr[1]) ? resArr[1] : [];
-        renderAjustesProductos();
-        renderAjustesRecetas();
+        setActualizando(false);
+        const rProd = resArr[0];
+        const rRec = resArr[1];
+        const cambioProd = rProd && !rProd.sin_cambios;
+        const cambioRec = rRec && !rRec.sin_cambios;
+        if (cambioProd) {
+          SLAjustes.datos = rProd || { familias: [], tipos: [], reglas_parte: [], paleta_colores: [], combinaciones_existentes: [] };
+          SLDatos.guardar('ajustes_productos', SLAjustes.datos, rProd.version_datos);
+          renderAjustesProductos();
+        }
+        if (cambioRec) {
+          SLAjustes.recetas = Array.isArray(rRec) ? rRec : [];
+          SLDatos.guardar('ajustes_recetas', SLAjustes.recetas, SL.datos.version);
+          renderAjustesRecetas();
+        }
+        if (!pintoDesdeCache) {
+          registrarTiempoPantalla('Ajustes', 'servidor', t0, { version_datos: rProd && rProd.version_datos });
+        }
       }).catch(function (err) {
         SLAjustes.cargando = false;
         setVisibilidad('ajProdCargando', false);
-        mostrarMensajeAjustesProd('error', err && err.message ? err.message : String(err));
+        setActualizando(false);
+        if (!pintoDesdeCache) {
+          mostrarMensajeAjustesProd('error', err && err.message ? err.message : String(err));
+        }
       });
     }
 
-    function guardarAjusteProductoUi(accion, payload, msgOk) {
+    function guardarAjusteProductoUi(accion, payload, msgOk, boton) {
       mostrarMensajeAjustesProd('', '');
+      const textoOrig = boton ? boton.textContent : '';
+      if (boton) {
+        boton.disabled = true;
+        boton.textContent = 'Guardando…';
+      }
       return window.SLBridge.call('apiGuardarProductoAjustes', accion, payload)
-        .then(function () {
+        .then(function (res) {
           SLAjustes.editFamiliaIdx = null;
           SLAjustes.nuevaFamiliaAbierta = false;
           SLAjustes.editTipoKey = null;
           SLAjustes.editReglaIdx = null;
           SLAjustes.nuevaReglaAbierta = false;
           mostrarMensajeAjustesProd('ok', msgOk || 'Cambios guardados.');
-          cargarInicio({ silencioso: true });
+          if (res && res.productos_ajustes) {
+            SLAjustes.datos = res.productos_ajustes;
+            SLDatos.guardar('ajustes_productos', res.productos_ajustes, res.version_datos);
+            renderAjustesProductos();
+            return res;
+          }
           return cargarAjustesProductosYRecetas();
         })
         .catch(function (err) {
           mostrarMensajeAjustesProd('error', err && err.message ? err.message : String(err));
+        })
+        .finally(function () {
+          if (boton) {
+            boton.disabled = false;
+            if (textoOrig) boton.textContent = textoOrig;
+          }
         });
     }
 
@@ -1718,15 +1887,21 @@
             desde: SLAjustes.recetaForm.desde || ''
           };
           mostrarMensajeAjustesProd('', '');
+          const textoPrevio = btnGuardarRec ? btnGuardarRec.textContent : '';
+          if (btnGuardarRec) { btnGuardarRec.disabled = true; btnGuardarRec.textContent = 'Guardando…'; }
           window.SLBridge.call('apiGuardarReceta', payload)
             .then(function () {
               SLAjustes.formRecetaAbierto = false;
               SLAjustes.recetaForm = { destino: '', origenes: [''], rendimiento: '1', modo: 'FIJO', desde: '' };
               mostrarMensajeAjustesProd('ok', 'Receta guardada.');
+              delete SL.datos.porClave['ajustes_recetas'];
               return cargarAjustesProductosYRecetas();
             })
             .catch(function (err) {
               mostrarMensajeAjustesProd('error', err && err.message ? err.message : String(err));
+            })
+            .finally(function () {
+              if (btnGuardarRec) { btnGuardarRec.disabled = false; btnGuardarRec.textContent = textoPrevio || 'Guardar receta'; }
             });
         });
       }
@@ -1734,13 +1909,21 @@
         btn.addEventListener('click', function () {
           const id = btn.getAttribute('data-rec-desactivar');
           mostrarMensajeAjustesProd('', '');
+          const textoOrig = btn.textContent;
+          btn.disabled = true;
+          btn.textContent = 'Guardando…';
           window.SLBridge.call('apiDesactivarReceta', id)
             .then(function () {
               mostrarMensajeAjustesProd('ok', 'Receta desactivada.');
+              delete SL.datos.porClave['ajustes_recetas'];
               return cargarAjustesProductosYRecetas();
             })
             .catch(function (err) {
               mostrarMensajeAjustesProd('error', err && err.message ? err.message : String(err));
+            })
+            .finally(function () {
+              btn.disabled = false;
+              btn.textContent = textoOrig || 'Desactivar';
             });
         });
       });
@@ -2272,7 +2455,10 @@
       setVisibilidad('impProgressWrap', true);
       setVisibilidad('impResultadoWrap', false);
       const btnConf = document.getElementById('btnConfirmarImportacion');
-      if (btnConf) btnConf.disabled = true;
+      if (btnConf) {
+        btnConf.disabled = true;
+        btnConf.textContent = 'Guardando…';
+      }
 
       const onBeforeUnload = function (e) {
         e.preventDefault();
@@ -2345,7 +2531,9 @@
             SLImp.resumenLote = null;
             renderPrevisualizacionImportacion();
           }
-          cargarInicio({ silencioso: true });
+          if (!respuesta || !respuesta.inicio) {
+            cargarInicio({ silencioso: true });
+          }
         })
         .catch(function (err) {
           const box = document.getElementById('impErrorBox');
@@ -2483,7 +2671,11 @@
       const chk = document.getElementById('chkSiAnadir');
       const anadir = Boolean(chk && chk.checked && hayMovimientosExistentes());
       const btn = document.getElementById('btnSiConfirmar');
-      if (btn) btn.disabled = true;
+      const txtSi = btn ? btn.textContent : '';
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Guardando…';
+      }
 
       window.SLBridge.call('apiConfirmarStockInicial', SLImp.stockInicialTexto, SLImp.stockInicialPreview.hash, anadir)
         .then(function (res) {
@@ -2506,7 +2698,7 @@
             setVisibilidad('siResultadoWrap', true);
           }
           setVisibilidad('siPreviewWrap', false);
-          cargarInicio({ silencioso: true });
+          if (!res.inicio) cargarInicio({ silencioso: true });
         })
         .catch(function (err) {
           const errBox = document.getElementById('siErrorBox');
@@ -2516,7 +2708,10 @@
           }
         })
         .finally(function () {
-          if (btn) btn.disabled = false;
+          if (btn) {
+            btn.disabled = false;
+            if (txtSi) btn.textContent = txtSi;
+          }
         });
     }
 
@@ -3250,8 +3445,9 @@
           const esAntigua = Boolean(info.otro_dia) || (Number.isFinite(impMs) && (ahora - impMs) > (12 * 3600 * 1000));
           const fDdMm = info.fecha ? fmtFechaDdMm(info.fecha) : '';
           const hTxt = info.hora ? String(info.hora) : horaMadridDeIso(info.fecha_hora);
-          impEl.textContent = 'Última importación: ' + [fDdMm, hTxt ? ('a las ' + hTxt) : ''].filter(Boolean).join(' ');
-          impEl.classList.toggle('is-amber', esAntigua);
+          const detalleImp = [fDdMm, hTxt ? ('a las ' + hTxt) : ''].filter(Boolean).join(' ');
+          impEl.textContent = detalleImp ? ('Última importación: ' + detalleImp) : 'Sin importaciones';
+          impEl.classList.toggle('is-amber', Boolean(detalleImp) && esAntigua);
         } else {
           impEl.textContent = 'Sin importaciones';
           impEl.classList.remove('is-amber');
@@ -4307,9 +4503,198 @@
       renderGraficoOrdenador();
       renderIndicadores();
       renderVariedades();
-      if (window.SLAnim && typeof window.SLAnim.aparecer === 'function') {
+      if (!(opciones && opciones.sinAnim) && window.SLAnim && typeof window.SLAnim.aparecer === 'function') {
         window.SLAnim.aparecer(document.getElementById('contenidoExistencias'));
       }
+    }
+
+    function aplicarRespuestaEscritura(fnName, res) {
+      if (!res || typeof res !== 'object' || res.success === false) return;
+      if (fnName === 'apiArranque' || fnName === 'apiObtenerFichaVariedad') return;
+      const ver = res.version_datos !== undefined && res.version_datos !== null ? String(res.version_datos) : SL.datos.version;
+      if (res.inicio && typeof res.inicio === 'object' && !Array.isArray(res.inicio)) {
+        SLDatos.guardar('inicio', res.inicio, ver);
+        try { renderInicio(res.inicio, { silencioso: SL._vistaActual !== 'existencias', sinAnim: true }); } catch (e) {}
+      }
+      if (res.cierre && typeof res.cierre === 'object' && !Array.isArray(res.cierre)) {
+        SLDatos.guardar('cierre', res.cierre, ver);
+        if (window.SLCierre && typeof window.SLCierre.aplicarDatos === 'function') {
+          try { window.SLCierre.aplicarDatos(res.cierre, { desdeEscritura: true }); } catch (e) {}
+        }
+      }
+      if (res.resumen_noche && typeof res.resumen_noche === 'object' && !Array.isArray(res.resumen_noche)) {
+        const fRn = res.resumen_noche_fecha || res.resumen_noche.fecha || '';
+        SLDatos.guardar('resumen_noche:' + fRn, res.resumen_noche, ver);
+        SLDatos.guardar('resumen_noche_ultimo', res.resumen_noche, ver);
+        SL.resumenNoche = res.resumen_noche;
+        if (SL.inicio) renderBarraAvisosInicio(SL.inicio);
+        if (window.SLCierre && typeof window.SLCierre.aplicarResumenNoche === 'function') {
+          try { window.SLCierre.aplicarResumenNoche(res.resumen_noche); } catch (e) {}
+        }
+      }
+      if (res.movimientos && typeof res.movimientos === 'object' && !Array.isArray(res.movimientos) && Array.isArray(res.movimientos.grupos)) {
+        SLDatos.guardar('movimientos', res.movimientos, ver);
+        if (window.SLMov && typeof window.SLMov.aplicarDatos === 'function') {
+          try { window.SLMov.aplicarDatos(res.movimientos); } catch (e) {}
+        }
+      }
+      if (res.productos_ajustes && typeof res.productos_ajustes === 'object' && !Array.isArray(res.productos_ajustes)) {
+        SLDatos.guardar('ajustes_productos', res.productos_ajustes, ver);
+        SLAjustes.datos = res.productos_ajustes;
+      }
+    }
+
+    function precargarEnSegundoPlano() {
+      if (SL._datosPreloadLanzado) return;
+      if (!window.SLBridge || typeof window.SLBridge.call !== 'function') return;
+      SL._datosPreloadLanzado = true;
+      const runPreload = function () {
+        const vMov = SLDatos.versionDe('movimientos');
+        window.SLBridge.call('apiListarMovimientos', vMov ? { limite: 50, version_conocida: vMov } : { limite: 50 })
+          .then(function (m) {
+            if (m && !m.sin_cambios) SLDatos.guardar('movimientos', m, m.version_datos);
+          }).catch(function () {});
+        if (SL.rol === 'ADMIN') {
+          const vAj = SLDatos.versionDe('ajustes_productos');
+          window.SLBridge.call('apiObtenerProductosAjustes', vAj ? { version_conocida: vAj } : {})
+            .then(function (aj) {
+              if (aj && !aj.sin_cambios) SLDatos.guardar('ajustes_productos', aj, aj.version_datos);
+            }).catch(function () {});
+        }
+        if (SL.rol && SL.rol !== 'CONSULTA') {
+          const vFiab = SLDatos.versionDe('fiabilidad');
+          window.SLBridge.call('apiObtenerFiabilidad', vFiab ? { dias: 7, version_conocida: vFiab } : { dias: 7 })
+            .then(function (fiab) {
+              if (fiab && !fiab.sin_cambios) SLDatos.guardar('fiabilidad', fiab, fiab.version_datos);
+            }).catch(function () {});
+        }
+      };
+      if (typeof setTimeout === 'function') setTimeout(runPreload, 40);
+      else runPreload();
+    }
+
+    function comprobarCambiosEnSegundoPlano() {
+      if (!window.SLBridge || typeof window.SLBridge.call !== 'function') return Promise.resolve(null);
+      const ahora = Date.now();
+      if (SL._ultimaComprobacionVisMs && (ahora - SL._ultimaComprobacionVisMs) < 1000) return Promise.resolve(null);
+      SL._ultimaComprobacionVisMs = ahora;
+      const vConocida = SLDatos.versionDe('inicio');
+      return window.SLBridge.call('apiObtenerInicio', vConocida ? { version_conocida: vConocida } : {})
+        .then(function (data) {
+          if (!data || data.sin_cambios) return data;
+          SLDatos.guardar('inicio', data, data.version_datos);
+          if (SL._vistaActual === 'existencias') {
+            renderInicio(data, { silencioso: false, sinAnim: true });
+          } else {
+            SL.inicio = data;
+          }
+          if (SL._vistaActual === 'parte' && window.SLParte) window.SLParte.cargar();
+          else if (SL._vistaActual === 'cierre' && window.SLCierre) window.SLCierre.cargar();
+          else if (SL._vistaActual === 'movimientos' && window.SLMov) window.SLMov.cargar();
+          else if (SL._vistaActual === 'ajustes_productos') cargarAjustesProductosYRecetas();
+          return data;
+        })
+        .catch(function () { return null; });
+    }
+
+    function arrancarApp() {
+      if (SL.estadoForzado) {
+        aplicarEstadoPreview(SL.estadoForzado);
+        return Promise.resolve();
+      }
+      const t0 = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+      SL._ultimaComprobacionVisMs = Date.now();
+      SLDatos.hydrateFromStorage();
+
+      let pintoLocal = false;
+      const cachedIni = SLDatos.obtener('inicio');
+      const cacheFallback = (!cachedIni || !cachedIni.data) ? leerCacheInicioLocal() : null;
+      const inicioLocal = (cachedIni && cachedIni.data) || (cacheFallback && cacheFallback.data) || null;
+      if (inicioLocal) {
+        try {
+          const cachedRn = SLDatos.obtener('resumen_noche_ultimo');
+          if (cachedRn && cachedRn.data) SL.resumenNoche = cachedRn.data;
+          const cachedCierre = SLDatos.obtener('cierre');
+          if (cachedCierre && cachedCierre.data && window.SLCierre && typeof window.SLCierre.aplicarDatos === 'function') {
+            window.SLCierre.aplicarDatos(cachedCierre.data, { soloTarjeta: true });
+          }
+          renderInicio(inicioLocal, { silencioso: false });
+          renderSelloActualizando(true, (cachedIni && cachedIni.guardadoEn) || (cacheFallback && cacheFallback.guardadoEn));
+          setActualizando(true);
+          registrarTiempoPantalla('Inicio', 'local', t0, { version_datos: SLDatos.versionDe('inicio') });
+          pintoLocal = true;
+        } catch (e) {
+          pintoLocal = false;
+          mostrarEstadoExistencias('cargando');
+        }
+      } else {
+        mostrarEstadoExistencias('cargando');
+      }
+
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        renderSelloActualizando(false);
+        setActualizando(false);
+        mostrarEstadoExistencias(SL.inicio ? 'sin_conexion_con_datos' : 'sin_conexion');
+        return Promise.resolve();
+      }
+      if (!window.SLBridge || typeof window.SLBridge.call !== 'function') {
+        renderSelloActualizando(false);
+        setActualizando(false);
+        if (!pintoLocal) mostrarEstadoExistencias('error', 'No se encontró conexión con el servidor.');
+        return Promise.resolve();
+      }
+
+      const esConsulta = String(SL.rol || '').toUpperCase() === 'CONSULTA';
+      const tieneTodosBloques = Boolean(
+        SLDatos.obtener('inicio') && SLDatos.obtener('parte') && SLDatos.obtener('movimientos_hoy')
+        && (esConsulta || (SLDatos.obtener('cierre') && SLDatos.obtener('resumen_noche_ultimo')))
+      );
+      const verArranque = tieneTodosBloques ? SLDatos.versionDe('inicio') : '';
+
+      return window.SLBridge.call('apiArranque', verArranque ? { version_conocida: verArranque } : {})
+        .then(function (arr) {
+          renderSelloActualizando(false);
+          setActualizando(false);
+          if (!arr || typeof arr !== 'object' || (!arr.sin_cambios && !arr.inicio)) {
+            return cargarInicio({ silencioso: pintoLocal });
+          }
+          if (arr.sin_cambios) {
+            precargarEnSegundoPlano();
+            return arr;
+          }
+          const ver = arr.version_datos !== undefined ? String(arr.version_datos) : '';
+          const verPrevia = SLDatos.versionDe('inicio');
+          if (arr.inicio) SLDatos.guardar('inicio', arr.inicio, ver);
+          if (arr.parte) SLDatos.guardar('parte', arr.parte, ver);
+          if (arr.movimientos_hoy) SLDatos.guardar('movimientos_hoy', arr.movimientos_hoy, ver);
+          if (arr.cierre) {
+            SLDatos.guardar('cierre', arr.cierre, ver);
+            if (window.SLCierre && typeof window.SLCierre.aplicarDatos === 'function') {
+              window.SLCierre.aplicarDatos(arr.cierre, { soloTarjeta: true });
+            }
+          }
+          if (arr.resumen_noche) {
+            const fRn = arr.resumen_noche_fecha || arr.resumen_noche.fecha || '';
+            SLDatos.guardar('resumen_noche:' + fRn, arr.resumen_noche, ver);
+            SLDatos.guardar('resumen_noche_ultimo', arr.resumen_noche, ver);
+            SL.resumenNoche = arr.resumen_noche;
+          }
+          if (!pintoLocal || !verPrevia || verPrevia !== ver) {
+            renderInicio(arr.inicio, { silencioso: false, sinAnim: pintoLocal });
+            if (!pintoLocal) registrarTiempoPantalla('Inicio', 'servidor', t0, { version_datos: ver });
+          }
+          precargarEnSegundoPlano();
+          return arr;
+        })
+        .catch(function (err) {
+          const msg = err && err.message ? err.message : String(err);
+          if (msg === 'SESION_INVALIDA') {
+            renderSelloActualizando(false);
+            setActualizando(false);
+            return;
+          }
+          return cargarInicio({ silencioso: pintoLocal });
+        });
     }
 
     function cargarInicio(opciones) {
@@ -4323,13 +4708,17 @@
         return Promise.resolve();
       }
 
+      const t0 = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
       let pintoCache = false;
       if (!silencioso) {
+        SLDatos.hydrateFromStorage();
         const cacheLocal = leerCacheInicioLocal();
         if (cacheLocal && cacheLocal.data) {
           try {
             renderInicio(cacheLocal.data, { silencioso: false });
             renderSelloActualizando(true, cacheLocal.guardadoEn);
+            setActualizando(true);
+            registrarTiempoPantalla('Inicio', 'local', t0, { version_datos: SLDatos.versionDe('inicio') });
             pintoCache = true;
           } catch (errCache) {
             borrarCacheInicioLocal();
@@ -4345,15 +4734,24 @@
       }
       if (!window.SLBridge || typeof window.SLBridge.call !== 'function') {
         renderSelloActualizando(false);
+        setActualizando(false);
         if (!silencioso && !pintoCache) mostrarEstadoExistencias('error', 'No se encontró conexión con el servidor.');
         return Promise.resolve();
       }
 
+      const verConocida = (pintoCache || (opciones && opciones.sinCache)) ? '' : '';
       return window.SLBridge.call('apiObtenerInicio')
         .then(function (data) {
           renderSelloActualizando(false);
+          setActualizando(false);
+          if (data && data.sin_cambios) return data;
+          const verPrevia = SLDatos.versionDe('inicio');
           try {
-            renderInicio(data, { silencioso: silencioso });
+            if (!pintoCache || !verPrevia || !data.version_datos || verPrevia !== String(data.version_datos)) {
+              renderInicio(data, { silencioso: silencioso, sinAnim: pintoCache });
+            } else {
+              SL.inicio = data;
+            }
           } catch (errRender) {
             if (typeof console !== 'undefined' && typeof console.error === 'function') {
               console.error('[Stock Light] Error pintando datos frescos de Inicio:', errRender);
@@ -4363,7 +4761,8 @@
             }
             return;
           }
-          guardarCacheInicioLocal(data);
+          SLDatos.guardar('inicio', data, data && data.version_datos);
+          if (!pintoCache && !silencioso) registrarTiempoPantalla('Inicio', 'servidor', t0, { version_datos: data && data.version_datos });
           // Pedir cierre y resumen de la noche en segundo plano para la línea de avisos
           if (window.SLCierre && typeof window.SLCierre.cargarTarjetaSegundoPlano === 'function' && SL.rol !== 'CONSULTA') {
             window.SLCierre.cargarTarjetaSegundoPlano();
@@ -4372,6 +4771,7 @@
         })
         .catch(function (err) {
           renderSelloActualizando(false);
+          setActualizando(false);
           const msg = err && err.message ? err.message : String(err);
           if (msg === 'SESION_INVALIDA' || silencioso) return;
           if (/network|fetch|conexi[oó]n|offline|failed/i.test(msg)) {
@@ -4858,6 +5258,11 @@
           cargarInicio();
         }
       });
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible' && document.getElementById('app') && document.getElementById('app').style.display !== 'none') {
+          comprobarCambiosEnSegundoPlano();
+        }
+      });
     }
 
     if (document.readyState === 'loading') {
@@ -4867,7 +5272,13 @@
     }
 
     window.SLApp = {
+      arrancarApp,
       cargarInicio,
+      comprobarCambiosEnSegundoPlano,
+      aplicarRespuestaEscritura,
+      setActualizando,
+      registrarTiempoPantalla,
+      limpiarDatosSesion: function () { SLDatos.limpiar(); },
       renderInicio,
       abrirPartida,
       abrirVariedad,

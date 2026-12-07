@@ -225,6 +225,12 @@
                     reject(new Error('SESION_INVALIDA'));
                     return;
                   }
+                  if (res && typeof res === 'object' && res.success !== false
+                      && fnName !== 'apiArranque' && fnName !== 'apiObtenerFichaVariedad'
+                      && (res.inicio || res.cierre || (res.movimientos && !Array.isArray(res.movimientos)) || res.resumen_noche || res.productos_ajustes)
+                      && window.SLApp && typeof window.SLApp.aplicarRespuestaEscritura === 'function') {
+                    try { window.SLApp.aplicarRespuestaEscritura(fnName, res); } catch (e) {}
+                  }
                   resolve(res);
                 })
                 .withFailureHandler(function (err) {
@@ -232,7 +238,15 @@
                 })
                 .apiLlamar(state.sesion, fnName, args);
             } else if (window.localApiBridge) {
-              window.localApiBridge(fnName, args, resolve, reject);
+              window.localApiBridge(fnName, args, function (res) {
+                if (res && typeof res === 'object' && res.success !== false
+                    && fnName !== 'apiArranque' && fnName !== 'apiObtenerFichaVariedad'
+                    && (res.inicio || res.cierre || (res.movimientos && !Array.isArray(res.movimientos)) || res.resumen_noche || res.productos_ajustes)
+                    && window.SLApp && typeof window.SLApp.aplicarRespuestaEscritura === 'function') {
+                  try { window.SLApp.aplicarRespuestaEscritura(fnName, res); } catch (e) {}
+                }
+                resolve(res);
+              }, reject);
             } else {
               reject(new Error('Backend no conectado (entorno estático).'));
             }
@@ -557,7 +571,9 @@
           window.SLApp.establecerUsuario(datos);
         }
 
-        if (window.SLApp && typeof window.SLApp.cargarInicio === 'function') {
+        if (window.SLApp && typeof window.SLApp.arrancarApp === 'function') {
+          window.SLApp.arrancarApp();
+        } else if (window.SLApp && typeof window.SLApp.cargarInicio === 'function') {
           window.SLApp.cargarInicio();
         }
       }
@@ -566,6 +582,9 @@
         state.sesion = null;
         state.usuario = null;
         borrarSesionGuardada();
+        if (window.SLApp && typeof window.SLApp.limpiarDatosSesion === 'function') {
+          try { window.SLApp.limpiarDatosSesion(); } catch (e) {}
+        }
 
         const pantalla = document.getElementById('pantallaEntrada');
         const appEl = document.getElementById('app');

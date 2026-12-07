@@ -632,6 +632,7 @@ class ResumenNocheService {
       : null);
 
     this.reloj = options.reloj !== undefined ? options.reloj : options.clock;
+    this.cacheService = options.cacheService || null;
   }
 
   _hoy_() {
@@ -659,8 +660,37 @@ class ResumenNocheService {
    * @param {string|Date} [fecha]
    * @returns {Object}
    */
-  resumen(fecha) {
+  resumen(fecha, options = {}) {
+    const opts = options && typeof options === 'object' ? options : {};
     const fechaCanonica = _fechaResumen_(fecha) || this._hoy_();
+    const rolClave = String(
+      opts.rol
+      || (typeof rolActual_ === 'function' ? rolActual_() : '')
+      || 'GENERAL'
+    ).trim().toUpperCase() || 'GENERAL';
+    const datosVersion = (this.repo && typeof this.repo.getDatosVersion === 'function')
+      ? this.repo.getDatosVersion()
+      : '0';
+    const cacheMod = typeof _resolverCacheInicio_ === 'function'
+      ? { resolver: _resolverCacheInicio_, leer: _leerCacheTroceadaInicio_, guardar: _guardarCacheTroceadaInicio_ }
+      : (typeof require !== 'undefined'
+        ? (() => {
+            try {
+              const m = require('./InicioService');
+              return { resolver: m._resolverCacheInicio_, leer: m._leerCacheTroceadaInicio_, guardar: m._guardarCacheTroceadaInicio_ };
+            } catch (e) { return null; }
+          })()
+        : null);
+    const cache = cacheMod && typeof cacheMod.resolver === 'function'
+      ? cacheMod.resolver(opts.cacheService || this.cacheService)
+      : null;
+    const puedeUsarCache = Boolean(cache && !opts.sinCache);
+    const claveResumenNoche = `resumen_noche:v1:${datosVersion}:${fechaCanonica}:${rolClave}`;
+    if (puedeUsarCache && typeof cacheMod.leer === 'function') {
+      const enCache = cacheMod.leer(cache, claveResumenNoche);
+      if (enCache) return enCache;
+    }
+
     if (this.repo && typeof this.repo.preloadTables === 'function') {
       this.repo.preloadTables([
         'IMPORTACIONES',
@@ -680,7 +710,7 @@ class ResumenNocheService {
       ? this.catalogoService.obtenerConfiguracion()
       : { atributos: [], reglas: [], catalogo: [], agrupaciones: [] };
 
-    return calcularResumenNochePuro_(fechaCanonica, {
+    const res = calcularResumenNochePuro_(fechaCanonica, {
       importaciones: this._leerTabla_('getImportaciones'),
       documentos: this._leerTabla_('getDocumentos'),
       movimientos: this._leerTabla_('getMovimientos'),
@@ -689,6 +719,10 @@ class ResumenNocheService {
       confeccionesPendientes: this._leerTabla_('getConfeccionesPendientes'),
       catalogoConfig
     });
+    if (puedeUsarCache && typeof cacheMod.guardar === 'function') {
+      cacheMod.guardar(cache, claveResumenNoche, res, 21600);
+    }
+    return res;
   }
 }
 

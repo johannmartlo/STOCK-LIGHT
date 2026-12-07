@@ -721,89 +721,167 @@
       if (btnLimpiar) btnLimpiar.classList.toggle('sl-hidden', !fecha);
     }
 
+    function claveCacheMovimientos() {
+      if (estado.filtros.tipo || estado.filtros.variedad || estado.filtros.desde || estado.filtros.hasta || estado.filtros.texto) {
+        return '';
+      }
+      if (!estado.filtros.fecha) return 'movimientos';
+      if (estado.filtros.fecha === hoyIso()) return 'movimientos_hoy';
+      return '';
+    }
+
+    function aplicarDatos(res, opciones) {
+      if (!res || typeof res !== 'object') return;
+      var opts = opciones || {};
+      var append = Boolean(opts.append);
+      var grupos = Array.isArray(res.grupos) ? res.grupos : [];
+      if (!append) {
+        estado.grupos = [];
+        estado.elementos = {};
+      }
+      grupos.forEach(function (grupo) {
+        var fecha = grupo && grupo.fecha ? grupo.fecha : '';
+        var destino = null;
+        for (var i = 0; i < estado.grupos.length; i++) {
+          if (estado.grupos[i].fecha === fecha) { destino = estado.grupos[i]; break; }
+        }
+        if (!destino) {
+          destino = { fecha: fecha, elementos: [] };
+          estado.grupos.push(destino);
+        }
+        (grupo.elementos || []).forEach(function (t) {
+          destino.elementos.push(t);
+          estado.elementos[claveElemento(t)] = t;
+        });
+      });
+      estado.siguiente = res.siguiente_cursor !== undefined ? res.siguiente_cursor : null;
+      estado.resumenDia = res.resumen_dia ? res.resumen_dia : null;
+      estado.iniciado = true;
+      estado.cursor = estado.siguiente;
+      estado.cargando = false;
+      var actEl = typeof document !== 'undefined' ? document.getElementById('histActualizado') : null;
+      if (actEl) {
+        var ahora = new Date();
+        actEl.textContent = 'Datos de las ' + String(ahora.getHours()).padStart(2, '0') + ':' + String(ahora.getMinutes()).padStart(2, '0');
+      }
+      renderResumenDia();
+      renderLista();
+      pintarEstado();
+      if (esPantallaAnchaMov() && !estado.panelClave && estado.grupos.length > 0 && estado.grupos[0].elementos && estado.grupos[0].elementos.length > 0) {
+        abrirDetalle(claveElemento(estado.grupos[0].elementos[0]));
+      }
+    }
+
+    function llenarOpcionesVariedad(data) {
+      var select = typeof document !== 'undefined' ? document.getElementById('histVariedad') : null;
+      if (!select || !data) return;
+      var actual = select.value || '';
+      var variedades = Array.isArray(data.variedades) ? data.variedades : [];
+      var vistos = {};
+      var opciones = '<option value="">Todas las variedades</option>';
+      variedades.forEach(function (v) {
+        var grupo = String(v && v.grupo || '').trim();
+        if (!grupo || vistos[normalizar(grupo)] || normalizar(grupo) === 'sin agrupar') return;
+        vistos[normalizar(grupo)] = true;
+        opciones += '<option value="' + esc(grupo) + '">' + esc(grupo) + '</option>';
+      });
+      select.innerHTML = opciones;
+      select.value = actual;
+    }
+
     function cargarVariedades() {
-      if (estado.variedadesCargadas || !window.SLBridge || typeof window.SLBridge.call !== 'function') return;
+      if (estado.variedadesCargadas) return;
+      var inicioLocal = (window.SLDatos && typeof window.SLDatos.obtener === 'function' && window.SLDatos.obtener('inicio'))
+        ? window.SLDatos.obtener('inicio').data
+        : (window.SLApp && typeof window.SLApp.obtenerEstadoActual === 'function' ? window.SLApp.obtenerEstadoActual().inicio : null);
+      if (inicioLocal && Array.isArray(inicioLocal.variedades)) {
+        estado.variedadesCargadas = true;
+        llenarOpcionesVariedad(inicioLocal);
+        return;
+      }
+      if (!window.SLBridge || typeof window.SLBridge.call !== 'function') return;
       estado.variedadesCargadas = true;
       window.SLBridge.call('apiObtenerInicio').then(function (data) {
-        var select = typeof document !== 'undefined' ? document.getElementById('histVariedad') : null;
-        if (!select) return;
-        var actual = select.value || '';
-        var variedades = (data && Array.isArray(data.variedades)) ? data.variedades : [];
-        var vistos = {};
-        var opciones = '<option value="">Todas las variedades</option>';
-        variedades.forEach(function (v) {
-          var grupo = String(v && v.grupo || '').trim();
-          if (!grupo || vistos[normalizar(grupo)] || normalizar(grupo) === 'sin agrupar') return;
-          vistos[normalizar(grupo)] = true;
-          opciones += '<option value="' + esc(grupo) + '">' + esc(grupo) + '</option>';
-        });
-        select.innerHTML = opciones;
-        select.value = actual;
+        llenarOpcionesVariedad(data);
       }).catch(function () {});
     }
 
-    function cargarPagina() {
+    function cargarPagina(opciones) {
       if (estado.cargando) return;
-      if (!window.SLBridge || typeof window.SLBridge.call !== 'function') {
-        estado.errorPreview = 'No hay conexión con el servidor.';
+      var opts = opciones || {};
+      var t0 = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+      var esPrimeraPagina = estado.cursor === null || estado.cursor === undefined;
+      var claveCache = esPrimeraPagina ? claveCacheMovimientos() : '';
+      var cached = (claveCache && window.SLDatos && typeof window.SLDatos.obtener === 'function')
+        ? window.SLDatos.obtener(claveCache)
+        : null;
+      var pintoCache = Boolean(!opts.sinCache && cached && cached.data);
+      if (pintoCache) {
+        aplicarDatos(cached.data, { append: false, desdeCache: true });
+        if (window.SLApp && typeof window.SLApp.registrarTiempoPantalla === 'function') {
+          window.SLApp.registrarTiempoPantalla('Movimientos', 'memoria', t0, { version_datos: cached.version_datos });
+        }
+        if (window.SLApp && typeof window.SLApp.setActualizando === 'function') window.SLApp.setActualizando(true);
+      } else {
+        if (!window.SLBridge || typeof window.SLBridge.call !== 'function') {
+          estado.errorPreview = 'No hay conexión con el servidor.';
+          pintarEstado();
+          return;
+        }
+        estado.cargando = true;
+        estado.errorPreview = '';
         pintarEstado();
+      }
+      if (!window.SLBridge || typeof window.SLBridge.call !== 'function') {
+        if (window.SLApp && typeof window.SLApp.setActualizando === 'function') window.SLApp.setActualizando(false);
         return;
       }
-      estado.cargando = true;
-      estado.errorPreview = '';
-      pintarEstado();
-      window.SLBridge.call('apiListarMovimientos', filtrosServidor())
+      var paramsSrv = filtrosServidor();
+      if (pintoCache && cached.version_datos) {
+        paramsSrv.version_conocida = String(cached.version_datos);
+        delete paramsSrv.cursor;
+      }
+      window.SLBridge.call('apiListarMovimientos', paramsSrv)
         .then(function (res) {
           estado.cargando = false;
-          var grupos = (res && Array.isArray(res.grupos)) ? res.grupos : [];
-          if (!estado.iniciado) estado.grupos = [];
-          grupos.forEach(function (grupo) {
-            var fecha = grupo && grupo.fecha ? grupo.fecha : '';
-            var destino = null;
-            for (var i = 0; i < estado.grupos.length; i++) {
-              if (estado.grupos[i].fecha === fecha) { destino = estado.grupos[i]; break; }
-            }
-            if (!destino) {
-              destino = { fecha: fecha, elementos: [] };
-              estado.grupos.push(destino);
-            }
-            (grupo.elementos || []).forEach(function (t) {
-              destino.elementos.push(t);
-              estado.elementos[claveElemento(t)] = t;
-            });
-          });
-          estado.siguiente = res && res.siguiente_cursor !== undefined ? res.siguiente_cursor : null;
-          estado.resumenDia = res && res.resumen_dia ? res.resumen_dia : null;
-          estado.iniciado = true;
-          estado.cursor = estado.siguiente;
-          var actEl = typeof document !== 'undefined' ? document.getElementById('histActualizado') : null;
-          if (actEl) {
-            var ahora = new Date();
-            actEl.textContent = 'Datos de las ' + String(ahora.getHours()).padStart(2, '0') + ':' + String(ahora.getMinutes()).padStart(2, '0');
+          if (window.SLApp && typeof window.SLApp.setActualizando === 'function') window.SLApp.setActualizando(false);
+          if (res && res.sin_cambios) return;
+          var verPrevia = pintoCache ? String(cached.version_datos || '') : '';
+          var verNueva = res && res.version_datos !== undefined ? String(res.version_datos) : '';
+          if (claveCache && esPrimeraPagina && window.SLDatos && typeof window.SLDatos.guardar === 'function') {
+            window.SLDatos.guardar(claveCache, res, verNueva);
           }
-          renderResumenDia();
-          renderLista();
-          pintarEstado();
-          if (esPantallaAnchaMov() && !estado.panelClave && estado.grupos.length > 0 && estado.grupos[0].elementos && estado.grupos[0].elementos.length > 0) {
-            abrirDetalle(claveElemento(estado.grupos[0].elementos[0]));
+          if (!pintoCache || !verPrevia || !verNueva || verPrevia !== verNueva) {
+            aplicarDatos(res, { append: !esPrimeraPagina && !pintoCache && estado.iniciado });
+          }
+          if (!pintoCache && window.SLApp && typeof window.SLApp.registrarTiempoPantalla === 'function') {
+            window.SLApp.registrarTiempoPantalla('Movimientos', 'servidor', t0, { version_datos: verNueva });
           }
         })
         .catch(function (err) {
           estado.cargando = false;
-          estado.errorPreview = err && err.message ? err.message : String(err);
-          pintarEstado();
+          if (window.SLApp && typeof window.SLApp.setActualizando === 'function') window.SLApp.setActualizando(false);
+          if (!pintoCache) {
+            estado.errorPreview = err && err.message ? err.message : String(err);
+            pintarEstado();
+          }
         });
     }
 
-    function recargar() {
+    function recargar(opciones) {
+      var opts = opciones || {};
       estado.cursor = null;
       estado.siguiente = null;
-      estado.iniciado = false;
-      estado.grupos = [];
-      estado.elementos = {};
       estado.errorPreview = '';
-      renderLista();
-      cargarPagina();
+      var claveCache = claveCacheMovimientos();
+      var tieneCache = Boolean(!opts.sinCache && claveCache && window.SLDatos && window.SLDatos.obtener(claveCache));
+      if (!tieneCache) {
+        estado.iniciado = false;
+        estado.grupos = [];
+        estado.elementos = {};
+        renderLista();
+      }
+      cargarPagina(opts);
     }
 
     function contarFiltrosExtra() {
@@ -1017,11 +1095,19 @@
         return;
       }
       var boton = typeof document !== 'undefined' ? document.querySelector('[data-confirmar-anulacion="1"]') : null;
-      if (boton) boton.disabled = true;
+      var textoBoton = boton ? boton.textContent : '';
+      if (boton) {
+        boton.disabled = true;
+        boton.textContent = 'Guardando…';
+      }
       estado.errorPreview = '';
       apiAnular(t, motivo)
         .then(function (res) {
           if (res && res.success === false) {
+            if (boton) {
+              boton.disabled = false;
+              if (textoBoton) boton.textContent = textoBoton;
+            }
             estado.errorPreview = res.message || res.mensaje || res.status || 'No se pudo anular.';
             pintarEstado();
             var cuerpo = document.getElementById('histPanelCuerpo');
@@ -1032,12 +1118,20 @@
           if (window.SLApp && typeof window.SLApp.mostrarAviso === 'function') {
             window.SLApp.mostrarAviso('Anulación registrada');
           }
-          if (window.SLApp && typeof window.SLApp.cargarInicio === 'function') {
+          if ((!res || !res.inicio) && window.SLApp && typeof window.SLApp.cargarInicio === 'function') {
             window.SLApp.cargarInicio({ silencioso: true });
           }
-          recargar();
+          if (res && res.movimientos) {
+            aplicarDatos(res.movimientos);
+          } else {
+            recargar({ sinCache: true });
+          }
         })
         .catch(function (err) {
+          if (boton) {
+            boton.disabled = false;
+            if (textoBoton) boton.textContent = textoBoton;
+          }
           estado.errorPreview = err && err.message ? err.message : String(err);
           pintarEstado();
           var cuerpo = document.getElementById('histPanelCuerpo');
@@ -1207,6 +1301,7 @@
         setVisible: setVisible,
         cargar: cargar,
         recargar: recargar,
+        aplicarDatos: aplicarDatos,
         abrirDetalle: abrirDetalle,
         cerrarDetalle: cerrarDetalle,
         abrirHojaFiltros: abrirHojaFiltros,

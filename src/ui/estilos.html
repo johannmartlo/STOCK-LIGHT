@@ -7113,11 +7113,9 @@
 
   .slp-rn-block-title {
     margin: 0 0 var(--sl-sp-8);
-    font-size: var(--sl-fs-12);
+    font-size: var(--sl-fs-13);
     font-weight: 600;
     color: var(--sl-text-secondary);
-    text-transform: uppercase;
-    letter-spacing: .06em;
   }
 
   .slp-rn-list {
@@ -8293,5 +8291,24 @@
     gap: var(--sl-sp-4);
     font-size: var(--sl-fs-12);
     color: var(--sl-text-secondary);
+  }
+
+  .sl-sync-pill {
+    position: fixed;
+    top: 12px;
+    right: 16px;
+    z-index: 95;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--sl-surface);
+    border: 1px solid var(--sl-border);
+    font-size: var(--sl-fs-12);
+    color: var(--sl-text-secondary);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .14s ease;
+  }
+  .sl-sync-pill.is-visible {
+    opacity: 1;
   }
 </style>

@@ -585,6 +585,7 @@ class ParteService {
         catalogoService: options.catalogoService,
         pendientesService: options.pendientesService,
         configCatalogo: options.configCatalogo,
+        cacheService: options.cacheService,
         reloj: options.reloj !== undefined ? options.reloj : options.clock
       })
       : null);
@@ -592,6 +593,7 @@ class ParteService {
 
     this.repo = options.repository || this.inicioService.repo || null;
     this.clock = options.clock !== undefined ? options.clock : options.reloj;
+    this.cacheService = options.cacheService || null;
   }
 
   /**
@@ -684,6 +686,44 @@ class ParteService {
    * @returns {Object}
    */
   obtenerParteMovil(options = {}) {
+    const reloj = options && (options.clock !== undefined ? options.clock : options.reloj);
+    const ocultarFamiliasVacias = options && options.ocultarFamiliasVacias !== undefined
+      ? Boolean(options.ocultarFamiliasVacias)
+      : leerOcultarFamiliasVaciasParte_(options);
+    const diasAviso = options && options.diasAviso !== undefined && options.diasAviso !== null
+      ? Math.max(0, Number(options.diasAviso))
+      : leerDiasAvisoParte_(options);
+    const rolClave = String(
+      (options && options.rol)
+      || (typeof rolActual_ === 'function' ? rolActual_() : '')
+      || (options && options.incluirCierre === false ? 'CONSULTA' : 'GENERAL')
+    ).trim().toUpperCase() || 'GENERAL';
+    const datosVersion = (this.repo && typeof this.repo.getDatosVersion === 'function')
+      ? this.repo.getDatosVersion()
+      : '0';
+    const fechaPrevia = (options && options.hoy && String(options.hoy).trim())
+      ? String(options.hoy).trim().slice(0, 10)
+      : _hoyMadridParte_(reloj !== undefined ? reloj : this.clock);
+    const cacheMod = typeof _resolverCacheInicio_ === 'function'
+      ? { resolver: _resolverCacheInicio_, leer: _leerCacheTroceadaInicio_, guardar: _guardarCacheTroceadaInicio_ }
+      : (typeof require !== 'undefined'
+        ? (() => {
+            try {
+              const m = require('./InicioService');
+              return { resolver: m._resolverCacheInicio_, leer: m._leerCacheTroceadaInicio_, guardar: m._guardarCacheTroceadaInicio_ };
+            } catch (e) { return null; }
+          })()
+        : null);
+    const cache = cacheMod && typeof cacheMod.resolver === 'function'
+      ? cacheMod.resolver(options && options.cacheService ? options.cacheService : this.cacheService)
+      : null;
+    const puedeUsarCache = Boolean(cache && !(options && options.sinCache) && !(options && Array.isArray(options.lineasParte)));
+    const claveCache = `parte:v1:${datosVersion}:${fechaPrevia}:${rolClave}:${ocultarFamiliasVacias ? 1 : 0}:${diasAviso}`;
+    if (puedeUsarCache && typeof cacheMod.leer === 'function') {
+      const enCache = cacheMod.leer(cache, claveCache);
+      if (enCache) return enCache;
+    }
+
     const opcionesInicio = {};
     if (options && options.hoy !== undefined && options.hoy !== null && String(options.hoy).trim() !== '') {
       opcionesInicio.hoy = options.hoy;
@@ -691,20 +731,16 @@ class ParteService {
     if (options && options.incluirCierre !== undefined) {
       opcionesInicio.incluirCierre = options.incluirCierre;
     }
+    if (options && options.sinCache) {
+      opcionesInicio.sinCache = true;
+    }
     const inicio = this.inicioService.obtenerInicio(opcionesInicio);
 
-    const reloj = options && (options.clock !== undefined ? options.clock : options.reloj);
     const fechaIso = (inicio && inicio.fecha_referencia)
       ? String(inicio.fecha_referencia).trim()
       : _hoyMadridParte_(reloj !== undefined ? reloj : this.clock);
     const fecha = _fmtFechaDdMmParte_(fechaIso);
     const hora = _horaMadridParte_(reloj !== undefined ? reloj : this.clock);
-    const ocultarFamiliasVacias = options && options.ocultarFamiliasVacias !== undefined
-      ? Boolean(options.ocultarFamiliasVacias)
-      : leerOcultarFamiliasVaciasParte_(options);
-    const diasAviso = options && options.diasAviso !== undefined && options.diasAviso !== null
-      ? Math.max(0, Number(options.diasAviso))
-      : leerDiasAvisoParte_(options);
 
     // 1. Leer configuración de PARTE_LINEAS (inyectable o desde repositorio).
     let rawLineas = [];
@@ -915,6 +951,10 @@ class ParteService {
     resultado.texto_largo = _construirTextoLargoParte_(resultado);
     resultado.texto = resultado.texto_largo;
     resultado.html = this._htmlParteMovil_(resultado);
+    if (puedeUsarCache && typeof cacheMod.guardar === 'function') {
+      const claveFinal = `parte:v1:${datosVersion}:${fechaIso}:${rolClave}:${ocultarFamiliasVacias ? 1 : 0}:${diasAviso}`;
+      cacheMod.guardar(cache, claveFinal, resultado, 21600);
+    }
     return resultado;
   }
 

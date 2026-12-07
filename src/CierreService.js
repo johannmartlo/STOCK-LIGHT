@@ -747,6 +747,39 @@ class CierreService {
   obtenerCierre(fecha, datos = {}) {
     const fechaCanonica = this._fechaPedida_(fecha);
     const datosPrevios = datos && typeof datos === 'object' ? datos : {};
+    const rolClave = String(
+      (datosPrevios && datosPrevios.rol)
+      || (typeof rolActual_ === 'function' ? rolActual_() : '')
+      || 'GENERAL'
+    ).trim().toUpperCase() || 'GENERAL';
+    const datosVersion = (this.repo && typeof this.repo.getDatosVersion === 'function')
+      ? this.repo.getDatosVersion()
+      : '0';
+    const cacheMod = typeof _resolverCacheInicio_ === 'function'
+      ? { resolver: _resolverCacheInicio_, leer: _leerCacheTroceadaInicio_, guardar: _guardarCacheTroceadaInicio_ }
+      : (typeof require !== 'undefined'
+        ? (() => {
+            try {
+              const m = require('./InicioService');
+              return { resolver: m._resolverCacheInicio_, leer: m._leerCacheTroceadaInicio_, guardar: m._guardarCacheTroceadaInicio_ };
+            } catch (e) { return null; }
+          })()
+        : null);
+    const cache = cacheMod && typeof cacheMod.resolver === 'function'
+      ? cacheMod.resolver(datosPrevios.cacheService || this.cacheService)
+      : null;
+    const puedeUsarCache = Boolean(
+      cache
+      && !datosPrevios.sinCache
+      && !Array.isArray(datosPrevios.documentos)
+      && !Array.isArray(datosPrevios.movimientos)
+      && !Array.isArray(datosPrevios.reprocesos)
+    );
+    const claveCierre = `cierre:v1:${datosVersion}:${fechaCanonica}:${rolClave}`;
+    if (puedeUsarCache && typeof cacheMod.leer === 'function') {
+      const enCache = cacheMod.leer(cache, claveCierre);
+      if (enCache) return enCache;
+    }
     const erroresLectura = [];
 
     // Pre-carga en bloque con batchGet si el servicio avanzado de Sheets está disponible (T-045 regla 4)
@@ -952,9 +985,6 @@ class CierreService {
           ? CacheService.getScriptCache()
           : null);
       if (cache && typeof cache.put === 'function') {
-        const datosVersion = (this.repo && typeof this.repo.getDatosVersion === 'function')
-          ? this.repo.getDatosVersion()
-          : '0';
         const claveResumen = `cierre_resumen:${datosVersion}:${fechaCanonica}`;
         cache.put(claveResumen, JSON.stringify({
           fecha: fechaCanonica,
@@ -966,6 +996,10 @@ class CierreService {
         }), 21600);
       }
     } catch (e) {}
+
+    if (puedeUsarCache && cacheMod && typeof cacheMod.guardar === 'function') {
+      cacheMod.guardar(cache, claveCierre, resultado, 21600);
+    }
 
     return resultado;
   }

@@ -103,6 +103,7 @@ class OperacionesService {
       : null);
 
     this._cacheVariedad = new Map();
+    this.cacheService = options.cacheService || null;
   }
 
   _normalizar_(texto) {
@@ -1427,10 +1428,48 @@ class OperacionesService {
    * @returns {Object}
    */
   listarMovimientos(filtros = {}) {
+    const f = filtros && typeof filtros === 'object' ? filtros : {};
+    const textoFiltro = String(f.texto || '').trim();
+    const limiteSolicitado = Number(f.limite);
+    const limite = Number.isFinite(limiteSolicitado) && limiteSolicitado > 0
+      ? Math.floor(limiteSolicitado)
+      : 50;
+    const cursorSolicitado = Number(f.cursor);
+    const inicio = Number.isFinite(cursorSolicitado) && cursorSolicitado > 0 ? Math.floor(cursorSolicitado) : 0;
+    const fechaFiltro = f.fecha ? this._fechaNegocio_(f.fecha) : '';
+    const rolClave = String(
+      f.rol
+      || (typeof rolActual_ === 'function' ? rolActual_() : '')
+      || 'GENERAL'
+    ).trim().toUpperCase() || 'GENERAL';
+    const datosVersion = (this.repo && typeof this.repo.getDatosVersion === 'function')
+      ? this.repo.getDatosVersion()
+      : '0';
+    const cacheMod = typeof _resolverCacheInicio_ === 'function'
+      ? { resolver: _resolverCacheInicio_, leer: _leerCacheTroceadaInicio_, guardar: _guardarCacheTroceadaInicio_ }
+      : (typeof require !== 'undefined'
+        ? (() => {
+            try {
+              const m = require('./InicioService');
+              return { resolver: m._resolverCacheInicio_, leer: m._leerCacheTroceadaInicio_, guardar: m._guardarCacheTroceadaInicio_ };
+            } catch (e) { return null; }
+          })()
+        : null);
+    const cache = cacheMod && typeof cacheMod.resolver === 'function'
+      ? cacheMod.resolver(f.cacheService || this.cacheService)
+      : null;
+    const puedeUsarCache = Boolean(cache && !f.sinCache && !textoFiltro);
+    const claveFiltros = `${String(f.tipo || '')}|${String(f.variedad || '')}|${fechaFiltro}|${f.desde ? this._fechaNegocio_(f.desde) : ''}|${f.hasta ? this._fechaNegocio_(f.hasta) : ''}|${limite}|${inicio}`;
+    const claveMovs = `movs:v1:${datosVersion}:${rolClave}:${claveFiltros.slice(0, 120)}`;
+    if (puedeUsarCache && typeof cacheMod.leer === 'function') {
+      const enCache = cacheMod.leer(cache, claveMovs);
+      if (enCache) return enCache;
+    }
+
     const datos = this._cargarHistorial_();
     this._cacheVariedad.clear();
     const transacciones = this._construirTransacciones_(datos);
-    const filtradas = this._filtrarTransacciones_(transacciones, filtros);
+    const filtradas = this._filtrarTransacciones_(transacciones, f);
 
     filtradas.sort((a, b) => {
       if (a.fecha_negocio !== b.fecha_negocio) return a.fecha_negocio < b.fecha_negocio ? 1 : -1;
@@ -1438,12 +1477,6 @@ class OperacionesService {
       return String(a.id).localeCompare(String(b.id));
     });
 
-    const limiteSolicitado = Number(filtros && filtros.limite);
-    const limite = Number.isFinite(limiteSolicitado) && limiteSolicitado > 0
-      ? Math.floor(limiteSolicitado)
-      : 50;
-    const cursorSolicitado = Number(filtros && filtros.cursor);
-    const inicio = Number.isFinite(cursorSolicitado) && cursorSolicitado > 0 ? Math.floor(cursorSolicitado) : 0;
     const pagina = filtradas.slice(inicio, inicio + limite);
     const siguiente = inicio + limite < filtradas.length ? String(inicio + limite) : null;
 
@@ -1458,13 +1491,12 @@ class OperacionesService {
       grupo.elementos.push(this._publicarTransaccion_(transaccion));
     }
 
-    const fechaFiltro = filtros && filtros.fecha ? this._fechaNegocio_(filtros.fecha) : '';
     let resumenDia = null;
     if (fechaFiltro) {
       resumenDia = this._resumenDiaOperacion_(datos, fechaFiltro);
     }
 
-    return {
+    const resultado = {
       grupos,
       total: filtradas.length,
       limite,
@@ -1472,6 +1504,10 @@ class OperacionesService {
       siguiente_cursor: siguiente,
       resumen_dia: resumenDia
     };
+    if (puedeUsarCache && typeof cacheMod.guardar === 'function') {
+      cacheMod.guardar(cache, claveMovs, resultado, 21600);
+    }
+    return resultado;
   }
 
   /**

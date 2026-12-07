@@ -257,7 +257,7 @@
       });
     }
 
-    function render(parte) {
+    function render(parte, opciones) {
       estado.parte = parte || null;
       if (typeof document === 'undefined') return;
       var contenido = document.getElementById('parteContenido');
@@ -439,7 +439,7 @@
       }
 
       if (contenido) contenido.classList.remove('sl-hidden');
-      if (window.SLAnim && typeof window.SLAnim.aparecer === 'function') window.SLAnim.aparecer(contenido);
+      if (!(opciones && opciones.sinAnim) && window.SLAnim && typeof window.SLAnim.aparecer === 'function') window.SLAnim.aparecer(contenido);
     }
 
     function leerTokensColor() {
@@ -1071,28 +1071,60 @@
 
     function cargar() {
       if (typeof document === 'undefined') return Promise.resolve();
+      var t0 = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
       var cargando = document.getElementById('parteCargando');
       var contenido = document.getElementById('parteContenido');
       var error = document.getElementById('parteError');
-      if (contenido) contenido.classList.add('sl-hidden');
-      if (error) error.classList.add('sl-hidden');
-      if (cargando) cargando.classList.remove('sl-hidden');
+      var cacheada = (window.SLDatos && typeof window.SLDatos.obtener === 'function') ? window.SLDatos.obtener('parte') : null;
+      var pintoCache = Boolean(cacheada && cacheada.data);
+      if (pintoCache) {
+        render(cacheada.data, { sinAnim: true });
+        if (window.SLApp && typeof window.SLApp.registrarTiempoPantalla === 'function') {
+          window.SLApp.registrarTiempoPantalla('Parte', 'memoria', t0, { version_datos: cacheada.version_datos });
+        }
+        if (window.SLApp && typeof window.SLApp.setActualizando === 'function') window.SLApp.setActualizando(true);
+      } else {
+        if (contenido) contenido.classList.add('sl-hidden');
+        if (error) error.classList.add('sl-hidden');
+        if (cargando) cargando.classList.remove('sl-hidden');
+      }
       if (!window.SLBridge || typeof window.SLBridge.call !== 'function') {
-        if (cargando) cargando.classList.add('sl-hidden');
-        if (error) {
-          error.textContent = 'No hay conexión con el servidor.';
-          error.classList.remove('sl-hidden');
+        if (window.SLApp && typeof window.SLApp.setActualizando === 'function') window.SLApp.setActualizando(false);
+        if (!pintoCache) {
+          if (cargando) cargando.classList.add('sl-hidden');
+          if (error) {
+            error.textContent = 'No hay conexión con el servidor.';
+            error.classList.remove('sl-hidden');
+          }
         }
         return Promise.resolve();
       }
-      return window.SLBridge.call('apiObtenerParte').then(function (parte) {
-        render(parte);
+      var verConocida = (pintoCache && cacheada.version_datos) ? String(cacheada.version_datos) : '';
+      return window.SLBridge.call('apiObtenerParte', verConocida ? { version_conocida: verConocida } : {}).then(function (parte) {
+        if (window.SLApp && typeof window.SLApp.setActualizando === 'function') window.SLApp.setActualizando(false);
+        if (parte && parte.sin_cambios) return cacheada.data;
+        if (window.SLDatos && typeof window.SLDatos.guardar === 'function') {
+          window.SLDatos.guardar('parte', parte, parte && parte.version_datos);
+        }
+        var verPrevia = pintoCache ? String(cacheada.version_datos || '') : '';
+        var verNueva = parte && parte.version_datos !== undefined ? String(parte.version_datos) : '';
+        if (!pintoCache || !verPrevia || !verNueva || verPrevia !== verNueva) {
+          render(parte, { sinAnim: pintoCache });
+        } else {
+          estado.parte = parte;
+        }
+        if (!pintoCache && window.SLApp && typeof window.SLApp.registrarTiempoPantalla === 'function') {
+          window.SLApp.registrarTiempoPantalla('Parte', 'servidor', t0, { version_datos: verNueva });
+        }
         return parte;
       }).catch(function (err) {
-        if (cargando) cargando.classList.add('sl-hidden');
-        if (error) {
-          error.textContent = err && err.message ? err.message : String(err);
-          error.classList.remove('sl-hidden');
+        if (window.SLApp && typeof window.SLApp.setActualizando === 'function') window.SLApp.setActualizando(false);
+        if (!pintoCache) {
+          if (cargando) cargando.classList.add('sl-hidden');
+          if (error) {
+            error.textContent = err && err.message ? err.message : String(err);
+            error.classList.remove('sl-hidden');
+          }
         }
       });
     }

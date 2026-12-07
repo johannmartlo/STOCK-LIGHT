@@ -1621,6 +1621,9 @@ if (typeof module !== 'undefined' && module.exports) {
     InicioService,
     INICIO_ESQUEMA,
     PALETA_VARIEDADES_INICIO_,
-    MOTIVOS_DESTRIO_INICIO_
+    MOTIVOS_DESTRIO_INICIO_,
+    _resolverCacheInicio_,
+    _leerCacheTroceadaInicio_,
+    _guardarCacheTroceadaInicio_
   };
 }

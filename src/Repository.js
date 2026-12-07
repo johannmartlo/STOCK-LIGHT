@@ -471,8 +471,10 @@ class SheetsRepository {
     this._tableCache = new Map();
     this._headerCache = new Map();
     this._propertiesService = this._options.propertiesService || null;
+    this._cacheService = this._options.cacheService || null;
     this._sheetsApi = this._options.sheetsApi || null;
     this._datosVersionLocal = 0;
+    this._sesionesVersionLocal = 1;
   }
 
   static getLecturasGlobales() {
@@ -585,6 +587,16 @@ class SheetsRepository {
     }
   }
 
+  _getCacheService_() {
+    if (this._cacheService) return this._cacheService;
+    if (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function') {
+      try {
+        return CacheService.getScriptCache();
+      } catch (e) {}
+    }
+    return null;
+  }
+
   /**
    * Devuelve la versión global de sesiones (`SESIONES_VERSION`).
    * Sube cada vez que cambia la hoja `USUARIOS` para invalidar cachés de sesión (T-066).
@@ -600,13 +612,11 @@ class SheetsRepository {
         if (Number.isFinite(val) && val > maxVer) maxVer = val;
       } catch (e) {}
     }
-    if (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function') {
+    const cache = this._getCacheService_();
+    if (cache && typeof cache.get === 'function') {
       try {
-        const c = CacheService.getScriptCache();
-        if (c && typeof c.get === 'function') {
-          const valC = Number(c.get('SL_SESIONES_VERSION'));
-          if (Number.isFinite(valC) && valC > maxVer) maxVer = valC;
-        }
+        const valC = Number(cache.get('SL_SESIONES_VERSION'));
+        if (Number.isFinite(valC) && valC > maxVer) maxVer = valC;
       } catch (e) {}
     }
     return String(maxVer);
@@ -626,12 +636,10 @@ class SheetsRepository {
         props.setProperty('SESIONES_VERSION', String(siguiente));
       } catch (e) {}
     }
-    if (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function') {
+    const cache = this._getCacheService_();
+    if (cache && typeof cache.put === 'function') {
       try {
-        const c = CacheService.getScriptCache();
-        if (c && typeof c.put === 'function') {
-          c.put('SL_SESIONES_VERSION', String(siguiente), 21600);
-        }
+        cache.put('SL_SESIONES_VERSION', String(siguiente), 21600);
       } catch (e) {}
     }
     this._sesionesVersionLocal = siguiente;

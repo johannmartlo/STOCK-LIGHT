@@ -427,6 +427,7 @@
     }
 
     function textoBotonConfirmar() {
+      if (St.enviando) return 'Guardando…';
       var totO = totalOrigenCajas();
       if (St.origenes.length === 0 || totO <= 0) return 'Cambiar';
       var o = St.origenes[0];
@@ -894,7 +895,8 @@
           }
           St.ultimoResultado = res;
           mostrarExitoCambio(res);
-          if (window.SLApp && typeof window.SLApp.cargarInicio === 'function') {
+          if ((!res.inicio || !window.SLApp || typeof window.SLApp.aplicarRespuestaEscritura !== 'function')
+              && window.SLApp && typeof window.SLApp.cargarInicio === 'function') {
             window.SLApp.cargarInicio({ silencioso: true });
           }
         })

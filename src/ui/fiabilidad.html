@@ -482,22 +482,44 @@
         mostrarError('No hay conexión con el servidor.');
         return Promise.resolve(null);
       }
-      estado.cargando = true;
-      ocultarError();
-      var cargando = el('fiabilidadCargando');
-      var contenido = el('fiabilidadContenido');
-      if (cargando) cargando.classList.remove('sl-hidden');
-      if (contenido && !estado.datos) contenido.classList.add('sl-hidden');
-
-      return window.SLBridge.call('apiObtenerFiabilidad', { dias: estado.dias }).then(function (datos) {
+      var cached = (Number(estado.dias) === 7 && window.SLDatos && typeof window.SLDatos.obtener === 'function')
+        ? window.SLDatos.obtener('fiabilidad')
+        : null;
+      var pintoCache = Boolean(cached && cached.data);
+      if (pintoCache) {
         estado.cargando = false;
+        estado.datos = cached.data;
+        render();
+        if (window.SLApp && typeof window.SLApp.setActualizando === 'function') window.SLApp.setActualizando(true);
+      } else {
+        estado.cargando = true;
+        ocultarError();
+        var cargando = el('fiabilidadCargando');
+        var contenido = el('fiabilidadContenido');
+        if (cargando) cargando.classList.remove('sl-hidden');
+        if (contenido && !estado.datos) contenido.classList.add('sl-hidden');
+      }
+
+      var paramsFiab = { dias: estado.dias };
+      if (pintoCache && cached.version_datos) paramsFiab.version_conocida = String(cached.version_datos);
+      return window.SLBridge.call('apiObtenerFiabilidad', paramsFiab).then(function (datos) {
+        estado.cargando = false;
+        if (window.SLApp && typeof window.SLApp.setActualizando === 'function') window.SLApp.setActualizando(false);
+        if (datos && datos.sin_cambios) return estado.datos;
         estado.datos = datos || null;
+        if (Number(estado.dias) === 7 && datos && window.SLDatos && typeof window.SLDatos.guardar === 'function') {
+          window.SLDatos.guardar('fiabilidad', datos, datos.version_datos);
+        }
         render();
         return estado.datos;
       }).catch(function (err) {
         estado.cargando = false;
-        if (cargando) cargando.classList.add('sl-hidden');
-        mostrarError(err && err.message ? err.message : String(err));
+        if (window.SLApp && typeof window.SLApp.setActualizando === 'function') window.SLApp.setActualizando(false);
+        if (!pintoCache) {
+          var cargEl = el('fiabilidadCargando');
+          if (cargEl) cargEl.classList.add('sl-hidden');
+          mostrarError(err && err.message ? err.message : String(err));
+        }
         return null;
       });
     }

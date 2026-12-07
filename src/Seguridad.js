@@ -70,6 +70,7 @@ const PERMISOS_API = {
   apiPrevisualizarAnulacion: 'CONSULTA',
   apiListarMovimientos: 'CONSULTA',
   apiBuscar: 'CONSULTA',
+  apiArranque: 'CONSULTA',
   apiObtenerInicio: 'CONSULTA',
   apiObtenerParte: 'CONSULTA',
   apiObtenerCuadre: 'ENCARGADO',
@@ -530,13 +531,16 @@ function _urlImplementacionPredeterminada_(propertiesService) {
 class ServicioAcceso {
   constructor(options = {}) {
     this.repository = options.repository || options.repositorio || _repositorioPredeterminado_();
-    const almacenamiento = options.cache !== undefined ? options.cache : options.almacenamiento;
+    const almacenamiento = options.cache !== undefined
+      ? options.cache
+      : (options.cacheService !== undefined ? options.cacheService : options.almacenamiento);
     this.cache = almacenamiento !== undefined ? almacenamiento : _cachePredeterminado_();
     this.clock = options.clock || options.reloj || _relojPredeterminado_;
     this.random = options.random || options.aleatoriedad || _uuidSeguro_;
     const bloqueo = options.lock !== undefined ? options.lock : options.lockService;
     this.lock = bloqueo !== undefined ? bloqueo : _lockPredeterminado_();
-    this.propertiesService = options.propertiesService !== undefined ? options.propertiesService : null;
+    const propsOpt = options.propertiesService !== undefined ? options.propertiesService : options.propiedades;
+    this.propertiesService = propsOpt !== undefined ? propsOpt : null;
     this.urlImplementacion = options.urlImplementacion !== undefined
       ? options.urlImplementacion
       : () => _urlImplementacionPredeterminada_(this.propertiesService);
@@ -631,15 +635,121 @@ class ServicioAcceso {
       throw new Error('El repositorio no permite escribir la hoja USUARIOS.');
     };
 
+    let res;
     try {
-      return guardar();
+      res = guardar();
     } catch (err) {
       if (this.repository && typeof this.repository.provisionDatabase === 'function') {
         this.repository.provisionDatabase();
-        return guardar();
+        res = guardar();
+      } else {
+        throw err;
       }
-      throw err;
     }
+    this._subirSesionesVersion_();
+    return res;
+  }
+
+  _leerPropertiesSeguridad_() {
+    if (this.propertiesService) return this.propertiesService;
+    if (this.repository && typeof this.repository._getPropertiesService_ === 'function') {
+      const p = this.repository._getPropertiesService_();
+      if (p) return p;
+    }
+    if (typeof PropertiesService !== 'undefined' && PropertiesService && typeof PropertiesService.getScriptProperties === 'function') {
+      try { return PropertiesService.getScriptProperties(); } catch (e) {}
+    }
+    return null;
+  }
+
+  _leerSesionesVersion_() {
+    let maxVer = Number(this._sesionesVersionLocal || 1);
+    const props = this._leerPropertiesSeguridad_();
+    if (props && typeof props.getProperty === 'function') {
+      try {
+        const vp = Number(props.getProperty('SESIONES_VERSION'));
+        if (Number.isFinite(vp) && vp > maxVer) maxVer = vp;
+      } catch (e) {}
+    }
+    if (this.cache && typeof this.cache.get === 'function') {
+      try {
+        const vc = Number(this.cache.get('SL_SESIONES_VERSION'));
+        if (Number.isFinite(vc) && vc > maxVer) maxVer = vc;
+      } catch (e) {}
+    }
+    if (this.repository && typeof this.repository.getSesionesVersion === 'function') {
+      try {
+        const vr = Number(this.repository.getSesionesVersion());
+        if (Number.isFinite(vr) && vr > maxVer) maxVer = vr;
+      } catch (e) {}
+    }
+    return String(maxVer);
+  }
+
+  _subirSesionesVersion_() {
+    const actual = Number(this._leerSesionesVersion_() || 1);
+    const siguiente = (Number.isFinite(actual) && actual >= 1 ? actual : 1) + 1;
+    this._sesionesVersionLocal = siguiente;
+    const props = this._leerPropertiesSeguridad_();
+    if (props && typeof props.setProperty === 'function') {
+      try { props.setProperty('SESIONES_VERSION', String(siguiente)); } catch (e) {}
+    }
+    if (this.cache && typeof this.cache.put === 'function') {
+      try { this.cache.put('SL_SESIONES_VERSION', String(siguiente), 21600); } catch (e) {}
+    }
+    if (this.repository && typeof this.repository.incrementarSesionesVersion === 'function') {
+      try {
+        const vr = Number(this.repository.getSesionesVersion());
+        if (vr < siguiente) this.repository.incrementarSesionesVersion();
+      } catch (e) {}
+    }
+    return String(siguiente);
+  }
+
+  _claveCacheValidacion_(idSesion, sesVer) {
+    return `${this.prefijoCache}VAL_${String(sesVer || '1')}_${String(idSesion || '')}`;
+  }
+
+  _claveSesionesUsuario_(idUsuario) {
+    return `${this.prefijoCache}USR_${String(idUsuario || '').trim()}`;
+  }
+
+  _registrarSesionUsuario_(idUsuario, sesion) {
+    if (!this.cache || !idUsuario || !sesion) return;
+    const claveUsr = this._claveSesionesUsuario_(idUsuario);
+    let lista = [];
+    try {
+      const crudo = this.cache.get(claveUsr);
+      if (crudo) {
+        const parsed = JSON.parse(String(crudo));
+        if (Array.isArray(parsed)) lista = parsed;
+      }
+    } catch (e) { lista = []; }
+    if (!lista.includes(sesion)) lista.push(sesion);
+    if (lista.length > 20) lista = lista.slice(lista.length - 20);
+    try {
+      this.cache.put(claveUsr, JSON.stringify(lista), this.sessionTtlSeconds);
+    } catch (e) {}
+  }
+
+  _invalidarUsuarioEnCache_(idUsuario) {
+    if (!this.cache || !idUsuario) return;
+    const sesVer = this._leerSesionesVersion_();
+    const claveUsr = this._claveSesionesUsuario_(idUsuario);
+    try {
+      const crudo = this.cache.get(claveUsr);
+      if (crudo) {
+        const lista = JSON.parse(String(crudo));
+        if (Array.isArray(lista)) {
+          for (const sesId of lista) {
+            if (!sesId) continue;
+            try { this.cache.remove(this.prefijoCache + sesId); } catch (e) {}
+            try { this.cache.remove(this._claveCacheValidacion_(sesId, sesVer)); } catch (e) {}
+          }
+        }
+      }
+      this.cache.remove(claveUsr);
+    } catch (e) {}
   }
 
   _buscarPorId_(idUsuario) {
@@ -677,6 +787,7 @@ class ServicioAcceso {
       expira_en: ahora.getTime() + this.sessionTtlSeconds * 1000
     };
     this.cache.put(this.prefijoCache + sesion, JSON.stringify(datos), this.sessionTtlSeconds);
+    this._registrarSesionUsuario_(usuario.id_usuario, sesion);
     return {
       sesion,
       nombre: String(usuario.nombre || ''),
@@ -777,6 +888,7 @@ class ServicioAcceso {
       usuario.bloqueado_hasta = '';
       usuario.version_credenciales = Number(usuario.version_credenciales || 1) + 1;
       usuarios[indice] = usuario;
+      this._invalidarUsuarioEnCache_(usuario.id_usuario);
       this._guardarUsuarios_(usuarios);
 
       return { id_usuario: usuario.id_usuario, enlace: this._construirEnlace_(token, base) };
@@ -802,6 +914,7 @@ class ServicioAcceso {
       usuario.activo = false;
       usuario.version_credenciales = Number(usuario.version_credenciales || 1) + 1;
       usuarios[indice] = usuario;
+      this._invalidarUsuarioEnCache_(usuario.id_usuario);
       this._guardarUsuarios_(usuarios);
 
       return { id_usuario: usuario.id_usuario, activo: false };
@@ -964,6 +1077,7 @@ class ServicioAcceso {
       usuario.bloqueado_hasta = '';
       usuario.ultimo_acceso = ahora.toISOString();
       usuarios[indice] = usuario;
+      this._invalidarUsuarioEnCache_(usuario.id_usuario);
       this._guardarUsuarios_(usuarios);
 
       return this._crearSesion_(usuario);
@@ -1029,10 +1143,13 @@ class ServicioAcceso {
     } catch (e) {
       valHit = null;
     }
-    if (valHit && Number(valHit.cache_expira_en || 0) > ahora
+    const rolHit = valHit && valHit.rol ? String(valHit.rol).toUpperCase() : '';
+    if (valHit && typeof valHit === 'object' && !Array.isArray(valHit)
+        && String(valHit.sesiones_version || '') === sesVer
+        && Number(valHit.cache_expira_en || 0) > ahora
         && String(valHit.id_usuario || '') === String(datos.id_usuario)
         && Number(valHit.version_credenciales || 0) === Number(datos.version_credenciales || 0)
-        && valHit.activo === true && valHit.rol) {
+        && valHit.activo === true && Object.prototype.hasOwnProperty.call(ROLES_USUARIO, rolHit)) {
       const nuevaExpiracion = ahora + this.sessionTtlSeconds * 1000;
       try {
         this.cache.put(clave, JSON.stringify({
@@ -1082,6 +1199,7 @@ class ServicioAcceso {
         rol: usuarioPub.rol,
         activo: usuarioPub.activo,
         version_credenciales: usuarioPub.version_credenciales,
+        sesiones_version: sesVer,
         cache_expira_en: ahora + valTtlMs
       }), valTtlSeg);
     } catch (e) {}
