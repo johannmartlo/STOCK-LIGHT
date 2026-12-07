@@ -92,6 +92,11 @@ if (typeof require !== 'undefined') {
   }
   if (cuadreMod) global.CuadreService = global.CuadreService || cuadreMod.CuadreService;
   if (cierreMod) global.CierreService = global.CierreService || cierreMod.CierreService;
+  try {
+    const audMod = require('./AuditoriaService');
+    global.AuditoriaService = global.AuditoriaService || audMod.AuditoriaService;
+    global.enviarCorreoAuditoria_ = global.enviarCorreoAuditoria_ || audMod.enviarCorreoAuditoria_;
+  } catch (e) {}
   if (correccionMod) global.CorreccionService = global.CorreccionService || correccionMod.CorreccionService;
   if (exclusionesMod) {
     global.adminConfigurarClientesExcluidos = global.adminConfigurarClientesExcluidos || exclusionesMod.adminConfigurarClientesExcluidos;
@@ -4587,6 +4592,146 @@ function adminRepararImportaciones(params = {}, options = {}) {
   }
 }
 
+// ============================================================================
+// T-068 — Autoauditoría diaria, API y correo de la mañana
+// ============================================================================
+
+/**
+ * Devuelve la última autoauditoría guardada (ENCARGADO+). Cacheada por versión de datos.
+ *
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function apiUltimaAuditoria(options = {}) {
+  exigirSesionApi_();
+  const opts = options && typeof options === 'object' ? options : {};
+  return _lecturaConMeta_('apiUltimaAuditoria', [opts], opts, function () {
+    const repo = _obtenerRepoPeticion_(opts);
+    const AudClass = (typeof AuditoriaService !== 'undefined')
+      ? AuditoriaService
+      : (typeof require !== 'undefined' ? require('./AuditoriaService').AuditoriaService : null);
+    if (!AudClass) throw new Error('AuditoriaService no está disponible.');
+    const svc = new AudClass({ repository: repo, cacheService: opts.cacheService });
+    return { auditoria: svc.ultimaAuditoria(opts) };
+  });
+}
+
+/**
+ * Ejecuta la autoauditoría manualmente ahora (ADMIN) y devuelve el resultado.
+ *
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function apiAuditarAhora(options = {}) {
+  exigirSesionApi_();
+  if (typeof rolActual_ === 'function' && String(rolActual_() || '').toUpperCase() !== 'ADMIN') {
+    throw new Error('Esta acción está reservada al administrador.');
+  }
+  const opts = options && typeof options === 'object' ? options : {};
+  const repo = _obtenerRepoPeticion_(opts);
+  const AudClass = (typeof AuditoriaService !== 'undefined')
+    ? AuditoriaService
+    : (typeof require !== 'undefined' ? require('./AuditoriaService').AuditoriaService : null);
+  if (!AudClass) throw new Error('AuditoriaService no está disponible.');
+  const svc = new AudClass({
+    repository: repo,
+    reloj: opts.reloj || opts.clock,
+    cacheService: opts.cacheService
+  });
+  return svc.auditar(opts.fecha || null, Object.assign({}, opts, { origen: 'MANUAL' }));
+}
+
+/**
+ * Configura los destinatarios del correo de autoauditoría (AUDITORIA_DESTINATARIOS).
+ * Reservada al propietario del script.
+ *
+ * @param {string|Array<string>} destinatarios
+ * @param {Object} [options={}]
+ * @returns {{ destinatarios: Array<string> }}
+ */
+function adminConfigurarAuditoria(destinatarios, options = {}) {
+  exigirPropietario_(options && options.session);
+  const raw = Array.isArray(destinatarios)
+    ? destinatarios.join(',')
+    : String(destinatarios === null || destinatarios === undefined ? '' : destinatarios);
+  const lista = raw.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean);
+  const propService = (options && options.propertiesService)
+    || (typeof PropertiesService !== 'undefined' ? PropertiesService.getScriptProperties() : null);
+  if (!propService || typeof propService.setProperty !== 'function') {
+    throw new Error('PropertiesService no está disponible para configurar la auditoría.');
+  }
+  propService.setProperty('AUDITORIA_DESTINATARIOS', lista.join(','));
+  return { destinatarios: lista };
+}
+
+/**
+ * Instala o reinstala los disparadores diarios de autoauditoría (23:30) y correo matinal (07:30).
+ * Idempotente: borra los disparadores previos de ambos handlers antes de crear los nuevos.
+ * Reservada al propietario del script.
+ *
+ * @param {Object} [options={}]
+ * @returns {{ ok: boolean, handlers: Array<string> }}
+ */
+function adminInstalarAuditoriaDiaria(options = {}) {
+  exigirPropietario_(options && options.session);
+  const scriptApp = (options && options.scriptApp) || (typeof ScriptApp !== 'undefined' ? ScriptApp : null);
+  if (!scriptApp || typeof scriptApp.newTrigger !== 'function') {
+    throw new Error('ScriptApp no está disponible para instalar la auditoría diaria.');
+  }
+  const handlers = ['ejecutarAuditoriaDiaria_', 'enviarCorreoAuditoria_'];
+  const previos = typeof scriptApp.getProjectTriggers === 'function' ? scriptApp.getProjectTriggers() : [];
+  for (const trigger of previos) {
+    if (!trigger) continue;
+    const h = typeof trigger.getHandlerFunction === 'function' ? trigger.getHandlerFunction() : '';
+    if (handlers.includes(h)) {
+      scriptApp.deleteTrigger(trigger);
+    }
+  }
+
+  const crearTrigger = (handler, hora, minuto) => {
+    let builder = scriptApp.newTrigger(handler).timeBased().atHour(hora);
+    if (typeof builder.nearMinute === 'function') builder = builder.nearMinute(minuto);
+    builder.everyDays(1).create();
+  };
+  crearTrigger('ejecutarAuditoriaDiaria_', 23, 30);
+  crearTrigger('enviarCorreoAuditoria_', 7, 30);
+  return { ok: true, handlers };
+}
+
+/**
+ * Disparador diario a las 23:30: ejecuta la autoauditoría sin lanzar excepciones.
+ *
+ * @param {Object} [options={}]
+ * @returns {Object|null}
+ */
+function ejecutarAuditoriaDiaria_(options = {}) {
+  const opts = options && typeof options === 'object' ? options : {};
+  try {
+    const repo = opts.repository || _obtenerRepoPeticion_(opts);
+    const AudClass = (typeof AuditoriaService !== 'undefined')
+      ? AuditoriaService
+      : (typeof require !== 'undefined' ? require('./AuditoriaService').AuditoriaService : null);
+    if (!AudClass) return null;
+    const svc = new AudClass({ repository: repo, reloj: opts.reloj || opts.clock, cacheService: opts.cacheService });
+    return svc.auditar(opts.fecha || null, Object.assign({}, opts, { origen: 'DIARIA' }));
+  } catch (err) {
+    try {
+      const repo = opts.repository || _obtenerRepoPeticion_(opts);
+      if (repo && typeof repo.appendLogOperacion === 'function') {
+        repo.appendLogOperacion({
+          id_log: typeof nuevoId === 'function' ? nuevoId('LOG') : `LOG-${Date.now()}`,
+          usuario: 'SISTEMA',
+          operacion: 'AUDITORIA_DIARIA',
+          referencia: '',
+          estado: 'ERROR',
+          observaciones: err && err.message ? err.message : String(err)
+        });
+      }
+    } catch (e) {}
+    return null;
+  }
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     initDatabase,
@@ -4748,6 +4893,14 @@ if (typeof module !== 'undefined' && module.exports) {
     apiObtenerCierre,
     apiMarcarPasoCierre,
     apiResumenNoche,
+    apiUltimaAuditoria,
+    apiAuditarAhora,
+    adminConfigurarAuditoria,
+    adminInstalarAuditoriaDiaria,
+    ejecutarAuditoriaDiaria_,
+    enviarCorreoAuditoria_: (typeof enviarCorreoAuditoria_ !== 'undefined')
+      ? enviarCorreoAuditoria_
+      : (typeof require !== 'undefined' ? require('./AuditoriaService').enviarCorreoAuditoria_ : null),
     apiDescartarLineasCuadre,
     apiObtenerFiabilidad,
     apiExplicarDiferencia,

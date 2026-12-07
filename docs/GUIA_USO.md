@@ -195,3 +195,25 @@ Las entradas y salidas de Hispatec se suben sin depurar. Cuando algo no cuadra s
   3. El asistente simula en memoria y enseña una tarjeta con el resumen, la fila **Efecto: Salda 1 deuda · quedan 0** y la tabla **Antes / Después** con las cajas reales de cada envase.
   4. Al pulsar **Confirmar**, el servidor crea la receta equivalente y concilia esas deudas exactamente como indicaba la simulación.
 - **Permisos:** crear equivalencias, recetas nuevas o dejar de seguir artículos (`NO_SEGUIR`) está reservado al administrador (**ADMIN**). Encargados (**ENCARGADO**) y administradores pueden preparar el saldado de deudas que ya tienen origen y descartar hallazgos de revisión. El perfil comercial (**CONSULTA**) nunca ve tarjetas ni botones de escritura.
+
+## Autoauditoría diaria (T-068)
+
+La app revisa sola la coherencia del inventario al terminar cada importación confirmada y todas las noches a las **23:30**, sin tocar el stock (solo escribe su historial en la hoja `AUDITORIA`). El resultado aparece arriba del todo en el **Resumen de la noche** y, si hay un error grave (**ROJO**), también como primera línea en el bloque **Pendiente** de **Inicio** y por correo a las **07:30**.
+
+### Errores del sistema (**ROJO**) — qué hacer
+No hagas ajustes manuales hasta revisar la causa con el responsable:
+- **Consistencia del libro y capas (`R1_CONSISTENCIA`)**: las capas FIFO o el stock actual no coinciden con la reconstrucción desde `MOVIMIENTOS`.
+- **Integridad de capas FIFO (`R2_CAPAS`)**: alguna capa tiene `iniciales − consumidas ≠ restantes`, restantes negativos o consumos que no suman `cajas_consumidas`.
+- **Stock actual frente al libro (`R3_LIBRO`)**: un artículo + envase tiene en `STOCK_ACTUAL` una cifra distinta a la suma con signo de sus movimientos confirmados.
+- **Cuenta diaria de campaña (`R4_CUENTA_DIA`)**: en algún día de `serie_campana`, `stock anterior + entradas − salidas + confección neta + ajustes ≠ stock`.
+- **Contadores de importaciones (`R5_IMPORTACIONES`)**: una importación reciente tiene un número de líneas distinto a la suma de sus contadores por estado.
+
+### Avisos para mirar (**ÁMBAR**) — qué hacer
+No son errores del programa, pero avisan de posibles descuadres con el almacén:
+- **Deudas de más de 48 h (`A1_DEUDAS_VIEJAS`)**: revisa si falta importar compras o asignar el origen de la confección en el cierre.
+- **Peso por caja anómalo (`A2_KG_POR_CAJA`)**: el peso medio por caja se desvía más de un 35 % de lo habitual; revisa el albarán por si tiene un envase equivocado en Hispatec.
+- **Ajustes repetidos (`A3_AJUSTES_REPETIDOS`)**: una variedad acumula 3 o más ajustes manuales en 7 días; revisa si falta una receta, equivalencia o paso de carga.
+- **Albaranes cambiados en Hispatec (`A4_MODIFICADOS_ERP`)**: albaranes pendientes de revisar desde hace más de 2 días; ábrelos en **Importar → Pendientes**.
+- **Capacidad del libro (`A5_CELDAS`)**: el libro de Google Sheets supera el 60 % del límite de 10.000.000 de celdas; avisa al responsable para archivar histórico antiguo.
+- **Sin importar ventas (`A6_SIN_IMPORTAR`)**: en día laborable, han pasado más de 30 horas sin importar ningún CSV de ventas; comprueba si falta la carga de Hispatec.
+

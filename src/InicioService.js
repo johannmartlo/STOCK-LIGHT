@@ -616,7 +616,8 @@ class InicioService {
         'REGLAS_CLASIFICACION',
         'CATALOGO',
         'AGRUPACIONES',
-        'PARTE_LINEAS'
+        'PARTE_LINEAS',
+        'AUDITORIA'
       ]);
     }
     const movimientos = _leerTablaSeguraInicio_(() => (typeof this.repo.getMovimientos === 'function' ? this.repo.getMovimientos() : []));
@@ -1473,6 +1474,26 @@ class InicioService {
 
     const partidasViejasCount = variedades.filter(v => Boolean(v && v.aviso_antiguedad)).length;
 
+    // T-068: última autoauditoría mínima para el bloque «Pendiente» de Inicio (solo ROJO en UI)
+    let ultimaAuditoria = null;
+    try {
+      const filasAud = _leerTablaSeguraInicio_(() => (typeof this.repo.getAuditoria === 'function' ? this.repo.getAuditoria() : []));
+      if (filasAud.length > 0) {
+        const ult = filasAud[filasAud.length - 1];
+        if (ult && typeof ult === 'object') {
+          ultimaAuditoria = {
+            fecha: _normFechaInicio_(ult.fecha),
+            fecha_hora: String(ult.fecha_hora || ''),
+            estado: String(ult.estado || 'VERDE').trim().toUpperCase(),
+            rojos: Number(ult.rojos || 0),
+            ambares: Number(ult.ambares || 0)
+          };
+        }
+      }
+    } catch (e) {
+      ultimaAuditoria = null;
+    }
+
     const resultado = {
       fecha_referencia: fechaFin,
       fecha_inicio_datos: fechaInicioDatos,
@@ -1491,7 +1512,8 @@ class InicioService {
       ultima_importacion: ultimaImportacion,
       ultimos,
       ultimo_movimiento_hora: ultimoMovimientoHora,
-      cierre
+      cierre,
+      ultima_auditoria: ultimaAuditoria
     };
 
     if (!opts.sinCache && cache) {

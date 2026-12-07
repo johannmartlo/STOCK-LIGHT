@@ -3592,6 +3592,9 @@
       const box = $id('inicioPendienteList');
       if (!box) return;
       const items = [], rn = SL.resumenNoche, esCons = String(SL.rol || '').toUpperCase() === 'CONSULTA';
+      if (data && data.ultima_auditoria && String(data.ultima_auditoria.estado || '').toUpperCase() === 'ROJO') {
+        items.push({ t: 'Error en la autoauditoría', s: 'Revisa el Resumen de la noche', err: true, a: 'Resumen', tp: 'cierre' });
+      }
       if (rn && typeof rn === 'object') {
         const nd = Number((rn.recuentos && rn.recuentos.deudas_abiertas) || (rn.deudas && Array.isArray(rn.deudas.abiertas) ? rn.deudas.abiertas.length : 0));
         const na = Number((rn.recuentos && rn.recuentos.total_avisos) || (rn.avisos && rn.avisos.total) || 0);
@@ -3606,7 +3609,7 @@
         items.push({ t: 'Cierre de hoy', s: h >= tp ? 'Completado' : h + ' de ' + tp + ' pasos', amb: false, a: h >= tp ? 'Ver' : 'Empezar', tp: 'cierre' });
       }
       if (!items.length) { box.innerHTML = '<div class="slp-rn-empty">Todo al día.</div>'; return; }
-      box.innerHTML = items.map(it => '<button type="button" class="sli-pend-row" data-pend-act="' + esc(it.tp) + '"><span><div class="sli-pend-title">' + esc(it.t) + '</div><div class="sli-pend-sub' + (it.amb ? ' is-amber' : '') + '">' + esc(it.s) + '</div></span><span class="sli-pend-act">' + esc(it.a) + ' →</span></button>').join('');
+      box.innerHTML = items.map(it => '<button type="button" class="sli-pend-row" data-pend-act="' + esc(it.tp) + '"><span><div class="sli-pend-title' + (it.err ? ' is-err' : '') + '">' + esc(it.t) + '</div><div class="sli-pend-sub' + (it.amb ? ' is-amber' : '') + '">' + esc(it.s) + '</div></span><span class="sli-pend-act">' + esc(it.a) + ' →</span></button>').join('');
       if (box.querySelectorAll) box.querySelectorAll('[data-pend-act]').forEach(b => b.addEventListener('click', () => (b.getAttribute('data-pend-act') === 'pendientes' ? abrirPendientes() : abrirCierre())));
     }
     function renderResumenLineaInicio() {}

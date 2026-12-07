@@ -702,7 +702,8 @@ class ResumenNocheService {
         'ATRIBUTOS',
         'REGLAS_CLASIFICACION',
         'CATALOGO',
-        'AGRUPACIONES'
+        'AGRUPACIONES',
+        'AUDITORIA'
       ]);
     }
 
@@ -719,6 +720,23 @@ class ResumenNocheService {
       confeccionesPendientes: this._leerTabla_('getConfeccionesPendientes'),
       catalogoConfig
     });
+
+    // T-068: última autoauditoría arriba del todo del Resumen de la noche
+    let ultimaAud = null;
+    try {
+      const filasAud = this._leerTabla_('getAuditoria');
+      if (filasAud.length > 0) {
+        const parserAud = typeof _parsearFilaAuditoria_ === 'function'
+          ? _parsearFilaAuditoria_
+          : (typeof require !== 'undefined' ? require('./AuditoriaService')._parsearFilaAuditoria_ : null);
+        if (typeof parserAud === 'function') {
+          ultimaAud = parserAud(filasAud[filasAud.length - 1]);
+        }
+      }
+    } catch (e) {
+      ultimaAud = null;
+    }
+    res.auditoria = ultimaAud;
     if (puedeUsarCache && typeof cacheMod.guardar === 'function') {
       cacheMod.guardar(cache, claveResumenNoche, res, 21600);
     }

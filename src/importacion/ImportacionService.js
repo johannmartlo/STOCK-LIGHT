@@ -101,6 +101,7 @@ class ImportacionService {
     this.clientesFechaEntrega = options.clientesFechaEntrega !== undefined ? options.clientesFechaEntrega : null;
     this.propertiesService = options.propertiesService || null;
     this.reloj = options.reloj !== undefined ? options.reloj : options.clock;
+    this.auditoriaService = options.auditoriaService || null;
 
     const RecetasClass = (typeof RecetasService !== 'undefined')
       ? RecetasService
@@ -1828,7 +1829,7 @@ class ImportacionService {
    * @param {string} [usuario='SISTEMA']
    * @returns {Object}
    */
-  confirmar(textoCsv, hashEsperado, usuario = 'SISTEMA') {
+  confirmar(textoCsv, hashEsperado, usuario = 'SISTEMA', options = {}) {
     const hash = this._hash_(textoCsv);
     const hashRecibido = (hashEsperado === null || hashEsperado === undefined) ? '' : String(hashEsperado).trim();
     if (hashRecibido !== '' && hashRecibido.toLowerCase() !== hash) {
@@ -1951,6 +1952,15 @@ class ImportacionService {
     importacion.lineas_cliente_excluido = Number(porEstado.CLIENTE_EXCLUIDO || 0);
     importacion.lineas_anteriores_corte = Number(porEstado.ANTERIOR_AL_CORTE || 0);
     importacion.lineas_error = Number(porEstado.ERROR_DATOS || 0);
+    importacion.lineas_csv =
+      importacion.lineas_ok +
+      importacion.lineas_no_seguidas +
+      importacion.lineas_abono +
+      importacion.lineas_series_ignoradas +
+      importacion.lineas_pendientes +
+      importacion.lineas_cliente_excluido +
+      importacion.lineas_anteriores_corte +
+      importacion.lineas_error;
 
     if (!esReanudacion) {
       importacion.documentos_saltados = saltados;
@@ -2207,6 +2217,20 @@ class ImportacionService {
     if (avisos.length > 0) {
       salida.avisos = avisos;
       salida.avisoReintento = avisoReintento;
+    }
+    // T-068: autoauditoría al final de cada importación confirmada (nunca rompe ni deshace)
+    if (importacion.estado === 'CONFIRMADA' && !(options && options.omitirAuditoria)) {
+      try {
+        const AudClass = (typeof AuditoriaService !== 'undefined')
+          ? AuditoriaService
+          : (typeof require !== 'undefined' ? require('../AuditoriaService').AuditoriaService : null);
+        const audSvc = this.auditoriaService || (AudClass ? new AudClass({ repository: this.repo, movementService: this.movementService, catalogoService: this.catalogoService, reloj: this.reloj }) : null);
+        if (audSvc && typeof audSvc.auditar === 'function') {
+          audSvc.auditar(null, { origen: 'IMPORTACION' });
+        }
+      } catch (audErr) {
+        // Un fallo de la auditoría nunca rompe la importación
+      }
     }
     return salida;
   }

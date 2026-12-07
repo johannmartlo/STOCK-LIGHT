@@ -323,8 +323,48 @@
         ? '<div class="slp-rn-empty">Sin avisos pendientes.</div>'
         : '<div class="slp-rn-list">' + avisosFilas.join('') + '</div>';
 
+      // 0. Autoauditoría arriba del todo (T-068)
+      var aud = rn.auditoria && typeof rn.auditoria === 'object' ? rn.auditoria : null;
+      var audHtml = '';
+      if (aud) {
+        var audEst = String(aud.estado || 'VERDE').toUpperCase();
+        var audHora = aud.hora ? String(aud.hora) : '';
+        if (audEst === 'VERDE') {
+          audHtml =
+            '<div class="slp-rn-block" id="rnAuditoriaBloque" data-auditoria-estado="VERDE">' +
+              '<div class="slp-rn-status is-ok"><span>Autoauditoría: todo en orden' + (audHora ? ' · ' + esc(audHora) : '') + '</span></div>' +
+            '</div>';
+        } else {
+          var audComps = Array.isArray(aud.comprobaciones) ? aud.comprobaciones.filter(function (c) { return c && c.estado === 'FALLO'; }) : [];
+          var nRojos = Number(aud.rojos !== undefined ? aud.rojos : audComps.filter(function (c) { return c.nivel === 'ROJO'; }).length);
+          var nAmb = Number(aud.ambares !== undefined ? aud.ambares : audComps.filter(function (c) { return c.nivel === 'AMBAR'; }).length);
+          var partesAud = [];
+          if (nRojos > 0) partesAud.push(nRojos + (nRojos === 1 ? ' error' : ' errores'));
+          if (nAmb > 0) partesAud.push(nAmb + (nAmb === 1 ? ' aviso' : ' avisos'));
+          var titAud = partesAud.length ? partesAud.join(' · ') : 'Autoauditoría con avisos';
+          var filasAud = audComps.map(function (c) {
+            var cls = String(c.nivel || '').toUpperCase() === 'ROJO' ? ' is-err' : ' is-amber';
+            return (
+              '<div class="slp-rn-row' + cls + '">' +
+                '<span>' + esc(c.titulo || c.id || '') + '</span>' +
+                '<span class="slp-rn-meta">' + esc(c.detalle || '') + '</span>' +
+              '</div>'
+            );
+          }).join('');
+          audHtml =
+            '<div class="slp-rn-block" id="rnAuditoriaBloque" data-auditoria-estado="' + esc(audEst) + '">' +
+              '<div class="slp-rn-status ' + (nRojos > 0 ? 'is-err' : 'is-warn') + '">' +
+                '<span>Autoauditoría: ' + esc(titAud) + '</span>' +
+                (audHora ? '<span class="slp-rn-meta">' + esc(audHora) + '</span>' : '') +
+              '</div>' +
+              (filasAud ? '<div class="slp-rn-list">' + filasAud + '</div>' : '') +
+            '</div>';
+        }
+      }
+
       return (
         '<div class="slp-rn-card" id="cierreResumenNoche" data-resumen-estado="' + esc(rn.estado || '') + '">' +
+          audHtml +
           '<div class="slp-rn-status ' + (enBalance ? 'is-ok' : 'is-warn') + '">' +
             '<span>' + esc(estadoTexto) + '</span>' +
           '</div>' +

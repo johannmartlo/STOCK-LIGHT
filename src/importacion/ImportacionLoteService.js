@@ -38,6 +38,7 @@ class ImportacionLoteService {
       repository: this.repository
     });
     this.movementService = this.importacion.movementService;
+    this.auditoriaService = options.auditoriaService || null;
   }
 
   _textos_(textos) {
@@ -315,10 +316,10 @@ class ImportacionLoteService {
       }
       let resultado;
       try {
-        resultado = this.importacion.confirmar(lista[archivo.indice], archivo.preview.hash, usuario);
+        resultado = this.importacion.confirmar(lista[archivo.indice], archivo.preview.hash, usuario, { omitirAuditoria: true });
         let intentos = 0;
         while (resultado && resultado.status === 'EN_CURSO' && intentos++ < 25) {
-          resultado = this.importacion.confirmar(lista[archivo.indice], archivo.preview.hash, usuario);
+          resultado = this.importacion.confirmar(lista[archivo.indice], archivo.preview.hash, usuario, { omitirAuditoria: true });
         }
         if (resultado && resultado.status === 'EN_CURSO') throw new Error('La importación sigue en curso tras 25 tramos.');
         if (!resultado || resultado.success === false) {
@@ -328,6 +329,19 @@ class ImportacionLoteService {
         fuentesIntegridad.push(resultado);
       } catch (error) {
         return { success: false, status: 'ERROR_PARCIAL', importados, archivo: archivo.indice, error: error && error.message ? error.message : String(error) };
+      }
+    }
+    if (importados.length > 0) {
+      try {
+        const AudClass = (typeof AuditoriaService !== 'undefined')
+          ? AuditoriaService
+          : (typeof require !== 'undefined' ? require('../AuditoriaService').AuditoriaService : null);
+        const audSvc = this.auditoriaService || (AudClass ? new AudClass({ repository: this.importacion && this.importacion.repo, movementService: this.importacion && this.importacion.movementService, catalogoService: this.importacion && this.importacion.catalogoService, reloj: this.importacion && this.importacion.reloj }) : null);
+        if (audSvc && typeof audSvc.auditar === 'function') {
+          audSvc.auditar(null, { origen: 'IMPORTACION' });
+        }
+      } catch (audErr) {
+        // Un fallo de la auditoría nunca rompe la importación
       }
     }
     const totalesIntegridad = this._sumarIntegridad_(fuentesIntegridad);

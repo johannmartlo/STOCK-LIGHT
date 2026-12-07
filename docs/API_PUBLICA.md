@@ -277,6 +277,10 @@ no las expone.
 | `nombreCopiaSeguridad` | `src/BackupService.js` | INTERNA | Genera el nombre canónico de una copia en Europe/Madrid. |
 | `existeCopiaDiariaDeHoy` | `src/BackupService.js` | INTERNA | Comprueba si ya hay una copia DIARIA con la fecha de hoy en el nombre. |
 | `seleccionarCopiasABorrar` | `src/BackupService.js` | INTERNA | Elige las copias DIARIA más antiguas que sobran; nunca toca MANUAL ni PRE_DESPLIEGUE. |
+| `apiUltimaAuditoria` | `src/Código.js` | LECTURA | Devuelve la última autoauditoría guardada en `AUDITORIA` (cacheada por versión de datos); rol ENCARGADO (T-068). |
+| `apiAuditarAhora` | `src/Código.js` | ESCRITURA | Ejecuta la autoauditoría diaria manualmente y guarda su fila en `AUDITORIA`; rol ADMIN (T-068). |
+| `adminConfigurarAuditoria` | `src/Código.js` | ADMIN | Configura los destinatarios del correo de autoauditoría (`AUDITORIA_DESTINATARIOS`); reservada al propietario (T-068). |
+| `adminInstalarAuditoriaDiaria` | `src/Código.js` | ADMIN | Instala o reinstala los disparadores diarios de autoauditoría (23:30) y correo matinal (07:30); idempotente, reservada al propietario (T-068). |
 
 ## Respuesta de inicio: `variedades[].desglose` (T-039)
 

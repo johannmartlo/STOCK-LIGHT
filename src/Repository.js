@@ -102,7 +102,8 @@ const SCHEMA_DEFINITIONS = {
     'cajas_ya_importadas',
     'cajas_error',
     'cajas_con_deuda',
-    'deudas_saldadas'
+    'deudas_saldadas',
+    'lineas_csv'
   ],
   VERSIONES_DOCUMENTO: [
     'id_version',
@@ -437,6 +438,17 @@ const SCHEMA_DEFINITIONS = {
     'confirmada_en',
     'resultado',
     'ids_movimientos'
+  ],
+  // Registro diario y por importación de autoauditoría (T-068). Solo añade filas.
+  AUDITORIA: [
+    'fecha',
+    'fecha_hora',
+    'origen',
+    'estado',
+    'rojos',
+    'ambares',
+    'duracion_ms',
+    'json'
   ],
   USUARIOS: [
     'id_usuario',
@@ -2234,6 +2246,33 @@ class SheetsRepository {
    */
   saveUsuarios(usuarios = []) {
     return this.replaceTable('USUARIOS', usuarios);
+  }
+
+  /**
+   * Lee el historial de autoauditorías (T-068). Si la hoja aún no existe, devuelve [].
+   *
+   * @returns {Array<Object>}
+   */
+  getAuditoria() {
+    const ss = this.getSpreadsheet();
+    if (!ss.getSheetByName('AUDITORIA')) return [];
+    return this.readTable('AUDITORIA');
+  }
+
+  /**
+   * Añade una o más filas a la hoja AUDITORIA (T-068). Solo añade filas.
+   *
+   * @param {Array<Object>|Object} registros
+   * @returns {number}
+   */
+  appendAuditoria(registros = []) {
+    const lista = Array.isArray(registros) ? registros : [registros];
+    if (lista.length === 0) return 0;
+    const ss = this.getSpreadsheet();
+    if (!ss.getSheetByName('AUDITORIA')) {
+      this.provisionDatabase();
+    }
+    return this.appendRecords('AUDITORIA', lista);
   }
 }
 
