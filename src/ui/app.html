@@ -3503,12 +3503,12 @@
         const ent = Number(sel.entradas || 0), sal = Number(sel.salidas || 0), aju = Number(sel.ajustes || 0);
         const sinImp = Boolean(compMax && sel.fecha && sel.fecha > compMax && ent === 0);
         const confN = sel.confeccion_neta !== undefined ? Number(sel.confeccion_neta || 0) : (Number(sel.cambios || 0) - aju);
-        const cel = (l, v, c, nt, amb) => '<div class="sli-l-cell"><div class="sli-l-lbl">' + esc(l) + '</div><div class="sli-l-val' + (c ? ' ' + c : '') + '">' + esc(v) + '</div>' + (nt ? '<div class="sli-l-note' + (amb ? ' is-amber' : '') + '">' + esc(nt) + '</div>' : '') + '</div>';
+        const cel = (l, v, c, nt) => '<div class="sli-l-cell"><div class="sli-l-lbl">' + esc(l) + '</div><div class="sli-l-val' + (c ? ' ' + c : '') + '">' + esc(v) + '</div>' + (nt ? '<div class="sli-l-note">' + esc(nt) + '</div>' : '') + '</div>';
         lEl.innerHTML = cel(esHoy ? 'Ayer' : 'Día anterior', prev ? fmt(prev.stock) : '—', prev ? '' : 'is-muted') +
-          cel('Entran', sinImp || !ent ? '—' : '+' + fmt(ent), sinImp || !ent ? 'is-muted' : '', sinImp ? 'sin importar' : '', sinImp) +
+          cel('Entran', sinImp || !ent ? '—' : '+' + fmt(ent), sinImp || !ent ? 'is-muted' : '', sinImp ? 'sin importar' : '') +
           cel('Salen', !sal ? '—' : '\u2212' + fmt(sal), !sal ? 'is-muted' : '') +
           cel('Confección', iniSg(confN), !confN ? 'is-muted' : '') +
-          cel('Ajustes', iniSg(aju), !aju ? 'is-muted' : '', esHoy ? iniNotaMotivo(sel.motivo_ajuste) : '', false) +
+          cel('Ajustes', iniSg(aju), !aju ? 'is-muted' : '', esHoy ? iniNotaMotivo(sel.motivo_ajuste) : '') +
           cel(esHoy ? 'Ahora' : 'Al cierre', fmt(stockVal), 'is-now');
       }
     }
@@ -3516,7 +3516,11 @@
       const serie = iniSerieCampana(data), n = serie.length, svg = $id('deskCurveSvg');
       if (!svg || !n) return;
       const tEl = $id('inicioChartTitle');
-      if (tEl) tEl.textContent = 'Evolución · últimos ' + n + (n === 1 ? ' día' : ' días');
+      if (tEl) {
+        const ms = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+        const m0 = String(serie[0].fecha || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+        tEl.textContent = m0 ? 'Cajas al cierre de cada día, desde el ' + (+m0[3]) + ' ' + ms[+m0[2] - 1] : 'Cajas al cierre de cada día';
+      }
       const maxS = Math.max(100, Math.max.apply(null, serie.map(d => Number(d.stock || 0))));
       const yMax = Math.max(500, Math.ceil((maxS * 1.1) / 500) * 500);
       const pts = serie.map((d, i) => [((i + 0.5) / n) * 1200, 200 - (Number(d.stock || 0) / yMax) * 200]);
@@ -3541,7 +3545,7 @@
       }
       if (dtEl) {
         dtEl.style.gridTemplateColumns = tpl;
-        dtEl.innerHTML = serie.map((d, i) => '<span class="sli-date-lbl" data-d-idx="' + i + '">' + esc(i === n - 1 ? 'Hoy' : (i === 0 || String(d.fecha || '').slice(8, 10) === '01' ? fmtFechaDdMm(d.fecha) : String(d.fecha || '').slice(8, 10))) + '</span>').join('');
+        dtEl.innerHTML = serie.map((d, i) => '<span class="sli-date-lbl" data-d-idx="' + i + '">' + esc(i === n - 1 ? 'Hoy' : String(Number(String(d.fecha || '').slice(8, 10)) || '')) + '</span>').join('');
       }
       const scEl = $id('inicioChartSelCol'), dotEl = $id('inicioChartDot');
       const setPos = i => {

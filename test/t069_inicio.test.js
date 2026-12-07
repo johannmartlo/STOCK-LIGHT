@@ -439,6 +439,23 @@ runTest('7. Accesibilidad: columnas <button>, filas <button aria-expanded>, barr
   const colsHtml = doc.getElementById('inicioChartCols').innerHTML;
   assert.ok(/<button type="button" class="sli-col"[^>]*aria-label=/.test(colsHtml), 'Columnas del gráfico deben ser <button> con aria-label');
 
+  // Corrección 1: eje de fechas solo número de día + «Hoy» (sin barras /) y «sin importar» en gris (sin is-amber)
+  const datesHtml = doc.getElementById('inicioEvoDates').innerHTML;
+  const datesTxt = datesHtml.replace(/<[^>]+>/g, ' ');
+  assert.ok(datesHtml.includes('>6<') && datesHtml.includes('>Hoy<') && !datesTxt.includes('/'), 'Eje de fechas debe mostrar solo número de día y Hoy');
+  win.SLApp.renderInicio({
+    total: 800, fecha_referencia: '2026-12-07',
+    importado_hasta: { compras: '2026-12-04', ventas: '2026-12-07' },
+    serie_campana: [
+      { fecha: '2026-12-06', stock: 700, entradas: 0, salidas: 0, confeccion_neta: 0, ajustes: 0 },
+      { fecha: '2026-12-07', stock: 800, entradas: 0, salidas: 0, confeccion_neta: 0, ajustes: 100 }
+    ],
+    variedades: [{ grupo: 'SOLAR', color: '#4FA37C', cajas: 800, dias: 1, dias_aviso: 4, sale_primero: '2026-12-06', tipos: [{ tipo: 'Rubi', color: '#4FA37C', cajas: 800 }], partidas: [] }],
+    sacar_primero: []
+  }, { sinAnim: true });
+  const ledgerHtml = doc.getElementById('inicioLedger').innerHTML;
+  assert.ok(ledgerHtml.includes('sin importar') && !ledgerHtml.includes('sli-l-note is-amber'), '«sin importar» debe ir en gris neutro, no en ámbar');
+
   const varsHtml = doc.getElementById('inicioVariedadesBody').innerHTML;
   assert.ok(/<button type="button" class="slp-var-btn"[^>]*aria-expanded="false"/.test(varsHtml), 'Filas de variedad deben ser <button> con aria-expanded');
   assert.ok(/role="img" aria-label="[^"]*800/.test(varsHtml), 'Barras deben llevar role=img y aria-label con cifras');

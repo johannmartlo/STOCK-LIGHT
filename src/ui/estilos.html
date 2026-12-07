@@ -6596,27 +6596,40 @@
     color: var(--sl-text);
   }
 
+  .sli-top-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    gap: 64px;
+    align-items: end;
+  }
+
+  .sli-hero {
+    min-width: 0;
+  }
+
   .sli-hero-top {
     display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 16px;
-    flex-wrap: wrap;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
   }
 
   .sli-hero-kicker-wrap {
-    display: inline-flex;
+    display: flex;
     align-items: center;
+    justify-content: space-between;
+    width: 100%;
     gap: 12px;
   }
 
   .sli-kicker {
-    font-size: 14px;
-    color: var(--sl-text-secondary);
+    font-size: 15px;
+    font-weight: 550;
+    color: var(--sl-text);
   }
 
   .sli-fresh {
-    font-size: 13px;
+    font-size: 13.5px;
     color: #8c8a85;
     font-variant-numeric: tabular-nums;
   }
@@ -6624,9 +6637,9 @@
   .sli-hero-main {
     display: flex;
     align-items: baseline;
-    gap: 22px;
+    gap: 16px;
     flex-wrap: wrap;
-    margin-top: 10px;
+    margin-top: 16px;
   }
 
   .sli-total {
@@ -6649,23 +6662,23 @@
     display: inline-flex;
     align-items: baseline;
     gap: 8px;
-    margin-left: auto;
+    margin-top: 16px;
     flex-wrap: wrap;
   }
 
   .sli-delta {
-    font-size: 18px;
-    font-weight: 500;
+    font-size: 17px;
+    font-weight: 550;
     font-variant-numeric: tabular-nums;
     color: var(--sl-text);
   }
 
   .sli-delta.is-pos {
-    color: #5eb88a;
+    color: var(--sl-text);
   }
 
   .sli-delta.is-neg {
-    color: var(--sl-text-secondary);
+    color: var(--sl-text);
   }
 
   .sli-delta-sub {
@@ -6693,12 +6706,12 @@
 
   /* Cuenta del día (6 columnas, 3x2 en móvil) */
   .sli-ledger {
-    margin-top: 30px;
-    padding-top: 22px;
+    margin-top: 26px;
+    padding-top: 20px;
     border-top: 1px solid var(--sl-border);
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 16px;
+    gap: 12px;
   }
 
   .sli-l-cell {
@@ -6712,11 +6725,11 @@
   }
 
   .sli-l-val {
-    font-size: 22px;
+    font-size: 20px;
     font-weight: 500;
     letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
-    line-height: 1.1;
+    line-height: 1.15;
     color: var(--sl-text);
   }
 
@@ -6735,40 +6748,64 @@
     margin-top: 4px;
   }
 
-  .sli-l-note.is-amber {
-    color: var(--sl-amber);
-  }
-
   /* Gráfico de campaña + barras espejo */
   .sli-chart-sec {
-    margin-top: 44px;
+    min-width: 0;
   }
 
   .sli-chart-head {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 8px 16px;
     margin-bottom: 14px;
     flex-wrap: wrap;
   }
 
   .sli-chart-title {
     font-size: 13px;
-    font-weight: 500;
-    color: var(--sl-text-secondary);
+    font-weight: 450;
+    color: #8c8a85;
   }
 
-  .sli-chart-hint {
+  .sli-mirror-legend {
+    display: inline-flex;
+    align-items: center;
+    gap: 14px;
     font-size: 12px;
     color: #8c8a85;
+  }
+
+  .sli-leg-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .sli-leg-sw {
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    display: inline-block;
+  }
+
+  .sli-leg-sw.is-up {
+    background: rgba(236, 235, 232, 0.58);
+  }
+
+  .sli-leg-sw.is-dn {
+    background: rgba(236, 235, 232, 0.28);
+  }
+
+  .sli-chart-box {
+    position: relative;
+    width: 100%;
   }
 
   .sli-chart-stage {
     position: relative;
     width: 100%;
-    height: 220px;
-    border-bottom: 1px solid var(--sl-border);
+    height: 190px;
   }
 
   .sli-ticks {
@@ -6781,22 +6818,25 @@
     position: absolute;
     left: 0;
     right: 0;
-    border-top: 1px dashed rgba(236, 235, 232, 0.07);
+    border-top: 1px dashed rgba(236, 235, 232, 0.08);
     font-size: 12px;
     color: #8c8a85;
     font-variant-numeric: tabular-nums;
+    text-align: right;
   }
 
   .sli-tick span {
     position: relative;
-    top: -16px;
+    top: -17px;
+    padding-right: 4px;
   }
 
   .sli-sel-col {
     position: absolute;
-    top: 0;
-    bottom: 0;
-    background: rgba(236, 235, 232, 0.035);
+    top: -8px;
+    bottom: -4px;
+    border-radius: 10px;
+    background: rgba(236, 235, 232, 0.045);
     pointer-events: none;
     transition: left 180ms cubic-bezier(.22, 1, .36, 1), width 180ms ease;
   }
@@ -6853,20 +6893,10 @@
   }
 
   .sli-mirror {
-    margin-top: 10px;
+    margin-top: 0;
     display: grid;
     height: 64px;
     position: relative;
-  }
-
-  .sli-mirror::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 50%;
-    height: 1px;
-    background: var(--sl-border);
   }
 
   .sli-m-col {
@@ -6895,34 +6925,26 @@
 
   .sli-m-up {
     width: 9px;
-    border-radius: 2px 2px 0 0;
-    background: rgba(236, 235, 232, 0.28);
+    border-radius: 3px 3px 0 0;
+    background: rgba(236, 235, 232, 0.45);
     transform-origin: bottom;
     transition: background 140ms ease;
   }
 
   .sli-m-dn {
     width: 9px;
-    border-radius: 0 0 2px 2px;
-    background: rgba(236, 235, 232, 0.15);
+    border-radius: 0 0 3px 3px;
+    background: rgba(236, 235, 232, 0.22);
     transform-origin: top;
     transition: background 140ms ease;
   }
 
   .sli-m-col.is-sel .sli-m-up {
-    background: rgba(236, 235, 232, 0.85);
+    background: rgba(236, 235, 232, 0.88);
   }
 
   .sli-m-col.is-sel .sli-m-dn {
     background: rgba(236, 235, 232, 0.55);
-  }
-
-  .sli-mirror-legend {
-    display: flex;
-    gap: 16px;
-    margin-top: 6px;
-    font-size: 12px;
-    color: #8c8a85;
   }
 
   .sli-dates {
@@ -7578,7 +7600,13 @@
   }
 
   /* Responsive Inicio T-069 */
-  @media (max-width: 1080px) {
+  @media (max-width: 1099px) {
+    .sli-top-grid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 36px;
+      align-items: start;
+    }
+
     .sli-lower {
       grid-template-columns: minmax(0, 1fr);
       gap: 48px;
@@ -7596,6 +7624,10 @@
       max-width: 100%;
     }
 
+    .sli-top-grid {
+      gap: 28px;
+    }
+
     .sli-total {
       font-size: 84px;
       letter-spacing: -0.05em;
@@ -7606,9 +7638,7 @@
     }
 
     .sli-delta-wrap {
-      margin-left: 0;
-      width: 100%;
-      margin-top: 6px;
+      margin-top: 12px;
     }
 
     .sli-ledger {
@@ -7622,8 +7652,10 @@
       font-size: 18px;
     }
 
-    .sli-chart-sec {
-      margin-top: 32px;
+    .sli-chart-head {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
     }
 
     .sli-chart-stage {

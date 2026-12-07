@@ -52,49 +52,53 @@
 
   <!-- Contenido principal: Inicio (T-069) -->
   <div id="contenidoExistencias" class="sli-page sl-hidden">
-    <section class="sli-hero" aria-label="Stock total y cuenta del día">
-      <div class="sli-hero-top">
-        <div class="sli-hero-kicker-wrap">
-          <span id="inicioSaludo" class="sli-kicker" aria-live="polite">Hoy</span>
-          <button type="button" id="btnBuscarInicioMob" class="sl3-icon-btn sl3-mob-only" aria-label="Buscar">
-            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
-          </button>
+    <div class="sli-top-grid">
+      <section class="sli-hero" aria-label="Stock total y cuenta del día">
+        <div class="sli-hero-top">
+          <div class="sli-hero-kicker-wrap">
+            <span id="inicioSaludo" class="sli-kicker" aria-live="polite">Hoy</span>
+            <button type="button" id="btnBuscarInicioMob" class="sl3-icon-btn sl3-mob-only" aria-label="Buscar">
+              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+            </button>
+          </div>
+          <span id="inicioFresh" class="sli-fresh"></span>
         </div>
-        <span id="inicioFresh" class="sli-fresh"></span>
-      </div>
 
-      <div class="sli-hero-main">
-        <span id="deskTotalNum" class="sli-total">0</span>
-        <span class="sli-unit">cajas</span>
+        <div class="sli-hero-main">
+          <span id="deskTotalNum" class="sli-total">0</span>
+          <span class="sli-unit">cajas</span>
+        </div>
+
         <div class="sli-delta-wrap">
           <span id="deskTotalDelta" class="sli-delta"></span>
           <span id="inicioDeltaHoy" class="sli-delta-sub"></span>
           <button type="button" id="btnVolverHoy" class="sli-reset sl-hidden">Volver a hoy</button>
         </div>
-      </div>
 
-      <div id="inicioLedger" class="sli-ledger" aria-label="Cuenta del día"></div>
-    </section>
+        <div id="inicioLedger" class="sli-ledger" aria-label="Cuenta del día"></div>
+      </section>
 
-    <section class="sli-chart-sec" aria-label="Evolución de campaña">
-      <div class="sli-chart-head">
-        <span id="inicioChartTitle" class="sli-chart-title">Evolución</span>
-        <span class="sli-chart-hint">Pasa por un día para ver su cuenta</span>
-      </div>
-      <div id="deskChartWrap" class="sli-chart-stage" data-periodo="7" aria-pressed="true">
-        <div id="inicioChartTicks" class="sli-ticks" aria-hidden="true"></div>
-        <div id="inicioChartSelCol" class="sli-sel-col" aria-hidden="true"></div>
-        <svg id="deskCurveSvg" class="sli-svg" viewBox="0 0 1200 200" preserveAspectRatio="none" role="img" aria-label="Cajas al cierre de cada día"></svg>
-        <div id="inicioChartDot" class="sli-dot" aria-hidden="true"></div>
-        <div id="inicioChartCols" class="sli-cols"></div>
-      </div>
-      <div id="inicioChartMirror" class="sli-mirror" aria-hidden="true"></div>
-      <div class="sli-mirror-legend" aria-hidden="true">
-        <span>↑ Entran</span>
-        <span>↓ Salen</span>
-      </div>
-      <div id="inicioEvoDates" class="sli-dates" aria-hidden="true"></div>
-    </section>
+      <section class="sli-chart-sec" aria-label="Evolución de campaña">
+        <div class="sli-chart-head">
+          <span id="inicioChartTitle" class="sli-chart-title">Cajas al cierre de cada día</span>
+          <span class="sli-mirror-legend" aria-hidden="true">
+            <span class="sli-leg-item"><span class="sli-leg-sw is-up"></span>Entran</span>
+            <span class="sli-leg-item"><span class="sli-leg-sw is-dn"></span>Salen</span>
+          </span>
+        </div>
+        <div id="deskChartWrap" class="sli-chart-box" data-periodo="7" aria-pressed="true">
+          <div id="inicioChartSelCol" class="sli-sel-col" aria-hidden="true"></div>
+          <div class="sli-chart-stage">
+            <div id="inicioChartTicks" class="sli-ticks" aria-hidden="true"></div>
+            <svg id="deskCurveSvg" class="sli-svg" viewBox="0 0 1200 200" preserveAspectRatio="none" role="img" aria-label="Cajas al cierre de cada día"></svg>
+            <div id="inicioChartDot" class="sli-dot" aria-hidden="true"></div>
+          </div>
+          <div id="inicioChartMirror" class="sli-mirror" aria-hidden="true"></div>
+          <div id="inicioChartCols" class="sli-cols"></div>
+        </div>
+        <div id="inicioEvoDates" class="sli-dates" aria-hidden="true"></div>
+      </section>
+    </div>
 
     <div class="sli-lower">
       <section class="sli-vars-sec" aria-labelledby="lblVarInicio">
