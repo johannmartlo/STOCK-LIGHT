@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Stock Light · Inicio</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0e0e10}
+.sl{container:sl/inline-size;font-feature-settings:"tnum" 1,"cv11" 1;-webkit-font-smoothing:antialiased}
+.sl button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+.sl button:focus-visible,.sl a:focus-visible{outline:2px solid #ecebe8;outline-offset:3px;border-radius:6px}
+@keyframes up{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes rise{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+@keyframes reveal{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.a-up{animation:up .7s cubic-bezier(.2,.8,.2,1) both}.a-fade{animation:fade .8s ease both}
+.a-grow{transform-origin:left center;animation:grow 1s cubic-bezier(.2,.8,.2,1) both}
+.a-rise{animation:rise .7s cubic-bezier(.2,.8,.2,1) both}.a-reveal{animation:reveal 1.2s cubic-bezier(.45,0,.2,1) both}
+.vhead{transition:background .16s ease}.vhead:hover{background:rgba(255,255,255,.028)}.vhead:hover .vfill{filter:brightness(1.12)}
+.rl:hover{background:rgba(255,255,255,.035)}.chev{transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+.pan{transition:grid-template-rows .34s cubic-bezier(.2,.8,.2,1),opacity .34s ease}
+.navlink:hover{color:#ecebe8}.dot{transition:left .22s cubic-bezier(.2,.8,.2,1),top .22s cubic-bezier(.2,.8,.2,1)}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:64px;align-items:end}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:64px}.ledger{grid-template-columns:repeat(6,minmax(0,auto))}
+.vhead{display:grid;grid-template-columns:220px minmax(0,1fr) 128px 20px;column-gap:28px;align-items:center}
+.prow{display:grid;grid-template-columns:118px minmax(0,1.4fr) minmax(0,1fr) 150px;column-gap:20px;align-items:center}
+.only-s{display:none}
+@container sl (max-width:760px){.hero{grid-template-columns:1fr;gap:28px}.cols{display:flex;flex-direction:column;gap:40px}.rail{order:-1}.ledger{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:16px}.vhead{grid-template-columns:minmax(0,1fr) auto 20px;column-gap:16px;row-gap:12px}.vbar{grid-column:1/-1;grid-row:2}.prow{grid-template-columns:minmax(0,1fr) auto;row-gap:4px}.p-art{grid-column:1/-1;grid-row:2}.p-or{display:none}.only-l{display:none!important}.only-s{display:flex}.big{font-size:84px!important}.wrap{padding:20px 20px 64px!important}.navin{padding:0 20px!important}}
+@media (prefers-reduced-motion:reduce){.sl *{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div class="sl" style="background:#0e0e10;color:#ecebe8;font-family:Inter,system-ui,-apple-system,sans-serif;min-height:100vh">
+
+<header style="border-bottom:1px solid #1e1e22;position:sticky;top:0;z-index:5;background:rgba(14,14,16,.86);backdrop-filter:blur(14px)">
+<div class="navin" style="max-width:1320px;margin:0 auto;padding:0 40px;height:64px;display:flex;align-items:center;gap:32px">
+<div style="display:flex;align-items:center;gap:10px;font-weight:600;font-size:16px;letter-spacing:-.01em"><span aria-hidden="true" style="width:18px;height:18px;border-radius:50%;background:#e5533d;box-shadow:inset -3px -3px 0 rgba(0,0,0,.18)"></span>Stock Light</div>
+<nav class="only-l" aria-label="Principal" style="display:flex;gap:4px;font-size:14px;color:#b4b2ad;flex:1;justify-content:center">
+<a href="#inicio" aria-current="page" style="color:#ecebe8;background:#1d1d21;padding:8px 14px;border-radius:9px;text-decoration:none">Inicio</a>
+<a class="navlink" href="#parte" style="color:#b4b2ad;padding:8px 14px;text-decoration:none">Parte</a>
+<a class="navlink" href="#movimientos" style="color:#b4b2ad;padding:8px 14px;text-decoration:none">Movimientos</a>
+<a class="navlink" href="#importar" style="color:#b4b2ad;padding:8px 14px;text-decoration:none;display:flex;gap:8px;align-items:center">Importar<span style="font-size:12px;color:#f2c36b;background:rgba(242,195,107,.12);padding:1px 7px;border-radius:20px">15</span></a>
+<a class="navlink" href="#cambiar" style="color:#b4b2ad;padding:8px 14px;text-decoration:none">Cambiar</a>
+<a class="navlink" href="#cierre" style="color:#b4b2ad;padding:8px 14px;text-decoration:none">Cierre</a>
+</nav>
+<div style="display:flex;align-items:center;gap:12px;margin-left:auto">
+<button type="button" aria-label="Buscar" style="height:36px;padding:0 12px;border:1px solid #26262b;border-radius:10px;display:flex;align-items:center;gap:8px;font-size:13px;color:#b4b2ad"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg><span class="only-l">Buscar</span></button>
+<span aria-label="Juan Alberto" style="width:34px;height:34px;border-radius:50%;background:#1d1d21;display:grid;place-items:center;font-size:12px;font-weight:600">JA</span>
+</div>
+</div>
+</header>
+
+<main id="inicio" class="wrap" style="max-width:1320px;margin:0 auto;padding:48px 40px 96px;box-sizing:border-box">
+
+<section class="hero" aria-label="Existencias">
+<div>
+<div class="a-fade" style="display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;font-size:14px;color:#b4b2ad">
+<span style="color:#ecebe8;font-weight:500">{{kicker}}</span>
+<span>{{horaDato}}</span>
+</div>
+<div style="display:flex;align-items:baseline;gap:14px;margin-top:14px" aria-live="polite">
+<span class="big" style="font-size:132px;line-height:.86;font-weight:650;letter-spacing:-.055em;font-variation-settings:'opsz' 32">{{totalTxt}}</span>
+<span style="font-size:22px;color:#b4b2ad;letter-spacing:-.01em">cajas</span>
+</div>
+<div class="a-fade" style="margin-top:18px;font-size:15px;color:#b4b2ad;display:flex;gap:10px;align-items:center;min-height:22px">
+<span style="color:#ecebe8;font-weight:550">{{deltaTxt}}</span><span>{{deltaRef}}</span>
+<sc-if value="{{noEsHoy}}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{volverHoy}}" style="margin-left:6px;font-size:13px;color:#ecebe8;border:1px solid #26262b;border-radius:20px;padding:5px 12px">Volver a hoy</button></sc-if>
+</div>
+<div class="ledger" style="display:grid;column-gap:18px;margin-top:30px;padding-top:20px;border-top:1px solid #1e1e22">
+<sc-for list="{{ledger}}" as="c" hint-placeholder-count="6">
+<div class="a-up" style="animation-delay:{{c.delay}}ms;min-width:0">
+<div style="font-size:12px;color:#b4b2ad;white-space:nowrap">{{c.lbl}}</div>
+<div style="font-size:{{c.size}}px;font-weight:{{c.peso}};margin-top:6px;letter-spacing:-.02em;white-space:nowrap;color:{{c.color}}">{{c.val}}</div>
+<div style="font-size:12px;color:#b4b2ad;margin-top:3px;line-height:1.3">{{c.nota}}</div>
+</div>
+</sc-for>
+</div>
+</div>
+
+<figure style="margin:0;min-width:0" aria-label="{{chartAria}}">
+<div style="display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:space-between;font-size:12px;color:#b4b2ad;margin-bottom:12px">
+<span>Cajas al cierre de cada día, desde el 26 nov</span>
+<span style="display:flex;gap:14px"><span><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:rgba(236,235,232,.6);margin-right:6px"></i>Entran</span><span><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:rgba(236,235,232,.24);margin-right:6px"></i>Salen</span></span>
+</div>
+<div style="position:relative">
+<div style="position:relative;height:190px">
+<sc-for list="{{ticks}}" as="t" hint-placeholder-count="2"><div aria-hidden="true" style="position:absolute;left:0;right:0;top:{{t.top}}%;border-top:1px dashed #222227"><span style="position:absolute;right:0;top:-18px;font-size:12px;color:#8d8b86">{{t.txt}}</span></div></sc-for>
+<div aria-hidden="true" style="position:absolute;top:0;bottom:-74px;left:{{selLeft}}%;width:{{colW}}%;background:rgba(255,255,255,.035);border-radius:8px;transition:left .22s cubic-bezier(.2,.8,.2,1)"></div>
+<svg class="a-reveal" aria-hidden="true" viewBox="0 0 1200 200" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;overflow:visible">
+<defs><linearGradient id="ga" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ecebe8" stop-opacity=".16"></stop><stop offset="1" stop-color="#ecebe8" stop-opacity="0"></stop></linearGradient></defs>
+<path d="{{areaPath}}" fill="url(#ga)"></path>
+<path d="{{linePath}}" fill="none" stroke="#ecebe8" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"></path>
+</svg>
+<div class="dot" aria-hidden="true" style="position:absolute;left:{{dotX}}%;top:{{dotY}}%;width:11px;height:11px;margin:-5.5px 0 0 -5.5px;border-radius:50%;background:#ecebe8;box-shadow:0 0 0 5px rgba(236,235,232,.14)"></div>
+</div>
+<div aria-hidden="true" style="height:64px;display:flex;margin-top:10px">
+<sc-for list="{{dias}}" as="d" hint-placeholder-count="12">
+<div style="flex:1;display:flex;flex-direction:column;align-items:center">
+<div style="height:32px;display:flex;align-items:flex-end"><div class="a-rise" style="width:9px;height:{{d.hE}}px;border-radius:2px 2px 0 0;background:rgba(236,235,232,{{d.opE}});transform-origin:bottom;animation-delay:{{d.delay}}ms"></div></div>
+<div style="height:32px;display:flex;align-items:flex-start;border-top:1px solid #26262b"><div class="a-rise" style="width:9px;height:{{d.hS}}px;border-radius:0 0 2px 2px;background:rgba(236,235,232,{{d.opS}});transform-origin:top;animation-delay:{{d.delay}}ms"></div></div>
+</div>
+</sc-for>
+</div>
+<div style="display:flex;margin-top:8px">
+<sc-for list="{{dias}}" as="d" hint-placeholder-count="12"><div style="flex:1;text-align:center;font-size:12px;color:{{d.lblColor}};font-weight:{{d.lblPeso}};white-space:nowrap">{{d.lbl}}</div></sc-for>
+</div>
+<div onMouseLeave="{{salirGrafico}}" style="position:absolute;inset:0;display:flex">
+<sc-for list="{{dias}}" as="d" hint-placeholder-count="12"><button type="button" aria-label="{{d.aria}}" aria-pressed="{{d.sel}}" onMouseEnter="{{d.ver}}" onFocus="{{d.ver}}" onClick="{{d.fijar}}" style="flex:1;cursor:crosshair"></button></sc-for>
+</div>
+</div>
+</figure>
+</section>
+
+<div class="cols" style="margin-top:72px">
+<section aria-labelledby="h-var" style="min-width:0">
+<div style="display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:14px;flex-wrap:wrap">
+<h2 id="h-var" style="margin:0;font-size:20px;font-weight:600;letter-spacing:-.015em">Por variedad <span style="font-size:14px;font-weight:400;color:#b4b2ad;margin-left:6px">{{numVar}} variedades · largo = cajas</span></h2>
+<div role="group" aria-label="Orden" style="display:flex;gap:2px;background:#151518;border:1px solid #1e1e22;padding:3px;border-radius:11px;font-size:13px">
+<button type="button" aria-pressed="{{ordHab}}" onClick="{{ordenHabitual}}" style="padding:7px 12px;border-radius:8px;background:{{bgHab}};color:{{fgHab}}">Habitual</button>
+<button type="button" aria-pressed="{{ordAnt}}" onClick="{{ordenAntiguedad}}" style="padding:7px 12px;border-radius:8px;background:{{bgAnt}};color:{{fgAnt}}">Antigüedad</button>
+</div>
+</div>
+<sc-for list="{{vars}}" as="v" hint-placeholder-count="5">
+<div class="a-up" style="border-top:1px solid #1e1e22;animation-delay:{{v.delay}}ms">
+<button type="button" class="vhead" aria-expanded="{{v.abierta}}" onClick="{{v.toggle}}" style="width:100%;padding:22px 12px;margin:0 -12px;box-sizing:content-box;border-radius:12px">
+<span style="display:flex;flex-direction:column;gap:7px;min-width:0">
+<span style="font-size:18px;font-weight:600;letter-spacing:-.015em">{{v.nombre}}</span>
+<span style="display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:#b4b2ad">
+<sc-for list="{{v.tipos}}" as="t" hint-placeholder-count="2"><span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><i style="width:8px;height:8px;border-radius:2px;background:{{t.color}}"></i>{{t.nombre}} <span style="color:#ecebe8">{{t.cajasTxt}}</span></span></sc-for>
+</span>
+</span>
+<span class="vbar" role="img" aria-label="{{v.aria}}" style="display:block;height:12px;background:#16161a;border-radius:4px;overflow:hidden">
+<span class="vfill a-grow" style="display:flex;gap:2px;height:100%;width:{{v.pct}}%;animation-delay:{{v.barDelay}}ms">
+<sc-for list="{{v.tipos}}" as="t" hint-placeholder-count="2"><span style="flex:{{t.cajas}} 1 0;min-width:3px;background:{{t.color}}"></span></sc-for>
+</span>
+</span>
+<span style="text-align:right">
+<span style="display:block;font-size:30px;font-weight:600;letter-spacing:-.035em;line-height:1">{{v.cajasTxt}}</span>
+<span style="display:block;font-size:12px;margin-top:6px;color:{{v.edadColor}};white-space:nowrap">{{v.edadTxt}}</span>
+</span>
+<svg class="chev" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#b4b2ad" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="transform:rotate({{v.rot}}deg)"><path d="M6 9l6 6 6-6"></path></svg>
+</button>
+<div class="pan" style="display:grid;grid-template-rows:{{v.rows}};opacity:{{v.op}}" aria-hidden="{{v.cerrada}}">
+<div style="overflow:hidden;min-height:0">
+<div style="padding:2px 0 24px">
+<div class="prow only-l" style="font-size:12px;color:#8d8b86;padding:0 0 8px"><span>Entrada</span><span class="p-art">Artículo · envase</span><span class="p-or">Origen</span><span class="only-l" style="text-align:right">Quedan de la partida</span></div>
+<sc-for list="{{v.partidas}}" as="p" hint-placeholder-count="3">
+<div class="prow" style="padding:11px 0;border-top:1px solid #19191d;font-size:14px">
+<span style="white-space:nowrap"><span style="color:#ecebe8">{{p.fecha}}</span> <span style="color:{{p.diasColor}};font-size:13px;margin-left:6px">{{p.diasTxt}}</span></span>
+<span class="p-art" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{p.articulo}} <span style="color:#b4b2ad">· {{p.envase}}</span></span>
+<span class="p-or" style="color:#b4b2ad;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{p.origen}}</span>
+<span style="display:flex;align-items:center;gap:10px;justify-content:flex-end;white-space:nowrap"><span class="only-l" style="width:56px;height:4px;background:#1d1d21;border-radius:2px;overflow:hidden"><span style="display:block;height:100%;width:{{p.pct}}%;background:#8d8b86"></span></span><span><b style="font-weight:600">{{p.quedan}}</b><span style="color:#b4b2ad"> de {{p.ini}}</span></span></span>
+</div>
+</sc-for>
+<a href="#ficha" style="display:inline-flex;gap:6px;margin-top:14px;font-size:13px;color:#ecebe8;text-decoration:none;border-bottom:1px solid #3a3a40;padding-bottom:2px">Abrir la ficha de {{v.nombre}} →</a>
+</div>
+</div>
+</div>
+</div>
+</sc-for>
+</section>
+
+<aside class="rail" style="min-width:0;display:flex;flex-direction:column;gap:44px">
+<section aria-labelledby="h-sp" class="a-up" style="animation-delay:260ms">
+<h2 id="h-sp" style="margin:0 0 4px;font-size:20px;font-weight:600;letter-spacing:-.015em">Sacar primero</h2>
+<p style="margin:0 0 12px;font-size:13px;color:#b4b2ad">Las partidas más antiguas del almacén. En ámbar, 4 días o más.</p>
+<sc-for list="{{sacar}}" as="s" hint-placeholder-count="4">
+<button type="button" class="rl" onClick="{{s.abrir}}" style="width:100%;display:grid;grid-template-columns:10px minmax(0,1fr) auto;column-gap:12px;align-items:center;padding:12px 10px;margin:0 -10px;box-sizing:content-box;border-top:1px solid #1e1e22;border-radius:10px">
+<i style="width:10px;height:10px;border-radius:3px;background:{{s.color}}"></i>
+<span style="min-width:0"><span style="display:block;font-size:15px;font-weight:550">{{s.tipo}}</span><span style="display:block;font-size:13px;color:#b4b2ad;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{s.donde}}</span></span>
+<span style="text-align:right;white-space:nowrap"><span style="display:block;font-size:15px;font-weight:600">{{s.cajas}}</span><span style="display:block;font-size:13px;color:{{s.diasColor}}">{{s.cuando}}</span></span>
+</button>
+</sc-for>
+<button type="button" onClick="{{ordenAntiguedad}}" style="margin-top:12px;font-size:13px;color:#ecebe8;border-bottom:1px solid #3a3a40;padding-bottom:2px">Ver variedades por antigüedad</button>
+</section>
+<section aria-labelledby="h-pd" class="a-up" style="animation-delay:360ms">
+<h2 id="h-pd" style="margin:0 0 12px;font-size:20px;font-weight:600;letter-spacing:-.015em">Pendiente</h2>
+<sc-for list="{{pendientes}}" as="p" hint-placeholder-count="3">
+<a href="{{p.href}}" class="rl" style="display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;padding:13px 10px;margin:0 -10px;border-top:1px solid #1e1e22;border-radius:10px;color:#ecebe8;text-decoration:none">
+<span style="min-width:0"><span style="display:block;font-size:15px;font-weight:550">{{p.titulo}}</span><span style="display:block;font-size:13px;color:{{p.subColor}}">{{p.sub}}</span></span>
+<span style="font-size:13px;color:#b4b2ad;white-space:nowrap">{{p.accion}} →</span>
+</a>
+</sc-for>
+</section>
+</aside>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1460}}'>
+var SERIE = [
+  ['2026-11-26', 4071, 0, 416, 194, 194], ['2026-11-27', 3692, 1498, 2153, 276, 272],
+  ['2026-11-28', 1827, 529, 2388, -6, 0], ['2026-11-29', 1134, 0, 472, -221, -221],
+  ['2026-11-30', 3310, 3774, 1906, 308, 1], ['2026-12-01', 769, 654, 3102, -93, -553],
+  ['2026-12-02', 2784, 3140, 1131, 6, 0], ['2026-12-03', 1817, 1973, 3282, 342, 167],
+  ['2026-12-04', 1970, 2236, 2249, 166, 158], ['2026-12-05', 1006, 192, 1756, 600, 531],
+  ['2026-12-06', 1006, 0, 0, 0, 0], ['2026-12-07', 1183, 0, 106, 283, 283]
+];
+var COMPRAS_HASTA = '2026-12-05';
+var VARS = [
+  { nombre: 'Japonés', dias: 0, mas: '07/12', tipos: [['Primagusto', 9, '#A78BFA']], partidas: [['07/12', 0, 'Primagusto Extra', 'IFCO 4310 6×350', 'Cuadre del 07/12', 9, 9]] },
+  { nombre: 'Moresco', dias: 0, mas: '07/12', tipos: [['GG', 189, '#4FA37C']], partidas: [['07/12', 0, 'Moresco I GG', 'cartón 40×30×9,5 Moresco', 'Cuadre del 07/12', 189, 189]] },
+  { nombre: 'Naturfresh Cartón', dias: 13, mas: '24/11', tipos: [['Rama Granel', 94, '#B87D5B'], ['Bola Cambios', 78, '#818CF8'], ['Pepino Negro', 88, '#6EE7B7']], partidas: [
+    ['24/11', 13, 'Larga Vida I M', 'cartón 40×30×14', 'Cambio de confección', 20, 20],
+    ['27/11', 10, 'Larga Vida I M', 'cartón 40×30×14', 'Cuadre del 27/11', 11, 11],
+    ['04/12', 3, 'Rama I M', 'cartón 40×30×14', 'Frutas y Verduras Navío', 94, 150],
+    ['05/12', 2, 'Pepino negro', 'caja de campo', 'Frutas y Verduras Amat', 88, 192],
+    ['07/12', 0, 'Larga Vida I M', 'cartón 40×30×14', 'Cuadre del 07/12', 47, 47] ] },
+  { nombre: 'Naturfresh POOL', dias: 3, mas: '04/12', tipos: [['Rosa 500', 299, '#D473A2'], ['Rosa EPS 104', 259, '#985476']], partidas: [
+    ['04/12', 3, 'Rosa I', 'EPS 104', 'Naturfresh SAT', 119, 275],
+    ['07/12', 0, 'Rosa I', 'EPS 104', 'Cuadre del 07/12', 140, 140],
+    ['07/12', 0, 'Rosa I M', 'EPS 106 9×500 Rosa', 'Cuadre del 07/12', 299, 299] ] },
+  { nombre: 'Carrefour', dias: 4, mas: '03/12', tipos: [['Cocktail', 49, '#C084FC'], ['Azul', 118, '#5B8DEF']], partidas: [
+    ['03/12', 4, 'Azul', 'cartón 40×30×9,5 madera', 'Agrosevilla del Sureste', 69, 150],
+    ['04/12', 3, 'Cocktail I M', 'cartón 60×40×9,5 madera 10×300', 'Consabor BS', 35, 80],
+    ['07/12', 0, 'Azul', 'cartón 40×30×9,5 madera', 'Cuadre del 07/12', 49, 49],
+    ['07/12', 0, 'Cocktail I M', 'cartón 60×40×9,5 madera 10×300', 'Cuadre del 07/12', 14, 14] ] }
+];
+var SACAR = [
+  ['Bola Cambios', '#818CF8', 'Naturfresh Cartón · Larga Vida I M', 20, '24/11', 13, 2],
+  ['Bola Cambios', '#818CF8', 'Naturfresh Cartón · Larga Vida I M', 11, '27/11', 10, 2],
+  ['Azul', '#5B8DEF', 'Carrefour · cartón 40×30×9,5 madera', 69, '03/12', 4, 4],
+  ['Rosa EPS 104', '#985476', 'Naturfresh POOL · Rosa I', 119, '04/12', 3, 3]
+];
+var UMBRAL = 4;
+var DIAS_SEM = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+function fmt(n) { return String(Math.abs(Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+function sg(n) { return n === 0 ? '—' : (n > 0 ? '+' : '−') + fmt(n); }
+function fecha(iso) { var p = iso.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])); }
+function largo(iso) { var d = fecha(iso); return DIAS_SEM[d.getUTCDay()] + ' ' + d.getUTCDate() + ' de ' + MESES[d.getUTCMonth()]; }
+function mono(pts) {
+  var n = pts.length, dx = [], m = [], t = [], i;
+  for (i = 0; i < n - 1; i++) { dx[i] = pts[i + 1][0] - pts[i][0]; m[i] = (pts[i + 1][1] - pts[i][1]) / dx[i]; }
+  t[0] = m[0]; t[n - 1] = m[n - 2];
+  for (i = 1; i < n - 1; i++) t[i] = m[i - 1] * m[i] <= 0 ? 0 : (m[i - 1] + m[i]) / 2;
+  for (i = 0; i < n - 1; i++) {
+    if (m[i] === 0) { t[i] = 0; t[i + 1] = 0; continue; }
+    var a = t[i] / m[i], b = t[i + 1] / m[i], h = a * a + b * b;
+    if (h > 9) { var k = 3 / Math.sqrt(h); t[i] = k * a * m[i]; t[i + 1] = k * b * m[i]; }
+  }
+  var d = 'M' + pts[0][0] + ',' + pts[0][1].toFixed(1);
+  for (i = 0; i < n - 1; i++) {
+    var q = dx[i] / 3;
+    d += ' C' + (pts[i][0] + q).toFixed(1) + ',' + (pts[i][1] + t[i] * q).toFixed(1) + ' ' + (pts[i + 1][0] - q).toFixed(1) + ',' + (pts[i + 1][1] - t[i + 1] * q).toFixed(1) + ' ' + pts[i + 1][0] + ',' + pts[i + 1][1].toFixed(1);
+  }
+  return d;
+}
+class Component extends DCLogic {
+  constructor() { super(...arguments); this.state = { hover: null, pin: SERIE.length - 1, abierta: 'Naturfresh POOL', orden: 'habitual', shown: null }; }
+  componentDidMount() { this.animar(0, SERIE[this.sel()][1], 1100); }
+  componentWillUnmount() { cancelAnimationFrame(this._raf); }
+  sel() { return this.state.hover !== null ? this.state.hover : this.state.pin; }
+  animar(desde, hasta, ms) {
+    cancelAnimationFrame(this._raf);
+    var red = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (red || desde === hasta) { this.setState({ shown: hasta }); return; }
+    var t0 = performance.now(), self = this;
+    var paso = function (t) {
+      var p = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(1 - p, 4);
+      self.setState({ shown: Math.round(desde + (hasta - desde) * e) });
+      if (p < 1) self._raf = requestAnimationFrame(paso);
+    };
+    this._raf = requestAnimationFrame(paso);
+  }
+  elegir(cambios) {
+    var antes = this.state.shown !== null ? this.state.shown : SERIE[this.sel()][1];
+    var nuevo = Object.assign({}, this.state, cambios);
+    var idx = nuevo.hover !== null ? nuevo.hover : nuevo.pin;
+    this.setState(cambios);
+    this.animar(antes, SERIE[idx][1], 420);
+  }
+  renderVals() {
+    var self = this, N = SERIE.length, hoy = N - 1, i = this.sel(), d = SERIE[i];
+    var prev = i > 0 ? SERIE[i - 1][1] : d[1] - d[2] + d[3] - d[4];
+    var esHoy = i === hoy, sinCompras = d[0] > COMPRAS_HASTA;
+    var maxS = Math.max.apply(null, SERIE.map(function (r) { return r[1]; }));
+    var yMax = Math.ceil(maxS * 1.1 / 500) * 500;
+    var pts = SERIE.map(function (r, k) { return [k * 100 + 50, 200 - r[1] / yMax * 200]; });
+    var line = mono(pts);
+    var maxF = Math.max.apply(null, SERIE.map(function (r) { return Math.max(r[2], r[3]); }));
+    var conf = d[4] - d[5];
+    var ledger = [
+      { lbl: esHoy ? 'Ayer' : 'Día anterior', val: fmt(prev), nota: '' },
+      { lbl: 'Entran', val: sinCompras ? '—' : sg(d[2]), nota: sinCompras ? 'sin importar' : '' },
+      { lbl: 'Salen', val: d[3] ? '−' + fmt(d[3]) : '—', nota: '' },
+      { lbl: 'Confección', val: sg(conf), nota: '' },
+      { lbl: 'Ajustes', val: sg(d[5]), nota: esHoy && d[5] ? 'cuadre Excel' : '' },
+      { lbl: esHoy ? 'Ahora' : 'Al cierre', val: fmt(d[1]), nota: '', fuerte: true }
+    ].map(function (c, k) { return Object.assign(c, { delay: 380 + k * 60, size: c.fuerte ? 22 : 20, peso: c.fuerte ? 650 : 500, color: c.fuerte ? '#ecebe8' : (c.val === '—' ? '#8d8b86' : '#ecebe8') }); });
+    var dias = SERIE.map(function (r, k) {
+      var dd = fecha(r[0]).getUTCDate();
+      var lbl = k === hoy ? 'Hoy' : String(dd);
+      var on = k === i;
+      return {
+        lbl: lbl, sel: on, lblColor: on ? '#ecebe8' : '#8d8b86', lblPeso: on ? 600 : 400,
+        hE: Math.round(r[2] / maxF * 30), hS: Math.round(r[3] / maxF * 30),
+        opE: on ? 0.9 : 0.55, opS: on ? 0.45 : 0.22, delay: 500 + k * 35,
+        aria: largo(r[0]) + ': ' + fmt(r[1]) + ' cajas, entran ' + fmt(r[2]) + ', salen ' + fmt(r[3]),
+        ver: function () { if (self.state.hover !== k) self.elegir({ hover: k }); },
+        fijar: function () { self.elegir({ pin: k, hover: null }); }
+      };
+    });
+    var lista = VARS.slice();
+    if (this.state.orden === 'antiguedad') lista.sort(function (a, b) { return b.dias - a.dias || b.tipos.reduce(function (s, t) { return s + t[1]; }, 0) - a.tipos.reduce(function (s, t) { return s + t[1]; }, 0); });
+    var tot = function (v) { return v.tipos.reduce(function (s, t) { return s + t[1]; }, 0); };
+    var maxV = Math.max.apply(null, VARS.map(tot));
+    var vars = lista.map(function (v, k) {
+      var c = tot(v), ab = self.state.abierta === v.nombre, vieja = v.dias >= UMBRAL;
+      return {
+        nombre: v.nombre, cajasTxt: fmt(c), pct: (c / maxV * 100).toFixed(1), delay: 120 + k * 70, barDelay: 320 + k * 70,
+        tipos: v.tipos.map(function (t) { return { nombre: t[0], cajas: t[1], cajasTxt: fmt(t[1]), color: t[2] }; }),
+        aria: v.nombre + ': ' + fmt(c) + ' cajas; ' + v.tipos.map(function (t) { return t[0] + ' ' + fmt(t[1]); }).join(', '),
+        edadTxt: v.dias === 0 ? 'de hoy' : (vieja ? 'desde ' + v.mas + ' · ' + v.dias + ' días' : 'desde ' + v.mas),
+        edadColor: vieja ? '#f2c36b' : '#8d8b86',
+        abierta: ab, cerrada: !ab, rows: ab ? '1fr' : '0fr', op: ab ? 1 : 0, rot: ab ? 180 : 0,
+        toggle: function () { self.setState({ abierta: ab ? '' : v.nombre }); },
+        partidas: v.partidas.map(function (p) {
+          return { fecha: p[0], diasTxt: p[1] === 0 ? 'hoy' : p[1] + (p[1] === 1 ? ' día' : ' días'), diasColor: p[1] >= UMBRAL ? '#f2c36b' : '#8d8b86', articulo: p[2], envase: p[3], origen: p[4], quedan: fmt(p[5]), ini: fmt(p[6]), pct: Math.round(p[5] / p[6] * 100) };
+        })
+      };
+    });
+    var hab = this.state.orden === 'habitual';
+    var sel = SERIE[i];
+    return {
+      kicker: (esHoy ? 'Hoy, ' : '') + largo(sel[0]),
+      horaDato: esHoy ? 'Datos de las 17:22 · compras hasta el sábado 5' : 'Cierre del día',
+      totalTxt: fmt(this.state.shown !== null ? this.state.shown : sel[1]),
+      deltaTxt: sg(sel[1] - prev), deltaRef: esHoy ? 'desde ayer' : 'respecto al día anterior',
+      noEsHoy: i !== hoy || this.state.pin !== hoy,
+      volverHoy: function () { self.elegir({ pin: hoy, hover: null }); },
+      salirGrafico: function () { if (self.state.hover !== null) self.elegir({ hover: null }); },
+      ledger: ledger, dias: dias,
+      linePath: line, areaPath: line + ' L1150,200 L50,200 Z',
+      dotX: ((i + 0.5) / N * 100).toFixed(2), dotY: (100 - sel[1] / yMax * 100).toFixed(2),
+      selLeft: (i / N * 100).toFixed(2), colW: (100 / N).toFixed(2),
+      ticks: [2000, 4000].filter(function (v) { return v < yMax; }).map(function (v) { return { top: (100 - v / yMax * 100).toFixed(2), txt: fmt(v) }; }),
+      chartAria: 'Cajas al cierre de cada día desde el 26 de noviembre. Pasa el dedo o el ratón por un día para ver su cuenta.',
+      vars: vars, numVar: VARS.length,
+      ordHab: hab, ordAnt: !hab, bgHab: hab ? '#26262b' : 'transparent', fgHab: hab ? '#ecebe8' : '#b4b2ad', bgAnt: hab ? 'transparent' : '#26262b', fgAnt: hab ? '#b4b2ad' : '#ecebe8',
+      ordenHabitual: function () { self.setState({ orden: 'habitual' }); },
+      ordenAntiguedad: function () { self.setState({ orden: 'antiguedad' }); },
+      sacar: SACAR.map(function (s) {
+        return { tipo: s[0], color: s[1], donde: s[2], cajas: fmt(s[3]) + ' cj', cuando: s[4] + ' · ' + s[5] + ' días', diasColor: s[5] >= UMBRAL ? '#f2c36b' : '#b4b2ad',
+          abrir: function () { var nombre = s[2].split(' · ')[0]; self.setState({ abierta: nombre }); } };
+      }),
+      pendientes: [
+        { titulo: '5 deudas abiertas', sub: 'Resumen de la noche del 07/12', subColor: '#b4b2ad', accion: 'Resumen', href: '#resumen' },
+        { titulo: '15 albaranes cambiados en Hispatec', sub: 'Hay que revisarlos antes de importar', subColor: '#f2c36b', accion: 'Importar', href: '#importar' },
+        { titulo: 'Cierre de hoy', sub: '0 de 3 pasos', subColor: '#b4b2ad', accion: 'Empezar', href: '#cierre' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
