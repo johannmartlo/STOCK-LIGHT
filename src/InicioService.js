@@ -32,6 +32,7 @@ if (typeof require !== 'undefined') {
     global.compilarReglasParte_ = global.compilarReglasParte_ || tiposMod.compilarReglasParte_;
     global.agruparTiposDePartidas_ = global.agruparTiposDePartidas_ || tiposMod.agruparTiposDePartidas_;
     global.tipoDeArticulo_ = global.tipoDeArticulo_ || tiposMod.tipoDeArticulo_;
+    global.sanearColorTipo_ = global.sanearColorTipo_ || tiposMod.sanearColorTipo_;
   } catch (e) {}
   try {
     const calMod = require('./CalibreCategoria');
@@ -66,7 +67,7 @@ const MOTIVOS_DESTRIO_INICIO_ = new Set([
   'DETERIORO'
 ]);
 
-const INICIO_ESQUEMA = '6';
+const INICIO_ESQUEMA = '7';
 const CACHE_INICIO_TTL_SEG_ = 21600; // 6 horas (máximo CacheService)
 const CACHE_INICIO_CHUNK_BYTES_ = 90000; // 90 KB por trozo (< límite 100 KB)
 
@@ -317,6 +318,38 @@ function _leerTablaSeguraInicio_(fn) {
     }
     throw e;
   }
+}
+
+function _formatearDdMmInicio_(iso) {
+  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}/${m[2]}` : '';
+}
+
+function _formatearOrigenPartidaInicio_(capa, movEntrada, vieneDe, fechaCapa) {
+  if (vieneDe) return 'Cambio de confección';
+  const ddMm = _formatearDdMmInicio_(fechaCapa);
+  if (movEntrada) {
+    const tipoMov = String(movEntrada.tipo_movimiento || '').trim().toUpperCase();
+    const motMov = String(movEntrada.motivo_ajuste || '').trim().toUpperCase();
+    if (motMov === 'CONFECCION' || motMov === 'A_CONFECCION' || motMov === 'REPROCESO') {
+      return 'Cambio de confección';
+    }
+    if (tipoMov === 'AJUSTE') {
+      return ddMm ? `Cuadre del ${ddMm}` : 'Cuadre';
+    }
+  }
+  const docRef = String((capa && capa.documento_ref) || '').trim().toUpperCase();
+  if (docRef.startsWith('ANCLAJE') || docRef.startsWith('CUADRE') || docRef.startsWith('AJUSTE')) {
+    return ddMm ? `Cuadre del ${ddMm}` : 'Cuadre';
+  }
+  const provRaw = String((capa && capa.proveedor) || (movEntrada && movEntrada.entidad_nombre) || '').trim();
+  if (provRaw) {
+    const legFn = typeof nombreLegible_ === 'function'
+      ? nombreLegible_
+      : (typeof global !== 'undefined' && typeof global.nombreLegible_ === 'function' ? global.nombreLegible_ : null);
+    return legFn ? legFn(provRaw) : provRaw;
+  }
+  return ddMm ? `Cuadre del ${ddMm}` : 'Sin origen';
 }
 
 function _esFilaActivaInicio_(val) {
@@ -595,7 +628,12 @@ class InicioService {
     const parteLineasRaw = Array.isArray(opts.lineasParte)
       ? opts.lineasParte
       : _leerTablaSeguraInicio_(() => (typeof this.repo.getParteLineas === 'function' ? this.repo.getParteLineas() : []));
-    const reglasParteComp = typeof compilarReglasParte_ === 'function' ? compilarReglasParte_(parteLineasRaw) : null;
+    const reglasParteComp = typeof compilarReglasParte_ === 'function'
+      ? compilarReglasParte_(parteLineasRaw, { sanearPaleta: true })
+      : null;
+    const reglasParteRawComp = typeof compilarReglasParte_ === 'function'
+      ? compilarReglasParte_(parteLineasRaw)
+      : null;
 
     const pendSvc = this._resolverPendientesService_();
     const pendientesResumen = (pendSvc && typeof pendSvc.listarPendientes === 'function')
@@ -758,6 +796,26 @@ class InicioService {
     const listaEntregaDe = (dia) => (
       fechasEntregaPorDia.has(dia) ? Array.from(fechasEntregaPorDia.get(dia)).sort() : []
     );
+    const motivosAjustePorDia = new Map();
+    const registrarMotivoAjuste = (dia, mot, peso) => {
+      if (!dia || !mot || !(peso > 0)) return;
+      if (!motivosAjustePorDia.has(dia)) motivosAjustePorDia.set(dia, new Map());
+      const mapa = motivosAjustePorDia.get(dia);
+      mapa.set(mot, (mapa.get(mot) || 0) + peso);
+    };
+    const motivoAjusteDominanteDe = (dia) => {
+      const mapa = motivosAjustePorDia.get(dia);
+      if (!mapa || mapa.size === 0) return '';
+      let mejor = '';
+      let maxPeso = -1;
+      for (const [m, p] of mapa.entries()) {
+        if (p > maxPeso) {
+          maxPeso = p;
+          mejor = m;
+        }
+      }
+      return mejor;
+    };
     const porDiaTodos = new Map();
     const asegurarDiaTodos = (f) => {
       if (!porDiaTodos.has(f)) {
@@ -835,6 +893,7 @@ class InicioService {
             dCambiosCaja += delta;
           } else {
             dAjustes += delta;
+            registrarMotivoAjuste(fecha || fechaFin, motivo || 'AJUSTE', Math.abs(delta));
           }
           if (signo === -1 && MOTIVOS_DESTRIO_INICIO_.has(motivo)) {
             dDestrio += cajas;
@@ -858,6 +917,9 @@ class InicioService {
           else if (esConfeccionAutoMov(refMov || m)) { /* contrapartida */ }
           else if (esReprocesoMov(refMov || m)) dCambiosCaja += delta;
           else dAjustes += delta;
+        } else if (!refEsStockInicial && motivo !== 'STOCK_INICIAL') {
+          dCambios += delta;
+          dAjustes += delta;
         }
       }
 
@@ -939,7 +1001,9 @@ class InicioService {
         cambios: cambios30[d],
         cambios_caja: cambiosCaja30[d],
         confeccion: confeccion30[d],
+        confeccion_neta: cambios30[d] - ajustes30[d],
         ajustes: ajustes30[d],
+        motivo_ajuste: motivoAjusteDominanteDe(fechaDia),
         destrio: destrio30[d],
         fecha_entrega: listaEntregaDe(fechaDia)
       });
@@ -967,7 +1031,9 @@ class InicioService {
         cambios: b.cambios,
         cambios_caja: b.cambios_caja,
         confeccion: b.confeccion || 0,
+        confeccion_neta: b.cambios - b.ajustes,
         ajustes: b.ajustes,
+        motivo_ajuste: motivoAjusteDominanteDe(f),
         destrio: b.destrio,
         fecha_entrega: listaEntregaDe(f)
       });
@@ -994,17 +1060,20 @@ class InicioService {
       const idCapa = String(capa.id_capa || '').trim();
       const fechaCapa = _normFechaInicio_(capa.fecha_capa);
       const dias = fechaCapa ? _diferenciaDiasIsoInicio_(fechaCapa, fechaFin) : 0;
+      const movEntrada = capa.id_movimiento_entrada ? movById.get(String(capa.id_movimiento_entrada).trim()) : null;
+      const vieneDe = this._construirVieneDe_(idCapa, idxRep);
 
       partidasPorGrupo.get(claveGrupo).push({
         id_capa: idCapa,
         proveedor: String(capa.proveedor || '').trim(),
+        origen: _formatearOrigenPartidaInicio_(capa, movEntrada, vieneDe, fechaCapa),
         fecha: fechaCapa,
         articulo: art,
         envase: env,
         cajas: cajasRest,
         cajas_iniciales: Number(capa.cajas_iniciales || cajasRest),
         dias,
-        viene_de: this._construirVieneDe_(idCapa, idxRep)
+        viene_de: vieneDe
       });
     }
 
@@ -1056,14 +1125,14 @@ class InicioService {
       const tendencia7 = cajas - baseHace7;
 
       const tiposVariedad = typeof agruparTiposDePartidas_ === 'function'
-        ? agruparTiposDePartidas_(def.grupo, partidas, reglasParteComp)
+        ? agruparTiposDePartidas_(def.grupo, partidas, reglasParteComp, { coloresUnicos: true, sanearPaleta: true })
         : [];
 
       const sacarPrimeroInfo = _construirSacarPrimeroInfo_(
         def.grupo,
         partidas,
         salePrimero,
-        reglasParteComp,
+        reglasParteRawComp || reglasParteComp,
         def.color,
         tiposVariedad.length
       );
@@ -1135,6 +1204,51 @@ class InicioService {
     if (sinAgruparVar) {
       variedades.push(sinAgruparVar);
     }
+
+    // T-069 regla 6: sacar_primero = 4 capas activas más antiguas de todo el almacén
+    const tipoFnSp = typeof tipoDeArticulo_ === 'function'
+      ? tipoDeArticulo_
+      : (typeof global !== 'undefined' && typeof global.tipoDeArticulo_ === 'function' ? global.tipoDeArticulo_ : null);
+    const sanearColFn = typeof sanearColorTipo_ === 'function'
+      ? sanearColorTipo_
+      : (typeof global !== 'undefined' && typeof global.sanearColorTipo_ === 'function' ? global.sanearColorTipo_ : null);
+    const sacarPrimeroCandidatos = [];
+    for (const v of variedades) {
+      const colorPorTipo = new Map();
+      for (const t of (Array.isArray(v.tipos) ? v.tipos : [])) {
+        if (t && t.tipo) colorPorTipo.set(_normTextoInicio_(t.tipo), t.color);
+      }
+      const umbralV = Number(v.dias_aviso || v.umbral_dias || 4);
+      for (const p of (Array.isArray(v.partidas) ? v.partidas : [])) {
+        if (!p || Number(p.cajas || 0) <= 0) continue;
+        const resT = tipoFnSp ? tipoFnSp(v.grupo, p.articulo, p.envase, reglasParteComp) : { tipo: v.grupo, color: v.color };
+        const tipoNom = String((resT && resT.tipo) || v.grupo || '').trim();
+        const colResuelto = colorPorTipo.get(_normTextoInicio_(tipoNom))
+          || (sanearColFn ? sanearColFn(resT && resT.color, tipoNom) : (resT && resT.color) || v.color);
+        sacarPrimeroCandidatos.push({
+          id_capa: p.id_capa,
+          tipo: tipoNom,
+          color: colResuelto,
+          variedad: v.grupo,
+          articulo: p.articulo,
+          envase: p.envase,
+          cajas: Number(p.cajas || 0),
+          fecha: p.fecha || '',
+          dias: Number(p.dias || 0),
+          vieja: Boolean(p.fecha && Number(p.dias || 0) >= umbralV)
+        });
+      }
+    }
+    sacarPrimeroCandidatos.sort((a, b) => {
+      if (a.fecha !== b.fecha) {
+        if (!a.fecha) return 1;
+        if (!b.fecha) return -1;
+        return a.fecha < b.fecha ? -1 : 1;
+      }
+      if (b.cajas !== a.cajas) return b.cajas - a.cajas;
+      return a.id_capa < b.id_capa ? -1 : (a.id_capa > b.id_capa ? 1 : 0);
+    });
+    const sacarPrimero = sacarPrimeroCandidatos.slice(0, 4);
 
     // 6. Pendientes: recuento por motivo (documentos y filas)
     const porMotivoDocs = {};
@@ -1369,6 +1483,7 @@ class InicioService {
       resumen_ayer: resumenAyer,
       ultimos_dias: ultimosDias,
       variedades,
+      sacar_primero: sacarPrimero,
       partidas_viejas_count: partidasViejasCount,
       pendientes,
       destrio7,

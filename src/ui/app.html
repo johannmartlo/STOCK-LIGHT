@@ -40,7 +40,7 @@
       if (datos.rol) SL.rol = String(datos.rol).trim().toUpperCase();
     }
 
-    const INICIO_CACHE_ESQUEMA = '8';
+    const INICIO_CACHE_ESQUEMA = '9';
 
     function claveCacheInicioLocal(esquema) {
       let nombre = SL.usuarioNombre;
@@ -3374,224 +3374,241 @@
       return partes.length > 0 ? partes.join(' · ') : 'sin movimientos';
     }
 
-    function renderBarraAvisosInicio(data, ahoraMs) {
-      const bar = document.getElementById('inicioAvisosBar');
-      if (!bar) return;
-      if (!data || typeof data !== 'object') {
-        bar.classList.add('sl-hidden');
-        return;
-      }
-      bar.classList.remove('sl-hidden');
+    /* === INICIO T-069 START === */
+    const INI_SES_KEY = 'sl_inicio_anim_v1';
+    let iniAnimRaf = 0;
+    const $id = id => document.getElementById(id);
 
-      // 1. Noche del dd/mm: en balance | N deudas abiertas · ver resumen
-      const dotNoche = document.getElementById('inicioAvisoNocheDot');
-      const txtNoche = document.getElementById('inicioAvisoNocheTexto');
-      const rn = SL.resumenNoche;
-      if (txtNoche) {
-        if (rn && typeof rn === 'object') {
-          const enBalance = String(rn.estado || '').toUpperCase() === 'EN_BALANCE';
-          const nDeudas = Number((rn.recuentos && rn.recuentos.deudas_abiertas) || (rn.deudas && Array.isArray(rn.deudas.abiertas) ? rn.deudas.abiertas.length : 0));
-          const nAvisos = Number((rn.recuentos && rn.recuentos.total_avisos) || (rn.avisos && rn.avisos.total) || 0);
-          const fTxt = fmtFechaDdMm(rn.fecha || data.fecha_referencia);
-          if (dotNoche) dotNoche.classList.toggle('is-amber', !enBalance);
-          if (enBalance) {
-            txtNoche.innerHTML = 'Noche del ' + esc(fTxt) + ': <span class="slp-avisos-green">en balance</span>';
-          } else if (nDeudas > 0) {
-            txtNoche.innerHTML = 'Noche del ' + esc(fTxt) + ': <span class="slp-avisos-strong">' + esc(pluraliza(nDeudas, 'deuda abierta', 'deudas abiertas')) + '</span> · ver resumen';
-          } else {
-            txtNoche.innerHTML = 'Noche del ' + esc(fTxt) + ': <span class="slp-avisos-strong">' + esc(pluraliza(nAvisos, 'aviso', 'avisos')) + '</span> · ver resumen';
-          }
-        } else {
-          const fUlt = (data.ultima_importacion && data.ultima_importacion.fecha)
-            || (data.importado_hasta && (data.importado_hasta.ventas || data.importado_hasta.compras))
-            || data.fecha_referencia || '';
-          if (dotNoche) dotNoche.classList.remove('is-amber');
-          txtNoche.innerHTML = 'Noche del ' + esc(fmtFechaDdMm(fUlt)) + ': <span class="slp-avisos-strong">ver resumen</span>';
-        }
-      }
-
-      // 2. Partidas viejas: N variedades
-      const txtViejas = document.getElementById('inicioAvisoViejasTexto');
-      if (txtViejas) {
-        const vars = Array.isArray(data.variedades) ? data.variedades : [];
-        const nViejas = typeof data.partidas_viejas_count === 'number'
-          ? data.partidas_viejas_count
-          : vars.filter(function (v) {
-            const umbral = Number(v.dias_aviso || v.umbral_dias || 4);
-            return Number(v.cajas || 0) > 0 && (v.aviso_antiguedad || Number(v.dias || 0) >= umbral);
-          }).length;
-        if (nViejas > 0) {
-          txtViejas.innerHTML = 'Partidas viejas: <span class="slp-avisos-amber">' + esc(pluraliza(nViejas, 'variedad', 'variedades')) + '</span>';
-        } else {
-          txtViejas.textContent = 'Sin partidas viejas';
-        }
-      }
-
-      // 3. Cierre de hoy: X de 3
-      const txtCierre = document.getElementById('inicioAvisoCierreTexto');
-      if (txtCierre && data.cierre && typeof data.cierre === 'object') {
-        const hechos = Number(data.cierre.hechos || 0);
-        const totalP = Number(data.cierre.total_pasos || 3);
-        txtCierre.innerHTML = 'Cierre de hoy: <span class="slp-avisos-strong">' + esc(hechos + ' de ' + totalP) + '</span>';
-      }
-
-      // 4. Última importación a la derecha (ámbar si no es de anoche / > 12h)
-      const impEl = document.getElementById('inicioAvisoUltImp');
-      if (impEl) {
-        const info = data.ultima_importacion;
-        if (info && (info.fecha_hora || info.fecha)) {
-          const ahora = Number.isFinite(Number(ahoraMs)) ? Number(ahoraMs) : Date.now();
-          const impMs = info.fecha_hora ? Date.parse(String(info.fecha_hora)) : NaN;
-          const esAntigua = Boolean(info.otro_dia) || (Number.isFinite(impMs) && (ahora - impMs) > (12 * 3600 * 1000));
-          const fDdMm = info.fecha ? fmtFechaDdMm(info.fecha) : '';
-          const hTxt = info.hora ? String(info.hora) : horaMadridDeIso(info.fecha_hora);
-          const detalleImp = [fDdMm, hTxt ? ('a las ' + hTxt) : ''].filter(Boolean).join(' ');
-          impEl.textContent = detalleImp ? ('Última importación: ' + detalleImp) : 'Sin importaciones';
-          impEl.classList.toggle('is-amber', Boolean(detalleImp) && esAntigua);
-        } else {
-          impEl.textContent = 'Sin importaciones';
-          impEl.classList.remove('is-amber');
-        }
-      }
+    function iniReducedMotion() {
+      try { return Boolean(typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
     }
-
-    function cargarResumenNocheInicio(data) {
-      if (typeof window === 'undefined' || !window.SLBridge || typeof window.SLBridge.call !== 'function') {
-        return Promise.resolve(null);
-      }
-      const fechaObj = (data && data.ultima_importacion && data.ultima_importacion.fecha)
-        || (data && data.importado_hasta && (data.importado_hasta.ventas || data.importado_hasta.compras))
-        || (data && data.fecha_referencia) || '';
-      return window.SLBridge.call('apiResumenNoche', fechaObj)
-        .then(function (rn) {
-          SL.resumenNoche = rn || null;
-          if (SL.inicio) renderBarraAvisosInicio(SL.inicio);
-          return rn;
-        })
-        .catch(function () { return null; });
+    function iniLeerYaPintado() {
+      try { return Boolean(typeof sessionStorage !== 'undefined' && sessionStorage.getItem(INI_SES_KEY) === '1'); } catch (e) { return Boolean(SL._iniPintadoSesion); }
     }
-
-    function fmtConMenosTipografico(n) {
-      const num = Number(n || 0);
-      if (num < 0) return '\u2212' + fmt(Math.abs(num));
-      return fmt(num);
+    function iniMarcarPintado() {
+      SL._iniPintadoSesion = true;
+      try { if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(INI_SES_KEY, '1'); } catch (e) {}
     }
-
-    function renderResumenLineaInicio(diaSeleccionado) {
-      const lineaEl = document.getElementById('inicioResumenLinea');
-      const deltaHoyEl = document.getElementById('inicioDeltaHoy');
-      const deskDelta = document.getElementById('deskTotalDelta');
-      if (!SL.inicio || !lineaEl) return;
-
-      if (diaSeleccionado) {
-        const esHoy = diaSeleccionado.fecha === SL.inicio.fecha_referencia;
-        const etq = esHoy ? 'Hoy' : fmtFechaDdMm(diaSeleccionado.fecha);
-        const stockStr = diaSeleccionado.stock !== null && diaSeleccionado.stock !== undefined
-          ? (fmt(diaSeleccionado.stock) + ' cajas')
-          : 'Sin datos';
-        const ent = Number(diaSeleccionado.entradas !== undefined ? diaSeleccionado.entradas : diaSeleccionado.entran || 0);
-        const sal = Number(diaSeleccionado.salidas !== undefined ? diaSeleccionado.salidas : diaSeleccionado.salen || 0);
-        const conf = Number(diaSeleccionado.confeccion || 0);
-        const aju = Number(diaSeleccionado.ajustes || 0);
-        lineaEl.innerHTML =
-          esc(etq) + ' (<b>' + esc(stockStr) + '</b>): entran <b>' + esc(fmt(ent)) + '</b> · salen <b>' + esc(fmt(sal)) + '</b> · confección <b>' + esc(fmt(conf)) + '</b> · ajustes <b>' + esc(fmtConMenosTipografico(aju)) + '</b>';
-        return;
-      }
-
-      const ayer = SL.inicio.resumen_ayer || (Array.isArray(SL.inicio.ultimos_dias) && SL.inicio.ultimos_dias.length > 1 ? SL.inicio.ultimos_dias[1] : SL.inicio.resumen_hoy);
-      if (ayer && typeof ayer === 'object') {
-        const ent = Number(ayer.entran !== undefined ? ayer.entran : ayer.entradas || 0);
-        const sal = Number(ayer.salen !== undefined ? ayer.salen : ayer.salidas || 0);
-        const conf = Number(ayer.confeccion || 0);
-        const aju = Number(ayer.ajustes || 0);
-        lineaEl.innerHTML =
-          'Ayer: entran <b>' + esc(fmt(ent)) + '</b> · salen <b>' + esc(fmt(sal)) + '</b> · confección <b>' + esc(fmt(conf)) + '</b> · ajustes <b>' + esc(fmtConMenosTipografico(aju)) + '</b>';
-      } else if (deltaHoyEl && deskDelta) {
-        deltaHoyEl.textContent = calcularDeltaSemanal(SL.inicio.serie, SL.inicio.fecha_inicio_datos).texto;
-        deskDelta.textContent = '';
-      }
+    function decidirAnimacionInicio(opts) {
+      const o = opts && typeof opts === 'object' ? opts : {};
+      if (o.prefersReducedMotion || o.forzarSinAnim) return { entrada: false, numeros: false };
+      if (!o.yaPintadoSesion) return { entrada: true, numeros: true };
+      return { entrada: false, numeros: Boolean(o.cambioNumero) };
     }
-
-    function renderRepartoStrip() {
-      // Retirado en T-063 (referencia visual: cabecera limpia sin barra extra)
+    function calcularAnchoBarraVariedad(cajas, maxCajas) {
+      const max = Number(maxCajas || 0);
+      return max > 0 ? Number(Math.min(100, (Math.max(0, Number(cajas || 0)) / max) * 100).toFixed(2)) : 0;
     }
-
-    function renderGraficoOrdenador() {
-      const serieCompleta = (SL.inicio && Array.isArray(SL.inicio.serie)) ? SL.inicio.serie : [];
-      const serie = serieCompleta.slice(-7).filter(function (d) { return d && d.stock !== null && d.stock !== undefined; });
-      const svg = document.getElementById('deskCurveSvg');
-      const datesWrap = document.getElementById('inicioEvoDates');
-      const minMaxTxt = document.getElementById('inicioEvoMinMaxTxt');
-      const hoverValEl = document.getElementById('inicioEvoHoverVal');
-      if (!svg || serie.length === 0) return;
-
-      const W = 600;
-      const maxStock = Math.max(1, Math.max.apply(null, serie.map(function (d) { return Number(d.stock || 0); })));
-      const minStock = Math.min.apply(null, serie.map(function (d) { return Number(d.stock || 0); }));
-      const rango = Math.max(1, maxStock - minStock);
-      const pts = serie.map(function (d, i) {
-        const x = serie.length === 1 ? W / 2 : (10 + (i * (W - 25) / (serie.length - 1)));
-        const normY = maxStock === minStock ? 0.5 : (Number(d.stock || 0) - minStock) / rango;
-        const y = 96 - normY * 84;
-        return [x, y];
-      });
-
-      const activeIdx = (SL.diaEvoIdx !== null && SL.diaEvoIdx >= 0 && SL.diaEvoIdx < serie.length)
-        ? SL.diaEvoIdx
-        : (serie.length - 1);
-      const polyPts = pts.map(function (p) { return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join(' ');
-      const ptAct = pts[activeIdx];
-
-      svg.setAttribute('aria-label', 'Stock de los últimos 7 días, entre ' + fmt(minStock) + ' y ' + fmt(maxStock) + ' cajas');
-      const hitCircles = pts.map(function (p, i) {
-        return '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="16" fill="transparent" data-evo-hit="' + i + '" style="cursor:pointer"></circle>';
-      }).join('');
-      svg.innerHTML =
-        '<line x1="0" y1="12" x2="600" y2="12" stroke="var(--sl-border-strong)" stroke-dasharray="3 4"></line>' +
-        '<line x1="0" y1="96" x2="600" y2="96" stroke="var(--sl-border-strong)" stroke-dasharray="3 4"></line>' +
-        (pts.length >= 2 ? '<polyline points="' + polyPts + '" fill="none" stroke="var(--sl-text-secondary)" stroke-width="2"></polyline>' : '') +
-        (ptAct ? '<circle cx="' + ptAct[0].toFixed(1) + '" cy="' + ptAct[1].toFixed(1) + '" r="5" fill="var(--sl-text)"></circle>' : '') +
-        hitCircles;
-
-      const seleccionarDiaEvo = function (idx) {
-        if (idx < 0 || idx >= serie.length) return;
-        SL.diaEvoIdx = idx;
-        renderGraficoOrdenador();
-        renderResumenLineaInicio(idx === serie.length - 1 ? null : serie[idx]);
+    function iniAnimNum(el, desde, hasta, durMs) {
+      if (!el) return;
+      const fin = Math.round(Number(hasta || 0)), ini = Math.round(Number(desde || 0));
+      if (iniAnimRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(iniAnimRaf);
+      iniAnimRaf = 0;
+      if (!(durMs > 0) || ini === fin || iniReducedMotion() || typeof requestAnimationFrame !== 'function') { el.textContent = fmt(fin); return; }
+      const t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+      const paso = now => {
+        const p = Math.min(1, (now - t0) / durMs);
+        el.textContent = fmt(Math.round(ini + (fin - ini) * (1 - Math.pow(1 - p, 4))));
+        if (p < 1) iniAnimRaf = requestAnimationFrame(paso);
+        else { el.textContent = fmt(fin); iniAnimRaf = 0; }
       };
-
-      if (svg.querySelectorAll) {
-        svg.querySelectorAll('[data-evo-hit]').forEach(function (c) {
-          const i = Number(c.getAttribute('data-evo-hit'));
-          c.addEventListener('mouseenter', function () { seleccionarDiaEvo(i); });
-          c.addEventListener('click', function () { seleccionarDiaEvo(i); });
-          c.addEventListener('touchstart', function () { seleccionarDiaEvo(i); }, { passive: true });
-        });
+      iniAnimRaf = requestAnimationFrame(paso);
+    }
+    function iniFmtFechaLarga(iso, esHoy) {
+      const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (!m) return esHoy ? 'Hoy' : String(iso || '');
+      const d = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+      const ms = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+      const dt = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+      if (isNaN(dt.getTime())) return fmtFechaDdMm(iso);
+      const t = d[dt.getUTCDay()] + ' ' + (+m[3]) + ' de ' + ms[dt.getUTCMonth()];
+      return esHoy ? 'Hoy, ' + t : t.charAt(0).toUpperCase() + t.slice(1);
+    }
+    const iniSg = n => { const v = Math.round(Number(n || 0)); return v === 0 ? '—' : (v > 0 ? '+' : '\u2212') + fmt(Math.abs(v)); };
+    function iniNotaMotivo(mot) {
+      const m = String(mot || '').trim().toUpperCase();
+      if (m === 'ANCLAJE' || m === 'CUADRE' || m === 'CONTEO') return 'cuadre Excel';
+      if (m === 'DESTRIO' || m === 'MERMA' || m === 'ROTURA' || m === 'DETERIORO') return 'destrío';
+      return '';
+    }
+    function iniSerieCampana(data) {
+      const raw = (data && Array.isArray(data.serie_campana) && data.serie_campana.length) ? data.serie_campana : ((data && Array.isArray(data.serie)) ? data.serie : []);
+      return raw.filter(d => d && d.stock !== null && d.stock !== undefined).slice(-14);
+    }
+    function iniPathMonotono(pts) {
+      const n = pts.length;
+      if (!n) return '';
+      if (n === 1) return 'M0,' + pts[0][1].toFixed(1) + ' L1200,' + pts[0][1].toFixed(1);
+      const d = [], m = [];
+      for (let i = 0; i < n - 1; i++) d.push((pts[i + 1][1] - pts[i][1]) / (pts[i + 1][0] - pts[i][0]));
+      m.push(d[0]);
+      for (let i = 1; i < n - 1; i++) m.push(d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2);
+      m.push(d[n - 2]);
+      for (let i = 0; i < n - 1; i++) {
+        if (Math.abs(d[i]) < 1e-6) { m[i] = m[i + 1] = 0; continue; }
+        const a = m[i] / d[i], b = m[i + 1] / d[i], s = Math.hypot(a, b);
+        if (s > 3) { m[i] = 3 * a / s * d[i]; m[i + 1] = 3 * b / s * d[i]; }
       }
-
-      if (minMaxTxt) {
-        minMaxTxt.textContent = 'Máximo ' + fmt(maxStock) + ' · mínimo ' + fmt(minStock);
+      let out = 'M' + pts[0][0].toFixed(1) + ',' + pts[0][1].toFixed(1);
+      for (let i = 0; i < n - 1; i++) {
+        const dx = (pts[i + 1][0] - pts[i][0]) / 3;
+        out += ' C' + (pts[i][0] + dx).toFixed(1) + ',' + (pts[i][1] + m[i] * dx).toFixed(1) + ' ' + (pts[i + 1][0] - dx).toFixed(1) + ',' + (pts[i + 1][1] - m[i + 1] * dx).toFixed(1) + ' ' + pts[i + 1][0].toFixed(1) + ',' + pts[i + 1][1].toFixed(1);
       }
-      if (hoverValEl) {
-        const dAct = serie[activeIdx];
-        const fHoy = SL.inicio && SL.inicio.fecha_referencia ? SL.inicio.fecha_referencia : '';
-        hoverValEl.textContent = dAct ? ((dAct.fecha === fHoy ? 'Hoy' : fmtFechaDdMm(dAct.fecha)) + ': ' + fmt(dAct.stock) + ' cj') : '';
+      return out;
+    }
+    function renderBarraAvisosInicio(data) {
+      const impEl = $id('inicioAvisoUltImp');
+      if (impEl) {
+        const info = data && data.ultima_importacion;
+        const det = info && (info.fecha_hora || info.fecha) ? [info.fecha ? fmtFechaDdMm(info.fecha) : '', (info.hora || horaMadridDeIso(info.fecha_hora)) ? 'a las ' + (info.hora || horaMadridDeIso(info.fecha_hora)) : ''].filter(Boolean).join(' ') : '';
+        impEl.textContent = det ? 'Última importación: ' + det : 'Sin importaciones';
       }
-
-      if (datesWrap) {
-        const fechaHoy = SL.inicio && SL.inicio.fecha_referencia ? SL.inicio.fecha_referencia : '';
-        datesWrap.innerHTML = serie.map(function (d, i) {
-          const etq = d.fecha === fechaHoy ? 'Hoy' : (i === 0 || String(d.fecha || '').slice(8, 10) === '01' ? fmtFechaDdMm(d.fecha) : String(d.fecha || '').slice(8, 10));
-          const activo = i === activeIdx;
-          return '<button type="button" class="slp-chart-day-btn' + (activo ? ' is-active' : '') + '" data-evo-idx="' + i + '">' + esc(etq) + '</button>';
-        }).join('');
-        datesWrap.querySelectorAll('[data-evo-idx]').forEach(function (btn) {
-          const idx = Number(btn.getAttribute('data-evo-idx'));
-          btn.addEventListener('mouseenter', function () { seleccionarDiaEvo(idx); });
-          btn.addEventListener('click', function () { seleccionarDiaEvo(idx); });
-        });
+      if (data) renderPendienteInicio(data);
+    }
+    function cargarResumenNocheInicio(data) {
+      if (typeof window === 'undefined' || !window.SLBridge || typeof window.SLBridge.call !== 'function') return Promise.resolve(null);
+      const f = (data && data.ultima_importacion && data.ultima_importacion.fecha) || (data && data.importado_hasta && (data.importado_hasta.ventas || data.importado_hasta.compras)) || (data && data.fecha_referencia) || '';
+      return window.SLBridge.call('apiResumenNoche', f).then(rn => { SL.resumenNoche = rn || null; if (SL.inicio) renderPendienteInicio(SL.inicio); return rn; }).catch(() => null);
+    }
+    function renderHeroYLedgerInicio(data, idxSel, animDur) {
+      const serie = iniSerieCampana(data), n = serie.length;
+      const idx = (idxSel !== null && idxSel !== undefined && idxSel >= 0 && idxSel < n) ? idxSel : Math.max(0, n - 1);
+      const sel = serie[idx] || { fecha: data.fecha_referencia, stock: data.total, entradas: 0, salidas: 0, confeccion_neta: 0, ajustes: 0 };
+      const prev = idx > 0 ? serie[idx - 1] : null, esHoy = idx === Math.max(0, n - 1);
+      const stockVal = esHoy ? Number(data.total || 0) : Number(sel.stock || 0);
+      const salEl = $id('inicioSaludo'), frEl = $id('inicioFresh'), numEl = $id('deskTotalNum');
+      if (salEl) salEl.textContent = iniFmtFechaLarga(sel.fecha || data.fecha_referencia, esHoy);
+      if (frEl) {
+        if (!esHoy) frEl.textContent = 'Cierre del día';
+        else {
+          const h = (data.ultima_importacion && data.ultima_importacion.hora) || horaMadridDeIso((data.ultima_importacion && data.ultima_importacion.fecha_hora) || data.ultimo_movimiento_hora);
+          const ch = data.importado_hasta && data.importado_hasta.compras ? fmtFechaDdMm(data.importado_hasta.compras) : '';
+          frEl.textContent = [h ? 'Datos de las ' + h : '', ch ? 'compras hasta el ' + ch : ''].filter(Boolean).join(' · ') || 'Sin importaciones';
+        }
+      }
+      if (numEl) iniAnimNum(numEl, animDur >= 1000 ? 0 : (Number(String(numEl.textContent || '0').replace(/\./g, '')) || 0), stockVal, animDur);
+      const dEl = $id('deskTotalDelta'), dSub = $id('inicioDeltaHoy'), rBtn = $id('btnVolverHoy');
+      const diff = prev ? stockVal - Number(prev.stock || 0) : 0;
+      if (dEl) { dEl.textContent = prev ? iniSg(diff) : '—'; dEl.className = 'sli-delta' + (diff > 0 ? ' is-pos' : (diff < 0 ? ' is-neg' : '')); }
+      if (dSub) dSub.textContent = prev ? (esHoy ? 'desde ayer' : 'respecto al día anterior') : '';
+      if (rBtn) rBtn.classList.toggle('sl-hidden', esHoy);
+      const rlEl = $id('inicioResumenLinea');
+      if (rlEl && data.resumen_ayer) {
+        const ay = data.resumen_ayer;
+        rlEl.innerHTML = 'Ayer: entran ' + esc(fmt(ay.entran || 0)) + ' · salen ' + esc(fmt(ay.salen || 0)) + ' · confección ' + esc(fmt(ay.confeccion || 0)) + ' · ajustes ' + esc(fmt(ay.ajustes || 0));
+      }
+      const lEl = $id('inicioLedger');
+      if (lEl) {
+        const compMax = (data.importado_hasta && data.importado_hasta.compras) || '';
+        const ent = Number(sel.entradas || 0), sal = Number(sel.salidas || 0), aju = Number(sel.ajustes || 0);
+        const sinImp = Boolean(compMax && sel.fecha && sel.fecha > compMax && ent === 0);
+        const confN = sel.confeccion_neta !== undefined ? Number(sel.confeccion_neta || 0) : (Number(sel.cambios || 0) - aju);
+        const cel = (l, v, c, nt, amb) => '<div class="sli-l-cell"><div class="sli-l-lbl">' + esc(l) + '</div><div class="sli-l-val' + (c ? ' ' + c : '') + '">' + esc(v) + '</div>' + (nt ? '<div class="sli-l-note' + (amb ? ' is-amber' : '') + '">' + esc(nt) + '</div>' : '') + '</div>';
+        lEl.innerHTML = cel(esHoy ? 'Ayer' : 'Día anterior', prev ? fmt(prev.stock) : '—', prev ? '' : 'is-muted') +
+          cel('Entran', sinImp || !ent ? '—' : '+' + fmt(ent), sinImp || !ent ? 'is-muted' : '', sinImp ? 'sin importar' : '', sinImp) +
+          cel('Salen', !sal ? '—' : '\u2212' + fmt(sal), !sal ? 'is-muted' : '') +
+          cel('Confección', iniSg(confN), !confN ? 'is-muted' : '') +
+          cel('Ajustes', iniSg(aju), !aju ? 'is-muted' : '', esHoy ? iniNotaMotivo(sel.motivo_ajuste) : '', false) +
+          cel(esHoy ? 'Ahora' : 'Al cierre', fmt(stockVal), 'is-now');
       }
     }
+    function renderGraficoCampanaInicio(data) {
+      const serie = iniSerieCampana(data), n = serie.length, svg = $id('deskCurveSvg');
+      if (!svg || !n) return;
+      const tEl = $id('inicioChartTitle');
+      if (tEl) tEl.textContent = 'Evolución · últimos ' + n + (n === 1 ? ' día' : ' días');
+      const maxS = Math.max(100, Math.max.apply(null, serie.map(d => Number(d.stock || 0))));
+      const yMax = Math.max(500, Math.ceil((maxS * 1.1) / 500) * 500);
+      const pts = serie.map((d, i) => [((i + 0.5) / n) * 1200, 200 - (Number(d.stock || 0) / yMax) * 200]);
+      const line = iniPathMonotono(pts), area = line + ' L' + pts[n - 1][0].toFixed(1) + ',200 L' + pts[0][0].toFixed(1) + ',200 Z';
+      svg.setAttribute('aria-label', 'Cajas al cierre de cada día desde el ' + fmtFechaDdMm(serie[0].fecha) + '. Pasa el dedo o el ratón por un día para ver su cuenta.');
+      svg.innerHTML = '<defs><linearGradient id="sliAreaGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--sl-text)" stop-opacity="0.16"></stop><stop offset="100%" stop-color="var(--sl-text)" stop-opacity="0"></stop></linearGradient></defs><path class="sli-area" d="' + area + '"></path><path class="sli-line" d="' + line + '"></path>';
+      const tkEl = $id('inicioChartTicks');
+      if (tkEl) {
+        const paso = yMax > 2000 ? 2000 : 500, vs = [];
+        for (let v = paso; v < yMax; v += paso) vs.push(v);
+        tkEl.innerHTML = vs.map(v => '<div class="sli-tick" style="top:' + (100 - (v / yMax) * 100).toFixed(2) + '%"><span>' + esc(fmt(v)) + '</span></div>').join('');
+      }
+      const maxF = Math.max(1, Math.max.apply(null, serie.map(d => Math.max(Number(d.entradas || 0), Number(d.salidas || 0)))));
+      const tpl = 'repeat(' + n + ',1fr)', mEl = $id('inicioChartMirror'), dtEl = $id('inicioEvoDates');
+      if (mEl) {
+        mEl.style.gridTemplateColumns = tpl;
+        mEl.innerHTML = serie.map((d, i) => {
+          const u = Number(d.entradas || 0) > 0 ? Math.max(2, Math.round((Number(d.entradas) / maxF) * 28)) : 0;
+          const dn = Number(d.salidas || 0) > 0 ? Math.max(2, Math.round((Number(d.salidas) / maxF) * 28)) : 0;
+          return '<div class="sli-m-col" data-m-idx="' + i + '" style="--d:' + (i * 35) + 'ms"><div class="sli-m-half is-top">' + (u ? '<div class="sli-m-up" style="height:' + u + 'px"></div>' : '') + '</div><div class="sli-m-half is-bot">' + (dn ? '<div class="sli-m-dn" style="height:' + dn + 'px"></div>' : '') + '</div></div>';
+        }).join('');
+      }
+      if (dtEl) {
+        dtEl.style.gridTemplateColumns = tpl;
+        dtEl.innerHTML = serie.map((d, i) => '<span class="sli-date-lbl" data-d-idx="' + i + '">' + esc(i === n - 1 ? 'Hoy' : (i === 0 || String(d.fecha || '').slice(8, 10) === '01' ? fmtFechaDdMm(d.fecha) : String(d.fecha || '').slice(8, 10))) + '</span>').join('');
+      }
+      const scEl = $id('inicioChartSelCol'), dotEl = $id('inicioChartDot');
+      const setPos = i => {
+        if (scEl) { scEl.style.left = ((i / n) * 100).toFixed(2) + '%'; scEl.style.width = (100 / n).toFixed(2) + '%'; }
+        if (dotEl) { dotEl.style.left = (((i + 0.5) / n) * 100).toFixed(2) + '%'; dotEl.style.top = (100 - (Number(serie[i].stock || 0) / yMax) * 100).toFixed(2) + '%'; }
+        if (mEl && mEl.querySelectorAll) mEl.querySelectorAll('[data-m-idx]').forEach(el => el.classList.toggle('is-sel', +el.getAttribute('data-m-idx') === i));
+        if (dtEl && dtEl.querySelectorAll) dtEl.querySelectorAll('[data-d-idx]').forEach(el => el.classList.toggle('is-sel', +el.getAttribute('data-d-idx') === i));
+      };
+      const selDia = (idx, anim) => { const i = Math.max(0, Math.min(n - 1, idx)); setPos(i); renderHeroYLedgerInicio(data, i, anim ? 420 : 0); };
+      const cEl = $id('inicioChartCols');
+      if (cEl) {
+        cEl.style.gridTemplateColumns = tpl;
+        cEl.innerHTML = serie.map((d, i) => '<button type="button" class="sli-col" data-evo-idx="' + i + '" aria-label="' + esc(fmtFechaDdMm(d.fecha) + ': ' + fmt(d.stock) + ' cajas') + '"></button>').join('');
+        cEl.querySelectorAll('[data-evo-idx]').forEach(btn => {
+          const i = +btn.getAttribute('data-evo-idx');
+          btn.addEventListener('mouseenter', () => selDia(i, true));
+          btn.addEventListener('focus', () => selDia(i, true));
+          btn.addEventListener('click', () => { SL.diaEvoIdx = i; selDia(i, true); });
+        });
+        cEl.onmouseleave = () => selDia(SL.diaEvoIdx !== null && SL.diaEvoIdx !== undefined ? SL.diaEvoIdx : n - 1, true);
+      }
+      setPos(SL.diaEvoIdx !== null && SL.diaEvoIdx !== undefined ? SL.diaEvoIdx : n - 1);
+    }
+    function renderSacarPrimeroInicio(data) {
+      const box = $id('inicioSacarPrimero');
+      if (!box) return;
+      const lista = (data && Array.isArray(data.sacar_primero)) ? data.sacar_primero.slice(0, 4) : [];
+      if (!lista.length) { box.innerHTML = '<div class="slp-rn-empty">Sin partidas activas.</div>'; return; }
+      box.innerHTML = lista.map(s => {
+        const vn = nombreLegible(s.variedad || ''), an = etiquetaArticuloEnVariedad(s.articulo, s.variedad) || nombreLegible(s.articulo || ''), en = nombreLegible(s.envase || '');
+        const donde = [vn, [an, en].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
+        const cuando = s.fecha ? fmtFechaDdMm(s.fecha) + ' · ' + fmtDias(s.dias) : fmtDias(s.dias);
+        return '<button type="button" class="sli-sp-row" data-sp-grupo="' + esc(s.variedad || '') + '"><span class="sli-sp-sw" style="background:' + esc(s.color || 'var(--sl-text-secondary)') + '" aria-hidden="true"></span><span class="sli-sp-main"><div class="sli-sp-tipo">' + esc(s.tipo || vn) + '</div><div class="sli-sp-donde">' + esc(donde) + '</div></span><span class="sli-sp-right"><div class="sli-sp-cj">' + esc(fmt(s.cajas)) + ' cj</div><div class="sli-sp-cuando' + (s.vieja ? ' is-amber' : '') + '">' + esc(cuando) + '</div></span></button>';
+      }).join('');
+      if (box.querySelectorAll) box.querySelectorAll('[data-sp-grupo]').forEach(btn => btn.addEventListener('click', () => {
+        const g = btn.getAttribute('data-sp-grupo') || '';
+        if (!g) return;
+        SL.acordeonAbierto = g; renderVariedades();
+        const t = document.querySelector('#inicioVariedadesBody [data-acordeon-grupo="' + g.replace(/"/g, '\\"') + '"]');
+        if (t && t.scrollIntoView) t.scrollIntoView({ behavior: iniReducedMotion() ? 'auto' : 'smooth', block: 'center' });
+      }));
+    }
+    function renderPendienteInicio(data) {
+      const box = $id('inicioPendienteList');
+      if (!box) return;
+      const items = [], rn = SL.resumenNoche, esCons = String(SL.rol || '').toUpperCase() === 'CONSULTA';
+      if (rn && typeof rn === 'object') {
+        const nd = Number((rn.recuentos && rn.recuentos.deudas_abiertas) || (rn.deudas && Array.isArray(rn.deudas.abiertas) ? rn.deudas.abiertas.length : 0));
+        const na = Number((rn.recuentos && rn.recuentos.total_avisos) || (rn.avisos && rn.avisos.total) || 0);
+        const ft = fmtFechaDdMm(rn.fecha || (data && data.fecha_referencia));
+        if (nd > 0) items.push({ t: pluraliza(nd, 'deuda abierta', 'deudas abiertas'), s: 'Resumen de la noche del ' + ft, amb: false, a: 'Resumen', tp: 'cierre' });
+        else if (na > 0) items.push({ t: pluraliza(na, 'aviso de la noche', 'avisos de la noche'), s: 'Resumen de la noche del ' + ft, amb: false, a: 'Resumen', tp: 'cierre' });
+      }
+      const np = Number((data && data.pendientes && data.pendientes.total) || 0);
+      if (np > 0) items.push({ t: pluraliza(np, 'albarán cambiado en Hispatec', 'albaranes cambiados en Hispatec'), s: 'Hay que revisarlos antes de importar', amb: true, a: 'Importar', tp: 'pendientes' });
+      if (!esCons) {
+        const h = Number((data && data.cierre && data.cierre.hechos) || 0), tp = Number((data && data.cierre && data.cierre.total_pasos) || 3);
+        items.push({ t: 'Cierre de hoy', s: h >= tp ? 'Completado' : h + ' de ' + tp + ' pasos', amb: false, a: h >= tp ? 'Ver' : 'Empezar', tp: 'cierre' });
+      }
+      if (!items.length) { box.innerHTML = '<div class="slp-rn-empty">Todo al día.</div>'; return; }
+      box.innerHTML = items.map(it => '<button type="button" class="sli-pend-row" data-pend-act="' + esc(it.tp) + '"><span><div class="sli-pend-title">' + esc(it.t) + '</div><div class="sli-pend-sub' + (it.amb ? ' is-amber' : '') + '">' + esc(it.s) + '</div></span><span class="sli-pend-act">' + esc(it.a) + ' →</span></button>').join('');
+      if (box.querySelectorAll) box.querySelectorAll('[data-pend-act]').forEach(b => b.addEventListener('click', () => (b.getAttribute('data-pend-act') === 'pendientes' ? abrirPendientes() : abrirCierre())));
+    }
+    function renderResumenLineaInicio() {}
+    function renderRepartoStrip() {}
+    function renderGraficoOrdenador() { if (SL.inicio) renderGraficoCampanaInicio(SL.inicio); }
+    /* === INICIO T-069 END === */
 
     function renderUltimosDias() {
       const filas = (SL.inicio && Array.isArray(SL.inicio.ultimos_dias)) ? SL.inicio.ultimos_dias : [];
@@ -3918,7 +3935,7 @@
       return hexAlpha(hexBase || colorPaletaPorDefecto(0), ops[idx % ops.length]);
     }
 
-    function renderFamiliaV3(v) {
+    function renderFamiliaV3(v, idx, maxV) {
       const nombre = nombreLegible(v.grupo);
       const umbral = Number(v.dias_aviso || v.umbral_dias || 4);
       const diasNum = Math.max(0, Math.round(Number(v.dias || 0)));
@@ -3926,103 +3943,84 @@
       const claveGrupo = String(v.grupo || '');
       const abierta = Boolean(SL.acordeonAbierto && SL.acordeonAbierto === claveGrupo);
       const colorBase = String(v.color || (Array.isArray(v.tipos) && v.tipos[0] && v.tipos[0].color) || colorPaletaPorDefecto(0));
-      const cajasTxt = Number(v.cajas || 0) === 0 ? '—' : fmt(v.cajas);
+      const cajasNum = Number(v.cajas || 0);
+      const cajasTxt = cajasNum === 0 ? '—' : fmt(cajasNum);
       const fechaAnt = v.fecha_mas_antigua || v.sale_primero || '';
-      const textoAntigua = fechaAnt
-        ? ('Más antigua: ' + fmtFechaDdMm(fechaAnt) + ' · ' + fmtDias(diasNum))
-        : 'Sin fecha de partida';
+      const textoAntigua = diasNum === 0
+        ? 'de hoy'
+        : (fechaAnt ? ('desde ' + fmtFechaDdMm(fechaAnt) + (esAntigua ? (' · ' + fmtDias(diasNum)) : '')) : '');
 
-      // Segmentos de la barra por calibre (tonos del mismo color de la variedad) o por tipos
-      const tipos = Array.isArray(v.tipos) && v.tipos.length > 0 ? v.tipos : [];
+      const tiposRaw = Array.isArray(v.tipos) && v.tipos.length > 0 ? v.tipos.filter(function (t) { return Number(t && t.cajas || 0) > 0; }) : [];
       let tramos = [];
-      if (tipos.length > 1) {
-        tramos = tipos.map(function (t, idx) {
-          return {
-            nombre: t.tipo || nombre,
-            cajas: Number(t.cajas || 0),
-            color: t.color || tonoColorVariedad(colorBase, idx)
-          };
-        });
-      } else if (tipos.length === 1 && Array.isArray(tipos[0].calibres) && tipos[0].calibres.length > 0) {
-        const colT0 = tipos[0].color || colorBase;
-        tramos = tipos[0].calibres.map(function (c, idx) {
-          return {
-            nombre: c.calibre || 'S/C',
-            cajas: Number(c.cajas || 0),
-            color: tonoColorVariedad(colT0, idx)
-          };
-        });
+      if (tiposRaw.length > 0) {
+        if (tiposRaw.length <= 4) {
+          tramos = tiposRaw.map(function (t) { return { nombre: t.tipo || nombre, cajas: Number(t.cajas || 0), color: t.color || colorBase }; });
+        } else {
+          const top3 = tiposRaw.slice(0, 3).map(function (t) { return { nombre: t.tipo || nombre, cajas: Number(t.cajas || 0), color: t.color || colorBase }; });
+          const resto = tiposRaw.slice(3).reduce(function (s, t) { return s + Number(t.cajas || 0); }, 0);
+          tramos = top3.concat([{ nombre: 'Otros', cajas: resto, color: 'var(--sl-text-secondary)' }]);
+        }
       } else {
-        const desgloseFlat = calcularDesgloseArticulos(v);
-        tramos = desgloseFlat.map(function (it, idx) {
-          return {
-            nombre: etiquetaArticuloEnVariedad(it.articulo, v.grupo) || nombreLegible(it.articulo),
-            cajas: Number(it.cajas || 0),
-            color: tonoColorVariedad(colorBase, idx)
-          };
-        });
-      }
-      tramos = tramos.filter(function (t) { return t.cajas > 0; });
-      if (tramos.length === 0) {
-        tramos = [{ nombre: 'Total', cajas: Math.max(1, Number(v.cajas || 0)), color: colorBase }];
+        tramos = [{ nombre: nombre, cajas: Math.max(1, cajasNum), color: colorBase }];
       }
 
+      const anchoPct = calcularAnchoBarraVariedad(cajasNum, maxV);
+      const ariaBar = nombre + ': ' + fmt(cajasNum) + ' cajas (' + tramos.map(function (t) { return t.nombre + ' ' + fmt(t.cajas); }).join(', ') + ')';
       const barraSegs = tramos.map(function (t) {
-        return '<span class="slp-var-seg" style="flex:' + Math.max(1, Math.round(t.cajas)) + ';background:' + esc(t.color) + '"></span>';
+        return '<span class="sli-vseg" style="flex:' + Math.max(1, Math.round(t.cajas)) + ' 1 0;background:' + esc(t.color) + '"></span>';
       }).join('');
       const leyendaHtml = tramos.map(function (t) {
-        return '<span class="slp-var-legend-item"><span class="slp-var-legend-swatch" style="background:' + esc(t.color) + '"></span>' + esc(t.nombre) + ' ' + esc(fmt(t.cajas)) + '</span>';
+        return '<span class="sli-vleg-item"><span class="sli-vleg-sw" style="background:' + esc(t.color) + '"></span>' + esc(t.nombre) + ' ' + esc(fmt(t.cajas)) + '</span>';
       }).join('');
 
-      // Acordeón: desglose calibre·envase con cajas, barra, fecha más antigua y total (regla 4.4)
-      let panelHtml = '';
-      if (abierta) {
-        const lineasDesglose = Array.isArray(v.desglose_envases) && v.desglose_envases.length > 0
-          ? v.desglose_envases
-          : calcularDesgloseArticulos(v);
-        const maxLinea = Math.max(1, Math.max.apply(null, lineasDesglose.map(function (l) { return Number(l.cajas || 0); }).concat([1])));
-        const filasPanel = lineasDesglose.map(function (item, idx) {
-          const artLbl = etiquetaArticuloEnVariedad(item.articulo, v.grupo) || nombreLegible(item.articulo);
-          const envLbl = nombreLegible(item.envase);
-          const etiqueta = [artLbl, envLbl].filter(Boolean).join(' · ');
-          const anchoPct = Math.max(4, Math.round((Number(item.cajas || 0) / maxLinea) * 100));
-          const colLinea = tonoColorVariedad(colorBase, idx);
-          const fLinea = item.fecha_mas_antigua || fechaAnt || '';
-          const esViejaLinea = Boolean(item.es_vieja || (item.dias !== undefined && Number(item.dias) >= umbral));
-          return (
-            '<div class="slp-var-panel-row">' +
-              '<span>' + esc(etiqueta) + '</span>' +
-              '<span class="slp-var-panel-bar-track"><span class="slp-var-panel-bar-fill" style="width:' + anchoPct + '%;background:' + esc(colLinea) + '"></span></span>' +
-              '<span class="slp-var-panel-date' + (esViejaLinea ? ' is-amber' : '') + '">' + esc(fLinea ? fmtFechaDdMm(fLinea) : '—') + '</span>' +
-              '<span class="slp-var-panel-total">' + esc(fmt(item.cajas)) + '</span>' +
-            '</div>'
-          );
-        }).join('');
+      // Partidas vivas en orden FIFO (más antigua primero)
+      const partidasFifo = (Array.isArray(v.partidas) ? v.partidas.slice() : []).sort(function (a, b) {
+        if (a.fecha !== b.fecha) { if (!a.fecha) return 1; if (!b.fecha) return -1; return a.fecha < b.fecha ? -1 : 1; }
+        return String(a.id_capa || '').localeCompare(String(b.id_capa || ''));
+      });
+      const filasLots = partidasFifo.map(function (p) {
+        const dP = Math.max(0, Math.round(Number(p.dias || 0)));
+        const esViejaP = Boolean(p.fecha && dP >= umbral);
+        const fTxt = dP === 0 ? 'hoy' : ((p.fecha ? fmtFechaDdMm(p.fecha) : '—') + ' · ' + dP + ' d');
+        const artLbl = etiquetaArticuloEnVariedad(p.articulo, v.grupo) || nombreLegible(p.articulo);
+        const envLbl = nombreLegible(p.envase);
+        const desc = [artLbl, envLbl].filter(Boolean).join(' · ');
+        const orig = p.origen || nombreLegible(p.proveedor || '') || '—';
+        const cjIni = Math.max(Number(p.cajas || 0), Number(p.cajas_iniciales || p.cajas || 1));
+        const pctLot = Math.max(4, Math.min(100, Math.round((Number(p.cajas || 0) / Math.max(1, cjIni)) * 100)));
+        const qtyHtml = cjIni > Number(p.cajas || 0)
+          ? ('quedan <b>' + esc(fmt(p.cajas)) + '</b> de ' + esc(fmt(cjIni)))
+          : ('<b>' + esc(fmt(p.cajas)) + '</b> cj');
+        return '<div class="sli-lot-row">' +
+          '<span class="sli-lot-date' + (esViejaP ? ' is-amber' : '') + '">' + esc(fTxt) + '</span>' +
+          '<span class="sli-lot-desc">' + esc(desc) + '</span>' +
+          '<span class="sli-lot-orig">' + esc(orig) + '</span>' +
+          '<span class="sli-lot-bar" aria-hidden="true"><span style="width:' + pctLot + '%"></span></span>' +
+          '<span class="sli-lot-qty">' + qtyHtml + '</span>' +
+        '</div>';
+      }).join('');
 
-        panelHtml =
-          '<div class="slp-var-panel">' +
-            '<div class="slp-var-panel-head"><span>Calibre · envase</span><span>Cajas</span><span>Más antigua</span><span style="text-align:right">Total</span></div>' +
-            (filasPanel || '<div class="slp-rn-empty">Sin desglose disponible.</div>') +
-            '<button type="button" class="slp-var-panel-link" data-var-ficha="' + esc(claveGrupo) + '">Abrir ficha completa →</button>' +
-          '</div>';
-      }
-
-      return (
-        '<div class="slp-var-item' + (abierta ? ' is-open' : '') + '">' +
-          '<button type="button" class="slp-var-btn" data-acordeon-grupo="' + esc(claveGrupo) + '" aria-expanded="' + (abierta ? 'true' : 'false') + '">' +
-            '<span class="slp-var-col-name">' +
-              '<span class="slp-var-name">' + esc(nombre) + '</span>' +
-              '<span class="slp-var-age' + (esAntigua ? ' is-amber' : '') + '">' + esc(textoAntigua) + '</span>' +
-            '</span>' +
-            '<span class="slp-var-col-bar">' +
-              '<span class="slp-var-segbar" aria-hidden="true">' + barraSegs + '</span>' +
-              '<span class="slp-var-legend">' + leyendaHtml + '</span>' +
-            '</span>' +
-            '<span class="slp-var-total">' + esc(cajasTxt) + '</span>' +
-          '</button>' +
-          panelHtml +
-        '</div>'
-      );
+      return '<div class="sli-vrow" style="--d:' + (idx * 70) + 'ms">' +
+        '<button type="button" class="slp-var-btn" data-acordeon-grupo="' + esc(claveGrupo) + '" aria-expanded="' + (abierta ? 'true' : 'false') + '">' +
+          '<span class="sli-vname">' + esc(nombre) + '</span>' +
+          '<span class="sli-vbar-wrap">' +
+            '<div class="sli-vtrack" role="img" aria-label="' + esc(ariaBar) + '">' +
+              '<div class="sli-vfill" style="width:' + anchoPct + '%">' + barraSegs + '</div>' +
+            '</div>' +
+            '<div class="sli-vleg">' + leyendaHtml + '</div>' +
+          '</span>' +
+          '<span class="sli-vright">' +
+            '<div class="sli-vnum">' + esc(cajasTxt) + '</div>' +
+            '<div class="sli-vage' + (esAntigua ? ' is-amber' : '') + '">' + esc(textoAntigua) + '</div>' +
+          '</span>' +
+        '</button>' +
+        '<div class="sli-acc' + (abierta ? ' is-open' : '') + '" data-acc-panel="' + esc(claveGrupo) + '">' +
+          '<div class="sli-acc-in"><div class="sli-acc-pad">' +
+            (filasLots || '<div class="slp-rn-empty">Sin partidas activas.</div>') +
+            '<button type="button" class="sli-ficha-link" data-var-ficha="' + esc(claveGrupo) + '">Abrir la ficha de ' + esc(nombre) + ' →</button>' +
+          '</div></div>' +
+        '</div>' +
+      '</div>';
     }
 
     function renderVariedades() {
@@ -4035,18 +4033,29 @@
         });
       }
       SL.ultimaListaFamilias = filtradas;
+      const cntEl = document.getElementById('inicioVarCount');
+      if (cntEl) cntEl.textContent = filtradas.length ? String(filtradas.length) : '';
 
       const body = document.getElementById('inicioVariedadesBody');
       if (body) {
         if (filtradas.length === 0) {
           body.innerHTML = '<div class="slp-rn-empty">Sin variedades con stock.</div>';
         } else {
-          body.innerHTML = filtradas.map(renderFamiliaV3).join('');
+          const maxV = Math.max(1, Math.max.apply(null, filtradas.map(function (v) { return Number(v.cajas || 0); })));
+          body.innerHTML = filtradas.map(function (v, idx) { return renderFamiliaV3(v, idx, maxV); }).join('');
           body.querySelectorAll('[data-acordeon-grupo]').forEach(function (btn) {
             btn.addEventListener('click', function () {
               const g = btn.getAttribute('data-acordeon-grupo') || '';
-              SL.acordeonAbierto = (SL.acordeonAbierto === g) ? '' : g;
-              renderVariedades();
+              const abrir = SL.acordeonAbierto !== g;
+              SL.acordeonAbierto = abrir ? g : '';
+              body.querySelectorAll('[data-acordeon-grupo]').forEach(function (b) {
+                const bg = b.getAttribute('data-acordeon-grupo') || '';
+                b.setAttribute('aria-expanded', (abrir && bg === g) ? 'true' : 'false');
+              });
+              body.querySelectorAll('[data-acc-panel]').forEach(function (p) {
+                const pg = p.getAttribute('data-acc-panel') || '';
+                p.classList.toggle('is-open', abrir && pg === g);
+              });
             });
           });
           body.querySelectorAll('[data-var-ficha]').forEach(function (btn) {
@@ -4479,33 +4488,28 @@
         mostrarEstadoExistencias('datos');
       }
 
-      const saludoEl = document.getElementById('inicioSaludo');
-      if (saludoEl) {
-        const fechaTxt = formatearFechaSaludo(data.fecha_referencia).toLowerCase();
-        saludoEl.textContent = 'Existencias · ' + fechaTxt;
-      }
-
-      const deskTotal = document.getElementById('deskTotalNum');
-      if (deskTotal) {
-        if (window.SLAnim && typeof window.SLAnim.contar === 'function') {
-          window.SLAnim.contar(deskTotal, data.total, 'inicio');
-        } else {
-          deskTotal.textContent = fmt(data.total);
-        }
-        if (totalAnterior !== null && totalAnterior !== Number(data.total || 0) && window.SLAnim && typeof window.SLAnim.resaltar === 'function') {
-          window.SLAnim.resaltar(deskTotal);
-        }
-      }
-      SL.ultimoTotalPintado = Number(data.total || 0);
+      const nuevoTotal = Number(data.total || 0);
+      const anim = decidirAnimacionInicio({
+        yaPintadoSesion: iniLeerYaPintado(),
+        prefersReducedMotion: iniReducedMotion(),
+        forzarSinAnim: Boolean(opciones && opciones.sinAnim),
+        cambioNumero: totalAnterior !== null && totalAnterior !== nuevoTotal
+      });
+      const durNum = anim.entrada ? 1100 : (anim.numeros ? 420 : 0);
 
       renderBarraAvisosInicio(data, opciones && opciones.ahoraMs);
-      renderResumenLineaInicio(null);
-      renderGraficoOrdenador();
+      renderHeroYLedgerInicio(data, null, durNum);
+      renderGraficoCampanaInicio(data);
+      renderSacarPrimeroInicio(data);
       renderIndicadores();
       renderVariedades();
-      if (!(opciones && opciones.sinAnim) && window.SLAnim && typeof window.SLAnim.aparecer === 'function') {
-        window.SLAnim.aparecer(document.getElementById('contenidoExistencias'));
+
+      const cont = document.getElementById('contenidoExistencias');
+      if (cont && cont.classList) {
+        cont.classList.toggle('is-enter', Boolean(anim.entrada));
       }
+      if (!silencioso) iniMarcarPintado();
+      SL.ultimoTotalPintado = nuevoTotal;
     }
 
     function aplicarRespuestaEscritura(fnName, res) {
@@ -4680,7 +4684,7 @@
             SL.resumenNoche = arr.resumen_noche;
           }
           if (!pintoLocal || !verPrevia || verPrevia !== ver) {
-            renderInicio(arr.inicio, { silencioso: false, sinAnim: pintoLocal });
+            renderInicio(arr.inicio, { silencioso: false });
             if (!pintoLocal) registrarTiempoPantalla('Inicio', 'servidor', t0, { version_datos: ver });
           }
           precargarEnSegundoPlano();
@@ -4748,7 +4752,7 @@
           const verPrevia = SLDatos.versionDe('inicio');
           try {
             if (!pintoCache || !verPrevia || !data.version_datos || verPrevia !== String(data.version_datos)) {
-              renderInicio(data, { silencioso: silencioso, sinAnim: pintoCache });
+              renderInicio(data, { silencioso: silencioso });
             } else {
               SL.inicio = data;
             }
@@ -4930,14 +4934,20 @@
       const masStockInicial = document.getElementById('masStockInicial');
       if (masStockInicial) masStockInicial.addEventListener('click', function () { cerrarHojaMas(); abrirImportar('stock_inicial'); });
 
-      // Enlaces de la línea de avisos de Inicio (T-063 regla 4.1)
-      const avNoche = document.getElementById('inicioAvisoNoche');
-      if (avNoche) avNoche.addEventListener('click', abrirCierre);
-      const avCierre = document.getElementById('inicioAvisoCierre');
-      if (avCierre) avCierre.addEventListener('click', abrirCierre);
-      const avViejas = document.getElementById('inicioAvisoViejas');
-      if (avViejas) {
-        avViejas.addEventListener('click', function () {
+      // Botones de Inicio (T-069): Volver a hoy y Ver variedades por antigüedad
+      const btnVolverHoy = document.getElementById('btnVolverHoy');
+      if (btnVolverHoy) {
+        btnVolverHoy.addEventListener('click', function () {
+          SL.diaEvoIdx = null;
+          if (SL.inicio) {
+            renderGraficoCampanaInicio(SL.inicio);
+            renderHeroYLedgerInicio(SL.inicio, null, 420);
+          }
+        });
+      }
+      const btnVerPorAnt = document.getElementById('btnVerPorAntiguedad');
+      if (btnVerPorAnt) {
+        btnVerPorAnt.addEventListener('click', function () {
           SL.ordenFamilias = 'antiguedad';
           const og = document.getElementById('inicioOrdenGroup');
           if (og) {
@@ -4946,6 +4956,8 @@
             });
           }
           renderVariedades();
+          const secVar = document.getElementById('lblVarInicio');
+          if (secVar && typeof secVar.scrollIntoView === 'function') secVar.scrollIntoView({ behavior: iniReducedMotion() ? 'auto' : 'smooth', block: 'start' });
         });
       }
 
@@ -5280,6 +5292,8 @@
       registrarTiempoPantalla,
       limpiarDatosSesion: function () { SLDatos.limpiar(); },
       renderInicio,
+      decidirAnimacionInicio,
+      calcularAnchoBarraVariedad,
       abrirPartida,
       abrirVariedad,
       abrirFichaVariedad,

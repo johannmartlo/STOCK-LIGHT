@@ -1,19 +1,4 @@
 <section id="viewExistencias" class="sl3-view" aria-label="Existencias">
-  <!-- Línea de avisos fina bajo el menú (regla 4.1) -->
-  <div id="inicioAvisosBar" class="slp-avisos-bar sl-hidden" role="status" aria-live="polite">
-    <button type="button" id="inicioAvisoNoche" class="slp-avisos-link" data-solo-escritura="1">
-      <span id="inicioAvisoNocheDot" class="slp-avisos-dot" aria-hidden="true"></span>
-      <span id="inicioAvisoNocheTexto">Resumen de la noche</span>
-    </button>
-    <button type="button" id="inicioAvisoViejas" class="slp-avisos-link">
-      <span id="inicioAvisoViejasTexto">Sin partidas viejas</span>
-    </button>
-    <button type="button" id="inicioAvisoCierre" class="slp-avisos-link" data-solo-escritura="1">
-      <span id="inicioAvisoCierreTexto">Cierre de hoy: <span class="slp-avisos-strong">0 de 3</span></span>
-    </button>
-    <span id="inicioAvisoUltImp" class="slp-avisos-right">Sin importaciones</span>
-  </div>
-
   <!-- Banner sin conexión (cuando hay caché previa) -->
   <div id="estadoSinConexionBanner" class="sl2-offline-bar sl-hidden" role="status">
     <span id="lblSinConexionBanner"><b>Sin conexión.</b> Los cambios se bloquean hasta reconectar.</span>
@@ -21,21 +6,22 @@
   </div>
 
   <!-- Estado 1: Cargando (esqueletos del tamaño final, sin saltos de diseño) -->
-  <div id="estadoCargando" class="slp-skel-wrap" aria-busy="true" aria-label="Cargando existencias">
-    <div class="slp-skel-hero">
-      <div class="sl-sk slp-skel-num"></div>
-      <div class="sl-sk slp-skel-chart"></div>
+  <div id="estadoCargando" class="sli-skel-wrap" aria-busy="true" aria-label="Cargando existencias">
+    <div class="sli-skel-hero">
+      <div class="sl-sk sli-skel-num"></div>
+      <div class="sl-sk sli-skel-ledger"></div>
     </div>
-    <div class="sl-sk slp-skel-row" data-sk-row="1"></div>
-    <div class="sl-sk slp-skel-row" data-sk-row="2"></div>
-    <div class="sl-sk slp-skel-row" data-sk-row="3"></div>
-    <div class="sl-sk slp-skel-row" data-sk-row="4"></div>
-    <div class="sl-sk slp-skel-row" data-sk-row="5"></div>
-    <div class="sl-sk slp-skel-row" data-sk-row="6"></div>
+    <div class="sl-sk sli-skel-chart"></div>
+    <div class="sl-sk sli-skel-row" data-sk-row="1"></div>
+    <div class="sl-sk sli-skel-row" data-sk-row="2"></div>
+    <div class="sl-sk sli-skel-row" data-sk-row="3"></div>
+    <div class="sl-sk sli-skel-row" data-sk-row="4"></div>
+    <div class="sl-sk sli-skel-row" data-sk-row="5"></div>
+    <div class="sl-sk sli-skel-row" data-sk-row="6"></div>
   </div>
 
   <!-- Estado 2: Vacío -->
-  <div id="estadoVacio" class="slp-inicio-main sl-hidden">
+  <div id="estadoVacio" class="sli-page sl-hidden">
     <div class="sl3-state-block">
       <h2 class="sl3-section-title">Aún no hay stock</h2>
       <p class="sl3-muted">Carga el stock inicial (conteo con los nombres de Hispatec) y después importa las compras y ventas de Hispatec.</p>
@@ -47,7 +33,7 @@
   </div>
 
   <!-- Estado 3: Sin conexión (sin caché) -->
-  <div id="estadoSinConexion" class="slp-inicio-main sl-hidden">
+  <div id="estadoSinConexion" class="sli-page sl-hidden">
     <div class="sl3-state-block">
       <h2 class="sl3-section-title sl3-amber">No hay conexión ahora</h2>
       <p class="sl3-muted">Los cambios se bloquean hasta reconectar. Comprueba tu red y vuelve a intentarlo.</p>
@@ -56,7 +42,7 @@
   </div>
 
   <!-- Estado 4: Error con reintento -->
-  <div id="estadoError" class="slp-inicio-main sl-hidden">
+  <div id="estadoError" class="sli-page sl-hidden">
     <div class="sl3-state-block">
       <h2 class="sl3-section-title sl3-red">No se pudieron cargar las existencias</h2>
       <p id="lblErrorMensaje" class="sl3-muted">Ha ocurrido un problema al consultar el inventario.</p>
@@ -64,49 +50,90 @@
     </div>
   </div>
 
-  <!-- Contenido principal: Inicio premium (T-063 regla 4) -->
-  <div id="contenidoExistencias" class="slp-inicio-main sl-hidden">
-    <section class="slp-hero" aria-label="Stock total">
-      <div class="slp-hero-left">
-        <div class="slp-hero-kicker">
-          <span id="inicioSaludo" aria-live="polite">Existencias</span>
-          <span id="inicioActualizado" class="sl-hidden" aria-hidden="true"></span>
+  <!-- Contenido principal: Inicio (T-069) -->
+  <div id="contenidoExistencias" class="sli-page sl-hidden">
+    <section class="sli-hero" aria-label="Stock total y cuenta del día">
+      <div class="sli-hero-top">
+        <div class="sli-hero-kicker-wrap">
+          <span id="inicioSaludo" class="sli-kicker" aria-live="polite">Hoy</span>
           <button type="button" id="btnBuscarInicioMob" class="sl3-icon-btn sl3-mob-only" aria-label="Buscar">
             <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
           </button>
         </div>
-        <div class="slp-hero-total-row">
-          <span id="deskTotalNum" class="slp-hero-num">0</span>
-          <span class="slp-hero-unit">cajas</span>
-        </div>
-        <p id="inicioResumenLinea" class="slp-hero-ayer">
-          <span id="inicioDeltaHoy"></span><span id="deskTotalDelta"></span>
-        </p>
+        <span id="inicioFresh" class="sli-fresh"></span>
       </div>
 
-      <figure id="deskChartWrap" class="slp-hero-chart" data-periodo="7" aria-pressed="true">
-        <svg id="deskCurveSvg" class="slp-chart-svg" viewBox="0 0 600 110" width="100%" height="110" preserveAspectRatio="none" role="img" aria-label="Stock de los últimos 7 días"></svg>
-        <figcaption id="inicioEvoDates" class="slp-chart-dates"></figcaption>
-        <div id="inicioEvoMinMax" class="slp-chart-minmax">
-          <span id="inicioEvoMinMaxTxt"></span>
-          <span id="inicioEvoHoverVal" class="slp-chart-hover-val"></span>
-        </div>
-      </figure>
-    </section>
-
-    <section aria-labelledby="lblVarInicio">
-      <div class="slp-var-section-head">
-        <h2 id="lblVarInicio" class="slp-var-heading">Por variedad<span class="slp-var-hint">· pulsa una para ver el desglose</span></h2>
-        <div role="group" aria-label="Orden" class="slp-sort-group" id="inicioOrdenGroup">
-          <button type="button" id="btnOrdenExcel" class="slp-sort-btn" data-orden="excel" aria-pressed="true">Orden habitual</button>
-          <button type="button" id="btnOrdenAntiguedad" class="slp-sort-btn" data-orden="antiguedad" aria-pressed="false">Antigüedad</button>
+      <div class="sli-hero-main">
+        <span id="deskTotalNum" class="sli-total">0</span>
+        <span class="sli-unit">cajas</span>
+        <div class="sli-delta-wrap">
+          <span id="deskTotalDelta" class="sli-delta"></span>
+          <span id="inicioDeltaHoy" class="sli-delta-sub"></span>
+          <button type="button" id="btnVolverHoy" class="sli-reset sl-hidden">Volver a hoy</button>
         </div>
       </div>
-      <div id="inicioVariedadesBody" role="region" aria-label="Lista de variedades"></div>
+
+      <div id="inicioLedger" class="sli-ledger" aria-label="Cuenta del día"></div>
     </section>
+
+    <section class="sli-chart-sec" aria-label="Evolución de campaña">
+      <div class="sli-chart-head">
+        <span id="inicioChartTitle" class="sli-chart-title">Evolución</span>
+        <span class="sli-chart-hint">Pasa por un día para ver su cuenta</span>
+      </div>
+      <div id="deskChartWrap" class="sli-chart-stage" data-periodo="7" aria-pressed="true">
+        <div id="inicioChartTicks" class="sli-ticks" aria-hidden="true"></div>
+        <div id="inicioChartSelCol" class="sli-sel-col" aria-hidden="true"></div>
+        <svg id="deskCurveSvg" class="sli-svg" viewBox="0 0 1200 200" preserveAspectRatio="none" role="img" aria-label="Cajas al cierre de cada día"></svg>
+        <div id="inicioChartDot" class="sli-dot" aria-hidden="true"></div>
+        <div id="inicioChartCols" class="sli-cols"></div>
+      </div>
+      <div id="inicioChartMirror" class="sli-mirror" aria-hidden="true"></div>
+      <div class="sli-mirror-legend" aria-hidden="true">
+        <span>↑ Entran</span>
+        <span>↓ Salen</span>
+      </div>
+      <div id="inicioEvoDates" class="sli-dates" aria-hidden="true"></div>
+    </section>
+
+    <div class="sli-lower">
+      <section class="sli-vars-sec" aria-labelledby="lblVarInicio">
+        <div class="sli-sec-head">
+          <h2 id="lblVarInicio" class="sli-sec-title">Por variedad <span id="inicioVarCount" class="sli-sec-count"></span></h2>
+          <div role="group" aria-label="Orden de variedades" class="sli-seg" id="inicioOrdenGroup">
+            <button type="button" id="btnOrdenExcel" class="sli-seg-btn" data-orden="excel" aria-pressed="true">Habitual</button>
+            <button type="button" id="btnOrdenAntiguedad" class="sli-seg-btn" data-orden="antiguedad" aria-pressed="false">Antigüedad</button>
+          </div>
+        </div>
+        <div id="inicioVariedadesBody" role="region" aria-label="Lista de variedades"></div>
+      </section>
+
+      <aside class="sli-rail" aria-label="Prioridades y pendientes">
+        <section class="sli-rail-block" aria-labelledby="lblSacarPrimero">
+          <div class="sli-rail-head">
+            <h2 id="lblSacarPrimero" class="sli-rail-title">Sacar primero</h2>
+            <span class="sli-rail-sub">Partidas más antiguas</span>
+          </div>
+          <div id="inicioSacarPrimero" class="sli-sp-list"></div>
+          <button type="button" id="btnVerPorAntiguedad" class="sli-rail-foot-btn">Ver variedades por antigüedad →</button>
+        </section>
+
+        <section class="sli-rail-block sli-rail-pend" aria-labelledby="lblPendienteInicio">
+          <div class="sli-rail-head">
+            <h2 id="lblPendienteInicio" class="sli-rail-title">Pendiente</h2>
+          </div>
+          <div id="inicioPendienteList" class="sli-pend-list"></div>
+        </section>
+      </aside>
+    </div>
   </div>
 
-  <!-- Contenedores heredados ocultos para compatibilidad -->
+  <!-- Contenedores heredados ocultos para compatibilidad con tests existentes -->
+  <div id="inicioAvisosBar" class="sl-hidden" aria-hidden="true">
+    <span id="inicioAvisoUltImp">Sin importaciones</span>
+    <span id="inicioResumenLinea"></span>
+  </div>
+  <span id="inicioActualizado" class="sl-hidden" aria-hidden="true"></span>
   <input id="inputBuscarMob" type="search" class="sl-hidden" aria-hidden="true" tabindex="-1">
   <div id="panelBackdrop" class="sl-hidden" aria-hidden="true"></div>
   <aside id="panelVariedad" class="sl-hidden" aria-hidden="true"></aside>

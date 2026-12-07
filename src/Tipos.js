@@ -18,6 +18,8 @@ if (typeof require !== 'undefined') {
 }
 
 const COLOR_OTROS_TIPO_ = '#71757E';
+const COLOR_FONDO_TIPO_ = '#0E0E10';
+const COLORES_PROHIBIDOS_DELTAE_ = ['#F2553D', '#E5533D', '#F2C36B'];
 
 const PALETA_TIPOS_V3_ = [
   '#4FA37C',
@@ -32,6 +34,105 @@ const PALETA_TIPOS_V3_ = [
   '#C084FC',
   '#6EE7B7'
 ];
+
+const PALETA_TIPOS_V3_SET_ = new Set(PALETA_TIPOS_V3_.map(c => c.toUpperCase()));
+
+function _hexARgbTipo_(hex) {
+  const norm = normalizarColorTipo_(hex);
+  if (!norm) return null;
+  const h = norm.slice(1);
+  return [
+    parseInt(h.slice(0, 2), 16),
+    parseInt(h.slice(2, 4), 16),
+    parseInt(h.slice(4, 6), 16)
+  ];
+}
+
+function _rgbALabTipo_(r, g, b) {
+  const lin = c => {
+    const v = c / 255;
+    return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  };
+  const rl = lin(r);
+  const gl = lin(g);
+  const bl = lin(b);
+  const x = (rl * 0.4124564 + gl * 0.3575761 + bl * 0.1804375) / 0.95047;
+  const y = (rl * 0.2126729 + gl * 0.7151522 + bl * 0.0721750) / 1.00000;
+  const z = (rl * 0.0193339 + gl * 0.1191920 + bl * 0.9503041) / 1.08883;
+  const f = t => (t > 0.008856 ? Math.cbrt(t) : (7.787 * t) + (16 / 116));
+  const fx = f(x);
+  const fy = f(y);
+  const fz = f(z);
+  return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+}
+
+function deltaECie76Tipo_(hexA, hexB) {
+  const a = _hexARgbTipo_(hexA);
+  const b = _hexARgbTipo_(hexB);
+  if (!a || !b) return 0;
+  const la = _rgbALabTipo_(a[0], a[1], a[2]);
+  const lb = _rgbALabTipo_(b[0], b[1], b[2]);
+  return Math.sqrt(
+    Math.pow(la[0] - lb[0], 2) +
+    Math.pow(la[1] - lb[1], 2) +
+    Math.pow(la[2] - lb[2], 2)
+  );
+}
+
+function mezclarColorSobreFondo_(hex, peso, fondoHex) {
+  const rgb = _hexARgbTipo_(hex);
+  const bg = _hexARgbTipo_(fondoHex || COLOR_FONDO_TIPO_) || [14, 14, 16];
+  if (!rgb) return COLOR_OTROS_TIPO_;
+  const p = Number.isFinite(Number(peso)) ? Number(peso) : 0.7;
+  const comp = (c, b) => Math.max(0, Math.min(255, Math.round(c * p + b * (1 - p))));
+  const toHex = n => n.toString(16).padStart(2, '0').toUpperCase();
+  return '#' + toHex(comp(rgb[0], bg[0])) + toHex(comp(rgb[1], bg[1])) + toHex(comp(rgb[2], bg[2]));
+}
+
+function colorPermitidoTipo_(color) {
+  const norm = normalizarColorTipo_(color);
+  if (!norm || !PALETA_TIPOS_V3_SET_.has(norm)) return false;
+  for (let i = 0; i < COLORES_PROHIBIDOS_DELTAE_.length; i++) {
+    if (deltaECie76Tipo_(norm, COLORES_PROHIBIDOS_DELTAE_[i]) < 25) return false;
+  }
+  return true;
+}
+
+function sanearColorTipo_(color, nombreTipo) {
+  const clave = _normTextoTipo_(nombreTipo);
+  if (clave === 'otros') return COLOR_OTROS_TIPO_;
+  if (colorPermitidoTipo_(color)) return normalizarColorTipo_(color);
+  const estable = colorEstableTipo_(nombreTipo);
+  if (colorPermitidoTipo_(estable)) return estable;
+  for (let i = 0; i < PALETA_TIPOS_V3_.length; i++) {
+    if (colorPermitidoTipo_(PALETA_TIPOS_V3_[i])) return PALETA_TIPOS_V3_[i];
+  }
+  return PALETA_TIPOS_V3_[0];
+}
+
+function asegurarColoresUnicosTipos_(tipos) {
+  const lista = Array.isArray(tipos) ? tipos : [];
+  const usados = new Set();
+  return lista.map((t) => {
+    if (!t) return t;
+    const esOtros = Boolean(t.es_otros) || _normTextoTipo_(t.tipo) === 'otros';
+    if (esOtros) {
+      return Object.assign({}, t, { color: COLOR_OTROS_TIPO_ });
+    }
+    let col = sanearColorTipo_(t.color, t.tipo);
+    if (usados.has(col)) {
+      const tono70 = mezclarColorSobreFondo_(col, 0.7, COLOR_FONDO_TIPO_);
+      if (!usados.has(tono70) && COLORES_PROHIBIDOS_DELTAE_.every(p => deltaECie76Tipo_(tono70, p) >= 25)) {
+        col = tono70;
+      } else {
+        const libre = PALETA_TIPOS_V3_.find(c => !usados.has(c) && colorPermitidoTipo_(c));
+        col = libre || mezclarColorSobreFondo_(col, 0.55, COLOR_FONDO_TIPO_);
+      }
+    }
+    usados.add(col);
+    return Object.assign({}, t, { color: col });
+  });
+}
 
 function _normTextoTipo_(valor) {
   return String(valor === null || valor === undefined ? '' : valor)
@@ -153,8 +254,9 @@ function _categoriaCoincideTipo_(articulo, condicionCategoria) {
  * @param {Array<Object>} rawLineas
  * @returns {{ __compiladoTipos: boolean, hayConfiguracion: boolean, porFamilia: Map, ordenFamilias: Array<string>, colorPorTipo: Map }}
  */
-function compilarReglasParte_(rawLineas) {
-  if (rawLineas && rawLineas.__compiladoTipos) return rawLineas;
+function compilarReglasParte_(rawLineas, opciones) {
+  const sanear = Boolean(opciones && opciones.sanearPaleta);
+  if (rawLineas && rawLineas.__compiladoTipos && (!sanear || rawLineas.__sanearPaleta)) return rawLineas;
   const lista = Array.isArray(rawLineas) ? rawLineas : [];
   const activas = lista
     .map((row, idx) => ({ row, idx }))
@@ -171,8 +273,9 @@ function compilarReglasParte_(rawLineas) {
     const tipoNombre = String(row.tipo || '').trim() || derivarTipoDeEtiqueta_(etiqueta, famRaw);
     const tipoKey = _normTextoTipo_(tipoNombre);
     const colorNorm = normalizarColorTipo_(row.color);
-    if (colorNorm && tipoKey && !colorExplicitoPorTipo.has(tipoKey)) {
-      colorExplicitoPorTipo.set(tipoKey, colorNorm);
+    const colorValido = sanear ? (colorPermitidoTipo_(colorNorm) ? colorNorm : '') : colorNorm;
+    if (colorValido && tipoKey && !colorExplicitoPorTipo.has(tipoKey)) {
+      colorExplicitoPorTipo.set(tipoKey, colorValido);
     }
     if (!porFamilia.has(famKey)) {
       porFamilia.set(famKey, { nombreRaw: famRaw, reglas: [] });
@@ -199,7 +302,8 @@ function compilarReglasParte_(rawLineas) {
     for (let i = 0; i < entry.reglas.length; i++) {
       const r = entry.reglas[i];
       r.reglaIndex = i;
-      const col = colorExplicitoPorTipo.get(r.tipoKey) || colorEstableTipo_(r.tipo);
+      const colRaw = colorExplicitoPorTipo.get(r.tipoKey) || colorEstableTipo_(r.tipo);
+      const col = sanear ? sanearColorTipo_(colRaw, r.tipo) : colRaw;
       r.color = col;
       if (r.tipoKey && !colorPorTipo.has(r.tipoKey)) colorPorTipo.set(r.tipoKey, col);
     }
@@ -207,6 +311,7 @@ function compilarReglasParte_(rawLineas) {
 
   return {
     __compiladoTipos: true,
+    __sanearPaleta: sanear,
     hayConfiguracion: activas.length > 0,
     porFamilia,
     ordenFamilias,
@@ -267,8 +372,10 @@ function tipoDeArticulo_(familia, articulo, envase, reglas) {
  * @param {Array<Object>|Object} reglas
  * @returns {Array<{ tipo: string, color: string, cajas: number, calibres: Array<{ calibre: string, cajas: number }>, sale_primero: string, es_otros?: boolean }>}
  */
-function agruparTiposDePartidas_(familia, partidas, reglas) {
-  const comp = compilarReglasParte_(reglas);
+function agruparTiposDePartidas_(familia, partidas, reglas, opciones) {
+  const sanear = Boolean(opciones && opciones.sanearPaleta);
+  const comp = compilarReglasParte_(reglas, sanear ? { sanearPaleta: true } : undefined);
+  const coloresUnicos = Boolean((opciones && opciones.coloresUnicos) || comp.__sanearPaleta);
   const mapaTipos = new Map();
   const extraerCal = typeof extraerCalibreYCategoria === 'function' ? extraerCalibreYCategoria : null;
   const comparar = typeof compararArticulos === 'function' ? compararArticulos : null;
@@ -318,7 +425,7 @@ function agruparTiposDePartidas_(familia, partidas, reglas) {
     return a.tipo.localeCompare(b.tipo, 'es');
   });
 
-  return lista.map((t) => {
+  const salida = lista.map((t) => {
     const cals = Array.from(t.calibresMap.values());
     if (comparar) cals.sort((a, b) => comparar(a, b));
     const variasCats = new Set(cals.map(x => x.categoria)).size > 1;
@@ -336,6 +443,7 @@ function agruparTiposDePartidas_(familia, partidas, reglas) {
       sale_primero: t.sale_primero
     };
   });
+  return coloresUnicos ? asegurarColoresUnicosTipos_(salida) : salida;
 }
 
 if (typeof module !== 'undefined' && module.exports) {
@@ -344,6 +452,11 @@ if (typeof module !== 'undefined' && module.exports) {
     PALETA_TIPOS_V3_,
     normalizarColorTipo_,
     colorEstableTipo_,
+    deltaECie76Tipo_,
+    mezclarColorSobreFondo_,
+    colorPermitidoTipo_,
+    sanearColorTipo_,
+    asegurarColoresUnicosTipos_,
     derivarTipoDeEtiqueta_,
     compilarReglasParte_,
     tipoDeArticulo_,

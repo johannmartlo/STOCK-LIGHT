@@ -206,6 +206,9 @@ function conEntornoGlobalCodigo(env, fn) {
     prevSeg[k] = global[k];
     global[k] = ModSeg[k];
   }
+  global.crearServicioAcceso_ = function (opts) {
+    return ModSeg.crearServicioAcceso_(Object.assign({ clock: env.reloj }, opts || {}));
+  };
   const prevCod = {};
   for (const k of Object.keys(Codigo)) {
     prevCod[k] = global[k];
