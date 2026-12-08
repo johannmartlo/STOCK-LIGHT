@@ -21,7 +21,7 @@ if (typeof require !== 'undefined') {
 }
 
 const BACKUP_FOLDER_ID_KEY = 'BACKUP_FOLDER_ID';
-const MOTIVOS_COPIA = ['DIARIA', 'MANUAL', 'PRE_DESPLIEGUE', 'PRE_STOCK_INICIAL'];
+const MOTIVOS_COPIA = ['DIARIA', 'MANUAL', 'PRE_DESPLIEGUE', 'PRE_STOCK_INICIAL', 'PRE_CONFIGURACION'];
 const MAX_COPIAS_DIARIAS = 30;
 
 /**
@@ -85,7 +85,7 @@ function _partesFechaMadrid_(fecha) {
 function nombreCopiaSeguridad(fecha, motivo) {
   const motivoNormalizado = String(motivo || '').trim().toUpperCase();
   if (MOTIVOS_COPIA.indexOf(motivoNormalizado) === -1) {
-    throw new Error(`Motivo de copia no válido: '${motivo}'. Debe ser DIARIA, MANUAL, PRE_DESPLIEGUE o PRE_STOCK_INICIAL.`);
+    throw new Error(`Motivo de copia no válido: '${motivo}'. Debe ser DIARIA, MANUAL, PRE_DESPLIEGUE, PRE_STOCK_INICIAL o PRE_CONFIGURACION.`);
   }
 
   const partes = _partesFechaMadrid_(fecha);
@@ -388,7 +388,7 @@ function _aplicarRetencionCopias_(carpeta, driveApp) {
 function crearCopiaSeguridad_(motivo, options = {}) {
   const motivoNormalizado = String(motivo || '').trim().toUpperCase();
   if (MOTIVOS_COPIA.indexOf(motivoNormalizado) === -1) {
-    throw new Error(`Motivo de copia no válido: '${motivo}'. Debe ser DIARIA, MANUAL o PRE_DESPLIEGUE.`);
+    throw new Error(`Motivo de copia no válido: '${motivo}'. Debe ser DIARIA, MANUAL, PRE_DESPLIEGUE, PRE_STOCK_INICIAL o PRE_CONFIGURACION.`);
   }
 
   const fecha = options.fecha ? new Date(options.fecha) : new Date();

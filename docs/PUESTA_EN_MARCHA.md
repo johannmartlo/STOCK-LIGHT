@@ -167,6 +167,43 @@ Hazlo primero en DEV y repite después en PROD.
    - Si no hay destinatarios configurados, no se envía nada y queda registrado en
      `LOG_OPERACIONES`; un fallo de correo tampoco interrumpe la aplicación.
 
+10. **Copiar la configuración desde DEV.** Para traer a PROD (o a una segunda empresa)
+    el catálogo, las reglas, las agrupaciones, las equivalencias, los clientes excluidos,
+    las líneas del parte, las recetas y las propiedades de negocio sin tocar movimientos,
+    stock, `USUARIOS` ni la clave de API:
+
+    1. **Exportar en DEV** (desde el editor de Apps Script de DEV):
+
+       ```text
+       adminExportarConfiguracion()
+       ```
+
+       Guarda `configuracion-AAAAMMDD-HHMM.json` en la carpeta de copias de Drive y
+       devuelve el `id` del archivo y el resumen de filas y propiedades. Si DEV y PROD usan
+       carpetas de copias distintas, comparte o copia el archivo JSON a la carpeta accesible
+       por PROD y anota su `id`.
+
+    2. **Previsualizar en PROD** (no escribe nada):
+
+       ```text
+       adminPrevisualizarImportacionConfiguracion('<ID_DEL_ARCHIVO>')
+       ```
+
+       Revisa las filas por hoja, los cambios de propiedades, los posibles avisos (recetas
+       o equivalencias fuera del catálogo, o si PROD ya tiene movimientos) y copia la
+       `huella` devuelta.
+
+    3. **Importar en PROD**:
+
+       ```text
+       adminImportarConfiguracion('<ID_DEL_ARCHIVO>', '<HUELLA>')
+       ```
+
+       Antes de escribir crea automáticamente una copia `PRE_CONFIGURACION` (si falla,
+       aborta sin escribir nada), sustituye las hojas y propiedades de configuración,
+       incrementa `DATOS_VERSION` y registra la operación en `LOG_OPERACIONES`. Es
+       idempotente: ejecutarlo una segunda vez informa de que no hay cambios.
+
 ## 4. Cargar el stock inicial
 
 El stock inicial es una foto del almacén en un momento dado. Se carga **una sola vez** al

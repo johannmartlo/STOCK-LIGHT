@@ -63,6 +63,8 @@ if (typeof require !== 'undefined') {
   try { recetasMod = require('./Recetas'); } catch (e) {}
   let descuadreMod = null;
   try { descuadreMod = require('./DescuadreService'); } catch (e) {}
+  let configSvcMod = null;
+  try { configSvcMod = require('./ConfiguracionService'); } catch (e) {}
 
   global.SheetsRepository = repoMod.SheetsRepository;
   global.MovementService = movMod.MovementService;
@@ -118,6 +120,7 @@ if (typeof require !== 'undefined') {
   if (seguimientoMod) global.SeguimientoService = global.SeguimientoService || seguimientoMod.SeguimientoService;
   if (recetasMod) global.RecetasService = global.RecetasService || recetasMod.RecetasService;
   if (descuadreMod) global.DescuadreService = global.DescuadreService || descuadreMod.DescuadreService;
+  if (configSvcMod) global.ConfiguracionService = global.ConfiguracionService || configSvcMod.ConfiguracionService;
   global.processMovement = engMod.processMovement;
   global.buildStockKey = engMod.buildStockKey;
   global.checkDocumentDuplicate = dedupMod.checkDocumentDuplicate;
@@ -4732,6 +4735,70 @@ function ejecutarAuditoriaDiaria_(options = {}) {
   }
 }
 
+// ============================================================================
+// T-073 — Exportar, previsualizar e importar configuración (DEV -> PROD)
+// ============================================================================
+
+function _resolveConfiguracionService_(options = {}) {
+  const opts = options && typeof options === 'object' ? options : {};
+  if (opts.configuracionService) return opts.configuracionService;
+  const SvcClass = (typeof ConfiguracionService !== 'undefined')
+    ? ConfiguracionService
+    : (typeof require !== 'undefined' ? require('./ConfiguracionService').ConfiguracionService : null);
+  if (!SvcClass) throw new Error('ConfiguracionService no está disponible en este entorno.');
+  const repo = opts.repository || _obtenerRepoPeticion_(opts);
+  return new SvcClass({
+    repository: repo,
+    propertiesService: opts.propertiesService,
+    driveApp: opts.driveApp,
+    lockService: opts.lockService,
+    crearCopiaSeguridad: opts.crearCopiaSeguridad,
+    backupFolderId: opts.backupFolderId,
+    reloj: opts.reloj || opts.clock
+  });
+}
+
+/**
+ * Exporta toda la configuración de negocio (hojas configurables y propiedades
+ * sin la clave de API ni identificadores) a un archivo JSON en la carpeta de
+ * copias de Drive (`configuracion-AAAAMMDD-HHMM.json`). Reservada al propietario.
+ *
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function adminExportarConfiguracion(options = {}) {
+  exigirPropietario_(options && options.session);
+  return _resolveConfiguracionService_(options).exportar();
+}
+
+/**
+ * Previsualiza la importación de un archivo JSON de configuración en Drive sin
+ * escribir nada en la instalación de destino. Reservada al propietario.
+ *
+ * @param {string} idArchivo
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function adminPrevisualizarImportacionConfiguracion(idArchivo, options = {}) {
+  exigirPropietario_(options && options.session);
+  return _resolveConfiguracionService_(options).previsualizar(idArchivo);
+}
+
+/**
+ * Importa la configuración desde un archivo JSON en Drive tras comprobar la
+ * huella de confirmación y crear una copia de seguridad `PRE_CONFIGURACION`.
+ * Reservada al propietario.
+ *
+ * @param {string} idArchivo
+ * @param {string} huella
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function adminImportarConfiguracion(idArchivo, huella, options = {}) {
+  exigirPropietario_(options && options.session);
+  return _resolveConfiguracionService_(options).importar(idArchivo, huella, options);
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     initDatabase,
@@ -4897,6 +4964,9 @@ if (typeof module !== 'undefined' && module.exports) {
     apiAuditarAhora,
     adminConfigurarAuditoria,
     adminInstalarAuditoriaDiaria,
+    adminExportarConfiguracion,
+    adminPrevisualizarImportacionConfiguracion,
+    adminImportarConfiguracion,
     ejecutarAuditoriaDiaria_,
     enviarCorreoAuditoria_: (typeof enviarCorreoAuditoria_ !== 'undefined')
       ? enviarCorreoAuditoria_

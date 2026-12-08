@@ -1081,6 +1081,44 @@ class SheetsRepository {
   }
 
   /**
+   * Lee una hoja en modo estrictamente solo lectura, sin crear la hoja ni
+   * modificar su fila de cabeceras (usado por previsualización/exportación de configuración).
+   *
+   * @param {string} sheetName
+   * @returns {Array<Object>}
+   */
+  readTableSoloLectura_(sheetName) {
+    const ss = this.getSpreadsheet();
+    if (!ss || typeof ss.getSheetByName !== 'function') return [];
+    const sheet = ss.getSheetByName(sheetName);
+    if (!sheet) return [];
+    const lastRow = sheet.getLastRow();
+    const lastCol = sheet.getLastColumn();
+    if (lastRow <= 1 || lastCol === 0) return [];
+    this._registrarLecturaReal_(1);
+    const matrix = sheet.getRange(1, 1, lastRow, lastCol).getValues();
+    return this._parseMatrixToRecords_(matrix);
+  }
+
+  /**
+   * Sustituye por completo una hoja de configuración dentro de la importación de configuración (T-073).
+   * Crea la hoja si no existe e incrementa las cachés de datos y catálogo.
+   *
+   * @param {string} sheetName
+   * @param {Array<Object>} [records=[]]
+   * @returns {number}
+   */
+  replaceTableConfiguracion_(sheetName, records = []) {
+    const ss = this.getSpreadsheet();
+    if (!ss.getSheetByName(sheetName)) {
+      this.provisionDatabase();
+    }
+    const res = this.replaceTable(sheetName, Array.isArray(records) ? records : []);
+    this._incrementarVersionCatalogo();
+    return res;
+  }
+
+  /**
    * Añade en bloque un conjunto de registros al final de la hoja en una sola llamada setValues().
    * @param {string} sheetName 
    * @param {Array<Object>} records 

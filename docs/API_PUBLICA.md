@@ -281,6 +281,9 @@ no las expone.
 | `apiAuditarAhora` | `src/Código.js` | ESCRITURA | Ejecuta la autoauditoría diaria manualmente y guarda su fila en `AUDITORIA`; rol ADMIN (T-068). |
 | `adminConfigurarAuditoria` | `src/Código.js` | ADMIN | Configura los destinatarios del correo de autoauditoría (`AUDITORIA_DESTINATARIOS`); reservada al propietario (T-068). |
 | `adminInstalarAuditoriaDiaria` | `src/Código.js` | ADMIN | Instala o reinstala los disparadores diarios de autoauditoría (23:30) y correo matinal (07:30); idempotente, reservada al propietario (T-068). |
+| `adminExportarConfiguracion` | `src/Código.js` | ADMIN | Exporta las hojas y propiedades de configuración de negocio (sin datos, `USUARIOS` ni clave de API) a un JSON en la carpeta de copias de Drive; reservada al propietario (T-073). |
+| `adminPrevisualizarImportacionConfiguracion` | `src/Código.js` | ADMIN | Previsualiza un archivo JSON de configuración sin escribir nada y devuelve diferencias por hoja/propiedad, avisos y la `huella` de confirmación; reservada al propietario (T-073). |
+| `adminImportarConfiguracion` | `src/Código.js` | ADMIN | Importa la configuración tras verificar la `huella` y crear una copia `PRE_CONFIGURACION`, invalidando `DATOS_VERSION` y dejando registro en `LOG_OPERACIONES`; idempotente, reservada al propietario (T-073). |
 
 ## Respuesta de inicio: `variedades[].desglose` (T-039)
 
