@@ -48,7 +48,7 @@ const UMBRAL_DOCUMENTOS_POR_TRAMO = 150;
  * @param {Object} [options]
  * @returns {string|null}
  */
-function getSpreadsheetIdConfig(options = {}) {
+function getSpreadsheetIdConfig_(options = {}) {
   // 1. Inyección explícita en opciones (útil para pruebas y entornos controlados)
   if (options.spreadsheetId && typeof options.spreadsheetId === 'string' && options.spreadsheetId.trim() !== '') {
     return options.spreadsheetId.trim();
@@ -79,7 +79,7 @@ function getSpreadsheetIdConfig(options = {}) {
  * @param {Object} [options]
  * @returns {boolean}
  */
-function setSpreadsheetIdConfig(spreadsheetId, options = {}) {
+function setSpreadsheetIdConfig_(spreadsheetId, options = {}) {
   exigirPropietario_(options.session);
   if (!spreadsheetId || typeof spreadsheetId !== 'string' || spreadsheetId.trim() === '') {
     throw new Error('El SPREADSHEET_ID proporcionado no es válido (debe ser una cadena no vacía).');
@@ -107,7 +107,7 @@ function setSpreadsheetIdConfig(spreadsheetId, options = {}) {
  * @param {Object} [options]
  * @returns {string|null}
  */
-function getDriveFolderIdConfig(options = {}) {
+function getDriveFolderIdConfig_(options = {}) {
   // 1. Inyección explícita en opciones (útil para pruebas)
   if (options.driveFolderId && typeof options.driveFolderId === 'string' && options.driveFolderId.trim() !== '') {
     return options.driveFolderId.trim();
@@ -137,7 +137,7 @@ function getDriveFolderIdConfig(options = {}) {
  * @param {Object} [options]
  * @returns {boolean}
  */
-function setDriveFolderIdConfig(driveFolderId, options = {}) {
+function setDriveFolderIdConfig_(driveFolderId, options = {}) {
   exigirPropietario_(options.session);
   if (!driveFolderId || typeof driveFolderId !== 'string' || driveFolderId.trim() === '') {
     throw new Error('El DRIVE_FOLDER_ID proporcionado no es válido (debe ser una cadena no vacía).');
@@ -168,7 +168,7 @@ function setDriveFolderIdConfig(driveFolderId, options = {}) {
  * @param {Object} [options]
  * @returns {GoogleAppsScript.Spreadsheet.Spreadsheet}
  */
-function resolveDatabaseSpreadsheet(options = {}) {
+function resolveDatabaseSpreadsheet_(options = {}) {
   // 1. Spreadsheet inyectado directamente
   if (options.spreadsheet && typeof options.spreadsheet.getSheetByName === 'function') {
     return options.spreadsheet;
@@ -192,7 +192,7 @@ function resolveDatabaseSpreadsheet(options = {}) {
   }
 
   // 3. Resolver mediante SPREADSHEET_ID configurado
-  const configuredId = getSpreadsheetIdConfig(options);
+  const configuredId = getSpreadsheetIdConfig_(options);
   if (!configuredId) {
     throw new Error(
       'Configuración de persistencia no encontrada: No existe un Spreadsheet activo en el contexto actual ' +
@@ -232,7 +232,7 @@ function normalizarFuenteEntradas_(valor) {
  * @param {Object} [options]
  * @returns {'COMPRAS'|'RECEPCIONES'}
  */
-function getFuenteEntradasConfig(options = {}) {
+function getFuenteEntradasConfig_(options = {}) {
   if (options.fuenteEntradas !== undefined && options.fuenteEntradas !== null && String(options.fuenteEntradas).trim() !== '') {
     return normalizarFuenteEntradas_(options.fuenteEntradas);
   }
@@ -253,7 +253,7 @@ function getFuenteEntradasConfig(options = {}) {
  * @param {Object} [options]
  * @returns {boolean}
  */
-function setFuenteEntradasConfig(fuente, options = {}) {
+function setFuenteEntradasConfig_(fuente, options = {}) {
   const normalizada = normalizarFuenteEntradas_(fuente);
   const propService = options.propertiesService
     || (typeof PropertiesService !== 'undefined' ? PropertiesService.getScriptProperties() : null);
@@ -293,7 +293,7 @@ function normalizarFechaCorteImportacion_(fecha) {
  * @param {Object} [options]
  * @returns {string}
  */
-function getFechaCorteImportacionConfig(options = {}) {
+function getFechaCorteImportacionConfig_(options = {}) {
   if (options.fechaCorte !== undefined && options.fechaCorte !== null && String(options.fechaCorte).trim() !== '') {
     return normalizarFechaCorteImportacion_(options.fechaCorte);
   }
@@ -314,7 +314,7 @@ function getFechaCorteImportacionConfig(options = {}) {
  * @param {Object} [options]
  * @returns {string}
  */
-function setFechaCorteImportacionConfig(fecha, options = {}) {
+function setFechaCorteImportacionConfig_(fecha, options = {}) {
   const normalizada = normalizarFechaCorteImportacion_(fecha);
   const propService = options.propertiesService
     || (typeof PropertiesService !== 'undefined' ? PropertiesService.getScriptProperties() : null);
@@ -333,15 +333,25 @@ if (typeof module !== 'undefined' && module.exports) {
     FUENTE_ENTRADAS,
     FUENTE_ENTRADAS_POR_DEFECTO,
     normalizarFuenteEntradas_,
-    getFuenteEntradasConfig,
-    setFuenteEntradasConfig,
+    getFuenteEntradasConfig_,
+    setFuenteEntradasConfig_,
     normalizarFechaCorteImportacion_,
-    getFechaCorteImportacionConfig,
-    setFechaCorteImportacionConfig,
-    getSpreadsheetIdConfig,
-    setSpreadsheetIdConfig,
-    getDriveFolderIdConfig,
-    setDriveFolderIdConfig,
-    resolveDatabaseSpreadsheet
+    getFechaCorteImportacionConfig_,
+    setFechaCorteImportacionConfig_,
+    getSpreadsheetIdConfig_,
+    setSpreadsheetIdConfig_,
+    getDriveFolderIdConfig_,
+    setDriveFolderIdConfig_,
+    resolveDatabaseSpreadsheet_,
+    // Alias para compatibilidad de pruebas Node existentes
+    getFuenteEntradasConfig: getFuenteEntradasConfig_,
+    setFuenteEntradasConfig: setFuenteEntradasConfig_,
+    getFechaCorteImportacionConfig: getFechaCorteImportacionConfig_,
+    setFechaCorteImportacionConfig: setFechaCorteImportacionConfig_,
+    getSpreadsheetIdConfig: getSpreadsheetIdConfig_,
+    setSpreadsheetIdConfig: setSpreadsheetIdConfig_,
+    getDriveFolderIdConfig: getDriveFolderIdConfig_,
+    setDriveFolderIdConfig: setDriveFolderIdConfig_,
+    resolveDatabaseSpreadsheet: resolveDatabaseSpreadsheet_
   };
 }

@@ -130,6 +130,16 @@ class ImportacionService {
     return isNaN(d.getTime()) ? new Date().toISOString().slice(0, 10) : d.toISOString().slice(0, 10);
   }
 
+  _ahoraIso_() {
+    if (typeof this.reloj === 'function') {
+      const d = new Date(this.reloj());
+      if (!isNaN(d.getTime())) return d.toISOString();
+    } else if (this.reloj instanceof Date && !isNaN(this.reloj.getTime())) {
+      return this.reloj.toISOString();
+    }
+    return new Date().toISOString();
+  }
+
   _ddMm_(fechaIso) {
     const m = String(fechaIso || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
     return m ? `${m[3]}/${m[2]}` : String(fechaIso || '');
@@ -358,17 +368,17 @@ class ImportacionService {
     if (this.fuenteEntradas !== null && this.fuenteEntradas !== undefined && String(this.fuenteEntradas).trim() !== '') {
       return normalizarFn ? normalizarFn(this.fuenteEntradas) : String(this.fuenteEntradas).trim().toUpperCase();
     }
-    const getter = (IMPORTACIONES_CONFIG_NODE && typeof IMPORTACIONES_CONFIG_NODE.getFuenteEntradasConfig === 'function')
-      ? IMPORTACIONES_CONFIG_NODE.getFuenteEntradasConfig
-      : (typeof getFuenteEntradasConfig === 'function' ? getFuenteEntradasConfig : null);
+    const getter = (IMPORTACIONES_CONFIG_NODE && typeof IMPORTACIONES_CONFIG_NODE.getFuenteEntradasConfig_ === 'function')
+      ? IMPORTACIONES_CONFIG_NODE.getFuenteEntradasConfig_
+      : (typeof getFuenteEntradasConfig_ === 'function' ? getFuenteEntradasConfig_ : null);
     if (getter) return getter({ propertiesService: this.propertiesService });
     return 'COMPRAS';
   }
 
   _fechaCorte_() {
-    const getter = (IMPORTACIONES_CONFIG_NODE && typeof IMPORTACIONES_CONFIG_NODE.getFechaCorteImportacionConfig === 'function')
-      ? IMPORTACIONES_CONFIG_NODE.getFechaCorteImportacionConfig
-      : (typeof getFechaCorteImportacionConfig === 'function' ? getFechaCorteImportacionConfig : null);
+    const getter = (IMPORTACIONES_CONFIG_NODE && typeof IMPORTACIONES_CONFIG_NODE.getFechaCorteImportacionConfig_ === 'function')
+      ? IMPORTACIONES_CONFIG_NODE.getFechaCorteImportacionConfig_
+      : (typeof getFechaCorteImportacionConfig_ === 'function' ? getFechaCorteImportacionConfig_ : null);
     if (this.fechaCorte !== null && this.fechaCorte !== undefined) {
       const normalizarFn = (IMPORTACIONES_CONFIG_NODE && typeof IMPORTACIONES_CONFIG_NODE.normalizarFechaCorteImportacion_ === 'function')
         ? IMPORTACIONES_CONFIG_NODE.normalizarFechaCorteImportacion_
@@ -1138,7 +1148,7 @@ class ImportacionService {
     const importaciones = Array.isArray(opcionesSeguras.importaciones) ? opcionesSeguras.importaciones : null;
     const importacion = opcionesSeguras.importacion || null;
     const idImportacion = String(opcionesSeguras.idImportacion || (importacion && importacion.id_importacion) || '').trim();
-    const ahora = () => new Date().toISOString();
+    const ahora = () => this._ahoraIso_();
     const totalCajasLineas = (lineas) => (Array.isArray(lineas) ? lineas : [])
       .reduce((total, linea) => total + Math.abs(Number(linea.cajas) || 0), 0);
     const motor = this._motor_();
@@ -1482,7 +1492,7 @@ class ImportacionService {
 
     const pendientes = typeof repo.getPendientes === 'function' ? repo.getPendientes() : [];
     const versiones = typeof repo.getVersionesDocumento === 'function' ? repo.getVersionesDocumento() : [];
-    const ahoraIso = new Date().toISOString();
+    const ahoraIso = this._ahoraIso_();
 
     for (const item of items) {
       const doc = item.documento;
@@ -1921,7 +1931,7 @@ class ImportacionService {
 
     const importacion = importacionExistente || {
       id_importacion: this._nuevoId_('IMP'),
-      fecha_hora: new Date().toISOString(),
+      fecha_hora: this._ahoraIso_(),
       usuario: usuario || 'SISTEMA',
       tipo_csv: preparado.tipo,
       hash,
@@ -2054,7 +2064,7 @@ class ImportacionService {
 
     const resultadosExcluidos = new Map();
     if (soloExcluidos.length > 0) {
-      const ahora = new Date().toISOString();
+      const ahora = this._ahoraIso_();
       const registros = soloExcluidos.map((documento) => {
         const idDocumento = this._nuevoId_('DOC');
         const tipoDoc = documento.tipoDoc === 'ENTRADA' ? 'ENTRADA' : 'SALIDA';

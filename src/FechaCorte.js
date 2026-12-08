@@ -10,8 +10,8 @@ if (typeof require !== 'undefined') {
   const segMod = require('./Seguridad');
   const confMod = require('./Config');
   global.exigirPropietario_ = global.exigirPropietario_ || segMod.exigirPropietario_;
-  global.getFechaCorteImportacionConfig = global.getFechaCorteImportacionConfig || confMod.getFechaCorteImportacionConfig;
-  global.setFechaCorteImportacionConfig = global.setFechaCorteImportacionConfig || confMod.setFechaCorteImportacionConfig;
+  global.getFechaCorteImportacionConfig_ = global.getFechaCorteImportacionConfig_ || confMod.getFechaCorteImportacionConfig_;
+  global.setFechaCorteImportacionConfig_ = global.setFechaCorteImportacionConfig_ || confMod.setFechaCorteImportacionConfig_;
 }
 
 /**
@@ -22,8 +22,8 @@ if (typeof require !== 'undefined') {
  */
 function adminConfigurarFechaCorte(fecha, options = {}) {
   exigirPropietario_(options && options.session);
-  const anterior = getFechaCorteImportacionConfig(options);
-  const nuevo = setFechaCorteImportacionConfig(fecha, options);
+  const anterior = getFechaCorteImportacionConfig_(options);
+  const nuevo = setFechaCorteImportacionConfig_(fecha, options);
   return {
     anterior,
     nuevo,

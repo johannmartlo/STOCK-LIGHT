@@ -17,7 +17,7 @@ if (typeof require !== 'undefined') {
   const confMod = require('./Config');
   if (typeof global.exigirPropietario_ === 'undefined') global.exigirPropietario_ = segMod.exigirPropietario_;
   if (typeof global.usuarioActual_ === 'undefined') global.usuarioActual_ = segMod.usuarioActual_;
-  if (typeof global.resolveDatabaseSpreadsheet === 'undefined') global.resolveDatabaseSpreadsheet = confMod.resolveDatabaseSpreadsheet;
+  if (typeof global.resolveDatabaseSpreadsheet_ === 'undefined') global.resolveDatabaseSpreadsheet_ = confMod.resolveDatabaseSpreadsheet_;
 }
 
 const BACKUP_FOLDER_ID_KEY = 'BACKUP_FOLDER_ID';
@@ -394,7 +394,7 @@ function crearCopiaSeguridad_(motivo, options = {}) {
   const fecha = options.fecha ? new Date(options.fecha) : new Date();
   const nombre = nombreCopiaSeguridad(fecha, motivoNormalizado);
 
-  const spreadsheet = options.spreadsheet || (typeof resolveDatabaseSpreadsheet === 'function' ? resolveDatabaseSpreadsheet(options) : null);
+  const spreadsheet = options.spreadsheet || (typeof resolveDatabaseSpreadsheet_ === 'function' ? resolveDatabaseSpreadsheet_(options) : null);
   if (!spreadsheet || typeof spreadsheet.getId !== 'function') {
     throw new Error('No se pudo resolver la hoja de datos que se va a copiar.');
   }

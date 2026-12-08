@@ -20,9 +20,9 @@ if (typeof require !== 'undefined') {
 
   global.exigirPropietario_ = global.exigirPropietario_ || segMod.exigirPropietario_;
   global.crearServicioAcceso_ = global.crearServicioAcceso_ || segMod.crearServicioAcceso_;
-  global.getSpreadsheetIdConfig = global.getSpreadsheetIdConfig || confMod.getSpreadsheetIdConfig;
-  global.getDriveFolderIdConfig = global.getDriveFolderIdConfig || confMod.getDriveFolderIdConfig;
-  global.setFuenteEntradasConfig = global.setFuenteEntradasConfig || confMod.setFuenteEntradasConfig;
+  global.getSpreadsheetIdConfig_ = global.getSpreadsheetIdConfig_ || confMod.getSpreadsheetIdConfig_;
+  global.getDriveFolderIdConfig_ = global.getDriveFolderIdConfig_ || confMod.getDriveFolderIdConfig_;
+  global.setFuenteEntradasConfig_ = global.setFuenteEntradasConfig_ || confMod.setFuenteEntradasConfig_;
   global.SheetsRepository = global.SheetsRepository || repoMod.SheetsRepository;
   global.sembrarCatalogoEnRepositorio_ = global.sembrarCatalogoEnRepositorio_ || semillaMod.sembrarCatalogoEnRepositorio_;
   global.instalarCopiaDiaria_ = global.instalarCopiaDiaria_ || backupMod.instalarCopiaDiaria_;
@@ -94,8 +94,8 @@ function adminInstalarStockLight(nombre = '', options = {}) {
   });
 
   // 1. Comprobaciones previas: sin configuración no se escribe nada.
-  const spreadsheetId = getSpreadsheetIdConfig(options);
-  const driveFolderId = getDriveFolderIdConfig(options);
+  const spreadsheetId = getSpreadsheetIdConfig_(options);
+  const driveFolderId = getDriveFolderIdConfig_(options);
   if (!spreadsheetId) {
     falta.push("SPREADSHEET_ID no configurado. Ejecuta configurarSpreadsheetId('<ID_DE_LA_HOJA>').");
   }
@@ -138,7 +138,7 @@ function adminInstalarStockLight(nombre = '', options = {}) {
   const fuenteEntradasActual = _leerPropiedadInstalacion_('FUENTE_ENTRADAS', options);
   if (!fuenteEntradasActual) {
     try {
-      setFuenteEntradasConfig('RECEPCIONES', options);
+      setFuenteEntradasConfig_('RECEPCIONES', options);
       hecho.push('fuente_entradas:RECEPCIONES');
     } catch (err) {
       falta.push(`No se pudo configurar FUENTE_ENTRADAS: ${err.message}`);

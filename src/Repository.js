@@ -12,7 +12,7 @@
 
 // Importaciones condicionales para entorno Node.js / Testing (aisladas sin 'var' para evitar colisiones en Apps Script V8)
 if (typeof require !== 'undefined') {
-  global.resolveDatabaseSpreadsheet = global.resolveDatabaseSpreadsheet || require('./Config').resolveDatabaseSpreadsheet;
+  global.resolveDatabaseSpreadsheet_ = global.resolveDatabaseSpreadsheet_ || require('./Config').resolveDatabaseSpreadsheet_;
   try {
     const fechasMod = require('./Fechas');
     global.normalizarFechaNegocio = global.normalizarFechaNegocio || fechasMod.normalizarFechaNegocio;
@@ -876,8 +876,8 @@ class SheetsRepository {
    */
   getSpreadsheet() {
     if (!this._spreadsheet) {
-      if (typeof resolveDatabaseSpreadsheet === 'function') {
-        this._spreadsheet = resolveDatabaseSpreadsheet(this._options);
+      if (typeof resolveDatabaseSpreadsheet_ === 'function') {
+        this._spreadsheet = resolveDatabaseSpreadsheet_(this._options);
       } else if (typeof SpreadsheetApp !== 'undefined') {
         this._spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
       } else {

@@ -4560,24 +4560,44 @@
       if (!window.SLBridge || typeof window.SLBridge.call !== 'function') return;
       SL._datosPreloadLanzado = true;
       const runPreload = function () {
+        const llamarPrecarga = function (fnName, arg) {
+          return new Promise(function (resolve) {
+            let descartada = false;
+            const timer = typeof setTimeout === 'function'
+              ? setTimeout(function () {
+                  descartada = true;
+                  resolve(null);
+                }, 60000)
+              : null;
+            window.SLBridge.call(fnName, arg)
+              .then(function (res) {
+                if (timer && typeof clearTimeout === 'function') clearTimeout(timer);
+                resolve(descartada ? null : res);
+              })
+              .catch(function () {
+                if (timer && typeof clearTimeout === 'function') clearTimeout(timer);
+                resolve(null);
+              });
+          });
+        };
         const vMov = SLDatos.versionDe('movimientos');
-        window.SLBridge.call('apiListarMovimientos', vMov ? { limite: 50, version_conocida: vMov } : { limite: 50 })
+        llamarPrecarga('apiListarMovimientos', vMov ? { limite: 50, version_conocida: vMov } : { limite: 50 })
           .then(function (m) {
             if (m && !m.sin_cambios) SLDatos.guardar('movimientos', m, m.version_datos);
-          }).catch(function () {});
+          });
         if (SL.rol === 'ADMIN') {
           const vAj = SLDatos.versionDe('ajustes_productos');
-          window.SLBridge.call('apiObtenerProductosAjustes', vAj ? { version_conocida: vAj } : {})
+          llamarPrecarga('apiObtenerProductosAjustes', vAj ? { version_conocida: vAj } : {})
             .then(function (aj) {
               if (aj && !aj.sin_cambios) SLDatos.guardar('ajustes_productos', aj, aj.version_datos);
-            }).catch(function () {});
+            });
         }
         if (SL.rol && SL.rol !== 'CONSULTA') {
           const vFiab = SLDatos.versionDe('fiabilidad');
-          window.SLBridge.call('apiObtenerFiabilidad', vFiab ? { dias: 7, version_conocida: vFiab } : { dias: 7 })
+          llamarPrecarga('apiObtenerFiabilidad', vFiab ? { dias: 7, version_conocida: vFiab } : { dias: 7 })
             .then(function (fiab) {
               if (fiab && !fiab.sin_cambios) SLDatos.guardar('fiabilidad', fiab, fiab.version_datos);
-            }).catch(function () {});
+            });
         }
       };
       if (typeof setTimeout === 'function') setTimeout(runPreload, 40);

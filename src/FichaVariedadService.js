@@ -121,7 +121,7 @@ class FichaVariedadService {
       ? new CatalogoClass({ repository: this.repo, config: options.configCatalogo || options.config || null })
       : null);
     this.cacheService = options.cacheService || null;
-    this.reloj = options.reloj || null;
+    this.reloj = options.reloj !== undefined ? options.reloj : (options.clock || null);
     this.umbralDias = options.umbralDias;
   }
 

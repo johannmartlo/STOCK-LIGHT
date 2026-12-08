@@ -69,7 +69,6 @@ no las expone.
 | `apiUpsertReglaClasificacion` | `src/Código.js` | ESCRITURA | Añade o actualiza una regla en REGLAS_CLASIFICACION; usuario del servidor; rol ADMIN (D-029, T-020). |
 | `apiUpsertExcepcionCatalogo` | `src/Código.js` | ESCRITURA | Añade o actualiza una excepción en CATALOGO; usuario del servidor; rol ADMIN (D-029, T-020). |
 | `apiDecidirSeguimiento` | `src/Código.js` | ESCRITURA | Decide el seguimiento (SEGUIR/IGNORAR) de una combinación y reintenta pendientes; usuario del servidor; rol ENCARGADO (T-028). |
-| `_resolveOperationalSafetyService` | `src/Código.js` | INTERNA | Resuelve el servicio de seguridad operativa. |
 | `apiValidarDocumento` | `src/Código.js` | LECTURA | Valida un documento sin mutar datos. |
 | `apiPrevisualizarDocumento` | `src/Código.js` | LECTURA | Previsualización con semáforo. |
 | `apiProcesarEntradaDocumento` | `src/Código.js` | ESCRITURA | Procesa una entrada; usuario del servidor. |
@@ -175,15 +174,6 @@ no las expone.
 | `apiRegenerarEnlace` | `src/Código.js` | ESCRITURA | Versión para la app de `regenerarEnlace`; rol ADMIN. |
 | `apiDesactivarUsuario` | `src/Código.js` | ESCRITURA | Versión para la app de `desactivarUsuario`; rol ADMIN. |
 | `apiEjecutarPruebaAisladaInicializacion` | `src/Código.js` | ADMIN | Prueba aislada de inicialización en la hoja autorizada. |
-| `getSpreadsheetIdConfig` | `src/Config.js` | INTERNA | Lee el SPREADSHEET_ID configurado. |
-| `setSpreadsheetIdConfig` | `src/Config.js` | ADMIN | Persiste el SPREADSHEET_ID. |
-| `getDriveFolderIdConfig` | `src/Config.js` | INTERNA | Lee el DRIVE_FOLDER_ID configurado. |
-| `setDriveFolderIdConfig` | `src/Config.js` | ADMIN | Persiste el DRIVE_FOLDER_ID. |
-| `getFuenteEntradasConfig` | `src/Config.js` | INTERNA | Lee la fuente de entradas (COMPRAS o RECEPCIONES); sin propiedad devuelve COMPRAS (T-032). |
-| `setFuenteEntradasConfig` | `src/Config.js` | INTERNA | Persiste FUENTE_ENTRADAS; la usa `adminConfigurarFuenteEntradas` (T-032). |
-| `getFechaCorteImportacionConfig` | `src/Config.js` | INTERNA | Lee FECHA_CORTE_IMPORTACION; vacía = sin corte (T-037). |
-| `setFechaCorteImportacionConfig` | `src/Config.js` | INTERNA | Persiste FECHA_CORTE_IMPORTACION; la usa `adminConfigurarFechaCorte` (T-037). |
-| `resolveDatabaseSpreadsheet` | `src/Config.js` | INTERNA | Resuelve la hoja de cálculo de trabajo. |
 | `normalizeCommercialText` | `src/CommercialGroupResolver.js` | INTERNA | Normaliza texto comercial. |
 | `extraerCalibreYCategoria` | `src/CalibreCategoria.js` | INTERNA | Extrae calibre y categoría de un artículo. |
 | `claveOrdenArticulo` | `src/OrdenExistencias.js` | INTERNA | Clave de orden de un artículo: variedad base, categoría y calibre (T-039). |
@@ -198,7 +188,6 @@ no las expone.
 | `checkDocumentDuplicate` | `src/DeduplicationService.js` | INTERNA | Detecta documentos duplicados. |
 | `filterBatchForOverlaps` | `src/DeduplicationService.js` | INTERNA | Filtra solapamientos de un lote. |
 | `extractPdfVectorialStreams` | `src/DriveService.js` | INTERNA | Extrae texto vectorial de un PDF. |
-| `extractViaDriveDocsOcr` | `src/DriveService.js` | INTERNA | OCR temporal con Drive/Docs; no toca stock. |
 | `normalizeHeaderName` | `src/ImportSchema.js` | INTERNA | Normaliza un encabezado CSV. |
 | `resolveHeaderMapping` | `src/ImportSchema.js` | INTERNA | Resuelve encabezados contra un esquema. |
 | `parseCSV` | `src/ImportSchema.js` | INTERNA | Parsea texto CSV. |
@@ -273,7 +262,7 @@ no las expone.
 | `adminInstalarStockLight` | `src/Instalacion.js` | ADMIN | Puesta en marcha idempotente: provisiona hojas, siembra el catálogo si está vacío, instala la copia diaria y crea el primer ADMIN (T-011). |
 | `adminPrevisualizarStockInicialDesdeHoja` | `src/Código.js` | ADMIN | Previsualiza la hoja `STOCK_INICIAL_ENTRADA` sin escribir (T-011). |
 | `adminConfirmarStockInicialDesdeHoja` | `src/Código.js` | ADMIN | Confirma la hoja `STOCK_INICIAL_ENTRADA` con hash; `anadir` permite una segunda carga (T-011). |
-| `copiaDiariaProgramada` | `src/Código.js` | ESCRITURA | Punto de entrada del disparador diario; omite la copia si ya existe una DIARIA de hoy y no la usa la interfaz. Sin sesión: la ejecuta el disparador. |
+| `copiaDiariaProgramada` | `src/Código.js` | ESCRITURA | Punto de entrada del disparador diario (solo admite ejecución sin usuario activo o del propietario; T-074); omite la copia si ya existe una DIARIA de hoy y delega en `copiaDiariaProgramada_()`. |
 | `nombreCopiaSeguridad` | `src/BackupService.js` | INTERNA | Genera el nombre canónico de una copia en Europe/Madrid. |
 | `existeCopiaDiariaDeHoy` | `src/BackupService.js` | INTERNA | Comprueba si ya hay una copia DIARIA con la fecha de hoy en el nombre. |
 | `seleccionarCopiasABorrar` | `src/BackupService.js` | INTERNA | Elige las copias DIARIA más antiguas que sobran; nunca toca MANUAL ni PRE_DESPLIEGUE. |

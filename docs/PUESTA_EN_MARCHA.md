@@ -167,7 +167,27 @@ Hazlo primero en DEV y repite después en PROD.
    - Si no hay destinatarios configurados, no se envía nada y queda registrado en
      `LOG_OPERACIONES`; un fallo de correo tampoco interrumpe la aplicación.
 
-10. **Copiar la configuración desde DEV.** Para traer a PROD (o a una segunda empresa)
+10. **Copia diaria y autoauditoría diaria.** Aunque `adminInstalarStockLight` instala la
+    copia diaria si ya había carpeta configurada, verifica e instala ambos disparadores
+    programados desde el editor:
+
+    ```text
+    adminInstalarCopiaDiaria()
+    adminConfigurarAuditoria('responsable@ejemplo.test')
+    adminInstalarAuditoriaDiaria()
+    ```
+
+    - `adminInstalarCopiaDiaria()` deja un único disparador diario a las 23:00 (`copiaDiariaProgramada`).
+    - `adminInstalarAuditoriaDiaria()` deja los disparadores diarios de autoauditoría (23:30) y
+      correo matinal (07:30). Ambos comandos son idempotentes.
+
+11. **Clave de API del asistente de IA (opcional).** Si vas a usar «Pregúntale» o la revisión
+    del día, configura la propiedad `ANTHROPIC_API_KEY` directamente en el editor de Apps Script:
+    *Configuración del proyecto → Propiedades de la secuencia de comandos → Añadir propiedad de
+    la secuencia de comandos* con nombre `ANTHROPIC_API_KEY` y tu clave secreta. **Nunca** la
+    escribas en el código fuente ni en el repositorio (tampoco se copia al exportar configuración).
+
+12. **Copiar la configuración desde DEV.** Para traer a PROD (o a una segunda empresa)
     el catálogo, las reglas, las agrupaciones, las equivalencias, los clientes excluidos,
     las líneas del parte, las recetas y las propiedades de negocio sin tocar movimientos,
     stock, `USUARIOS` ni la clave de API:
@@ -203,6 +223,16 @@ Hazlo primero en DEV y repite después en PROD.
        aborta sin escribir nada), sustituye las hojas y propiedades de configuración,
        incrementa `DATOS_VERSION` y registra la operación en `LOG_OPERACIONES`. Es
        idempotente: ejecutarlo una segunda vez informa de que no hay cambios.
+
+13. **Simulacro de restauración.** Antes de dar por cerrada la puesta en marcha, haz una prueba
+    completa de restauración siguiendo `docs/RESTAURAR_COPIA.md`, **siempre sobre una copia de
+    prueba y nunca sobre la hoja viva**:
+
+    1. Crea una copia manual (`adminCrearCopiaManual()`).
+    2. Comprueba que la copia aparece en la carpeta de copias de Drive y que se puede abrir.
+    3. Ensaya el procedimiento de `docs/RESTAURAR_COPIA.md` apuntando una instalación de ensayo
+       o una hoja clonada temporal a esa copia (o restaurando sobre una hoja de prueba), y
+       verifica que la app vuelve a arrancar y muestra el stock esperado.
 
 ## 4. Cargar el stock inicial
 

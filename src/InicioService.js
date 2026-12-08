@@ -749,11 +749,11 @@ class InicioService {
 
     let fechaCorteInicio = '';
     try {
-      const fnCorte = typeof getFechaCorteImportacionConfig === 'function'
-        ? getFechaCorteImportacionConfig
-        : (typeof global !== 'undefined' && typeof global.getFechaCorteImportacionConfig === 'function'
-          ? global.getFechaCorteImportacionConfig
-          : (typeof require !== 'undefined' ? require('./Config').getFechaCorteImportacionConfig : null));
+      const fnCorte = typeof getFechaCorteImportacionConfig_ === 'function'
+        ? getFechaCorteImportacionConfig_
+        : (typeof global !== 'undefined' && typeof global.getFechaCorteImportacionConfig_ === 'function'
+          ? global.getFechaCorteImportacionConfig_
+          : (typeof require !== 'undefined' ? require('./Config').getFechaCorteImportacionConfig_ : null));
       if (typeof fnCorte === 'function') {
         fechaCorteInicio = fnCorte({
           fechaCorte: opts.fechaCorte !== undefined ? opts.fechaCorte : undefined,

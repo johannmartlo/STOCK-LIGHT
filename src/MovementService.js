@@ -58,6 +58,7 @@ class MovementService {
   constructor(options = {}) {
     this.repo = options.repository || (typeof SheetsRepository !== 'undefined' ? new SheetsRepository() : null);
     this.lock = options.lockService || (typeof LockService !== 'undefined' ? LockService.getScriptLock() : null);
+    this.reloj = options.reloj !== undefined ? options.reloj : (options.clock || null);
     
     // Inyección de servicios de dominio (compatible con Node.js y GAS)
     let DedupModule = options.deduplicationService || null;
@@ -1315,12 +1316,12 @@ class MovementService {
       const hoyFn = typeof hoyMadrid === 'function' ? hoyMadrid : (global.hoyMadrid || (() => new Date().toISOString().slice(0, 10)));
       const normFn = typeof normalizarFechaNegocio === 'function' ? normalizarFechaNegocio : (global.normalizarFechaNegocio || (d => d));
 
-      const rawFecha = ajusteInput.fecha || hoyFn();
+      const rawFecha = ajusteInput.fecha_negocio || ajusteInput.fechaNegocio || ajusteInput.fecha || hoyFn(this.reloj);
       let fechaNegocio = '';
       try {
         fechaNegocio = normFn(rawFecha);
       } catch (e) {
-        fechaNegocio = hoyFn();
+        fechaNegocio = hoyFn(this.reloj);
       }
 
       const codigoArticulo = String(ajusteInput.codigo_articulo || ajusteInput.codigoArticulo || '').trim();
@@ -1362,9 +1363,19 @@ class MovementService {
         ? Number(ajusteInput.kg)
         : (ajusteInput.kg_informativo !== undefined && ajusteInput.kg_informativo !== null && ajusteInput.kg_informativo !== '' ? Number(ajusteInput.kg_informativo) : '');
 
+      const fechaHoraMov = (() => {
+        if (typeof this.reloj === 'function') {
+          const d = new Date(this.reloj());
+          if (!isNaN(d.getTime())) return d.toISOString();
+        } else if (this.reloj instanceof Date && !isNaN(this.reloj.getTime())) {
+          return this.reloj.toISOString();
+        }
+        return new Date().toISOString();
+      })();
+
       const mov = {
         id_movimiento: idMov,
-        fecha_hora: new Date().toISOString(),
+        fecha_hora: fechaHoraMov,
         tipo_movimiento: 'AJUSTE',
         id_documento_ref: ajusteInput.id_documento_ref || ajusteInput.documentoRef || `AJUSTE:${motivo}`,
         codigo_articulo: codigoArticulo,

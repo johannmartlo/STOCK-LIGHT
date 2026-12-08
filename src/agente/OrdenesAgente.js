@@ -1139,9 +1139,9 @@ class OrdenesAgente {
 
   _obtenerFechaCorteSeguro_() {
     try {
-      const fn = typeof getFechaCorteImportacionConfig === 'function'
-        ? getFechaCorteImportacionConfig
-        : (AGENTE_ORD_MODS_NODE_ && AGENTE_ORD_MODS_NODE_.config ? AGENTE_ORD_MODS_NODE_.config.getFechaCorteImportacionConfig : null);
+      const fn = typeof getFechaCorteImportacionConfig_ === 'function'
+        ? getFechaCorteImportacionConfig_
+        : (AGENTE_ORD_MODS_NODE_ && AGENTE_ORD_MODS_NODE_.config ? AGENTE_ORD_MODS_NODE_.config.getFechaCorteImportacionConfig_ : null);
       if (typeof fn === 'function') {
         return fn({ propertiesService: this.propertiesService, repository: this.repo }) || '';
       }

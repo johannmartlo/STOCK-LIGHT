@@ -126,17 +126,17 @@ if (typeof require !== 'undefined') {
   global.checkDocumentDuplicate = dedupMod.checkDocumentDuplicate;
   global.buildLineIdentityKey = dedupMod.buildLineIdentityKey;
   global.filterBatchForOverlaps = dedupMod.filterBatchForOverlaps;
-  global.setSpreadsheetIdConfig = confMod.setSpreadsheetIdConfig;
-  global.getSpreadsheetIdConfig = confMod.getSpreadsheetIdConfig;
-  global.setDriveFolderIdConfig = confMod.setDriveFolderIdConfig;
-  global.getDriveFolderIdConfig = confMod.getDriveFolderIdConfig;
-  global.getFuenteEntradasConfig = confMod.getFuenteEntradasConfig;
-  global.setFuenteEntradasConfig = confMod.setFuenteEntradasConfig;
+  global.setSpreadsheetIdConfig_ = confMod.setSpreadsheetIdConfig_;
+  global.getSpreadsheetIdConfig_ = confMod.getSpreadsheetIdConfig_;
+  global.setDriveFolderIdConfig_ = confMod.setDriveFolderIdConfig_;
+  global.getDriveFolderIdConfig_ = confMod.getDriveFolderIdConfig_;
+  global.getFuenteEntradasConfig_ = confMod.getFuenteEntradasConfig_;
+  global.setFuenteEntradasConfig_ = confMod.setFuenteEntradasConfig_;
   global.normalizarFuenteEntradas_ = confMod.normalizarFuenteEntradas_;
-  global.getFechaCorteImportacionConfig = confMod.getFechaCorteImportacionConfig;
-  global.setFechaCorteImportacionConfig = confMod.setFechaCorteImportacionConfig;
+  global.getFechaCorteImportacionConfig_ = confMod.getFechaCorteImportacionConfig_;
+  global.setFechaCorteImportacionConfig_ = confMod.setFechaCorteImportacionConfig_;
   global.normalizarFechaCorteImportacion_ = confMod.normalizarFechaCorteImportacion_;
-  global.resolveDatabaseSpreadsheet = confMod.resolveDatabaseSpreadsheet;
+  global.resolveDatabaseSpreadsheet_ = confMod.resolveDatabaseSpreadsheet_;
   global.DriveService = driveMod.DriveService;
   global.StockQueryService = queryMod.StockQueryService;
   global.exigirPropietario_ = segMod.exigirPropietario_;
@@ -387,7 +387,7 @@ function confirmarDocumentoRevisado(canonicalInput, fileMetaOrUser, usuarioOrOpt
  */
 function configurarSpreadsheetId(spreadsheetId) {
   exigirPropietario_();
-  setSpreadsheetIdConfig(spreadsheetId);
+  setSpreadsheetIdConfig_(spreadsheetId);
   return `✅ SPREADSHEET_ID configurado correctamente en ScriptProperties: ${spreadsheetId}`;
 }
 
@@ -400,7 +400,7 @@ function configurarSpreadsheetId(spreadsheetId) {
  */
 function configurarDriveFolderId(driveFolderId) {
   exigirPropietario_();
-  setDriveFolderIdConfig(driveFolderId);
+  setDriveFolderIdConfig_(driveFolderId);
   return `✅ DRIVE_FOLDER_ID configurado correctamente en ScriptProperties: ${driveFolderId}`;
 }
 
@@ -512,9 +512,9 @@ function adminConfigurarLineasParte(lista, options = {}) {
  */
 function adminConfigurarFuenteEntradas(fuente, options = {}) {
   exigirPropietario_(options && options.session);
-  const anterior = getFuenteEntradasConfig(options);
+  const anterior = getFuenteEntradasConfig_(options);
   const normalizada = normalizarFuenteEntradas_(fuente);
-  setFuenteEntradasConfig(normalizada, options);
+  setFuenteEntradasConfig_(normalizada, options);
   return { fuente: normalizada, anterior };
 }
 
@@ -569,12 +569,12 @@ function adminEnviarParteAhora(options = {}) {
 }
 
 /**
- * Punto de entrada del disparador diario de copia (T-018).
+ * Ejecución interna del disparador diario de copia (T-018, T-074).
  * Si la copia falla, escribe el error en LOG_OPERACIONES y no lanza nada.
  *
  * @returns {Object}
  */
-function copiaDiariaProgramada() {
+function copiaDiariaProgramada_() {
   try {
     return crearCopiaSeguridad_('DIARIA');
   } catch (err) {
@@ -585,6 +585,29 @@ function copiaDiariaProgramada() {
     }
     return { ok: false, error: err && err.message ? err.message : String(err) };
   }
+}
+
+/**
+ * Punto de entrada del disparador diario de copia (T-018, T-074).
+ * Solo admite ejecución sin usuario activo (disparador temporal) o del propietario.
+ *
+ * @returns {Object}
+ */
+function copiaDiariaProgramada() {
+  if (typeof Session !== 'undefined' && Session && typeof Session.getActiveUser === 'function') {
+    const activeUser = Session.getActiveUser();
+    const effectiveUser = typeof Session.getEffectiveUser === 'function' ? Session.getEffectiveUser() : null;
+    const activo = activeUser && typeof activeUser.getEmail === 'function'
+      ? String(activeUser.getEmail() || '').trim().toLowerCase()
+      : '';
+    const propietario = effectiveUser && typeof effectiveUser.getEmail === 'function'
+      ? String(effectiveUser.getEmail() || '').trim().toLowerCase()
+      : '';
+    if (activo !== '' && (!propietario || activo !== propietario)) {
+      throw new Error('Operación reservada al disparador o al administrador');
+    }
+  }
+  return copiaDiariaProgramada_();
 }
 
 /**
@@ -1349,7 +1372,7 @@ function apiGuardarProductoAjustes(accion, payload, options = {}) {
   });
 }
 
-function _resolveOperationalSafetyService(options = {}) {
+function _resolveOperationalSafetyService_(options = {}) {
   const ServiceClass = (typeof OperationalSafetyService !== 'undefined')
     ? OperationalSafetyService
     : (typeof require !== 'undefined' ? require('./OperationalSafetyService').OperationalSafetyService : null);
@@ -1369,7 +1392,7 @@ function _resolveOperationalSafetyService(options = {}) {
  */
 function apiValidarDocumento(docPayload, lineas, tipoDocumento = 'ENTRADA', options = {}) {
   exigirSesionApi_();
-  const service = _resolveOperationalSafetyService(options);
+  const service = _resolveOperationalSafetyService_(options);
   return service.validarDocumento(docPayload, lineas, tipoDocumento);
 }
 
@@ -1382,7 +1405,7 @@ function apiValidarDocumento(docPayload, lineas, tipoDocumento = 'ENTRADA', opti
  */
 function apiPrevisualizarDocumento(docPayload, lineas, tipoDocumento = 'ENTRADA', options = {}) {
   exigirSesionApi_();
-  const service = _resolveOperationalSafetyService(options);
+  const service = _resolveOperationalSafetyService_(options);
   return service.previsualizarDocumento(docPayload, lineas, tipoDocumento);
 }
 
@@ -1396,7 +1419,7 @@ function apiPrevisualizarDocumento(docPayload, lineas, tipoDocumento = 'ENTRADA'
 function apiProcesarEntradaDocumento(docPayload, lineas, usuario, options = {}) {
   exigirSesionApi_();
   const user = usuarioActual_(options && options.session);
-  const service = _resolveOperationalSafetyService(options);
+  const service = _resolveOperationalSafetyService_(options);
   return service.procesarEntradaDocumento(docPayload, lineas, user);
 }
 
@@ -1410,7 +1433,7 @@ function apiProcesarEntradaDocumento(docPayload, lineas, usuario, options = {}) 
 function apiProcesarSalidaDocumento(docPayload, lineas, usuario, options = {}) {
   exigirSesionApi_();
   const user = usuarioActual_(options && options.session);
-  const service = _resolveOperationalSafetyService(options);
+  const service = _resolveOperationalSafetyService_(options);
   return service.procesarSalidaDocumento(docPayload, lineas, user);
 }
 
@@ -1706,7 +1729,7 @@ function apiMarcarPendienteResuelto(idPendiente, nota = '', options = {}) {
  */
 function apiConciliarStock(stockExterno, options = {}) {
   exigirPropietario_();
-  const service = _resolveOperationalSafetyService(options);
+  const service = _resolveOperationalSafetyService_(options);
   return service.conciliarStock(stockExterno, options);
 }
 
@@ -1719,7 +1742,7 @@ function apiConciliarStock(stockExterno, options = {}) {
 function apiEjecutarAjusteOperativo(ajustePayload, usuario, options = {}) {
   exigirSesionApi_();
   const user = usuarioActual_(options && options.session);
-  const service = _resolveOperationalSafetyService(options);
+  const service = _resolveOperationalSafetyService_(options);
   const res = service.ejecutarAjusteOperativo(ajustePayload, user);
   return _adjuntarRespuestaEscritura_(res, options, { inicio: true, movimientos: true });
 }
@@ -1730,7 +1753,7 @@ function apiEjecutarAjusteOperativo(ajustePayload, usuario, options = {}) {
  */
 function apiObtenerLogOperaciones(options = {}) {
   exigirSesionApi_();
-  const service = _resolveOperationalSafetyService(options);
+  const service = _resolveOperationalSafetyService_(options);
   return service.obtenerLogOperaciones();
 }
 
@@ -1741,7 +1764,7 @@ function apiObtenerLogOperaciones(options = {}) {
  */
 function apiPrevisualizarCorreccionHistorica(correccionPayload, options = {}) {
   exigirSesionApi_();
-  const service = _resolveOperationalSafetyService(options);
+  const service = _resolveOperationalSafetyService_(options);
   return service.previsualizarCorreccionHistorica(correccionPayload);
 }
 
@@ -1754,7 +1777,7 @@ function apiPrevisualizarCorreccionHistorica(correccionPayload, options = {}) {
 function apiEjecutarCorreccionHistorica(correccionPayload, usuario, options = {}) {
   exigirSesionApi_();
   const user = usuarioActual_(options && options.session);
-  const service = _resolveOperationalSafetyService(options);
+  const service = _resolveOperationalSafetyService_(options);
   return service.ejecutarCorreccionHistorica(correccionPayload, user);
 }
 
@@ -1764,7 +1787,7 @@ function apiEjecutarCorreccionHistorica(correccionPayload, usuario, options = {}
 function apiAnularEntrada(params, usuario, options = {}) {
   exigirSesionApi_();
   const user = usuarioActual_(options && options.session);
-  const service = _resolveOperationalSafetyService(options);
+  const service = _resolveOperationalSafetyService_(options);
   const res = service.anularEntrada(params, user);
   return _adjuntarRespuestaEscritura_(res, options, { inicio: true, movimientos: true });
 }
@@ -1775,7 +1798,7 @@ function apiAnularEntrada(params, usuario, options = {}) {
 function apiAnularSalida(params, usuario, options = {}) {
   exigirSesionApi_();
   const user = usuarioActual_(options && options.session);
-  const service = _resolveOperationalSafetyService(options);
+  const service = _resolveOperationalSafetyService_(options);
   const res = service.anularSalida(params, user);
   return _adjuntarRespuestaEscritura_(res, options, { inicio: true, movimientos: true });
 }
@@ -1786,7 +1809,7 @@ function apiAnularSalida(params, usuario, options = {}) {
 function apiCorregirEntrada(params, usuario, options = {}) {
   exigirSesionApi_();
   const user = usuarioActual_(options && options.session);
-  const service = _resolveOperationalSafetyService(options);
+  const service = _resolveOperationalSafetyService_(options);
   const res = service.corregirEntrada(params, user);
   return _adjuntarRespuestaEscritura_(res, options, { inicio: true, movimientos: true });
 }
@@ -1797,7 +1820,7 @@ function apiCorregirEntrada(params, usuario, options = {}) {
 function apiCorregirSalida(params, usuario, options = {}) {
   exigirSesionApi_();
   const user = usuarioActual_(options && options.session);
-  const service = _resolveOperationalSafetyService(options);
+  const service = _resolveOperationalSafetyService_(options);
   const res = service.corregirSalida(params, user);
   return _adjuntarRespuestaEscritura_(res, options, { inicio: true, movimientos: true });
 }
@@ -1808,7 +1831,7 @@ function apiCorregirSalida(params, usuario, options = {}) {
 function apiDividirEntrada(params, usuario, options = {}) {
   exigirSesionApi_();
   const user = usuarioActual_(options && options.session);
-  const service = _resolveOperationalSafetyService(options);
+  const service = _resolveOperationalSafetyService_(options);
   const res = service.dividirEntrada(params, user);
   return _adjuntarRespuestaEscritura_(res, options, { inicio: true, movimientos: true });
 }
@@ -2342,6 +2365,9 @@ function apiLlamar(sesion, nombreApi, args) {
       }
     }
     ejecutoApi = true;
+    if (typeof console !== 'undefined' && typeof console.log === 'function') {
+      console.log(`[inicio] ${nombre}`);
+    }
     return ejecutarConContexto_(usuario.nombre, usuario.rol, function () {
       const esLectura = _APIS_LECTURA_VERSIONABLES_.has(nombre);
       const repoVer = _extraerRepoParaVersion_(argumentos, repoPeticion);

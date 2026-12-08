@@ -31,8 +31,8 @@
 // Importaciones condicionales para entorno Node.js / Testing (aisladas sin 'var' para evitar colisiones en Apps Script V8)
 if (typeof require !== 'undefined') {
   const confMod = require('./Config');
-  global.getDriveFolderIdConfig = global.getDriveFolderIdConfig || confMod.getDriveFolderIdConfig;
-  global.setDriveFolderIdConfig = global.setDriveFolderIdConfig || confMod.setDriveFolderIdConfig;
+  global.getDriveFolderIdConfig_ = global.getDriveFolderIdConfig_ || confMod.getDriveFolderIdConfig_;
+  global.setDriveFolderIdConfig_ = global.setDriveFolderIdConfig_ || confMod.setDriveFolderIdConfig_;
 }
 
 /**
@@ -108,7 +108,7 @@ function extractPdfVectorialStreams(bytes) {
  * @param {Object} options 
  * @returns {string} Texto extraído vía OCR/Docs
  */
-function extractViaDriveDocsOcr(blob, options = {}) {
+function extractViaDriveDocsOcr_(blob, options = {}) {
   const drive = options.driveAdvancedService || (typeof Drive !== 'undefined' ? Drive : null);
   const docApp = options.documentApp || (typeof DocumentApp !== 'undefined' ? DocumentApp : null);
 
@@ -208,7 +208,7 @@ class DriveService {
    */
   getStorageFolder() {
     const driveApp = this.getDriveApp();
-    const configuredFolderId = getDriveFolderIdConfig(this._options);
+    const configuredFolderId = getDriveFolderIdConfig_(this._options);
 
     if (configuredFolderId) {
       try {
@@ -224,9 +224,9 @@ class DriveService {
       const folders = driveApp.getFoldersByName('STOCK_LIGHT_UPLOADS');
       if (folders.hasNext && folders.hasNext()) {
         const existingFolder = folders.next();
-        if (typeof setDriveFolderIdConfig === 'function') {
+        if (typeof setDriveFolderIdConfig_ === 'function') {
           try {
-            setDriveFolderIdConfig(existingFolder.getId(), this._options);
+            setDriveFolderIdConfig_(existingFolder.getId(), this._options);
           } catch (e) {}
         }
         return existingFolder;
@@ -236,9 +236,9 @@ class DriveService {
     // Crear la carpeta si no existe
     if (typeof driveApp.createFolder === 'function') {
       const newFolder = driveApp.createFolder('STOCK_LIGHT_UPLOADS');
-      if (typeof setDriveFolderIdConfig === 'function') {
+      if (typeof setDriveFolderIdConfig_ === 'function') {
         try {
-          setDriveFolderIdConfig(newFolder.getId(), this._options);
+          setDriveFolderIdConfig_(newFolder.getId(), this._options);
         } catch (e) {}
       }
       return newFolder;
@@ -342,7 +342,7 @@ class DriveService {
     }
 
     // Nivel 2: Google Docs / Drive API OCR
-    const ocrText = extractViaDriveDocsOcr(blob, this._options);
+    const ocrText = extractViaDriveDocsOcr_(blob, this._options);
     if (ocrText && ocrText.trim().length > 50) {
       return ocrText;
     }
@@ -423,6 +423,7 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     DriveService,
     extractPdfVectorialStreams,
-    extractViaDriveDocsOcr
+    extractViaDriveDocsOcr_,
+    extractViaDriveDocsOcr: extractViaDriveDocsOcr_
   };
 }
