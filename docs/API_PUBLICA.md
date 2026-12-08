@@ -20,8 +20,9 @@ Desde T-020 (D-032), las funciones de LECTURA y ESCRITURA que puede invocar el d
 contexto que fija `apiLlamar`. El rol mínimo de cada una vive en `PERMISOS_API`
 (`src/Seguridad.js`): CONSULTA para LECTURA, ENCARGADO para ESCRITURA, y ADMIN para usuarios y
 configuración (aunque su clasificación sea LECTURA o ESCRITURA). Un nombre que no esté en
-`PERMISOS_API` se rechaza aunque exista como función global. Las únicas excepciones son `doGet`
-(entrada HTTP) y `copiaDiariaProgramada` (disparador diario), que deben funcionar sin sesión.
+`PERMISOS_API` se rechaza aunque exista como función global. La única excepción es `doGet`
+(entrada HTTP), que debe funcionar sin sesión. El disparador diario de copia
+(`copiaDiariaProgramada_`) es una función interna privada (sufijo `_`, no expuesta al navegador).
 
 Las funciones de `src/Seguridad.js` (`exigirPropietario_`, `usuarioActual_`, `_emailSesion_`,
 `exigirSesionApi_`, `ejecutarConContexto_`, `conContextoDePrueba_`, `crearServicioAcceso_`,
@@ -262,7 +263,7 @@ no las expone.
 | `adminInstalarStockLight` | `src/Instalacion.js` | ADMIN | Puesta en marcha idempotente: provisiona hojas, siembra el catálogo si está vacío, instala la copia diaria y crea el primer ADMIN (T-011). |
 | `adminPrevisualizarStockInicialDesdeHoja` | `src/Código.js` | ADMIN | Previsualiza la hoja `STOCK_INICIAL_ENTRADA` sin escribir (T-011). |
 | `adminConfirmarStockInicialDesdeHoja` | `src/Código.js` | ADMIN | Confirma la hoja `STOCK_INICIAL_ENTRADA` con hash; `anadir` permite una segunda carga (T-011). |
-| `copiaDiariaProgramada` | `src/Código.js` | ESCRITURA | Punto de entrada del disparador diario (solo admite ejecución sin usuario activo o del propietario; T-074); omite la copia si ya existe una DIARIA de hoy y delega en `copiaDiariaProgramada_()`. |
+| `copiaDiariaProgramada_` | `src/Código.js` | INTERNA | Función interna del disparador diario de copia de seguridad (23:00; sufijo `_`, no expuesta al navegador; omite la copia si ya existe una DIARIA de hoy; T-018, T-074). |
 | `nombreCopiaSeguridad` | `src/BackupService.js` | INTERNA | Genera el nombre canónico de una copia en Europe/Madrid. |
 | `existeCopiaDiariaDeHoy` | `src/BackupService.js` | INTERNA | Comprueba si ya hay una copia DIARIA con la fecha de hoy en el nombre. |
 | `seleccionarCopiasABorrar` | `src/BackupService.js` | INTERNA | Elige las copias DIARIA más antiguas que sobran; nunca toca MANUAL ni PRE_DESPLIEGUE. |

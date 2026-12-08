@@ -417,7 +417,7 @@ function adminCrearCopiaManual() {
 
 /**
  * Instala o reinstala el disparador diario de copia a las 23:00 (T-018).
- * Es idempotente: antes borra los disparadores anteriores de copiaDiariaProgramada.
+ * Es idempotente: antes borra los disparadores anteriores de copiaDiariaProgramada o copiaDiariaProgramada_.
  * Reservada al propietario del script.
  *
  * @returns {{ ok: boolean, handler: string, hora: number }}
@@ -585,29 +585,6 @@ function copiaDiariaProgramada_() {
     }
     return { ok: false, error: err && err.message ? err.message : String(err) };
   }
-}
-
-/**
- * Punto de entrada del disparador diario de copia (T-018, T-074).
- * Solo admite ejecución sin usuario activo (disparador temporal) o del propietario.
- *
- * @returns {Object}
- */
-function copiaDiariaProgramada() {
-  if (typeof Session !== 'undefined' && Session && typeof Session.getActiveUser === 'function') {
-    const activeUser = Session.getActiveUser();
-    const effectiveUser = typeof Session.getEffectiveUser === 'function' ? Session.getEffectiveUser() : null;
-    const activo = activeUser && typeof activeUser.getEmail === 'function'
-      ? String(activeUser.getEmail() || '').trim().toLowerCase()
-      : '';
-    const propietario = effectiveUser && typeof effectiveUser.getEmail === 'function'
-      ? String(effectiveUser.getEmail() || '').trim().toLowerCase()
-      : '';
-    if (activo !== '' && (!propietario || activo !== propietario)) {
-      throw new Error('Operación reservada al disparador o al administrador');
-    }
-  }
-  return copiaDiariaProgramada_();
 }
 
 /**
@@ -4949,7 +4926,7 @@ if (typeof module !== 'undefined' && module.exports) {
     adminInstalarStockLight: (typeof adminInstalarStockLight !== 'undefined')
       ? adminInstalarStockLight
       : (instalacionMod ? instalacionMod.adminInstalarStockLight : null),
-    copiaDiariaProgramada,
+    copiaDiariaProgramada_,
     doGet,
     include_,
     apiArranque,

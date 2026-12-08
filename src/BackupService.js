@@ -457,8 +457,9 @@ function crearCopiaSeguridad_(motivo, options = {}) {
 }
 
 /**
- * Instala (o reinstala) el disparador diario de las 23:00 para copiaDiariaProgramada.
- * Borra antes cualquier disparador anterior de esa función, por lo que es idempotente.
+ * Instala (o reinstala) el disparador diario de las 23:00 para copiaDiariaProgramada_.
+ * Borra antes cualquier disparador anterior ('copiaDiariaProgramada' o 'copiaDiariaProgramada_'),
+ * por lo que es idempotente.
  * Función privada: la llama adminInstalarCopiaDiaria().
  *
  * @param {Object} [options] - Inyección para pruebas
@@ -474,19 +475,19 @@ function instalarCopiaDiaria_(options = {}) {
   for (const trigger of previos) {
     if (!trigger) continue;
     const handler = typeof trigger.getHandlerFunction === 'function' ? trigger.getHandlerFunction() : '';
-    if (handler === 'copiaDiariaProgramada') {
+    if (handler === 'copiaDiariaProgramada' || handler === 'copiaDiariaProgramada_') {
       scriptApp.deleteTrigger(trigger);
     }
   }
 
   scriptApp
-    .newTrigger('copiaDiariaProgramada')
+    .newTrigger('copiaDiariaProgramada_')
     .timeBased()
     .atHour(23)
     .everyDays(1)
     .create();
 
-  return { ok: true, handler: 'copiaDiariaProgramada', hora: 23 };
+  return { ok: true, handler: 'copiaDiariaProgramada_', hora: 23 };
 }
 
 /**

@@ -177,7 +177,9 @@ Hazlo primero en DEV y repite después en PROD.
     adminInstalarAuditoriaDiaria()
     ```
 
-    - `adminInstalarCopiaDiaria()` deja un único disparador diario a las 23:00 (`copiaDiariaProgramada`).
+    - `adminInstalarCopiaDiaria()` deja un único disparador diario a las 23:00 (`copiaDiariaProgramada_`).
+      Tras desplegar esta versión en un entorno que ya tenía la copia diaria, ejecutar una vez
+      `adminInstalarCopiaDiaria()` desde el editor.
     - `adminInstalarAuditoriaDiaria()` deja los disparadores diarios de autoauditoría (23:30) y
       correo matinal (07:30). Ambos comandos son idempotentes.
 

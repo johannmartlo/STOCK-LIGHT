@@ -281,7 +281,7 @@ runTest('3. adminInstalarCopiaDiaria llamado dos veces deja un solo disparador',
     codigo.adminInstalarCopiaDiaria();
   });
   assert.strictEqual(mocks.triggers.length, 1);
-  assert.strictEqual(mocks.triggers[0].getHandlerFunction(), 'copiaDiariaProgramada');
+  assert.strictEqual(mocks.triggers[0].getHandlerFunction(), 'copiaDiariaProgramada_');
 });
 
 // --------------------------------------------------------------------------
@@ -333,7 +333,7 @@ runTest('6. adminCrearCopiaManual crea la copia y registra LOG_OPERACIONES', () 
 // --------------------------------------------------------------------------
 runTest('7. copiaDiariaProgramada no lanza si falta BACKUP_FOLDER_ID y deja ERROR en el log', () => {
   const mocks = crearMocks({ sinCarpeta: true });
-  const res = conEntornoCopias(mocks, SESIONES.propietario, () => codigo.copiaDiariaProgramada());
+  const res = conEntornoCopias(mocks, SESIONES.propietario, () => codigo.copiaDiariaProgramada_());
 
   assert.strictEqual(res.ok, false);
   assert.ok(/BACKUP_FOLDER_ID/.test(res.error));
@@ -348,7 +348,7 @@ runTest('7. copiaDiariaProgramada no lanza si falta BACKUP_FOLDER_ID y deja ERRO
 // --------------------------------------------------------------------------
 runTest('8. Una copia DIARIA nueva manda a la papelera la más antigua si ya hay 30', () => {
   const mocks = crearMocks({ copiasPrevias: 30 });
-  const res = conEntornoCopias(mocks, SESIONES.propietario, () => codigo.copiaDiariaProgramada());
+  const res = conEntornoCopias(mocks, SESIONES.propietario, () => codigo.copiaDiariaProgramada_());
 
   assert.ok(res.id);
   assert.strictEqual(mocks.carpeta.archivos.length, 31);
@@ -364,7 +364,7 @@ runTest('10. 35 llamadas a copiaDiariaProgramada el mismo día dejan una sola co
   const mocks = crearMocks({ copiasPrevias: 3 });
   const resultados = conEntornoCopias(mocks, SESIONES.propietario, () => conFechaFija('2026-11-05T10:00:00Z', () => {
     const salida = [];
-    for (let i = 0; i < 35; i++) salida.push(codigo.copiaDiariaProgramada());
+    for (let i = 0; i < 35; i++) salida.push(codigo.copiaDiariaProgramada_());
     return salida;
   }));
 
@@ -386,8 +386,8 @@ runTest('10. 35 llamadas a copiaDiariaProgramada el mismo día dejan una sola co
 // --------------------------------------------------------------------------
 runTest('11. Al día siguiente copiaDiariaProgramada crea la copia nueva', () => {
   const mocks = crearMocks();
-  const dia1 = conEntornoCopias(mocks, SESIONES.propietario, () => conFechaFija('2026-11-05T10:00:00Z', () => codigo.copiaDiariaProgramada()));
-  const dia2 = conEntornoCopias(mocks, SESIONES.propietario, () => conFechaFija('2026-11-06T10:00:00Z', () => codigo.copiaDiariaProgramada()));
+  const dia1 = conEntornoCopias(mocks, SESIONES.propietario, () => conFechaFija('2026-11-05T10:00:00Z', () => codigo.copiaDiariaProgramada_()));
+  const dia2 = conEntornoCopias(mocks, SESIONES.propietario, () => conFechaFija('2026-11-06T10:00:00Z', () => codigo.copiaDiariaProgramada_()));
 
   assert.ok(dia1.id);
   assert.ok(dia2.id);
@@ -405,7 +405,7 @@ runTest('9. docs/API_PUBLICA.md clasifica las funciones nuevas', () => {
     'adminCrearCopiaManual',
     'adminInstalarCopiaDiaria',
     'adminConfigurarCarpetaCopias',
-    'copiaDiariaProgramada',
+    'copiaDiariaProgramada_',
     'nombreCopiaSeguridad',
     'existeCopiaDiariaDeHoy',
     'seleccionarCopiasABorrar'

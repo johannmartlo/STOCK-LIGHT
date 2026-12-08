@@ -182,7 +182,7 @@ function adminInstalarStockLight(nombre = '', options = {}) {
     const yaInstalada = (Array.isArray(triggers) ? triggers : []).some((trigger) => (
       trigger
       && typeof trigger.getHandlerFunction === 'function'
-      && trigger.getHandlerFunction() === 'copiaDiariaProgramada'
+      && trigger.getHandlerFunction() === 'copiaDiariaProgramada_'
     ));
 
     if (yaInstalada) {

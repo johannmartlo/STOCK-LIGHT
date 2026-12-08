@@ -4,8 +4,9 @@
  * Verifica:
  * 1. Toda función global sin `_` en `src/` cumple una de las 4 reglas de seguridad T-074.
  * 2. Caso negativo: una función global nueva con `PropertiesService` sin guarda falla el análisis.
- * 3. `copiaDiariaProgramada` sigue funcionando desde disparador (`Session` vacía o propietario)
- *    y rechaza un usuario activo distinto del propietario.
+ * 3. `instalarCopiaDiaria_` crea un único disparador con handler `copiaDiariaProgramada_`
+ *    y borra cualquier disparador previo llamado `copiaDiariaProgramada`; no existe función
+ *    global `copiaDiariaProgramada` en `src/` y `copiaDiariaProgramada_()` crea la copia.
  * 4. `apiLlamar` registra `[inicio] <nombreApi>` antes que `[tiempo] <nombreApi>`,
  *    y `src/ui/app.html` descarta la precarga en segundo plano a los 60 s sin reintentar.
  * 5. `MovementService.registrarAjuste` respeta `fecha_negocio`, `FichaVariedadService` respeta
@@ -36,8 +37,7 @@ const ENTRY_ALLOWLIST = new Set([
   'apiEntrar',
   'apiEstablecerPin',
   'apiComprobarSesion',
-  'apiSalir',
-  'copiaDiariaProgramada'
+  'apiSalir'
 ]);
 
 const ADMIN_EDITOR_LEGACY = new Set([
@@ -202,9 +202,6 @@ function analizarSuperficieSegura(fuentes, permisosApi) {
     for (const fn of fns) {
       const { nombre, linea, cuerpo } = fn;
       if (ENTRY_ALLOWLIST.has(nombre)) {
-        if (nombre === 'copiaDiariaProgramada' && !/\bSession\b/.test(cuerpo)) {
-          errores.push(`${fuente.archivo}:${linea} ${nombre}: disparador público sin comprobación de Session`);
-        }
         continue;
       }
       if (Object.prototype.hasOwnProperty.call(permisosApi, nombre)) {
@@ -276,7 +273,7 @@ runTest('2. Caso negativo: una función global nueva con PropertiesService sin g
   assert.ok(errores[0].includes('leerSecretoSinSesion'));
 });
 
-runTest('3. copiaDiariaProgramada funciona desde disparador (Session vacía/propietario) y rechaza otro usuario', () => {
+runTest('3. copiaDiariaProgramada_ es privada, instala su disparador limpiando el antiguo y crea copia', () => {
   const entorno = crearEntorno();
   const store = { SPREADSHEET_ID: 'SS_TRIG', BACKUP_FOLDER_ID: 'CARP_TRIG' };
   const propsSvc = {
@@ -296,10 +293,14 @@ runTest('3. copiaDiariaProgramada funciona desde disparador (Session vacía/prop
       }
     })
   };
-  const triggers = [];
+  const triggerAntiguo = { getHandlerFunction: () => 'copiaDiariaProgramada' };
+  const triggers = [triggerAntiguo];
   const scriptAppMock = {
     getProjectTriggers: () => triggers.slice(),
-    deleteTrigger: () => {},
+    deleteTrigger: (t) => {
+      const idx = triggers.indexOf(t);
+      if (idx >= 0) triggers.splice(idx, 1);
+    },
     newTrigger: (h) => ({
       timeBased: () => ({
         atHour: () => ({
@@ -333,31 +334,26 @@ runTest('3. copiaDiariaProgramada funciona desde disparador (Session vacía/prop
   global.SheetsRepository = function () { return entorno.repo; };
 
   try {
-    // 3a) Instalar disparador como propietario y comprobar handler
+    // 3a) El instalador crea un único disparador con handler 'copiaDiariaProgramada_' y borra el antiguo
     global.Session = {
       getActiveUser: () => ({ getEmail: () => 'dueno@stocklight.test' }),
       getEffectiveUser: () => ({ getEmail: () => 'dueno@stocklight.test' })
     };
     const inst = codigo.adminInstalarCopiaDiaria();
-    assert.strictEqual(inst.handler, 'copiaDiariaProgramada');
-    assert.strictEqual(triggers[0].getHandlerFunction(), 'copiaDiariaProgramada');
+    assert.strictEqual(inst.handler, 'copiaDiariaProgramada_');
+    assert.strictEqual(triggers.length, 1);
+    assert.strictEqual(triggers[0].getHandlerFunction(), 'copiaDiariaProgramada_');
 
-    // 3b) Ejecución desde disparador temporal (getActiveUser().getEmail() === '')
-    global.Session = {
-      getActiveUser: () => ({ getEmail: () => '' }),
-      getEffectiveUser: () => ({ getEmail: () => 'dueno@stocklight.test' })
-    };
-    const resTrig = codigo.copiaDiariaProgramada();
-    assert.ok(resTrig && resTrig.id, 'El disparador sin usuario activo debe crear la copia');
+    // 3b) No existe ninguna función global 'copiaDiariaProgramada' en src/
+    const fuentes = listarJsRecursivo(SRC_DIR).map((f) => fs.readFileSync(f, 'utf8'));
+    const tieneGlobalPublica = fuentes.some((src) => /^function\s+copiaDiariaProgramada\s*\(/m.test(src));
+    assert.strictEqual(tieneGlobalPublica, false, 'No debe existir ninguna función global copiaDiariaProgramada en src/');
+    assert.strictEqual(codigo.copiaDiariaProgramada, undefined);
+
+    // 3c) copiaDiariaProgramada_() crea la copia con los servicios simulados
+    const resTrig = codigo.copiaDiariaProgramada_();
+    assert.ok(resTrig && resTrig.id, 'copiaDiariaProgramada_() debe crear la copia');
     assert.strictEqual(copiasCreadas, 1);
-
-    // 3c) Intento por otro usuario logueado: rechazado antes de crear copia
-    global.Session = {
-      getActiveUser: () => ({ getEmail: () => 'intruso@empresa.test' }),
-      getEffectiveUser: () => ({ getEmail: () => 'dueno@stocklight.test' })
-    };
-    assert.throws(() => codigo.copiaDiariaProgramada(), /disparador|administrador/i);
-    assert.strictEqual(copiasCreadas, 1, 'No debe crear copias para otro usuario');
   } finally {
     for (const k of Object.keys(prevGlobals)) {
       if (prevGlobals[k] === undefined) delete global[k];

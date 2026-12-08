@@ -200,14 +200,14 @@ function leerClasificaciones(documento) {
 }
 
 /**
- * Funciones globales clasificadas LECTURA o ESCRITURA que no pueden exigir sesión
- * porque no las invoca la app a través de apiLlamar:
+ * Función global clasificada LECTURA que no puede exigir sesión
+ * porque no la invoca la app a través de apiLlamar:
  * - doGet: entrada HTTP que sirve la pantalla de entrada.
- * - copiaDiariaProgramada: la ejecuta un disparador temporal sin usuario.
+ * El disparador diario de copia (`copiaDiariaProgramada_`) es privado (sufijo `_`).
  * Cualquier otra función LECTURA/ESCRITURA, empiece o no por api, queda obligada
  * a empezar por exigirSesionApi_(); y a estar en PERMISOS_API.
  */
-const FUNCIONES_SIN_SESION_DE_DISENO = ['doGet', 'copiaDiariaProgramada'];
+const FUNCIONES_SIN_SESION_DE_DISENO = ['doGet'];
 
 /**
  * Comprueba la cobertura de la superficie: toda función global clasificada
@@ -555,12 +555,12 @@ runTest('5.2 La comprobación de cobertura detecta una función nueva sin guarda
   );
 });
 
-runTest('5.3 Las únicas funciones LECTURA/ESCRITURA exentas de sesión son doGet y copiaDiariaProgramada', () => {
+runTest('5.3 La única función LECTURA/ESCRITURA exenta de sesión es doGet', () => {
   const documento = fs.readFileSync(path.join(__dirname, '..', 'docs', 'API_PUBLICA.md'), 'utf8');
   const clasificaciones = leerClasificaciones(documento);
   assert.strictEqual(clasificaciones.doGet, 'LECTURA');
-  assert.strictEqual(clasificaciones.copiaDiariaProgramada, 'ESCRITURA');
-  assert.deepStrictEqual([...FUNCIONES_SIN_SESION_DE_DISENO].sort(), ['copiaDiariaProgramada', 'doGet']);
+  assert.strictEqual(clasificaciones.copiaDiariaProgramada, undefined);
+  assert.deepStrictEqual([...FUNCIONES_SIN_SESION_DE_DISENO].sort(), ['doGet']);
 });
 
 runTest('5.4 Las API de importación y revisión tienen el rol mínimo que fija el ticket', () => {
