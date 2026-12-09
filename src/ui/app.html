@@ -525,6 +525,7 @@
       archivos: [], // { id, nombre, texto, codificacion, preview, tipoOrden, error }
       hashLote: '',
       resumenLote: null,
+      leyendo: false,
       confirmando: false,
       stockInicialTexto: '',
       stockInicialPreview: null,
@@ -2398,12 +2399,64 @@
       }
     }
 
+    function setEstadoLecturaImportacion(activo) {
+      SLImp.leyendo = Boolean(activo);
+      const dropZone = document.getElementById('impDropZone');
+      const fileInput = document.getElementById('impFileInput');
+      if (fileInput) fileInput.disabled = SLImp.leyendo;
+      if (!dropZone) return;
+
+      let indicador = document.getElementById('impLeyendoEstado');
+      if (!indicador) {
+        indicador = document.createElement('div');
+        indicador.id = 'impLeyendoEstado';
+        indicador.setAttribute('role', 'status');
+        indicador.setAttribute('aria-live', 'polite');
+        indicador.className = 'sl-hidden';
+        indicador.style.display = 'flex';
+        indicador.style.alignItems = 'center';
+        indicador.style.justifyContent = 'center';
+        indicador.style.gap = '10px';
+        indicador.style.padding = '8px 0';
+        indicador.style.fontWeight = '600';
+        indicador.innerHTML =
+          '<svg class="sl-spin" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">' +
+          '<circle cx="12" cy="12" r="10" stroke-opacity="0.25"></circle>' +
+          '<path d="M12 2a10 10 0 0 1 10 10"></path>' +
+          '</svg>' +
+          '<span>Leyendo archivos…</span>';
+        dropZone.appendChild(indicador);
+      }
+
+      if (SLImp.leyendo) {
+        dropZone.setAttribute('aria-disabled', 'true');
+        dropZone.setAttribute('aria-busy', 'true');
+        dropZone.style.pointerEvents = 'none';
+        dropZone.style.opacity = '0.6';
+        dropZone.classList.remove('dragover');
+        Array.from(dropZone.children).forEach(function (ch) {
+          if (ch !== indicador && ch !== fileInput) ch.classList.add('sl-hidden');
+        });
+        indicador.classList.remove('sl-hidden');
+      } else {
+        dropZone.removeAttribute('aria-disabled');
+        dropZone.removeAttribute('aria-busy');
+        dropZone.style.pointerEvents = '';
+        dropZone.style.opacity = '';
+        Array.from(dropZone.children).forEach(function (ch) {
+          if (ch !== indicador && ch !== fileInput) ch.classList.remove('sl-hidden');
+        });
+        indicador.classList.add('sl-hidden');
+      }
+    }
+
     function procesarArchivosCsv(fileList) {
       const files = Array.from(fileList || []);
-      if (files.length === 0) return;
+      if (files.length === 0 || SLImp.leyendo) return;
 
       setVisibilidad('impErrorBox', false);
       setVisibilidad('impResultadoWrap', false);
+      setEstadoLecturaImportacion(true);
 
       Promise.all(files.map(function (file) {
         return leerArchivoCsvConCodificacion(file).then(function (dec) {
@@ -2417,9 +2470,16 @@
       .then(function (leidos) {
         return window.SLBridge.call('apiPrevisualizarLote', leidos.map(function (item) { return item.texto; }))
           .then(function (respuesta) {
-            SLImp.hashLote = respuesta && respuesta.hash_lote || '';
-            SLImp.resumenLote = respuesta && respuesta.resumen || null;
-            return (respuesta && Array.isArray(respuesta.archivos) ? respuesta.archivos : []).map(function (item) {
+            if (!respuesta || !Array.isArray(respuesta.archivos) || respuesta.archivos.length === 0) {
+              SLImp.archivos = [];
+              SLImp.hashLote = '';
+              SLImp.resumenLote = null;
+              renderPrevisualizacionImportacion();
+              throw new Error('La vista previa llegó vacía. Vuelve a intentarlo; si se repite, avisa al administrador.');
+            }
+            SLImp.hashLote = respuesta.hash_lote || '';
+            SLImp.resumenLote = respuesta.resumen || null;
+            return respuesta.archivos.map(function (item) {
               const fuente = leidos[Number(item.indice)] || {};
               return {
                 indice: Number(item.indice),
@@ -2443,6 +2503,9 @@
           box.textContent = err && err.message ? err.message : String(err);
           setVisibilidad('impErrorBox', true);
         }
+      })
+      .finally(function () {
+        setEstadoLecturaImportacion(false);
       });
     }
 
@@ -5089,8 +5152,12 @@
       const dropZone = document.getElementById('impDropZone');
       const fileInput = document.getElementById('impFileInput');
       if (dropZone && fileInput) {
-        dropZone.addEventListener('click', function () { fileInput.click(); });
+        dropZone.addEventListener('click', function () {
+          if (SLImp.leyendo) return;
+          fileInput.click();
+        });
         dropZone.addEventListener('keydown', function (e) {
+          if (SLImp.leyendo) return;
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
             fileInput.click();
@@ -5098,6 +5165,7 @@
         });
         dropZone.addEventListener('dragover', function (e) {
           e.preventDefault();
+          if (SLImp.leyendo) return;
           dropZone.classList.add('dragover');
         });
         dropZone.addEventListener('dragleave', function () {
@@ -5106,11 +5174,13 @@
         dropZone.addEventListener('drop', function (e) {
           e.preventDefault();
           dropZone.classList.remove('dragover');
+          if (SLImp.leyendo) return;
           if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
             procesarArchivosCsv(e.dataTransfer.files);
           }
         });
         fileInput.addEventListener('change', function () {
+          if (SLImp.leyendo) return;
           if (fileInput.files && fileInput.files.length > 0) {
             procesarArchivosCsv(fileInput.files);
             fileInput.value = '';

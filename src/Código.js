@@ -1436,7 +1436,7 @@ function apiPrevisualizarImportacionCsv(textoCsv, options = {}) {
     umbralTramos: options.umbralTramos,
     lockService: options.lockService
   });
-  return service.previsualizar(textoCsv);
+  return _sinClavesPrivadas_(service.previsualizar(textoCsv));
 }
 
 /**
@@ -1496,7 +1496,7 @@ function apiPrevisualizarLote(textos, options = {}) {
     clientesFechaEntrega: options.clientesFechaEntrega,
     propertiesService: options.propertiesService
   });
-  return service.previsualizar(textos);
+  return _sinClavesPrivadas_(service.previsualizar(textos));
 }
 
 /**
@@ -2276,6 +2276,98 @@ function _adjuntarRespuestaEscritura_(res, options = {}, extras = {}) {
 }
 
 /**
+ * Elimina recursivamente las claves privadas (que empiezan por `_`) de una respuesta
+ * de previsualización antes de enviarla al navegador (T-075).
+ *
+ * @param {*} valor
+ * @param {number} [profundidad=0]
+ * @param {Set} [ancestros]
+ * @returns {*}
+ */
+function _sinClavesPrivadas_(valor, profundidad = 0, ancestros = null) {
+  if (valor === null || valor === undefined) return valor;
+  const tipo = typeof valor;
+  if (tipo !== 'object') return valor;
+  if (valor instanceof Date || Object.prototype.toString.call(valor) === '[object Date]') return valor;
+  if (profundidad >= 20) return null;
+  const vistos = ancestros || new Set();
+  if (vistos.has(valor)) return null;
+  vistos.add(valor);
+  try {
+    if (Array.isArray(valor)) {
+      return valor.map(item => _sinClavesPrivadas_(item, profundidad + 1, vistos));
+    }
+    const out = {};
+    const claves = Object.keys(valor);
+    for (let i = 0; i < claves.length; i++) {
+      const k = claves[i];
+      if (k.charAt(0) === '_') continue;
+      out[k] = _sinClavesPrivadas_(valor[k], profundidad + 1, vistos);
+    }
+    return out;
+  } finally {
+    vistos.delete(valor);
+  }
+}
+
+/**
+ * Sanea cualquier valor devuelto por `apiLlamar` para que `google.script.run`
+ * pueda serializarlo sin devolver `null` al navegador (T-075):
+ * - Date válido -> ISO string
+ * - Date inválido -> null
+ * - Funciones, undefined y símbolos -> eliminados (en objetos/arrays) o null en raíz
+ * - Límite de profundidad y control de ciclos (manteniendo referencias compartidas sin ciclo).
+ *
+ * @param {*} valor
+ * @param {Object|number} [opciones]
+ * @returns {*}
+ */
+function _saneadoParaCliente_(valor, opciones) {
+  const maxProf = (opciones && typeof opciones === 'object' && Number.isInteger(opciones.maxProfundidad) && opciones.maxProfundidad > 0)
+    ? opciones.maxProfundidad
+    : 20;
+
+  function limpiar(v, prof, ancestros) {
+    if (v === null || v === undefined) return null;
+    const tipo = typeof v;
+    if (tipo === 'function' || tipo === 'symbol') return null;
+    if (tipo === 'boolean' || tipo === 'string') return v;
+    if (tipo === 'number') return Number.isFinite(v) ? v : null;
+    if (tipo === 'bigint') return Number(v);
+    if (v instanceof Date || Object.prototype.toString.call(v) === '[object Date]') {
+      return isNaN(v.getTime()) ? null : v.toISOString();
+    }
+    if (prof >= maxProf) return null;
+    if (ancestros.has(v)) return null;
+    ancestros.add(v);
+    try {
+      if (Array.isArray(v)) {
+        const arr = [];
+        for (let i = 0; i < v.length; i++) {
+          const elem = v[i];
+          if (elem === undefined || typeof elem === 'function' || typeof elem === 'symbol') continue;
+          arr.push(limpiar(elem, prof + 1, ancestros));
+        }
+        return arr;
+      }
+      const obj = {};
+      const claves = Object.keys(v);
+      for (let i = 0; i < claves.length; i++) {
+        const k = claves[i];
+        const prop = v[k];
+        if (prop === undefined || typeof prop === 'function' || typeof prop === 'symbol') continue;
+        obj[k] = limpiar(prop, prof + 1, ancestros);
+      }
+      return obj;
+    } finally {
+      ancestros.delete(v);
+    }
+  }
+
+  return limpiar(valor, 0, new Set());
+}
+
+/**
  * Despachador único de la interfaz (T-020, D-032).
  * Valida la sesión, comprueba el rol mínimo de PERMISOS_API, fija el contexto
  * de usuario, comparte un único repositorio por petición (T-045) y limpia el contexto en finally.
@@ -2345,7 +2437,7 @@ function apiLlamar(sesion, nombreApi, args) {
     if (typeof console !== 'undefined' && typeof console.log === 'function') {
       console.log(`[inicio] ${nombre}`);
     }
-    return ejecutarConContexto_(usuario.nombre, usuario.rol, function () {
+    return _saneadoParaCliente_(ejecutarConContexto_(usuario.nombre, usuario.rol, function () {
       const esLectura = _APIS_LECTURA_VERSIONABLES_.has(nombre);
       const repoVer = _extraerRepoParaVersion_(argumentos, repoPeticion);
       const versionPre = (repoVer && typeof repoVer.getDatosVersion === 'function')
@@ -2379,7 +2471,7 @@ function apiLlamar(sesion, nombreApi, args) {
         res.meta = { ms, lecturas, version_datos: versionPost };
       }
       return res;
-    });
+    }));
   } finally {
     _repoPeticionActual_ = repoPrevio;
     if (ejecutoApi) {
@@ -4884,6 +4976,8 @@ if (typeof module !== 'undefined' && module.exports) {
     apiPrevisualizarAnularAjuste,
     apiAnularAjuste,
     apiLlamar,
+    _saneadoParaCliente_,
+    _sinClavesPrivadas_,
     apiEntrar,
     apiEstablecerPin,
     apiComprobarSesion,
