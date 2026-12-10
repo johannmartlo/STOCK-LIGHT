@@ -301,3 +301,14 @@ a63c1d1 T-077: ticket
 3. **Lectura de `LOG_OPERACIONES` en `ResumenNocheService`:** además de las filas aplicadas de `PENDIENTES` (`SEGUIMIENTO_DESCONOCIDO`), consulta `LOG_OPERACIONES` (`DECIDIR_SEGUIMIENTO` + `SEGUIR` en `fecha`) y reutiliza la función pura compartida `esPrimeraAparicionRecepcion_` (`src/CatalogoService.js`).
 4. **Opciones de «Se vende sin haber entrado nunca» en `src/ui/app.html`:** se sustituyó `chkBajoPedidoSeguir` por el grupo de radios `origenNuncaEntro` (`RECETA`, `BAJO_PEDIDO`, `FALTA_RECEPCION`) sin selección inicial y validando elección antes de confirmar `SEGUIR`.
 5. **Logs auxiliares y árbol local:** además de `informe.md`, se guardaron `tests.txt`, `tests_fechas.txt` y `aceptacion.md` en `logs/T-079/`. Permanece sin añadir `logs/T-077/informe.md` con la anotación local de fusión de T-077.
+
+---
+
+## Corrección 1
+- **Motivo:** en `A7_ENTRA_SIN_SALIR` (`src/AuditoriaService.js`), contar solo `tipo_movimiento === 'SALIDA'` provocaba falsos ámbar en artículos consumidos por receta (`A_CONFECCION`) o reproceso.
+- **Cambio:**
+  - En `src/AuditoriaService.js` (`A7_ENTRA_SIN_SALIR`), dentro de la ventana de 7 días cuenta como salida todo movimiento que reste stock (`delta < 0`), excepto `tipo_movimiento === 'ANULACION'` y ajustes con motivo `RECUENTO`, `ANCLAJE` o `CORRECCION`.
+  - En `test/t079_avisos_articulos.test.js` (prueba 3), añadidos dos casos: artículo con entradas y consumo por receta (`A_CONFECCION`) con stock creciente → sin aviso; artículo con entradas y solo ajuste negativo `RECUENTO` → con aviso.
+- **Pruebas tras la corrección:**
+  - `node test/run_all.js`: 82 suites, 792 pruebas superadas, 0 fallos (`51.78s`).
+  - `node test/run_all_fechas.js`: +1d (`52.03s`), +7d (`52.73s`), +30d (`56.17s`), 82 suites, 792 pruebas, TODO EN VERDE (`0 fallos`).

@@ -794,9 +794,10 @@ class AuditoriaService {
           const tipo = String(m.tipo_movimiento || '').trim().toUpperCase();
           const mot = String(m.motivo_ajuste || '').trim().toUpperCase();
           const orig = String(m.origen_dato || '').trim().toUpperCase();
+          const esAjusteNoSalida = tipo === 'AJUSTE' && (mot === 'RECUENTO' || mot === 'ANCLAJE' || mot === 'CORRECCION');
           if (tipo === 'ENTRADA' && mot !== 'STOCK_INICIAL' && orig !== 'STOCK_INICIAL') {
             info.entradas7 += Math.abs(Number(m.cajas || 0));
-          } else if (tipo === 'SALIDA') {
+          } else if (delta < 0 && tipo !== 'ANULACION' && !esAjusteNoSalida) {
             info.salidas7 += Math.abs(Number(m.cajas || 0));
           }
         }

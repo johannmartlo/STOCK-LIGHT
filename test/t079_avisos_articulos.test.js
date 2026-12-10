@@ -261,6 +261,34 @@ runTest('3. Autoauditoría: entra y no sale desde hace 7 días con stock crecien
     fecha_documento: '2026-12-05', entidad_nombre: 'FINCA A'
   }, [{ codigo_articulo: 'TOMATE RECIENTE TEST', codigo_envase: 'CAJA FICTICIA', cajas: 25 }], 'Ana');
 
+  // D) TOMATE GRANEL RECETA: entra 01/12 (40) y 06/12 (30), sin ventas, pero consumido por receta (A_CONFECCION) con stock creciente -> SIN AVISO
+  env.movService.registrarEntrada({
+    tipo_documento: 'COMPRA', serie: 'ACT27', numero: '9006',
+    fecha_documento: '2026-12-01', entidad_nombre: 'FINCA A'
+  }, [{ codigo_articulo: 'TOMATE GRANEL RECETA', codigo_envase: 'GRANEL', cajas: 40 }], 'Ana');
+  env.movService.registrarEntrada({
+    tipo_documento: 'COMPRA', serie: 'ACT27', numero: '9007',
+    fecha_documento: '2026-12-06', entidad_nombre: 'FINCA A'
+  }, [{ codigo_articulo: 'TOMATE GRANEL RECETA', codigo_envase: 'GRANEL', cajas: 30 }], 'Ana');
+  env.movService.registrarAjuste({
+    codigo_articulo: 'TOMATE GRANEL RECETA', codigo_envase: 'GRANEL',
+    cajas: 10, signo: -1, motivo: 'A_CONFECCION', fecha_negocio: '2026-12-08'
+  }, 'Ana');
+
+  // E) TOMATE SOLO RECUENTO: entra 01/12 (40) y 06/12 (30), solo ajuste RECUENTO negativo (5) -> CON AVISO
+  env.movService.registrarEntrada({
+    tipo_documento: 'COMPRA', serie: 'ACT27', numero: '9008',
+    fecha_documento: '2026-12-01', entidad_nombre: 'FINCA A'
+  }, [{ codigo_articulo: 'TOMATE SOLO RECUENTO', codigo_envase: 'CAJA FICTICIA', cajas: 40 }], 'Ana');
+  env.movService.registrarEntrada({
+    tipo_documento: 'COMPRA', serie: 'ACT27', numero: '9009',
+    fecha_documento: '2026-12-06', entidad_nombre: 'FINCA A'
+  }, [{ codigo_articulo: 'TOMATE SOLO RECUENTO', codigo_envase: 'CAJA FICTICIA', cajas: 30 }], 'Ana');
+  env.movService.registrarAjuste({
+    codigo_articulo: 'TOMATE SOLO RECUENTO', codigo_envase: 'CAJA FICTICIA',
+    cajas: 5, signo: -1, motivo: 'RECUENTO', fecha_negocio: '2026-12-08'
+  }, 'Ana');
+
   // Registrar importación de ventas reciente para que A6 no interfiera
   env.repo.appendImportaciones([{
     id_importacion: 'IMP-V-HOY', fecha_hora: '2026-12-10T20:00:00Z',
@@ -275,8 +303,10 @@ runTest('3. Autoauditoría: entra y no sale desde hace 7 días con stock crecien
   const a7 = (res.avisos_adicionales || []).find(c => c.id === 'A7_ENTRA_SIN_SALIR');
   assert.ok(a7 && a7.estado === 'FALLO', 'A7_ENTRA_SIN_SALIR debe estar en FALLO');
   assert.ok(a7.detalle.includes('Parado Test: entra pero no sale desde hace 7 días. ¿Está en la plantilla de salidas?'), a7.detalle);
+  assert.ok(a7.detalle.includes('Solo Recuento: entra pero no sale desde hace 7 días. ¿Está en la plantilla de salidas?'), `RECUENTO negativo no cuenta como salida: ${a7.detalle}`);
   assert.ok(!a7.detalle.includes('Activo Test'), 'Artículo con salida no debe avisarse');
   assert.ok(!a7.detalle.includes('Reciente Test'), 'Artículo con < 7 días de historia no debe avisarse');
+  assert.ok(!a7.detalle.includes('Granel Receta'), 'Artículo consumido por A_CONFECCION no debe avisarse');
 
   // Correo de la mañana incluye A7_ENTRA_SIN_SALIR
   const enviados = [];
