@@ -27,6 +27,8 @@ Qué significa cada fila de la vista previa:
 - **Albaranes nuevos / líneas listas:** se van a aplicar. El número grande indica las cajas que entran o salen.
 - **Ya importados:** ese albarán ya estaba en la app y se salta. No se duplica.
 - **Modificados en Hispatec:** el albarán ya existía, pero ahora trae otras líneas o cajas. Pasará a **Pendientes** para que decidas con la versión nueva.
+- **Informes incompletos (`FALTA_EN_INFORME`):** el albarán ya existía y ahora viene con menos líneas pero sin cambios ni líneas nuevas. Se mantienen las líneas importadas y se avisa; si de verdad se borraron en Hispatec, corrígelo desde **Correcciones**.
+- **Avisos de comprobación:** en la vista previa se avisa si faltan albaranes de venta ya importados dentro del rango del informe (posible informe filtrado), si una recepción ya importada dentro del rango de fechas ha desaparecido del informe, o si hay un recuento previo en una fecha igual o posterior a una venta nueva (riesgo de doble resta).
 - **Sin stock:** la venta no tiene cajas suficientes. Queda pendiente y se aplicará sola cuando entre la recepción o el cambio que falta. En la imagen de abajo se ve una venta sin stock.
 - **No se lleva:** la serie no cuenta, el artículo no se sigue o es un abono. No mueve stock.
 - **Cliente excluido:** las ventas de ese cliente no pasan por el almacén. No cuentan.
@@ -58,11 +60,12 @@ Los cambios se registran **el mismo día**, sobre todo cuando se pasa de granel 
 
 ## 5. Pendientes
 
-En **Pendientes** hay tres bloques:
+En **Pendientes** hay cuatro bloques:
 
 1. **Ventas sin stock.** Se aplican solas cuando entra el stock que falta (una recepción o un cambio). Si acaba de entrar, pulsa **Reintentar ahora**.
 2. **Artículos nuevos sin decidir.** Elige **Seguir este artículo** si quieres llevar su stock (y di en qué variedad va) o **Ignorarlo** si no se va a seguir.
 3. **Albaranes cambiados en Hispatec.** Pulsa **Aplicar la versión nueva**. Se abre una vista previa con lo que se deshace, lo que se rehace y las ventas que pasarán a pendientes. Escribe el **motivo** y confirma. Si la versión no mueve stock, la app lo avisa en gris.
+4. **Recepciones desaparecidas en Hispatec.** Recepciones ya importadas que dejan de aparecer dentro del rango del informe. Si ninguna partida tiene cajas vendidas, pulsa **Anular entrada**; si ya tiene cajas vendidas, revisa el aviso y pulsa **Marcar revisado** tras corregirla a mano.
 
 ![Pendientes con los tres bloques](guia/05-pendientes-1440.png)
 

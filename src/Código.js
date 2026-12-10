@@ -1700,6 +1700,25 @@ function apiMarcarPendienteResuelto(idPendiente, nota = '', options = {}) {
 }
 
 /**
+ * Anula una recepción marcada como DESAPARECIDO_EN_ERP (si no tiene consumos) y resuelve su pendiente (T-077).
+ * Categoría: ESCRITURA (rol mínimo ENCARGADO); usuario del servidor.
+ * @param {string} idPendiente
+ * @param {string} [nota='']
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function apiAnularEntradaDesaparecida(idPendiente, nota = '', options = {}) {
+  exigirSesionApi_();
+  const user = usuarioActual_(options && options.session);
+  const pendSvc = _resolvePendientesService_(options);
+  const safetySvc = _resolveOperationalSafetyService_(options);
+  const res = pendSvc.anularEntradaDesaparecida(idPendiente, nota, user, {
+    anularFn: (params) => safetySvc.anularEntrada(params, user)
+  });
+  return _adjuntarRespuestaEscritura_(res, options, { inicio: true, cierre: true, movimientos: true });
+}
+
+/**
  * Concilia existencias de STOCK-LIGHT contra un inventario externo de forma no destructiva (Fase 6.0).
  * @param {Array<Object>} stockExterno 
  * @param {Object} [options]
@@ -4951,6 +4970,7 @@ if (typeof module !== 'undefined' && module.exports) {
     apiListarPendientes,
     apiReintentarPendientes,
     apiMarcarPendienteResuelto,
+    apiAnularEntradaDesaparecida,
     apiConciliarStock,
     apiEjecutarAjusteOperativo,
     apiObtenerLogOperaciones,

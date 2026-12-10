@@ -29,11 +29,11 @@
 
 ## B. Documentos que faltan en el informe
 1. **Rango del CSV:** la fecha mínima y la máxima de `fecha_documento` original de sus líneas, para cada tipo.
-2. **Huecos en la numeración de las ventas.** Por cada serie de salida del CSV, busca los números entre el mínimo y el máximo que no aparecen en el archivo.
-   - Un solo aviso por serie: «El informe parece filtrado o incompleto: faltan 3 albaranes de AVT27 (1058 ya importado; 1060 y 1061 nunca vistos). Exporta sin filtrar.»
-   - Se listan como mucho 10 números; el resto se resume como «y N más».
+2. **Albaranes de venta ya importados que no vienen en el informe.** El informe de salidas se exporta filtrado por almacén. Si otros almacenes facturan con la misma serie, los huecos en la numeración son normales, así que **no se avisa de los números que no se han visto nunca**.
+   - Sí se avisa, por serie, de los albaranes **ya importados** cuyo número cae entre el mínimo y el máximo del CSV, su fecha está dentro del rango y no vienen en el archivo. Ejemplo: «El informe parece incompleto: no trae 2 albaranes de AVT27 que ya estaban importados (1058, 1060). Revisa el filtro del informe».
+   - Se listan como mucho 10 números; el resto, «y N más».
    - No cuentan las series ignoradas ni las de abonos.
-   - Es solo un aviso: no bloquea nada.
+   - Es solo un aviso.
 3. **Recepciones desaparecidas.** Busca en `DOCUMENTOS` las entradas que cumplen las tres condiciones:
    - su `fecha_documento` cae dentro del rango del CSV de recepciones;
    - no vienen en ese CSV;
@@ -61,7 +61,7 @@ Pruebas nuevas en `test/t077_importacion_segura.test.js`:
 1. **Documento incompleto:** un documento importado con 5 líneas y un CSV que trae solo 1 → `FALTA_EN_INFORME`, sin pendiente ni versión, con el stock igual y el aviso «1 de 5».
 2. **Cajas cambiadas:** si una línea trae otras cajas → `MODIFICADO_EN_ERP`, como hasta ahora.
 3. **Otra entidad:** un subconjunto con otra entidad → `MODIFICADO_EN_ERP`.
-4. **Huecos en la numeración:** un CSV con 100, 101 y 104 de una serie avisa de que faltan 102 y 103, y distingue «ya importado» de «nunca visto». Una serie ignorada no cuenta. Con más de 10 huecos aparece «y N más».
+4. **Ventas ya importadas que faltan:** con 100, 102 y 104 ya importados, un CSV que trae 100 y 104 avisa del 102. Si un número no se ha visto nunca, no hay aviso. Una serie ignorada no cuenta. Con más de 10 aparece «y N más».
 5. **Recepción desaparecida:**
    - dentro del rango y ausente → un pendiente `DESAPARECIDO_EN_ERP`; reimportar no lo duplica;
    - sin consumo → «Anular entrada» la anula y resuelve el pendiente;

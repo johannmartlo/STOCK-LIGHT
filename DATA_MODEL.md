@@ -223,7 +223,7 @@ Líneas que no se pueden aplicar todavía y quedan en cuarentena, sin crear movi
 | `envase` | `VARCHAR(150)` | NO | Envase normalizado. |
 | `cajas` | `DECIMAL` | SÍ | Cajas de la línea. |
 | `kg` | `DECIMAL` | SÍ | Kilos informativos (D-025). |
-| `motivo` | `ENUM` | NO | `SEGUIMIENTO_DESCONOCIDO`, `STOCK_INSUFICIENTE` o `MODIFICADO_EN_ERP`. |
+| `motivo` | `ENUM` | NO | `SEGUIMIENTO_DESCONOCIDO`, `STOCK_INSUFICIENTE`, `MODIFICADO_EN_ERP` o `DESAPARECIDO_EN_ERP`. |
 | `estado` | `ENUM` | NO | `PENDIENTE`, `APLICADA`, `IGNORADA` o `RESUELTA`. |
 | `fecha_alta` | `DATETIME` | NO | Fecha y hora de entrada en cuarentena. |
 | `fecha_resolucion` | `DATETIME` | SÍ | Fecha y hora de resolución. |
@@ -241,6 +241,7 @@ Registro de cada importación de CSV, para comprobar el hash, reanudar tramos y 
 | `documentos_nuevos` | `INTEGER` | NO | Documentos aplicados o dejados en pendiente. |
 | `documentos_saltados` | `INTEGER` | NO | Documentos ya importados con la misma firma. |
 | `documentos_modificados` | `INTEGER` | NO | Documentos con firma distinta (MODIFICADO_EN_ERP). |
+| `documentos_incompletos` | `INTEGER` | NO | Documentos con firma distinta cuyo informe trae solo un subconjunto estricto de las líneas activas (FALTA_EN_INFORME, T-077). |
 | `documentos_pendientes` | `INTEGER` | NO | Documentos dejados en PENDIENTE_REVISION por falta de stock. |
 | `lineas_ok` | `INTEGER` | NO | Líneas clasificadas como OK. |
 | `lineas_no_seguidas` | `INTEGER` | NO | Líneas NO_SEGUIDA. |

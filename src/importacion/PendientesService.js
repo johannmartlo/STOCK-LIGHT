@@ -24,6 +24,9 @@ const PENDIENTES_MOTOR_NODE = typeof module !== 'undefined' && module.exports
 const PENDIENTES_FECHAS_NODE = typeof module !== 'undefined' && module.exports
   ? require('../Fechas')
   : null;
+const PENDIENTES_CORRECCION_NODE = typeof module !== 'undefined' && module.exports
+  ? require('../CorreccionService')
+  : null;
 
 class PendientesService {
   /**
@@ -704,11 +707,78 @@ class PendientesService {
       delete bloque._docsMap;
     }
 
+    if (porMotivo.DESAPARECIDO_EN_ERP && Array.isArray(porMotivo.DESAPARECIDO_EN_ERP.documentos)) {
+      this._enriquecerDesaparecidos_(porMotivo.DESAPARECIDO_EN_ERP.documentos);
+    }
+
     return {
       totalFilas: filtradas.length,
       totalDocumentos,
       porMotivo
     };
+  }
+
+  _extraerLineasActivas_(datos, doc, tipo) {
+    const fn = (PENDIENTES_CORRECCION_NODE && typeof PENDIENTES_CORRECCION_NODE.extraerLineasActivasDocumento_ === 'function')
+      ? PENDIENTES_CORRECCION_NODE.extraerLineasActivasDocumento_
+      : (typeof extraerLineasActivasDocumento_ === 'function' ? extraerLineasActivasDocumento_ : null);
+    if (!fn) return { lineas: [], movimientos: [] };
+    return fn(datos, doc, tipo);
+  }
+
+  _capasActivasDocumento_(docRefObj) {
+    const docs = (this.repo && typeof this.repo.getDocumentos === 'function') ? this.repo.getDocumentos() : [];
+    const movimientos = (this.repo && typeof this.repo.getMovimientos === 'function') ? this.repo.getMovimientos() : [];
+    const capas = (this.repo && typeof this.repo.getCapasFifo === 'function') ? this.repo.getCapasFifo() : [];
+    const claveObj = this._claveDocumento_(docRefObj.tipo_doc || 'ENTRADA', docRefObj.serie, docRefObj.numero);
+    const doc = docs.find(d => {
+      if (!d) return false;
+      const t = String(d.tipo_documento || '').trim().toUpperCase();
+      const tipoNorm = (t === 'COMPRA' || t === 'RECEPCION' || t === 'ENTRADA') ? 'ENTRADA' : 'SALIDA';
+      return this._claveDocumento_(tipoNorm, d.serie, d.numero) === claveObj;
+    }) || null;
+    if (!doc) return { doc: null, lineasActivas: [], capasActivas: [], cajasConsumidas: 0 };
+    const res = this._extraerLineasActivas_({ movimientos, estado: { capas } }, doc, 'ENTRADA');
+    const capasPorId = new Map(capas.map(c => [String(c && c.id_capa || ''), c]));
+    const capasActivas = [];
+    let cajasConsumidas = 0;
+    for (const l of (res.lineas || [])) {
+      const c = capasPorId.get(String(l && l.id_capa || ''));
+      if (!c) continue;
+      capasActivas.push(c);
+      cajasConsumidas += Number(c.cajas_consumidas || 0);
+    }
+    return { doc, lineasActivas: res.lineas || [], capasActivas, cajasConsumidas };
+  }
+
+  _enriquecerDesaparecidos_(docsDesap) {
+    for (const docItem of docsDesap) {
+      if (!docItem) continue;
+      const info = this._capasActivasDocumento_(docItem);
+      docItem.id_documento = info.doc ? String(info.doc.id_documento || '') : '';
+      docItem.cajas_consumidas = Number(info.cajasConsumidas || 0);
+      docItem.puede_anular = info.capasActivas.length > 0 && info.cajasConsumidas === 0;
+      docItem.capas = info.capasActivas.map(c => ({
+        id_capa: c.id_capa,
+        articulo: c.codigo_articulo,
+        envase: c.codigo_envase,
+        cajas_iniciales: Number(c.cajas_iniciales || 0),
+        cajas_consumidas: Number(c.cajas_consumidas || 0),
+        cajas_restantes: Number(c.cajas_restantes || 0)
+      }));
+      if (info.lineasActivas.length > 0) {
+        docItem.totalCajas = info.lineasActivas.reduce((s, l) => s + Math.abs(Number(l.cajas) || 0), 0);
+        docItem.totalLineas = info.lineasActivas.length;
+        const idPend = docItem.lineas && docItem.lineas[0] ? docItem.lineas[0].id_pendiente : '';
+        docItem.lineas = info.lineasActivas.map(l => ({
+          id_pendiente: idPend,
+          articulo: l.articulo,
+          envase: l.envase,
+          cajas: Number(l.cajas || 0),
+          id_capa: l.id_capa || ''
+        }));
+      }
+    }
   }
 
   /**
@@ -744,11 +814,11 @@ class PendientesService {
       }
 
       const motivoActual = String(fila.motivo || '').trim().toUpperCase();
-      if (motivoActual !== 'MODIFICADO_EN_ERP') {
+      if (motivoActual !== 'MODIFICADO_EN_ERP' && motivoActual !== 'DESAPARECIDO_EN_ERP') {
         return {
           success: false,
           errorCode: 'SOLO_MODIFICADO_EN_ERP',
-          message: `Solo se pueden marcar como resueltos los pendientes con motivo MODIFICADO_EN_ERP (motivo actual: '${motivoActual}').`,
+          message: `Solo se pueden marcar como resueltos los pendientes con motivo MODIFICADO_EN_ERP o DESAPARECIDO_EN_ERP (motivo actual: '${motivoActual}').`,
           motivo: motivoActual
         };
       }
@@ -793,6 +863,115 @@ class PendientesService {
         estado: 'RESUELTA',
         fecha_resolucion: ahoraIso,
         nota: notaLimpia
+      };
+    } finally {
+      this.movementService._releaseLock();
+    }
+  }
+
+  /**
+   * Anula una recepción marcada como `DESAPARECIDO_EN_ERP` usando la anulación
+   * de entrada existente (si ninguna capa tiene cajas consumidas) y marca el
+   * pendiente como `RESUELTA` (T-077).
+   *
+   * @param {string} idPendiente
+   * @param {string} [nota='']
+   * @param {string} [usuario='SISTEMA']
+   * @param {Object} [options={}]
+   * @returns {Object}
+   */
+  anularEntradaDesaparecida(idPendiente, nota = '', usuario = 'SISTEMA', options = {}) {
+    const idLimpio = String(idPendiente === null || idPendiente === undefined ? '' : idPendiente).trim();
+    if (!idLimpio) {
+      throw new Error('Se requiere id_pendiente para anular la entrada desaparecida.');
+    }
+    const notaLimpia = String(nota === null || nota === undefined ? '' : nota).trim() || 'Recepción desaparecida en Hispatec';
+    const todas = (this.repo && typeof this.repo.getPendientes === 'function') ? this.repo.getPendientes() : [];
+    const fila = todas.find(p => String(p.id_pendiente || '').trim() === idLimpio);
+    if (!fila) {
+      return { success: false, errorCode: 'PENDIENTE_NO_ENCONTRADO', message: `No se encontró el pendiente '${idLimpio}'.` };
+    }
+    const motivoActual = String(fila.motivo || '').trim().toUpperCase();
+    if (motivoActual !== 'DESAPARECIDO_EN_ERP') {
+      return { success: false, errorCode: 'SOLO_DESAPARECIDO_EN_ERP', message: `El pendiente '${idLimpio}' no es de tipo DESAPARECIDO_EN_ERP.` };
+    }
+    const estadoActual = String(fila.estado || '').trim().toUpperCase();
+    if (estadoActual === 'RESUELTA' || estadoActual === 'APLICADA' || estadoActual === 'IGNORADA') {
+      return { success: false, errorCode: 'PENDIENTE_YA_RESUELTO', message: `El pendiente '${idLimpio}' ya está resuelto.` };
+    }
+
+    const info = this._capasActivasDocumento_(fila);
+    if (info.capasActivas.length === 0) {
+      return { success: false, errorCode: 'CAPA_NO_ENCONTRADA', message: 'La recepción ya no tiene capas activas para anular.' };
+    }
+    if (info.cajasConsumidas > 0) {
+      return {
+        success: false,
+        errorCode: 'ENTRADA_CON_CONSUMOS',
+        cajas_consumidas: info.cajasConsumidas,
+        message: `Tiene ${info.cajasConsumidas} cajas ya vendidas: hay que corregirla a mano`
+      };
+    }
+
+    const anularFn = (options && typeof options.anularFn === 'function')
+      ? options.anularFn
+      : ((params) => this.movementService.anularEntrada(params, usuario));
+
+    const anulaciones = [];
+    let totalCajasAnuladas = 0;
+    for (const capa of info.capasActivas) {
+      const resAnul = anularFn({
+        id_capa: capa.id_capa,
+        motivo: 'ANULAR_ENTRADA',
+        observaciones: notaLimpia
+      });
+      if (!resAnul || resAnul.success === false) {
+        return {
+          success: false,
+          errorCode: (resAnul && resAnul.errorCode) || 'ERROR_ANULACION',
+          message: (resAnul && (resAnul.message || resAnul.mensaje)) || 'No se pudo anular la entrada.',
+          detalle: resAnul || null
+        };
+      }
+      anulaciones.push(resAnul);
+      totalCajasAnuladas += Number(resAnul.cajasAnuladas || capa.cajas_restantes || capa.cajas_iniciales || 0);
+    }
+
+    const ahoraIso = new Date().toISOString();
+    this.movementService._acquireLock(30000);
+    try {
+      const todasActual = (this.repo && typeof this.repo.getPendientes === 'function') ? this.repo.getPendientes() : [];
+      const filaActual = todasActual.find(p => String(p.id_pendiente || '').trim() === idLimpio);
+      if (filaActual) {
+        filaActual.estado = 'RESUELTA';
+        filaActual.fecha_resolucion = ahoraIso;
+        if (this.repo && typeof this.repo.savePendientes === 'function') {
+          this.repo.savePendientes(todasActual);
+        }
+      }
+      if (this.repo && typeof this.repo.appendLogOperacion === 'function') {
+        this.repo.appendLogOperacion({
+          id_log: this._nuevoId_('LOG'),
+          fecha_hora: ahoraIso,
+          usuario: usuario || 'SISTEMA',
+          operacion: 'RESOLVER_PENDIENTE',
+          codigo_articulo: fila.articulo || '',
+          codigo_envase: fila.envase || '',
+          cantidad_cajas: totalCajasAnuladas,
+          destino: `${fila.tipo_doc || ''} ${fila.serie || ''}/${fila.numero || ''}`.trim(),
+          motivo: 'DESAPARECIDO_EN_ERP',
+          referencia: fila.id_pendiente,
+          estado: 'RESUELTA',
+          observaciones: notaLimpia
+        });
+      }
+      return {
+        success: true,
+        id_pendiente: fila.id_pendiente,
+        estado: 'RESUELTA',
+        fecha_resolucion: ahoraIso,
+        capas_anuladas: anulaciones.length,
+        cajas_anuladas: totalCajasAnuladas
       };
     } finally {
       this.movementService._releaseLock();

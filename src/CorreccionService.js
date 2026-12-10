@@ -21,6 +21,88 @@ const CORRECCION_NORMALIZACION_NODE = typeof module !== 'undefined' && module.ex
   ? require('./Normalizacion')
   : null;
 
+/**
+ * Devuelve el conjunto de `id_movimiento` anulados en un libro de movimientos.
+ * Función pura compartida entre CorreccionService e ImportacionService (T-077).
+ * @param {Array<Object>} movimientos
+ * @returns {Set<string>}
+ */
+function _anuladosSetDocumento_(movimientos) {
+  const anulados = new Set();
+  for (const mov of (Array.isArray(movimientos) ? movimientos : [])) {
+    if (!mov) continue;
+    if (String(mov.tipo_movimiento || '').toUpperCase() !== 'ANULACION') continue;
+    const ref = String(mov.id_movimiento_ref || '').trim();
+    if (ref) anulados.add(ref);
+  }
+  return anulados;
+}
+
+/**
+ * Filtra los movimientos confirmados de un documento y tipo (`ENTRADA` o `SALIDA`).
+ * @param {Array<Object>} movimientos
+ * @param {string} docId
+ * @param {string} tipo
+ * @returns {Array<Object>}
+ */
+function _movsDocDocumento_(movimientos, docId, tipo) {
+  return (Array.isArray(movimientos) ? movimientos : []).filter(mov =>
+    mov &&
+    String(mov.tipo_movimiento || '').toUpperCase() === tipo &&
+    String(mov.id_documento_ref || '') === String(docId || '') &&
+    String(mov.estado || '').toUpperCase() === 'CONFIRMADO'
+  );
+}
+
+/**
+ * Reconstruye las líneas activas (sin anular) y sus movimientos de un documento
+ * a partir de `MOVIMIENTOS` y `CAPAS_FIFO` (función pura compartida, T-077).
+ *
+ * @param {Object} datos - `{ movimientos, estado: { capas } }`
+ * @param {Object} doc - Fila de `DOCUMENTOS`
+ * @param {string} tipo - `'ENTRADA'` o `'SALIDA'`
+ * @returns {{ lineas: Array<Object>, movimientos: Array<Object> }}
+ */
+function extraerLineasActivasDocumento_(datos, doc, tipo) {
+  const movimientos = (datos && Array.isArray(datos.movimientos)) ? datos.movimientos : [];
+  const capas = (datos && datos.estado && Array.isArray(datos.estado.capas)) ? datos.estado.capas : [];
+  const anulados = _anuladosSetDocumento_(movimientos);
+  const docId = String((doc && doc.id_documento) || '');
+  const movs = (tipo === 'ENTRADA' ? 'ENTRADA' : 'SALIDA');
+  const activos = _movsDocDocumento_(movimientos, docId, movs)
+    .filter(mov => !anulados.has(String(mov.id_movimiento || '')))
+    .sort((a, b) => {
+      const sa = Number(a.secuencia);
+      const sb = Number(b.secuencia);
+      if (Number.isFinite(sa) && Number.isFinite(sb) && sa !== sb) return sa - sb;
+      return String(a.fecha_hora || '').localeCompare(String(b.fecha_hora || ''));
+    });
+
+  const lineas = [];
+  for (let i = 0; i < activos.length; i++) {
+    const mov = activos[i];
+    const capa = tipo === 'ENTRADA'
+      ? capas.find(c => String(c.id_movimiento_entrada || '') === String(mov.id_movimiento || ''))
+        || capas.find(c => String(c.id_capa || '') === String(mov.id_capa_creada || ''))
+      : null;
+    if (tipo === 'ENTRADA' && (!capa || String(capa.estado_capa || '').toUpperCase() === 'ANULADA')) continue;
+    lineas.push({
+      linea: i + 1,
+      articulo: mov.codigo_articulo,
+      envase: mov.codigo_envase,
+      cajas: tipo === 'ENTRADA'
+        ? Number(capa.cajas_iniciales || mov.cajas || 0)
+        : Number(mov.cajas || 0),
+      fecha: tipo === 'ENTRADA' ? (capa.fecha_capa || mov.fecha_negocio) : mov.fecha_negocio,
+      entidad: mov.entidad_nombre || (capa && capa.proveedor) || '',
+      kg: mov.kg_informativo === undefined ? '' : mov.kg_informativo,
+      id_movimiento: mov.id_movimiento,
+      id_capa: capa ? capa.id_capa : ''
+    });
+  }
+  return { lineas, movimientos: activos };
+}
+
 class CorreccionService {
   /**
    * @param {Object} [options]
@@ -192,41 +274,7 @@ class CorreccionService {
   }
 
   _lineasViejas_(datos, doc, tipo) {
-    const anulados = this._anuladosSet_(datos.movimientos);
-    const docId = String(doc.id_documento || '');
-    const movs = (tipo === 'ENTRADA' ? 'ENTRADA' : 'SALIDA');
-    const activos = this._movsDoc_(datos.movimientos, docId, movs)
-      .filter(mov => !anulados.has(String(mov.id_movimiento || '')))
-      .sort((a, b) => {
-        const sa = Number(a.secuencia);
-        const sb = Number(b.secuencia);
-        if (Number.isFinite(sa) && Number.isFinite(sb) && sa !== sb) return sa - sb;
-        return String(a.fecha_hora || '').localeCompare(String(b.fecha_hora || ''));
-      });
-
-    const lineas = [];
-    for (let i = 0; i < activos.length; i++) {
-      const mov = activos[i];
-      const capa = tipo === 'ENTRADA'
-        ? datos.estado.capas.find(c => String(c.id_movimiento_entrada || '') === String(mov.id_movimiento || ''))
-          || datos.estado.capas.find(c => String(c.id_capa || '') === String(mov.id_capa_creada || ''))
-        : null;
-      if (tipo === 'ENTRADA' && (!capa || String(capa.estado_capa || '').toUpperCase() === 'ANULADA')) continue;
-      lineas.push({
-        linea: i + 1,
-        articulo: mov.codigo_articulo,
-        envase: mov.codigo_envase,
-        cajas: tipo === 'ENTRADA'
-          ? Number(capa.cajas_iniciales || mov.cajas || 0)
-          : Number(mov.cajas || 0),
-        fecha: tipo === 'ENTRADA' ? (capa.fecha_capa || mov.fecha_negocio) : mov.fecha_negocio,
-        entidad: mov.entidad_nombre || (capa && capa.proveedor) || '',
-        kg: mov.kg_informativo === undefined ? '' : mov.kg_informativo,
-        id_movimiento: mov.id_movimiento,
-        id_capa: capa ? capa.id_capa : ''
-      });
-    }
-    return { lineas, movimientos: activos };
+    return extraerLineasActivasDocumento_(datos, doc, tipo);
   }
 
   _contextoVersion_(datos, idPendiente) {
@@ -1531,6 +1579,7 @@ class CorreccionService {
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
-    CorreccionService
+    CorreccionService,
+    extraerLineasActivasDocumento_
   };
 }

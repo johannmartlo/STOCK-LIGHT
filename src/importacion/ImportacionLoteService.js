@@ -172,6 +172,8 @@ class ImportacionLoteService {
       documentosPendientes: 0,
       lineasPendientes: 0,
       modificadosEnErp: 0,
+      documentosIncompletos: 0,
+      recepcionesDesaparecidas: 0,
       confeccionado: [],
       recetasLineas: [],
       documentosFechaEntrega: 0,
@@ -209,8 +211,11 @@ class ImportacionLoteService {
           resumen.lineasPendientes += Number(doc.lineasSinStock || 0);
         } else if (doc.estado === 'MODIFICADO_EN_ERP') {
           resumen.modificadosEnErp++;
+        } else if (doc.estado === 'FALTA_EN_INFORME') {
+          resumen.documentosIncompletos++;
         }
       }
+      resumen.recepcionesDesaparecidas += Number(prev.recepcionesDesaparecidas || 0);
       for (const campo of LOTE_CAMPOS_INTEGRIDAD_) {
         resumen[campo] += Number(prev[campo] || 0);
       }
@@ -231,7 +236,8 @@ class ImportacionLoteService {
         : '');
     resumen.avisos = this._formatearAvisos_(avisosRaw);
     resumen.hayAlgoConfirmable = Object.values(resumen.documentosNuevos).some(n => n > 0)
-      || resumen.documentosPendientes > 0 || resumen.modificadosEnErp > 0 || resumen.lineasPendientes > 0;
+      || resumen.documentosPendientes > 0 || resumen.modificadosEnErp > 0 || resumen.lineasPendientes > 0
+      || resumen.recepcionesDesaparecidas > 0;
     resumen.hayAlgoConfirmable = resumen.hayAlgoConfirmable || resumen.lineasClienteExcluido > 0;
     return resumen;
   }
@@ -306,12 +312,15 @@ class ImportacionLoteService {
     const previa = this.previsualizar(lista);
     const importados = [];
     const fuentesIntegridad = [];
+    const avisosRaw = [];
     for (const archivo of previa.archivos) {
       if (archivo.error || !archivo.preview) continue;
       const docs = Array.isArray(archivo.preview.documentos) ? archivo.preview.documentos : [];
-      const nuevos = docs.some(doc => doc.estado !== 'YA_IMPORTADO' && doc.estado !== 'ANTERIOR_AL_CORTE' && doc.estado !== 'SIN_LINEAS_APLICABLES');
+      const nuevos = docs.some(doc => doc.estado !== 'YA_IMPORTADO' && doc.estado !== 'ANTERIOR_AL_CORTE' && doc.estado !== 'SIN_LINEAS_APLICABLES' && doc.estado !== 'FALTA_EN_INFORME')
+        || Number(archivo.preview.recepcionesDesaparecidas || 0) > 0;
       if (!nuevos) {
         fuentesIntegridad.push(archivo.preview);
+        if (Array.isArray(archivo.preview.avisos)) avisosRaw.push(...archivo.preview.avisos);
         continue;
       }
       let resultado;
@@ -327,6 +336,7 @@ class ImportacionLoteService {
         }
         importados.push({ indice: archivo.indice, tipoCsv: archivo.tipoCsv, resultado });
         fuentesIntegridad.push(resultado);
+        if (Array.isArray(resultado.avisos)) avisosRaw.push(...resultado.avisos);
       } catch (error) {
         return { success: false, status: 'ERROR_PARCIAL', importados, archivo: archivo.indice, error: error && error.message ? error.message : String(error) };
       }
@@ -345,7 +355,10 @@ class ImportacionLoteService {
       }
     }
     const totalesIntegridad = this._sumarIntegridad_(fuentesIntegridad);
-    return Object.assign({ success: true, status: importados.length ? 'CONFIRMADO' : 'SIN_CAMBIOS', hash_lote: hashCalculado, importados }, totalesIntegridad);
+    const avisos = this._formatearAvisos_(avisosRaw);
+    const salida = Object.assign({ success: true, status: importados.length ? 'CONFIRMADO' : 'SIN_CAMBIOS', hash_lote: hashCalculado, importados }, totalesIntegridad);
+    if (avisos.length > 0) salida.avisos = avisos;
+    return salida;
   }
 }
 

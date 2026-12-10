@@ -890,6 +890,27 @@
       if (window.SLFiabilidad) window.SLFiabilidad.cargar();
     }
 
+    function instalarAvisoCuadreVentas() {
+      const c = typeof window !== 'undefined' && window.SLCuadre;
+      if (!c || c._t077) return;
+      c._t077 = true;
+      const p = () => {
+        if (typeof document === 'undefined') return;
+        const h = document.getElementById('cuadreHoja'), f = document.getElementById('cuadreFilas');
+        if (!h || !f) return;
+        let b = document.getElementById('cuadreAvisoVentas');
+        const av = (c._estado && c._estado.datos && c._estado.datos.aviso_ventas_hoy || '').trim();
+        if (av) {
+          if (!b) { b = document.createElement('div'); b.id = 'cuadreAvisoVentas'; b.className = 'sl3-banner is-amber'; b.setAttribute('role', 'status'); b.style.marginBottom = '12px'; h.insertBefore(b, f); }
+          b.textContent = av; b.classList.remove('sl-hidden');
+        } else if (b) b.classList.add('sl-hidden');
+      };
+      ['cargar', 'render'].forEach(k => {
+        const fn = c[k];
+        if (typeof fn === 'function') c[k] = function () { const r = fn.apply(this, arguments); return (r && r.then) ? r.then(x => (p(), x)) : (p(), r); };
+      });
+    }
+
     function inyectarAccesoFiabilidad() {
       if (typeof document === 'undefined') return;
       const menuDesk = document.getElementById('menuAjustesDesk');
@@ -2020,10 +2041,11 @@
         const docsParciales = docs.filter(function (d) { return d.estado === 'CONFIRMADO_PARCIAL'; });
         const docsYa = docs.filter(function (d) { return d.estado === 'YA_IMPORTADO'; });
         const docsMod = docs.filter(function (d) { return d.estado === 'MODIFICADO_EN_ERP'; });
+        const docsIncompletos = docs.filter(function (d) { return d.estado === 'FALTA_EN_INFORME'; });
         const docsSinStock = docs.filter(function (d) { return d.estado === 'STOCK_INSUFICIENTE'; });
 
         const todoYaImportado = docs.length > 0 && docsYa.length === docs.length;
-        if (!todoYaImportado && (docsNuevos.length > 0 || docsParciales.length > 0 || docsSinStock.length > 0 || docsMod.length > 0 || Number(porEstado.PENDIENTE || 0) > 0)) {
+        if (!todoYaImportado && (docsNuevos.length > 0 || docsParciales.length > 0 || docsSinStock.length > 0 || docsMod.length > 0 || Number(porEstado.PENDIENTE || 0) > 0 || Number(prev.recepcionesDesaparecidas || 0) > 0)) {
           hayAlgoConfirmable = true;
         }
 
@@ -2164,6 +2186,19 @@
             '<span class="sl-mono" style="color:var(--sl-amber)">Revisar</span>' +
             '</summary><div class="sl-imp-details-body">' + renderDocItems(docsMod) + '</div></details>';
         }
+        if (docsIncompletos.length > 0) {
+          const incHtml = docsIncompletos.map(function (d) {
+            const av = Array.isArray(d.avisos) ? d.avisos.filter(function (a) { return typeof a === 'string'; }).join(' ') : '';
+            return '<div>' + esc(av || ((d.serie || '') + '/' + (d.numero || '') + ': informe incompleto.')) + '</div>';
+          }).join('');
+          filasDetalle += '<details class="sl-imp-details" open><summary><span class="sl-dot-ind" style="background:var(--sl-amber)"></span><span style="flex:1;color:var(--sl-amber)"><b>' + esc(pluraliza(docsIncompletos.length, 'informe incompleto (sin cambios)', 'informes incompletos (sin cambios)')) + '</b></span><span class="sl-mono" style="color:var(--sl-text-label)">—</span></summary><div class="sl-imp-details-body">' + incHtml + '</div></details>';
+        }
+        const avisosTextoPrev = (Array.isArray(prev.avisos) ? prev.avisos : []).filter(function (a) {
+          return typeof a === 'string' && a.trim() && a !== prev.avisoFechaManana && !docsIncompletos.some(function (d) { return Array.isArray(d.avisos) && d.avisos.indexOf(a) >= 0; });
+        });
+        if (avisosTextoPrev.length > 0) {
+          filasDetalle += '<details class="sl-imp-details danger" open><summary><span class="sl-dot-ind" style="background:var(--sl-amber)"></span><span style="flex:1;color:var(--sl-amber)"><b>' + esc(pluraliza(avisosTextoPrev.length, 'aviso de comprobación', 'avisos de comprobación')) + '</b></span></summary><div class="sl-imp-details-body">' + avisosTextoPrev.map(function (a) { return '<div>' + esc(a) + '</div>'; }).join('') + '</div></details>';
+        }
         if (docsSinStock.length > 0) {
           if (diferirComprobacionStock) {
             filasDetalle +=
@@ -2288,6 +2323,9 @@
         r.fechaEntregaDetalle.forEach(function (linea) { lineas.push(linea); });
       } else if (r.fechaEntregaTexto) {
         lineas.push(r.fechaEntregaTexto);
+      }
+      if (Number(r.documentosIncompletos || 0) > 0) {
+        lineas.push('Informes incompletos (sin cambios): ' + fmt(Number(r.documentosIncompletos || 0)));
       }
       if (Array.isArray(r.avisos) && r.avisos.length) lineas.push('Avisos: ' + r.avisos.join(' · '));
       return (
@@ -2554,6 +2592,10 @@
             throw new Error(respuesta.error || 'Los archivos han cambiado. Repite la vista previa.');
           }
           const confirmados = Array.isArray(respuesta && respuesta.importados) ? respuesta.importados : [];
+          const avisosResultado = [];
+          const pushAv = function (arr) { (Array.isArray(arr) ? arr : []).forEach(function (a) { if (typeof a === 'string' && a.trim() && avisosResultado.indexOf(a) < 0) avisosResultado.push(a); }); };
+          pushAv(respuesta && respuesta.avisos);
+          confirmados.forEach(function (it) { pushAv(it && it.resultado && it.resultado.avisos); });
           const totalesRes = resumirResultadoImportacionLote(respuesta);
           const fill = document.getElementById('impProgressFill');
           const pct = document.getElementById('impProgressPct');
@@ -2576,6 +2618,9 @@
               '</div>' +
               (totalesRes.pendientesResueltas > 0
                 ? '<div class="sl-alert-box ok" style="margin-top:12px"><b>Pendientes resueltas solas:</b> ' + esc(pluraliza(totalesRes.pendientesResueltas, 'pendiente se ha aplicado automáticamente', 'pendientes se han aplicado automáticamente')) + ' al entrar el stock.</div>'
+                : '') +
+              (avisosResultado.length > 0
+                ? '<div class="sl-alert-box amber" style="margin-top:12px">' + avisosResultado.map(function (a) { return '<div>' + esc(a) + '</div>'; }).join('') + '</div>'
                 : '') +
               '<div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap">' +
               '<button type="button" id="btnImpIrExistencias" class="sl-btn">Ver existencias</button>' +
@@ -2786,6 +2831,7 @@
       const bloqueStock = porMotivo.STOCK_INSUFICIENTE || { totalDocumentos: 0, documentos: [] };
       const bloqueSeg = porMotivo.SEGUIMIENTO_DESCONOCIDO || { totalDocumentos: 0, documentos: [] };
       const bloqueMod = porMotivo.MODIFICADO_EN_ERP || { totalDocumentos: 0, documentos: [] };
+      const bloqueDesap = porMotivo.DESAPARECIDO_EN_ERP || { totalDocumentos: 0, documentos: [] };
 
       const gruposSeg = agruparSeguimientoDesconocido(bloqueSeg);
       const totalDocs = Number(SLImp.pendientesData.totalDocumentos || 0);
@@ -3092,6 +3138,31 @@
         }
       }
 
+      // 4. Recepciones desaparecidas en Hispatec (T-077)
+      const pc = document.getElementById('pendContenido');
+      if (pc && !document.getElementById('pendBloqueDesaparecidos')) {
+        const s = document.createElement('section');
+        s.id = 'pendBloqueDesaparecidos'; s.className = 'sl3-divider-top';
+        s.innerHTML = '<div class="sl3-section-head"><div><h2 class="sl3-section-title">Recepciones desaparecidas en Hispatec <span id="pendCountDesaparecidos" class="sl3-muted">0</span></h2><p class="sl3-page-sub">Recepciones ya importadas que faltan en el informe.</p></div></div><div id="pendListaDesaparecidos"></div>';
+        pc.appendChild(s);
+      }
+      const cD = document.getElementById('pendCountDesaparecidos');
+      if (cD) cD.textContent = String(bloqueDesap.totalDocumentos || 0);
+      const lD = document.getElementById('pendListaDesaparecidos');
+      if (lD) {
+        const dd = Array.isArray(bloqueDesap.documentos) ? bloqueDesap.documentos : [];
+        lD.innerHTML = !dd.length ? '<div style="color:var(--sl-text-secondary)">No hay recepciones desaparecidas en Hispatec.</div>' : dd.map(d => {
+          const id = (d.lineas && d.lineas[0] && d.lineas[0].id_pendiente) || '';
+          const ls = (d.lineas || []).map(l => '<div class="sl-pend-line-row"><span class="txt-corte">' + esc(nombreLegible(l.articulo)) + ' · ' + esc(nombreLegible(l.envase)) + '</span><span class="sl-mono">' + fmt(l.cajas) + ' cj</span></div>').join('');
+          const ac = d.puede_anular
+            ? '<div class="sl-pend-actions" data-solo-escritura="1"><button type="button" class="sl-btn" data-anular-desaparecido="' + esc(id) + '" data-solo-escritura="1">Anular entrada</button></div>'
+            : '<div style="color:var(--sl-amber);margin-top:6px">Tiene ' + fmt(d.cajas_consumidas || 0) + ' cajas ya vendidas: hay que corregirla a mano</div><div class="sl-pend-actions" data-solo-escritura="1"><input type="text" class="sl-input-inline" data-nota-pend="' + esc(id) + '" placeholder="Motivo de revisión…" aria-label="Motivo de revisión" data-solo-escritura="1"><button type="button" class="sl-ghost" data-marcar-revisado="' + esc(id) + '" data-solo-escritura="1">Marcar revisado</button></div>';
+          return '<div class="sl-pend-item"><div class="sl-pend-item-head"><span class="txt-corte"><b>' + esc([d.serie, d.numero].filter(Boolean).join('/') || 'Recepción') + '</b> · ' + esc(fmtFechaDdMm(d.fecha_negocio)) + (d.entidad ? ' · ' + esc(nombreLegible(d.entidad)) : '') + '</span><span class="sl-mono" style="font-weight:600">' + fmt(d.totalCajas) + ' cj</span></div><div class="sl-pend-lines">' + ls + '</div>' + ac + '</div>';
+        }).join('');
+        lD.querySelectorAll('[data-anular-desaparecido]').forEach(b => b.addEventListener('click', () => { b.disabled = true; anularEntradaDesaparecidaPendiente(b.getAttribute('data-anular-desaparecido')).finally(() => { b.disabled = false; }); }));
+        lD.querySelectorAll('[data-marcar-revisado]').forEach(b => b.addEventListener('click', () => { const id = b.getAttribute('data-marcar-revisado'), i = lD.querySelector('[data-nota-pend="' + id + '"]'); marcarPendienteRevisado(id, i ? String(i.value || '').trim() : ''); }));
+      }
+
       aplicarRol(SL.rol);
     }
 
@@ -3227,28 +3298,28 @@
         });
     }
 
-    function marcarPendienteRevisado(idPendiente, nota) {
+    function ejecutarAccionPendiente(apiName, idPendiente, nota, msgOk, msgErr) {
       setVisibilidad('pendErrorBox', false);
-      return window.SLBridge.call('apiMarcarPendienteResuelto', idPendiente, nota || 'Revisado')
+      return window.SLBridge.call(apiName, idPendiente, nota)
         .then(function (res) {
-          if (res && res.success === false) {
-            throw new Error(res.message || 'No se pudo marcar como revisado.');
-          }
+          if (res && res.success === false) throw new Error(res.message || msgErr);
           const box = document.getElementById('pendFeedbackBox');
-          if (box) {
-            box.textContent = 'Albarán marcado como revisado.';
-            setVisibilidad('pendFeedbackBox', true);
-          }
+          if (box) { box.textContent = msgOk; setVisibilidad('pendFeedbackBox', true); }
           cargarInicio({ silencioso: true });
           return cargarPendientes();
         })
         .catch(function (err) {
           const box = document.getElementById('pendErrorBox');
-          if (box) {
-            box.textContent = err && err.message ? err.message : String(err);
-            setVisibilidad('pendErrorBox', true);
-          }
+          if (box) { box.textContent = err && err.message ? err.message : String(err); setVisibilidad('pendErrorBox', true); }
         });
+    }
+
+    function anularEntradaDesaparecidaPendiente(idPendiente, nota) {
+      return ejecutarAccionPendiente('apiAnularEntradaDesaparecida', idPendiente, nota || '', 'Entrada anulada y pendiente resuelto.', 'No se pudo anular la entrada.');
+    }
+
+    function marcarPendienteRevisado(idPendiente, nota) {
+      return ejecutarAccionPendiente('apiMarcarPendienteResuelto', idPendiente, nota || 'Revisado', 'Albarán marcado como revisado.', 'No se pudo marcar como revisado.');
     }
 
     function fmtFechaDdMm(iso) {
@@ -5092,6 +5163,7 @@
       inyectarAjustesProductosYRecetas();
       inyectarAjustesAsistente();
       inyectarAccesoFiabilidad();
+      instalarAvisoCuadreVentas();
 
       window.addEventListener('hashchange', function () {
         if (window.location && window.location.hash === '#fiabilidad') {

@@ -43,6 +43,9 @@ const IMPORTACIONES_RECETAS_NODE = typeof module !== 'undefined' && module.expor
 const IMPORTACIONES_MOTOR_NODE = typeof module !== 'undefined' && module.exports
   ? require('./MotorConciliacion')
   : null;
+const IMPORTACIONES_CORRECCION_NODE = typeof module !== 'undefined' && module.exports
+  ? require('../CorreccionService')
+  : null;
 const IMPORTACIONES_CRYPTO_NODE = typeof module !== 'undefined' && module.exports
   ? require('crypto')
   : null;
@@ -699,20 +702,362 @@ class ImportacionService {
     return documentos.find(doc => this._claveDocumentoExistente_(doc) === clave) || null;
   }
 
-  _estadoDocumento_(documento, documentos) {
+  _fechaIso_(valor) {
+    if (valor === null || valor === undefined || valor === '') return '';
+    const normFn = (IMPORTACIONES_FECHAS_NODE && typeof IMPORTACIONES_FECHAS_NODE.normalizarFechaNegocio === 'function')
+      ? IMPORTACIONES_FECHAS_NODE.normalizarFechaNegocio
+      : (typeof normalizarFechaNegocio === 'function' ? normalizarFechaNegocio : null);
+    if (normFn) {
+      try {
+        return normFn(valor);
+      } catch (e) {}
+    }
+    if (valor instanceof Date) {
+      return isNaN(valor.getTime()) ? '' : valor.toISOString().slice(0, 10);
+    }
+    const m = String(valor).trim().match(/^(\d{4}-\d{2}-\d{2})/);
+    return m ? m[1] : '';
+  }
+
+  _horaMadrid_(fechaHora) {
+    if (!fechaHora) return '';
+    const dt = fechaHora instanceof Date ? fechaHora : new Date(fechaHora);
+    if (isNaN(dt.getTime())) return '';
+    try {
+      const partes = new Intl.DateTimeFormat('es-ES', {
+        timeZone: 'Europe/Madrid',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      }).formatToParts(dt);
+      const hh = (partes.find(p => p.type === 'hour') || {}).value;
+      const mm = (partes.find(p => p.type === 'minute') || {}).value;
+      if (hh && mm) return `${hh === '24' ? '00' : hh}:${mm}`;
+    } catch (e) {}
+    return dt.toISOString().slice(11, 16);
+  }
+
+  _extraerLineasActivas_(datos, doc, tipo) {
+    const fn = (IMPORTACIONES_CORRECCION_NODE && typeof IMPORTACIONES_CORRECCION_NODE.extraerLineasActivasDocumento_ === 'function')
+      ? IMPORTACIONES_CORRECCION_NODE.extraerLineasActivasDocumento_
+      : (typeof extraerLineasActivasDocumento_ === 'function' ? extraerLineasActivasDocumento_ : null);
+    if (!fn) throw new Error('extraerLineasActivasDocumento_ no está disponible');
+    return fn(datos, doc, tipo);
+  }
+
+  _esSubconjuntoEstrictoLineas_(lineasNuevas, lineasViejas) {
+    const nuevas = Array.isArray(lineasNuevas) ? lineasNuevas : [];
+    const viejas = Array.isArray(lineasViejas) ? lineasViejas : [];
+    if (nuevas.length === 0 || viejas.length === 0 || nuevas.length >= viejas.length) {
+      return false;
+    }
+    const conteoViejas = new Map();
+    for (const v of viejas) {
+      const clave = `${this._normalizar_(v && v.articulo)}|${this._normalizar_(v && v.envase)}|${Math.abs(Number(v && v.cajas) || 0)}`;
+      conteoViejas.set(clave, (conteoViejas.get(clave) || 0) + 1);
+    }
+    for (const n of nuevas) {
+      const est = String((n && n.estado) || '').trim().toUpperCase();
+      if (est && est !== 'OK') return false;
+      const cajas = Math.abs(Number(n && n.cajas) || 0);
+      const clave = `${this._normalizar_(n && n.articulo)}|${this._normalizar_(n && n.envase)}|${cajas}`;
+      const disp = conteoViejas.get(clave) || 0;
+      if (disp <= 0) return false;
+      conteoViejas.set(clave, disp - 1);
+    }
+    return true;
+  }
+
+  _avisoIncompleto_(documento, nuevasCount, viejasCount) {
+    const alb = [documento && documento.serie, documento && documento.numero].filter(Boolean).join('/');
+    return `${alb}: el informe trae ${nuevasCount} de ${viejasCount} líneas. Se mantienen las ${viejasCount}. Si de verdad se borraron en Hispatec, corrígelo desde Correcciones.`;
+  }
+
+  _rangoCsv_(preparado) {
+    const lineas = (preparado && preparado.parseado && Array.isArray(preparado.parseado.lineas))
+      ? preparado.parseado.lineas
+      : [];
+    let min = '';
+    let max = '';
+    for (const l of lineas) {
+      if (!l) continue;
+      const f = this._fechaIso_(l.fecha_documento_original || l.fecha);
+      if (!f) continue;
+      if (!min || f < min) min = f;
+      if (!max || f > max) max = f;
+    }
+    return { min, max };
+  }
+
+  _prefijosSalida_() {
+    const prefijosBase = (IMPORTACIONES_CONFIG_NODE && IMPORTACIONES_CONFIG_NODE.PREFIJOS_SERIES_IMPORTACION)
+      ? IMPORTACIONES_CONFIG_NODE.PREFIJOS_SERIES_IMPORTACION
+      : (typeof PREFIJOS_SERIES_IMPORTACION !== 'undefined' ? PREFIJOS_SERIES_IMPORTACION : { prefijosSalida: ['AVT'] });
+    return Array.isArray(prefijosBase && prefijosBase.prefijosSalida) ? prefijosBase.prefijosSalida : ['AVT'];
+  }
+
+  _detectarHuecosVentas_(preparado, documentosExistentes) {
+    if (!preparado || preparado.tipo !== 'VENTAS') return [];
+    const rango = this._rangoCsv_(preparado);
+    if (!rango.min || !rango.max) return [];
+    const prefijosSalida = this._prefijosSalida_();
+    const porSerie = new Map();
+
+    for (const doc of (Array.isArray(preparado.documentos) ? preparado.documentos : [])) {
+      if (!doc || doc.tipoDoc !== 'SALIDA') continue;
+      const serie = String(doc.serie || '').trim();
+      if (!serie) continue;
+      const serieUpper = serie.toUpperCase();
+      const cuentaSerie = prefijosSalida.some(p => serieUpper.startsWith(String(p || '').trim().toUpperCase()));
+      if (!cuentaSerie) continue;
+
+      const lineas = Array.isArray(doc.lineasTodas) ? doc.lineasTodas : [];
+      const todasAbonoOIgnoradas = lineas.length > 0 && lineas.every(l => {
+        const est = String((l && l.estado) || '').trim().toUpperCase();
+        return est === 'ABONO' || est === 'SERIE_IGNORADA';
+      });
+      const numStr = String(doc.numero === null || doc.numero === undefined ? '' : doc.numero).trim();
+      if (!/^\d+$/.test(numStr)) continue;
+      const num = Number(numStr);
+
+      if (!porSerie.has(serieUpper)) {
+        porSerie.set(serieUpper, { serie, numeros: new Set(), tieneNoAbono: false });
+      }
+      const entry = porSerie.get(serieUpper);
+      entry.numeros.add(num);
+      if (!todasAbonoOIgnoradas) entry.tieneNoAbono = true;
+    }
+
+    const existentesPorSerie = new Map();
+    for (const doc of (Array.isArray(documentosExistentes) ? documentosExistentes : [])) {
+      if (!doc) continue;
+      const tipo = String(doc.tipo_documento || '').trim().toUpperCase();
+      if (tipo !== 'SALIDA' && tipo !== 'VENTA') continue;
+      const fDoc = this._fechaIso_(doc.fecha_documento);
+      if (!fDoc || fDoc < rango.min || fDoc > rango.max) continue;
+      const sUpper = String(doc.serie || '').trim().toUpperCase();
+      const nStr = String(doc.numero === null || doc.numero === undefined ? '' : doc.numero).trim();
+      if (!sUpper || !/^\d+$/.test(nStr)) continue;
+      if (!existentesPorSerie.has(sUpper)) existentesPorSerie.set(sUpper, new Set());
+      existentesPorSerie.get(sUpper).add(Number(nStr));
+    }
+
+    const avisos = [];
+    for (const [serieUpper, info] of porSerie.entries()) {
+      if (!info.tieneNoAbono || info.numeros.size < 2) continue;
+      let min = Infinity;
+      let max = -Infinity;
+      for (const n of info.numeros) {
+        if (n < min) min = n;
+        if (n > max) max = n;
+      }
+      const existentesSerie = existentesPorSerie.get(serieUpper);
+      if (!existentesSerie || existentesSerie.size === 0) continue;
+
+      const faltantes = Array.from(existentesSerie)
+        .filter(n => n > min && n < max && !info.numeros.has(n))
+        .sort((a, b) => a - b);
+      if (faltantes.length === 0) continue;
+
+      const primeros = faltantes.slice(0, 10);
+      const resto = faltantes.length - primeros.length;
+      const detalle = primeros.join(', ') + (resto > 0 ? ` y ${resto} más` : '');
+      const frase = faltantes.length === 1
+        ? `no trae 1 albarán de ${info.serie} que ya estaba importado`
+        : `no trae ${faltantes.length} albaranes de ${info.serie} que ya estaban importados`;
+      avisos.push(`El informe parece incompleto: ${frase} (${detalle}). Revisa el filtro del informe.`);
+    }
+    return avisos;
+  }
+
+  _detectarRecepcionesDesaparecidas_(preparado, documentosExistentes, movimientos, capas) {
+    if (!preparado || (preparado.tipo !== 'RECEPCIONES' && preparado.tipo !== 'COMPRAS')) return [];
+    const rango = this._rangoCsv_(preparado);
+    if (!rango.min || !rango.max) return [];
+
+    const clavesCsv = new Set();
+    for (const doc of (Array.isArray(preparado.documentos) ? preparado.documentos : [])) {
+      if (!doc) continue;
+      clavesCsv.add(doc.clave || this._claveDocumento_(doc.tipoDoc, doc.serie, doc.numero));
+    }
+
+    const desaparecidos = [];
+    for (const doc of (Array.isArray(documentosExistentes) ? documentosExistentes : [])) {
+      if (!doc) continue;
+      const tipo = String(doc.tipo_documento || '').trim().toUpperCase();
+      if (tipo !== 'COMPRA' && tipo !== 'RECEPCION' && tipo !== 'ENTRADA') continue;
+      if (String(doc.estado_proceso || '').trim().toUpperCase() === 'ANULADO') continue;
+
+      const fechaDoc = this._fechaIso_(doc.fecha_documento);
+      if (!fechaDoc || fechaDoc < rango.min || fechaDoc > rango.max) continue;
+
+      const clave = this._claveDocumento_('ENTRADA', doc.serie, doc.numero);
+      if (clavesCsv.has(clave)) continue;
+
+      const activas = this._extraerLineasActivas_({ movimientos, estado: { capas } }, doc, 'ENTRADA');
+      if (!activas || activas.lineas.length === 0) continue;
+
+      const alb = [doc.serie, doc.numero].filter(Boolean).join('/');
+      const prov = this._nombreLegible_(doc.entidad_nombre || '') || 'Sin proveedor';
+      const ddMm = this._ddMm_(fechaDoc);
+      const totalCajas = activas.lineas.reduce((s, l) => s + Math.abs(Number(l.cajas) || 0), 0);
+      const detalle = activas.lineas
+        .map(l => `${this._nombreLegible_(l.articulo)} ${Math.round(Math.abs(Number(l.cajas) || 0))} cj`)
+        .join(', ');
+      const aviso = `${alb} (${[prov, ddMm, detalle].filter(Boolean).join(', ')}) ya no está en el informe de Hispatec`;
+      desaparecidos.push({
+        doc,
+        clave,
+        fechaDoc,
+        lineasActivas: activas.lineas,
+        totalCajas,
+        aviso
+      });
+    }
+    return desaparecidos;
+  }
+
+  _indiceRecuentosPrevios_(movimientos) {
+    const anulados = new Set();
+    for (const m of (Array.isArray(movimientos) ? movimientos : [])) {
+      if (m && String(m.tipo_movimiento || '').toUpperCase() === 'ANULACION' && m.id_movimiento_ref) {
+        anulados.add(String(m.id_movimiento_ref).trim());
+      }
+    }
+    const indice = new Map();
+    for (const m of (Array.isArray(movimientos) ? movimientos : [])) {
+      if (!m) continue;
+      if (String(m.tipo_movimiento || '').trim().toUpperCase() !== 'AJUSTE') continue;
+      if (String(m.estado || '').trim().toUpperCase() !== 'CONFIRMADO') continue;
+      if (anulados.has(String(m.id_movimiento || '').trim())) continue;
+      const motivo = String(m.motivo_ajuste || '').trim().toUpperCase();
+      const docRef = String(m.id_documento_ref || '').trim().toUpperCase();
+      if (motivo !== 'RECUENTO' && motivo !== 'ANCLAJE' && !docRef.startsWith('ANCLAJE')) continue;
+
+      const fechaRec = this._fechaIso_(m.fecha_negocio);
+      if (!fechaRec) continue;
+      const key = `${this._normalizar_(m.codigo_articulo)}|${this._normalizar_(m.codigo_envase)}`;
+      if (!indice.has(key)) indice.set(key, []);
+      indice.get(key).push({
+        fechaRec,
+        fechaHora: m.fecha_hora || '',
+        hora: this._horaMadrid_(m.fecha_hora)
+      });
+    }
+    for (const lista of indice.values()) {
+      lista.sort((a, b) => (b.fechaRec.localeCompare(a.fechaRec) || String(b.fechaHora).localeCompare(String(a.fechaHora))));
+    }
+    return indice;
+  }
+
+  _avisoRecuentoPrevioDoc_(documento, indiceRecuentos) {
+    if (!documento || documento.tipoDoc !== 'SALIDA' || !indiceRecuentos || indiceRecuentos.size === 0) return '';
+    const lineasOk = Array.isArray(documento.lineasOk) ? documento.lineasOk : [];
+    const coincidencias = [];
+    for (const linea of lineasOk) {
+      const fechaLinea = this._fechaIso_(linea && linea.fecha);
+      if (!fechaLinea) continue;
+      const key = `${this._normalizar_(linea.articulo)}|${this._normalizar_(linea.envase)}`;
+      const lista = indiceRecuentos.get(key);
+      if (!lista || lista.length === 0) continue;
+      const match = lista.find(r => r.fechaRec >= fechaLinea);
+      if (!match) continue;
+      coincidencias.push({
+        artLegible: this._nombreLegible_(linea.articulo),
+        cajas: Math.round(Math.abs(Number(linea.cajas) || 0)),
+        ddMmLinea: this._ddMm_(fechaLinea),
+        ddMmRec: this._ddMm_(match.fechaRec),
+        hora: match.hora
+      });
+    }
+    if (coincidencias.length === 0) return '';
+    const alb = [documento.serie, documento.numero].filter(Boolean).join('/');
+    if (coincidencias.length === 1) {
+      const c = coincidencias[0];
+      return `${alb} · ${c.artLegible} · ${c.cajas} cj (${c.ddMmLinea}): hay un recuento de ${c.artLegible} del ${c.ddMmRec}${c.hora ? ` a las ${c.hora}` : ''}. Si ese recuento ya tenía esta venta descontada, se restará dos veces.`;
+    }
+    const detalle = coincidencias.map(c =>
+      `${c.artLegible} · ${c.cajas} cj (${c.ddMmLinea}, recuento del ${c.ddMmRec}${c.hora ? ` a las ${c.hora}` : ''})`
+    ).join('; ');
+    return `${alb}: hay recuentos previos para ${detalle}. Si esos recuentos ya tenían estas ventas descontadas, se restarán dos veces.`;
+  }
+
+  _registrarDesaparecidosErp_(desaparecidos, importacion) {
+    if (!this.repo || !Array.isArray(desaparecidos) || desaparecidos.length === 0) return;
+    const pendientes = typeof this.repo.getPendientes === 'function' ? this.repo.getPendientes() : [];
+    const existentes = new Set();
+    for (const p of pendientes) {
+      if (!p) continue;
+      if (String(p.motivo || '').trim().toUpperCase() !== 'DESAPARECIDO_EN_ERP') continue;
+      existentes.add(this._claveDocumento_(p.tipo_doc, p.serie, p.numero));
+    }
+    const ahoraIso = this._ahoraIso_();
+    const nuevos = [];
+    for (const item of desaparecidos) {
+      if (!item || existentes.has(item.clave)) continue;
+      existentes.add(item.clave);
+      const primera = item.lineasActivas[0] || {};
+      nuevos.push({
+        id_pendiente: this._nuevoId_('PEND'),
+        id_importacion: importacion.id_importacion,
+        tipo_doc: 'ENTRADA',
+        serie: String(item.doc.serie || '').trim(),
+        numero: String(item.doc.numero || '').trim(),
+        linea: '',
+        fecha_negocio: item.fechaDoc || '',
+        entidad: String(item.doc.entidad_nombre || '').trim(),
+        articulo: String(primera.articulo || ''),
+        envase: String(primera.envase || ''),
+        cajas: Number(item.totalCajas || 0),
+        kg: '',
+        motivo: 'DESAPARECIDO_EN_ERP',
+        estado: 'PENDIENTE',
+        fecha_alta: ahoraIso,
+        fecha_resolucion: ''
+      });
+    }
+    if (nuevos.length === 0) return;
+    if (typeof this.repo.appendPendientes === 'function') {
+      this.repo.appendPendientes(nuevos);
+    } else if (typeof this.repo.savePendientes === 'function') {
+      this.repo.savePendientes(pendientes.concat(nuevos));
+    }
+  }
+
+  _estadoDocumento_(documento, documentos, contexto = null) {
     const existente = this._buscarDocumento_(documentos, documento);
     if (!existente) return { estado: 'NUEVO', existente: null };
     const firmaExistente = String(existente.firma_lineas || '').trim();
     if (!firmaExistente) {
       return { estado: 'YA_IMPORTADO', existente };
     }
+    const entidadExistente = this._normalizar_(existente.entidad_nombre);
+    const entidadNueva = this._normalizar_(documento.entidad);
     if (firmaExistente === documento.firma) {
-      const entidadExistente = this._normalizar_(existente.entidad_nombre);
-      const entidadNueva = this._normalizar_(documento.entidad);
       if (entidadNueva && entidadExistente !== entidadNueva) {
         return { estado: 'MODIFICADO_EN_ERP', existente };
       }
       return { estado: 'YA_IMPORTADO', existente };
+    }
+    if (entidadExistente !== entidadNueva) {
+      return { estado: 'MODIFICADO_EN_ERP', existente };
+    }
+    if (documento.tipoDoc === 'SALIDA' && contexto && Array.isArray(contexto.movimientos)) {
+      const viejas = this._extraerLineasActivas_(
+        { movimientos: contexto.movimientos, estado: { capas: Array.isArray(contexto.capas) ? contexto.capas : [] } },
+        existente,
+        'SALIDA'
+      );
+      const lineasViejas = (viejas && Array.isArray(viejas.lineas)) ? viejas.lineas : [];
+      const lineasNuevas = Array.isArray(documento.lineasTodas) ? documento.lineasTodas : [];
+      if (this._esSubconjuntoEstrictoLineas_(lineasNuevas, lineasViejas)) {
+        return {
+          estado: 'FALTA_EN_INFORME',
+          existente,
+          lineasViejasCount: lineasViejas.length,
+          lineasNuevasCount: lineasNuevas.length
+        };
+      }
     }
     return { estado: 'MODIFICADO_EN_ERP', existente };
   }
@@ -896,7 +1241,7 @@ class ImportacionService {
       if (!doc) continue;
       const clave = doc.clave || this._claveDocumento_(doc.tipoDoc, doc.serie, doc.numero);
       const estadoDoc = String(item.estado || '').trim().toUpperCase();
-      const yaExistia = estadoDoc === 'YA_IMPORTADO' || estadoDoc === 'MODIFICADO_EN_ERP';
+      const yaExistia = estadoDoc === 'YA_IMPORTADO' || estadoDoc === 'MODIFICADO_EN_ERP' || estadoDoc === 'FALTA_EN_INFORME';
       const lineasTodas = Array.isArray(doc.lineasTodas) ? doc.lineasTodas : [];
       docInfoPorClave.set(clave, { serie: doc.serie || '', numero: doc.numero || '', tipoDoc: doc.tipoDoc || '' });
 
@@ -1608,7 +1953,7 @@ class ImportacionService {
     }
   }
 
-  _resultadoDocumento_(documento, estado, existente) {
+  _resultadoDocumento_(documento, estado, existente, avisosExtra = []) {
     const lineas = Array.isArray(documento.lineasTodas) ? documento.lineasTodas : [];
     const avisos = [];
     for (const linea of lineas) {
@@ -1621,6 +1966,9 @@ class ImportacionService {
           articulo: linea.articulo
         });
       }
+    }
+    for (const av of (Array.isArray(avisosExtra) ? avisosExtra : [])) {
+      if (av) avisos.push(av);
     }
     const resDoc = {
       clave: documento.clave,
@@ -1655,6 +2003,14 @@ class ImportacionService {
     const hash = this._hash_(textoCsv);
     const documentosExistentes = this._documentos_();
     let estado = this.movementService._cargarEstado().estado;
+    const movimientosExistentes = (this.repo && typeof this.repo.getMovimientos === 'function')
+      ? this.repo.getMovimientos()
+      : [];
+    const capasExistentes = (this.repo && typeof this.repo.getCapasFifo === 'function')
+      ? this.repo.getCapasFifo()
+      : (Array.isArray(estado && estado.capas) ? estado.capas : []);
+    const contextoEstadoDoc = { movimientos: movimientosExistentes, capas: capasExistentes };
+    const indiceRecuentos = this._indiceRecuentosPrevios_(movimientosExistentes);
     let secuencia = 0;
     const confeccionesPrev = [];
     const recetasPrev = [];
@@ -1671,7 +2027,7 @@ class ImportacionService {
         clasificadosPrev.push({ documento, estado: 'ANTERIOR_AL_CORTE', existente: null });
         return this._resultadoDocumento_(documento, 'ANTERIOR_AL_CORTE', null);
       }
-      const clasificacion = this._estadoDocumento_(documento, documentosExistentes);
+      const clasificacion = this._estadoDocumento_(documento, documentosExistentes, contextoEstadoDoc);
       clasificadosPrev.push({ documento, estado: clasificacion.estado, existente: clasificacion.existente });
       let estadoDocumento = clasificacion.estado;
       let confeccionadoDoc = [];
@@ -1679,10 +2035,15 @@ class ImportacionService {
       let cajasAplicadasDoc = null;
       let lineasAplicadasDoc = 0;
       let cajasConDeudaDoc = 0;
+      const avisosDoc = [];
 
       const fDoc = String(documento.fecha || '').trim().slice(0, 10);
       if (/^\d{4}-\d{2}-\d{2}$/.test(fDoc) && (!fechaMaxPrev || fDoc > fechaMaxPrev)) {
         fechaMaxPrev = fDoc;
+      }
+
+      if (estadoDocumento === 'FALTA_EN_INFORME') {
+        avisosDoc.push(this._avisoIncompleto_(documento, clasificacion.lineasNuevasCount, clasificacion.lineasViejasCount));
       }
 
       if (!clasificacion.existente) {
@@ -1693,6 +2054,8 @@ class ImportacionService {
           estadoDocumento = 'NUEVO';
           cajasAplicadasDoc = 0;
         } else {
+          const avisoRec = this._avisoRecuentoPrevioDoc_(documento, indiceRecuentos);
+          if (avisoRec) avisosDoc.push(avisoRec);
           const aplicacion = this._aplicarDocumentoEnMemoria_(estado, documento, {
             docId: 'SIM-DOC',
             ahora: '',
@@ -1715,7 +2078,7 @@ class ImportacionService {
         }
       }
 
-      const resDoc = this._resultadoDocumento_(documento, estadoDocumento, clasificacion.existente);
+      const resDoc = this._resultadoDocumento_(documento, estadoDocumento, clasificacion.existente, avisosDoc);
       if (cajasAplicadasDoc !== null) resDoc.cajasAplicadas = cajasAplicadasDoc;
       if (lineasAplicadasDoc > 0) resDoc.lineasAplicadas = lineasAplicadasDoc;
       if (cajasConDeudaDoc > 0) resDoc.cajasConDeuda = cajasConDeudaDoc;
@@ -1765,11 +2128,23 @@ class ImportacionService {
       parciales: resultados.filter(doc => doc.estado === 'CONFIRMADO_PARCIAL').length,
       yaImportados: resultados.filter(doc => doc.estado === 'YA_IMPORTADO').length,
       modificados: resultados.filter(doc => doc.estado === 'MODIFICADO_EN_ERP').length,
+      incompletos: resultados.filter(doc => doc.estado === 'FALTA_EN_INFORME').length,
       anterioresCorte: resultados.filter(doc => doc.estado === 'ANTERIOR_AL_CORTE').length,
       sinLineas: resultados.filter(doc => doc.estado === 'SIN_LINEAS_APLICABLES').length,
       stockInsuficiente: 0
     };
     const avisos = resultados.reduce((lista, doc) => lista.concat(doc.avisos || []), []);
+    if (preparado.tipo === 'VENTAS') {
+      const avisosHuecos = this._detectarHuecosVentas_(preparado, documentosExistentes);
+      for (const av of avisosHuecos) avisos.push(av);
+    }
+    let desaparecidosPrev = [];
+    if (preparado.tipo === 'RECEPCIONES' || preparado.tipo === 'COMPRAS') {
+      desaparecidosPrev = this._detectarRecepcionesDesaparecidas_(preparado, documentosExistentes, movimientosExistentes, capasExistentes);
+      for (const item of desaparecidosPrev) {
+        if (item && item.aviso) avisos.push(item.aviso);
+      }
+    }
     const resumenConfeccion = this._resumirConfeccionado_(confeccionesPrev);
     const docsFechaEntregaLista = preparado.documentos.filter((doc, i) => (
       doc && doc.fechaEntregaAjustada
@@ -1825,6 +2200,7 @@ class ImportacionService {
       documentosFechaEntrega: docsFechaEntrega,
       fechaEntregaTexto,
       fechaEntregaDetalle,
+      recepcionesDesaparecidas: desaparecidosPrev.length,
       stockSimulado: { ...estado.stock },
       _estadoSimulado: estado,
       _deudasSimuladas: deudasSimuladas
@@ -1883,15 +2259,25 @@ class ImportacionService {
     }
 
     const documentosExistentes = this._documentos_();
+    const movimientosConfirmar = (this.repo && typeof this.repo.getMovimientos === 'function')
+      ? this.repo.getMovimientos()
+      : [];
+    const capasConfirmar = (this.repo && typeof this.repo.getCapasFifo === 'function')
+      ? this.repo.getCapasFifo()
+      : [];
+    const contextoConfirmar = { movimientos: movimientosConfirmar, capas: capasConfirmar };
     const clasificados = preparado.documentos.map(documento => {
       if (this._documentoAnteriorCorte_(documento)) {
         return { documento, estado: 'ANTERIOR_AL_CORTE', existente: null };
       }
       return {
         documento,
-        ...this._estadoDocumento_(documento, documentosExistentes)
+        ...this._estadoDocumento_(documento, documentosExistentes, contextoConfirmar)
       };
     });
+    const desaparecidosConfirmar = (preparado.tipo === 'RECEPCIONES' || preparado.tipo === 'COMPRAS')
+      ? this._detectarRecepcionesDesaparecidas_(preparado, documentosExistentes, movimientosConfirmar, capasConfirmar)
+      : [];
 
     // Verificación de integridad ANTES de escribir nada (T-062 regla 5)
     const cajasEsperadasAplicar = new Map();
@@ -1923,6 +2309,7 @@ class ImportacionService {
       .map(item => item.documento);
     const saltados = clasificados.filter(item => item.estado === 'YA_IMPORTADO').length;
     const modificados = clasificados.filter(item => item.estado === 'MODIFICADO_EN_ERP').length;
+    const incompletos = clasificados.filter(item => item.estado === 'FALTA_EN_INFORME').length;
 
     const esReanudacion = Boolean(
       importacionExistente &&
@@ -1938,6 +2325,7 @@ class ImportacionService {
       documentos_nuevos: 0,
       documentos_saltados: 0,
       documentos_modificados: 0,
+      documentos_incompletos: 0,
       documentos_pendientes: 0,
       lineas_ok: 0,
       lineas_no_seguidas: 0,
@@ -1975,6 +2363,7 @@ class ImportacionService {
     if (!esReanudacion) {
       importacion.documentos_saltados = saltados;
       importacion.documentos_modificados = modificados;
+      importacion.documentos_incompletos = incompletos;
     }
 
     let listaImportaciones = importaciones.slice();
@@ -2139,7 +2528,13 @@ class ImportacionService {
       }
     }
 
+    const avisosIncompletos = [];
     const documentosResultado = clasificados.map(item => {
+      if (item.estado === 'FALTA_EN_INFORME') {
+        const av = this._avisoIncompleto_(item.documento, item.lineasNuevasCount, item.lineasViejasCount);
+        avisosIncompletos.push(av);
+        return this._resultadoDocumento_(item.documento, item.estado, item.existente, [av]);
+      }
       if (item.estado !== 'NUEVO') {
         return this._resultadoDocumento_(item.documento, item.estado, item.existente);
       }
@@ -2154,6 +2549,10 @@ class ImportacionService {
       this._registrarVersionesModificadas_(modificadosItems, importacion, usuario);
     }
 
+    if (importacion.estado === 'CONFIRMADA' && desaparecidosConfirmar.length > 0) {
+      this._registrarDesaparecidosErp_(desaparecidosConfirmar, importacion);
+    }
+
     // Regla 3 (T-008): reintento automático cuando se haya creado al menos una capa
     const seCreoCapa = Array.from(resultadosPorClave.values()).some(doc =>
       doc &&
@@ -2163,7 +2562,7 @@ class ImportacionService {
     );
 
     let reintentoPendientes = null;
-    const avisos = [];
+    const avisos = avisosIncompletos.slice();
     let avisoReintento = '';
     if (seCreoCapa) {
       try {
@@ -2219,6 +2618,7 @@ class ImportacionService {
         nuevos: Number(importacion.documentos_nuevos || 0),
         saltados: Number(importacion.documentos_saltados || 0),
         modificados: Number(importacion.documentos_modificados || 0),
+        incompletos: Number(importacion.documentos_incompletos || 0),
         pendientes: Number(importacion.documentos_pendientes || 0),
         clienteExcluido: Number(importacion.lineas_cliente_excluido || 0)
       }

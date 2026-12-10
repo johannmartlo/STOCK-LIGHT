@@ -82,7 +82,8 @@ no las expone.
 | `apiConfirmarStockInicial` | `src/Código.js` | ESCRITURA | Confirma el stock inicial en un solo lock; rol ADMIN y usuario del servidor (T-011). |
 | `apiListarPendientes` | `src/Código.js` | LECTURA | Lista los pendientes agrupados por motivo y documento; rol CONSULTA (T-008). |
 | `apiReintentarPendientes` | `src/Código.js` | ESCRITURA | Reintenta los pendientes de stock insuficiente y seguimiento desconocido; usuario del servidor; rol ENCARGADO (T-008). |
-| `apiMarcarPendienteResuelto` | `src/Código.js` | ESCRITURA | Marca un pendiente como RESUELTA y guarda la nota sin tocar stock; usuario del servidor; rol ENCARGADO (T-008). |
+| `apiMarcarPendienteResuelto` | `src/Código.js` | ESCRITURA | Marca un pendiente (`MODIFICADO_EN_ERP` o `DESAPARECIDO_EN_ERP`) como RESUELTA y guarda la nota sin tocar stock; usuario del servidor; rol ENCARGADO (T-008, T-077). |
+| `apiAnularEntradaDesaparecida` | `src/Código.js` | ESCRITURA | Anula una recepción `DESAPARECIDO_EN_ERP` sin consumos usando la anulación existente y resuelve su pendiente; usuario del servidor; rol ENCARGADO (T-077). |
 | `apiConciliarStock` | `src/Código.js` | ADMIN | Compara contra un inventario externo sin alterar existencias. |
 | `apiEjecutarAjusteOperativo` | `src/Código.js` | ESCRITURA | Ajuste o reclasificación unificada; usuario del servidor. |
 | `apiObtenerLogOperaciones` | `src/Código.js` | LECTURA | Log de trazabilidad operativa. |

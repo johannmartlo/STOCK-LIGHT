@@ -103,7 +103,8 @@ const SCHEMA_DEFINITIONS = {
     'cajas_error',
     'cajas_con_deuda',
     'deudas_saldadas',
-    'lineas_csv'
+    'lineas_csv',
+    'documentos_incompletos'
   ],
   VERSIONES_DOCUMENTO: [
     'id_version',

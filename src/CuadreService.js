@@ -473,10 +473,44 @@ class CuadreService {
       });
     }
 
+    const importaciones = _leerTablaCuadre_(this.repo, 'getImportaciones');
+    const hoyMadrid = this._fechaMadrid_(ahora);
+    let ultimaImportacionVentas = '';
+    for (const imp of importaciones) {
+      if (!imp) continue;
+      if (String(imp.estado || '').trim().toUpperCase() !== 'CONFIRMADA') continue;
+      const tipo = String(imp.tipo_csv || '').trim().toUpperCase();
+      if (tipo !== 'VENTAS' && tipo !== 'VENTA' && tipo !== 'SALIDA' && tipo !== 'SALIDAS') continue;
+      const fh = imp.fecha_hora;
+      let fechaImp = '';
+      if (fh instanceof Date && !isNaN(fh.getTime())) {
+        fechaImp = this._fechaMadrid_(fh);
+      } else if (fh) {
+        const str = String(fh).trim();
+        const dt = new Date(str);
+        if (!isNaN(dt.getTime())) {
+          fechaImp = this._fechaMadrid_(dt);
+        } else {
+          const m = str.match(/^(\d{4}-\d{2}-\d{2})/);
+          if (m) fechaImp = m[1];
+        }
+      }
+      if (fechaImp && (!ultimaImportacionVentas || fechaImp > ultimaImportacionVentas)) {
+        ultimaImportacionVentas = fechaImp;
+      }
+    }
+    const ventasHoyImportadas = Boolean(ultimaImportacionVentas && ultimaImportacionVentas >= hoyMadrid);
+    const avisoVentasHoy = ventasHoyImportadas
+      ? ''
+      : 'Todavía no has importado las ventas de hoy. Cuenta después de importar; si no, las diferencias saldrán falsas.';
+
     return {
       generado_en: ahora.toISOString(),
       familias,
-      id_cuadre: this._nuevoId_('CUADRE')
+      id_cuadre: this._nuevoId_('CUADRE'),
+      ultima_importacion_ventas: ultimaImportacionVentas,
+      ventas_hoy_importadas: ventasHoyImportadas,
+      aviso_ventas_hoy: avisoVentasHoy
     };
   }
 

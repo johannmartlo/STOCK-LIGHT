@@ -121,6 +121,7 @@ const PERMISOS_API = {
   apiConfirmarLote: 'ENCARGADO',
   apiReintentarPendientes: 'ENCARGADO',
   apiMarcarPendienteResuelto: 'ENCARGADO',
+  apiAnularEntradaDesaparecida: 'ENCARGADO',
   apiAplicarVersion: 'ENCARGADO',
   apiAnularAjuste: 'ENCARGADO',
   apiConfirmarCuadreFamilia: 'ENCARGADO',
