@@ -74,7 +74,12 @@ if (typeof require !== 'undefined') {
   global.ArticuloEnvaseIngestionService = aeIngestMod.ArticuloEnvaseIngestionService;
   global.OperationalSafetyService = safetyMod.OperationalSafetyService;
   if (masterInitMod) global.MasterInitializationService = masterInitMod.MasterInitializationService;
-  if (catSvcMod) global.CatalogoService = catSvcMod.CatalogoService;
+  if (catSvcMod) {
+    global.CatalogoService = catSvcMod.CatalogoService;
+    if (catSvcMod.esPrimeraAparicionRecepcion_) {
+      global.esPrimeraAparicionRecepcion_ = global.esPrimeraAparicionRecepcion_ || catSvcMod.esPrimeraAparicionRecepcion_;
+    }
+  }
   if (importacionMod) global.ImportacionService = importacionMod.ImportacionService;
   if (importacionLoteMod) global.ImportacionLoteService = importacionLoteMod.ImportacionLoteService;
   if (pendientesMod) global.PendientesService = pendientesMod.PendientesService;
@@ -1234,6 +1239,18 @@ function apiDecidirSeguimiento(articulo, envase, decision, grupo = '', options =
 
   let altaGuiadaRes = null;
   const decisionNorm = String(decision === null || decision === undefined ? '' : decision).trim().toUpperCase();
+  const opcionNuncaEntro = String(
+    opts.opcion_nunca_entro || opts.origen_nunca_entro || (alta && alta.opcion_nunca_entro) || ''
+  ).trim().toUpperCase();
+  const esFaltaRecepcion = Boolean(
+    opts.falta_recepcion || (alta && alta.falta_recepcion) || opcionNuncaEntro === 'FALTA_RECEPCION'
+  );
+  const eraPrimeraRecepcion = (
+    decisionNorm === 'SEGUIR'
+    && catalogoSvc
+    && typeof catalogoSvc.esPrimeraAparicionRecepcion === 'function'
+  ) ? Boolean(catalogoSvc.esPrimeraAparicionRecepcion(articulo)) : false;
+
   if (decisionNorm === 'SEGUIR' && alta && catalogoSvc && typeof catalogoSvc.registrarAltaGuiada === 'function') {
     altaGuiadaRes = catalogoSvc.registrarAltaGuiada({
       articulo,
@@ -1245,7 +1262,7 @@ function apiDecidirSeguimiento(articulo, envase, decision, grupo = '', options =
       formato: alta.formato || '',
       envase_contiene: alta.envase_contiene || '',
       incluir_envase: Boolean(alta.incluir_envase),
-      es_bajo_pedido: Boolean(alta.es_bajo_pedido)
+      es_bajo_pedido: esFaltaRecepcion ? false : Boolean(alta.es_bajo_pedido)
     }, user);
   }
 
@@ -1260,6 +1277,15 @@ function apiDecidirSeguimiento(articulo, envase, decision, grupo = '', options =
   const res = service.decidirSeguimiento(articulo, envase, decision, grupoNombre, user);
   if (altaGuiadaRes) {
     res.alta_guiada = altaGuiadaRes;
+  }
+  const avisoPlantilla = (decisionNorm === 'SEGUIR' && eraPrimeraRecepcion)
+    ? 'Añádelo también a la plantilla del informe de salidas de Hispatec; si no, sus ventas no llegarán a la app'
+    : '';
+  res.primera_aparicion_recepcion = Boolean(decisionNorm === 'SEGUIR' && eraPrimeraRecepcion);
+  res.aviso_plantilla = avisoPlantilla;
+  if (decisionNorm === 'SEGUIR' && esFaltaRecepcion) {
+    res.falta_recepcion = true;
+    res.mensaje_confirmacion = 'Queda pendiente de la recepción; se salda sola cuando la importes';
   }
   return _adjuntarRespuestaEscritura_(res, Object.assign({}, opts, { repository: repo }), { inicio: true, cierre: true });
 }

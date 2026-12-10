@@ -343,6 +343,21 @@ class CatalogoService {
       && _normCatTexto_(p.envase) === envNorm
     ));
     const nuncaEntro = !tieneEntrada && (tieneVentaMov || tieneVentaPend);
+    const primeraRecepcion = esPrimeraAparicionRecepcion_(artNorm, movimientos, pendientes);
+    const avisoPlantilla = primeraRecepcion
+      ? 'Añádelo también a la plantilla del informe de salidas de Hispatec; si no, sus ventas no llegarán a la app'
+      : '';
+    const opcionesSinEntrada = nuncaEntro
+      ? [
+        { id: 'RECETA', etiqueta: 'Crear receta' },
+        { id: 'BAJO_PEDIDO', etiqueta: 'Marcar como bajo pedido sin origen (preguntará en el cierre)' },
+        {
+          id: 'FALTA_RECEPCION',
+          etiqueta: 'Falta la recepción en Hispatec',
+          texto_confirmacion: 'Queda pendiente de la recepción; se salda sola cuando la importes'
+        }
+      ]
+      : [];
 
     const tieneReceta = recetas.some(r => (
       r
@@ -369,8 +384,24 @@ class CatalogoService {
       color_sugerido: colorSugerido,
       paleta_colores: PALETA_COLORES_V3_CATALOGO_.slice(),
       nunca_entro: nuncaEntro,
+      opciones_sin_entrada: opcionesSinEntrada,
+      primera_aparicion_recepcion: primeraRecepcion,
+      aviso_plantilla: avisoPlantilla,
       tiene_receta: tieneReceta
     };
+  }
+
+  /**
+   * Indica si la primera aparición registrada de `articulo` corresponde a una recepción (T-079).
+   *
+   * @param {string} articulo
+   * @returns {boolean}
+   */
+  esPrimeraAparicionRecepcion(articulo) {
+    const repo = this._obtenerRepositorio();
+    const movimientos = (repo && typeof repo.getMovimientos === 'function') ? (repo.getMovimientos() || []) : [];
+    const pendientes = (repo && typeof repo.getPendientes === 'function') ? (repo.getPendientes() || []) : [];
+    return esPrimeraAparicionRecepcion_(articulo, movimientos, pendientes);
   }
 
   /**
@@ -884,9 +915,84 @@ function _normalizarHexCat_(color) {
   return '';
 }
 
+function _fechaCat_(valor) {
+  if (valor === null || valor === undefined || valor === '') return '';
+  if (valor instanceof Date) {
+    if (isNaN(valor.getTime())) return '';
+    try {
+      return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Europe/Madrid',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }).format(valor);
+    } catch (e) {
+      return valor.toISOString().slice(0, 10);
+    }
+  }
+  const s = String(valor).trim();
+  if (!s) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  if (/^\d{4}-\d{2}-\d{2}[ T]\d{1,2}:\d{2}/.test(s)) {
+    const dt = new Date(s.includes('T') ? s : s.replace(' ', 'T'));
+    if (!isNaN(dt.getTime())) return _fechaCat_(dt);
+    return s.slice(0, 10);
+  }
+  const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (m) return `${m[3]}-${String(Number(m[2])).padStart(2, '0')}-${String(Number(m[1])).padStart(2, '0')}`;
+  return '';
+}
+
+/**
+ * Función pura compartida: indica si la primera aparición de `articulo`
+ * entre movimientos confirmados y pendientes es una recepción (ENTRADA / COMPRA).
+ * A igualdad de fecha aplica D-007 (entradas antes que salidas).
+ *
+ * @param {string} articulo
+ * @param {Array<Object>} movimientos
+ * @param {Array<Object>} pendientes
+ * @returns {boolean}
+ */
+function esPrimeraAparicionRecepcion_(articulo, movimientos, pendientes) {
+  const artNorm = _normCatTexto_(articulo);
+  if (!artNorm) return false;
+
+  const eventos = [];
+  for (const m of (Array.isArray(movimientos) ? movimientos : [])) {
+    if (!m || _normCatTexto_(m.codigo_articulo) !== artNorm) continue;
+    if (_normCatTexto_(m.estado) !== 'CONFIRMADO') continue;
+    const tipo = _normCatTexto_(m.tipo_movimiento);
+    const motivo = _normCatTexto_(m.motivo_ajuste);
+    const origen = _normCatTexto_(m.origen_dato);
+    if (tipo === 'ENTRADA') {
+      if (motivo === 'STOCK_INICIAL' || origen === 'STOCK_INICIAL') continue;
+      eventos.push({ fecha: _fechaCat_(m.fecha_negocio) || _fechaCat_(m.fecha_hora) || '9999-99-99', fase: 0, esRecepcion: true });
+    } else if (tipo === 'SALIDA') {
+      eventos.push({ fecha: _fechaCat_(m.fecha_negocio) || _fechaCat_(m.fecha_hora) || '9999-99-99', fase: 1, esRecepcion: false });
+    }
+  }
+
+  for (const p of (Array.isArray(pendientes) ? pendientes : [])) {
+    if (!p || _normCatTexto_(p.articulo) !== artNorm) continue;
+    const est = _normCatTexto_(p.estado);
+    if (est === 'DESCARTADA' || est === 'IGNORADA') continue;
+    const tDoc = _normCatTexto_(p.tipo_doc);
+    if (tDoc === 'ENTRADA' || tDoc === 'COMPRA' || tDoc === 'RECEPCION' || tDoc === 'RECEPCIONES') {
+      eventos.push({ fecha: _fechaCat_(p.fecha_negocio) || _fechaCat_(p.fecha_alta) || '9999-99-99', fase: 0, esRecepcion: true });
+    } else if (tDoc === 'SALIDA' || tDoc === 'VENTA' || tDoc === 'VENTAS') {
+      eventos.push({ fecha: _fechaCat_(p.fecha_negocio) || _fechaCat_(p.fecha_alta) || '9999-99-99', fase: 1, esRecepcion: false });
+    }
+  }
+
+  if (eventos.length === 0) return false;
+  eventos.sort((a, b) => a.fecha.localeCompare(b.fecha) || (a.fase - b.fase));
+  return Boolean(eventos[0].esRecepcion);
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     CatalogoService,
-    PALETA_COLORES_V3_CATALOGO_
+    PALETA_COLORES_V3_CATALOGO_,
+    esPrimeraAparicionRecepcion_
   };
 }

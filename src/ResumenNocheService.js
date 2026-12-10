@@ -35,6 +35,9 @@ if (typeof require !== 'undefined') {
   try {
     const catMod = require('./CatalogoService');
     global.CatalogoService = global.CatalogoService || catMod.CatalogoService;
+    if (catMod.esPrimeraAparicionRecepcion_) {
+      global.esPrimeraAparicionRecepcion_ = global.esPrimeraAparicionRecepcion_ || catMod.esPrimeraAparicionRecepcion_;
+    }
   } catch (e) {}
   try {
     const catPuro = require('./Catalogo');
@@ -180,6 +183,7 @@ function calcularResumenNochePuro_(fecha, datos) {
   const movimientos = Array.isArray(src.movimientos) ? src.movimientos : [];
   const capas = Array.isArray(src.capas) ? src.capas : [];
   const pendientes = Array.isArray(src.pendientes) ? src.pendientes : [];
+  const logOperaciones = Array.isArray(src.logOperaciones) ? src.logOperaciones : [];
   const deudasFilas = Array.isArray(src.confeccionesPendientes) ? src.confeccionesPendientes : [];
   const catalogoConfig = src.catalogoConfig || { atributos: [], reglas: [], catalogo: [], agrupaciones: [] };
 
@@ -571,7 +575,49 @@ function calcularResumenNochePuro_(fecha, datos) {
   }
   partidasViejas.sort((a, b) => b.dias - a.dias || a.grupo.localeCompare(b.grupo));
 
-  const totalAvisos = modificadosErp.length + partidasViejas.length + catalogoPendiente.length;
+  // Artículos nuevos dados de alta hoy cuya primera aparición fue una recepción (T-079)
+  const primeraRecFn = typeof esPrimeraAparicionRecepcion_ === 'function'
+    ? esPrimeraAparicionRecepcion_
+    : (typeof global !== 'undefined' && typeof global.esPrimeraAparicionRecepcion_ === 'function'
+      ? global.esPrimeraAparicionRecepcion_
+      : null);
+  const candidatosPlantilla = new Map();
+  if (fechaObj && typeof primeraRecFn === 'function') {
+    for (const p of pendientes) {
+      if (!p) continue;
+      if (String(p.motivo || '').trim().toUpperCase() !== 'SEGUIMIENTO_DESCONOCIDO') continue;
+      if (String(p.estado || '').trim().toUpperCase() !== 'APLICADA') continue;
+      if (_fechaResumen_(p.fecha_resolucion) !== fechaObj) continue;
+      const tDoc = String(p.tipo_doc || '').trim().toUpperCase();
+      if (tDoc !== 'ENTRADA' && tDoc !== 'COMPRA' && tDoc !== 'RECEPCION' && tDoc !== 'RECEPCIONES') continue;
+      const artNorm = _normResumen_(p.articulo);
+      if (artNorm && !candidatosPlantilla.has(artNorm)) {
+        candidatosPlantilla.set(artNorm, String(p.articulo || artNorm).trim());
+      }
+    }
+    for (const l of logOperaciones) {
+      if (!l) continue;
+      if (String(l.operacion || '').trim().toUpperCase() !== 'DECIDIR_SEGUIMIENTO') continue;
+      if (String(l.motivo || '').trim().toUpperCase() !== 'SEGUIR') continue;
+      if (_fechaResumen_(l.fecha_hora) !== fechaObj) continue;
+      const artNorm = _normResumen_(l.codigo_articulo || l.articulo);
+      if (artNorm && !candidatosPlantilla.has(artNorm)) {
+        candidatosPlantilla.set(artNorm, String(l.codigo_articulo || l.articulo || artNorm).trim());
+      }
+    }
+  }
+  const plantillaSalidas = [];
+  for (const [artNorm, artRaw] of candidatosPlantilla.entries()) {
+    if (!primeraRecFn(artNorm, movimientos, pendientes)) continue;
+    const artLegible = _legibleResumen_(artRaw || artNorm) || artNorm;
+    plantillaSalidas.push({
+      articulo: artNorm,
+      articulo_legible: artLegible,
+      texto: `Nuevo: ${artLegible}. Comprueba que está en la plantilla de salidas`
+    });
+  }
+
+  const totalAvisos = modificadosErp.length + partidasViejas.length + catalogoPendiente.length + plantillaSalidas.length;
   const enBalance = deudasAbiertas.length === 0 && totalAvisos === 0;
 
   return {
@@ -584,6 +630,7 @@ function calcularResumenNochePuro_(fecha, datos) {
       modificados_erp: modificadosErp.length,
       partidas_viejas: partidasViejas.length,
       catalogo_pendiente: catalogoPendiente.length,
+      plantilla_salidas: plantillaSalidas.length,
       total_avisos: totalAvisos
     },
     importado,
@@ -599,6 +646,7 @@ function calcularResumenNochePuro_(fecha, datos) {
       modificados_erp: modificadosErp,
       partidas_viejas: partidasViejas,
       catalogo_pendiente: catalogoPendiente,
+      plantilla_salidas: plantillaSalidas,
       total: totalAvisos
     }
   };
@@ -703,6 +751,7 @@ class ResumenNocheService {
         'REGLAS_CLASIFICACION',
         'CATALOGO',
         'AGRUPACIONES',
+        'LOG_OPERACIONES',
         'AUDITORIA'
       ]);
     }
@@ -717,6 +766,7 @@ class ResumenNocheService {
       movimientos: this._leerTabla_('getMovimientos'),
       capas: this._leerTabla_('getCapasFifo'),
       pendientes: this._leerTabla_('getPendientes'),
+      logOperaciones: this._leerTabla_('getLogOperaciones'),
       confeccionesPendientes: this._leerTabla_('getConfeccionesPendientes'),
       catalogoConfig
     });

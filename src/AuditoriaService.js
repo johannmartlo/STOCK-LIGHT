@@ -173,8 +173,10 @@ function _parsearFilaAuditoria_(fila) {
   const fechaHora = String(fila.fecha_hora || (parsed && parsed.fecha_hora) || '');
   const estado = String(fila.estado || (parsed && parsed.estado) || 'VERDE').trim().toUpperCase();
   const comprobaciones = (parsed && Array.isArray(parsed.comprobaciones)) ? parsed.comprobaciones : [];
-  const rojos = Number(fila.rojos !== undefined && fila.rojos !== '' ? fila.rojos : comprobaciones.filter(c => c && c.nivel === 'ROJO' && c.estado === 'FALLO').length);
-  const ambares = Number(fila.ambares !== undefined && fila.ambares !== '' ? fila.ambares : comprobaciones.filter(c => c && c.nivel === 'AMBAR' && c.estado === 'FALLO').length);
+  const avisosAdicionales = (parsed && Array.isArray(parsed.avisos_adicionales)) ? parsed.avisos_adicionales : [];
+  const todasComps = comprobaciones.concat(avisosAdicionales);
+  const rojos = Number(fila.rojos !== undefined && fila.rojos !== '' ? fila.rojos : todasComps.filter(c => c && c.nivel === 'ROJO' && c.estado === 'FALLO').length);
+  const ambares = Number(fila.ambares !== undefined && fila.ambares !== '' ? fila.ambares : todasComps.filter(c => c && c.nivel === 'AMBAR' && c.estado === 'FALLO').length);
   return {
     fecha,
     fecha_hora: fechaHora,
@@ -184,7 +186,8 @@ function _parsearFilaAuditoria_(fila) {
     rojos,
     ambares,
     duracion_ms: Number(fila.duracion_ms || (parsed && parsed.duracion_ms) || 0),
-    comprobaciones
+    comprobaciones,
+    avisos_adicionales: avisosAdicionales
   };
 }
 
@@ -754,8 +757,88 @@ class AuditoriaService {
       };
     }));
 
-    const rojos = comprobaciones.filter(c => c.nivel === 'ROJO' && c.estado === 'FALLO').length;
-    const ambares = comprobaciones.filter(c => c.nivel === 'AMBAR' && c.estado === 'FALLO').length;
+    const avisosAdicionales = [];
+    avisosAdicionales.push(ejecutarCheck('A7_ENTRA_SIN_SALIR', 'AMBAR', 'Artículos que entran pero no salen en 7 días', () => {
+      const desde7 = _sumarDiasAud_(fechaCanonica, -7);
+      const clasificarFn = typeof clasificarCombinacion === 'function'
+        ? clasificarCombinacion
+        : (typeof global !== 'undefined' && typeof global.clasificarCombinacion === 'function' ? global.clasificarCombinacion : null);
+      const porArt = new Map();
+      for (const m of movimientos) {
+        if (!m) continue;
+        if (String(m.estado || '').trim().toUpperCase() !== 'CONFIRMADO') continue;
+        const artNorm = _normAud_(m.codigo_articulo);
+        if (!artNorm) continue;
+        const f = _fechaAud_(m.fecha_negocio) || _fechaAud_(m.fecha_hora);
+        if (!f || f > fechaCanonica) continue;
+        const envNorm = _normAud_(m.codigo_envase);
+        if (!porArt.has(artNorm)) {
+          porArt.set(artNorm, {
+            rawArticulo: String(m.codigo_articulo || artNorm).trim(),
+            primeraFecha: f,
+            stockAntes: 0,
+            stockFinal: 0,
+            entradas7: 0,
+            salidas7: 0,
+            envases: new Set()
+          });
+        }
+        const info = porArt.get(artNorm);
+        if (f < info.primeraFecha) info.primeraFecha = f;
+        if (envNorm) info.envases.add(envNorm);
+        const delta = Number(m.signo || 0) * Math.abs(Number(m.cajas || 0));
+        info.stockFinal += delta;
+        if (f < desde7) {
+          info.stockAntes += delta;
+        } else {
+          const tipo = String(m.tipo_movimiento || '').trim().toUpperCase();
+          const mot = String(m.motivo_ajuste || '').trim().toUpperCase();
+          const orig = String(m.origen_dato || '').trim().toUpperCase();
+          if (tipo === 'ENTRADA' && mot !== 'STOCK_INICIAL' && orig !== 'STOCK_INICIAL') {
+            info.entradas7 += Math.abs(Number(m.cajas || 0));
+          } else if (tipo === 'SALIDA') {
+            info.salidas7 += Math.abs(Number(m.cajas || 0));
+          }
+        }
+      }
+
+      const detectados = [];
+      for (const [artNorm, info] of porArt.entries()) {
+        if (!info.primeraFecha || _diasEntreAud_(info.primeraFecha, fechaCanonica) < 7) continue;
+        if (!(info.entradas7 > 0) || info.salidas7 > 0) continue;
+        if (!(info.stockFinal > info.stockAntes)) continue;
+        if (typeof clasificarFn === 'function') {
+          const envs = info.envases.size > 0 ? Array.from(info.envases) : [''];
+          const algunoSeguido = envs.some(e => {
+            const resClas = clasificarFn(artNorm, e, catalogoConfig);
+            return resClas && resClas.seguimiento === 'SEGUIDA';
+          });
+          if (!algunoSeguido) continue;
+        }
+        const nom = _legibleAud_(info.rawArticulo || artNorm) || artNorm;
+        detectados.push({
+          articulo: artNorm,
+          articulo_legible: nom,
+          entradas: info.entradas7,
+          stock_antes: info.stockAntes,
+          stock_actual: info.stockFinal,
+          mensaje: `${nom}: entra pero no sale desde hace 7 días. ¿Está en la plantilla de salidas?`
+        });
+      }
+
+      if (detectados.length === 0) {
+        return { estado: 'OK', detalle: 'Todos los artículos seguidos con entradas recientes registran salidas.', datos: { total: 0, articulos: [] } };
+      }
+      return {
+        estado: 'FALLO',
+        detalle: detectados.map(d => d.mensaje).join(' · '),
+        datos: { total: detectados.length, articulos: detectados }
+      };
+    }));
+
+    const todasComps = comprobaciones.concat(avisosAdicionales);
+    const rojos = todasComps.filter(c => c.nivel === 'ROJO' && c.estado === 'FALLO').length;
+    const ambares = todasComps.filter(c => c.nivel === 'AMBAR' && c.estado === 'FALLO').length;
     const estado = rojos > 0 ? 'ROJO' : (ambares > 0 ? 'AMBAR' : 'VERDE');
     const duracionMs = Math.max(0, Date.now() - t0);
     const fechaHoraIso = ahora.toISOString();
@@ -769,7 +852,8 @@ class AuditoriaService {
       rojos,
       ambares,
       duracion_ms: duracionMs,
-      comprobaciones
+      comprobaciones,
+      avisos_adicionales: avisosAdicionales
     };
 
     if (opts.guardar !== false && this.repo && typeof this.repo.appendAuditoria === 'function') {
@@ -865,8 +949,9 @@ function enviarCorreoAuditoria_(options = {}) {
       return { enviado: false, motivo: 'VERDE' };
     }
 
-    const fallosRojos = (ultima.comprobaciones || []).filter(c => c && c.nivel === 'ROJO' && c.estado === 'FALLO');
-    const fallosAmbar = (ultima.comprobaciones || []).filter(c => c && c.nivel === 'AMBAR' && c.estado === 'FALLO');
+    const todasUltima = (ultima.comprobaciones || []).concat(ultima.avisos_adicionales || []);
+    const fallosRojos = todasUltima.filter(c => c && c.nivel === 'ROJO' && c.estado === 'FALLO');
+    const fallosAmbar = todasUltima.filter(c => c && c.nivel === 'AMBAR' && c.estado === 'FALLO');
 
     if (fallosRojos.length === 0) {
       // Buscar última auditoría de un día anterior para no repetir ámbares ya avisados ayer
@@ -878,8 +963,9 @@ function enviarCorreoAuditoria_(options = {}) {
           break;
         }
       }
+      const prevComps = prevDia ? (prevDia.comprobaciones || []).concat(prevDia.avisos_adicionales || []) : [];
       const ambaresPrev = new Set(
-        ((prevDia && prevDia.comprobaciones) || [])
+        prevComps
           .filter(c => c && c.nivel === 'AMBAR' && c.estado === 'FALLO')
           .map(c => String(c.id || ''))
       );

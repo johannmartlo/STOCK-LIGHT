@@ -911,6 +911,42 @@
       });
     }
 
+    function instalarAvisosPlantillaResumen() {
+      const c = typeof window !== 'undefined' && window.SLCierre;
+      if (!c || c._t079 || typeof c.renderResumenNocheHtml !== 'function') return;
+      c._t079 = true;
+      const orig = c.renderResumenNocheHtml;
+      c.renderResumenNocheHtml = function (rn) {
+        let argRn = rn;
+        if (rn && rn.auditoria && Array.isArray(rn.auditoria.avisos_adicionales)) {
+          const extras = rn.auditoria.avisos_adicionales.filter(function (a) { return a && a.estado === 'FALLO'; });
+          if (extras.length > 0) {
+            const aud = rn.auditoria;
+            const comps = (Array.isArray(aud.comprobaciones) ? aud.comprobaciones : []).concat(extras);
+            const amb = Number(aud.ambares || 0) + extras.filter(function (a) { return a.nivel === 'AMBAR'; }).length;
+            const est = String(aud.estado || 'VERDE').toUpperCase() === 'VERDE' ? 'AMBAR' : aud.estado;
+            argRn = Object.assign({}, rn, { auditoria: Object.assign({}, aud, { estado: est, ambares: amb, comprobaciones: comps }) });
+          }
+        }
+        let html = orig.call(this, argRn);
+        if (!rn || typeof html !== 'string') return html;
+        const plan = (rn.avisos && Array.isArray(rn.avisos.plantilla_salidas)) ? rn.avisos.plantilla_salidas : [];
+        if (plan.length > 0) {
+          const filas = plan.map(function (p) {
+            const txt = (p && p.texto) ? String(p.texto) : ('Nuevo: ' + nombreLegible(p && (p.articulo_legible || p.articulo || '')) + '. Comprueba que está en la plantilla de salidas');
+            return '<div class="slp-rn-row is-amber"><span>' + esc(txt) + '</span></div>';
+          }).join('');
+          if (html.indexOf('Sin avisos pendientes.') >= 0) {
+            html = html.replace('<div class="slp-rn-empty">Sin avisos pendientes.</div>', '<div class="slp-rn-list">' + filas + '</div>');
+          } else {
+            const mAvisos = html.lastIndexOf('</div></div></div>');
+            if (mAvisos >= 0) html = html.slice(0, mAvisos) + filas + html.slice(mAvisos);
+          }
+        }
+        return html;
+      };
+    }
+
     function inyectarAccesoFiabilidad() {
       if (typeof document === 'undefined') return;
       const menuDesk = document.getElementById('menuAjustesDesk');
@@ -2937,15 +2973,27 @@
                 const active = String(hex).toUpperCase() === String(colorSel).toUpperCase() ? ' is-selected' : '';
                 return '<button type="button" class="sl3-swatch' + active + '" data-alta-color="' + esc(hex) + '" aria-label="Color ' + esc(hex) + '" style="background:' + esc(hex) + '"></button>';
               }).join('');
+              const avisoPlantillaHtml = (sug && (sug.aviso_plantilla || sug.primera_aparicion_recepcion))
+                ? '<div class="sl-alert-box amber" id="altaAvisoPlantilla" style="margin-top:6px">' + esc(sug.aviso_plantilla || 'Añádelo también a la plantilla del informe de salidas de Hispatec; si no, sus ventas no llegarán a la app') + '</div>'
+                : '';
               const nuncaEntroHtml = (sug && sug.nunca_entro)
                 ? (
                   '<div class="sl3-alta-receta">' +
                     '<div style="font-weight:600">Se vende sin haber entrado nunca · ¿Se hace con algo?</div>' +
                     '<label class="sl3-alta-check">' +
-                      '<input type="checkbox" id="chkBajoPedidoSeguir">' +
+                      '<input type="radio" name="origenNuncaEntro" value="RECETA">' +
+                      '<span>Crear receta</span>' +
+                    '</label>' +
+                    '<label class="sl3-alta-check">' +
+                      '<input type="radio" name="origenNuncaEntro" value="BAJO_PEDIDO">' +
                       '<span>Marcar como bajo pedido sin origen (preguntará en el cierre)</span>' +
                     '</label>' +
-                    '<div class="sl-pend-actions">' +
+                    '<label class="sl3-alta-check">' +
+                      '<input type="radio" name="origenNuncaEntro" value="FALTA_RECEPCION">' +
+                      '<span>Falta la recepción en Hispatec</span>' +
+                    '</label>' +
+                    '<div id="notaFaltaRecepcion" class="sl3-muted sl-hidden">Queda pendiente de la recepción; se salda sola cuando la importes</div>' +
+                    '<div class="sl-pend-actions sl-hidden" id="wrapAccionRecetaAlta">' +
                       '<button type="button" class="sl-ghost" data-ir-receta-alta="1" data-art="' + esc(g.articulo) + '" data-env="' + esc(g.envase) + '" data-solo-admin="1">Crear receta</button>' +
                     '</div>' +
                   '</div>'
@@ -2956,6 +3004,7 @@
                 '<div class="sl-seguir-dialog" id="pendDialogoSeguir" data-solo-escritura="1">' +
                 '<div style="font-weight:600">Alta guiada: ' + esc(nombreLegible(g.articulo)) + '</div>' +
                 (cargSug ? '<div class="sl3-muted">Buscando sugerencia de familia y tipo…</div>' : '') +
+                avisoPlantillaHtml +
                 '<div class="sl3-alta-grid">' +
                   '<label class="sl3-alta-field"><span>Familia</span>' +
                     '<select id="selGrupoSeguir" class="sl-select-inline" aria-label="Familia destino">' +
@@ -3081,6 +3130,14 @@
               }
             });
           });
+          listaSeg.querySelectorAll('input[name="origenNuncaEntro"]').forEach(function (rad) {
+            rad.addEventListener('change', function () {
+              const wrRec = document.getElementById('wrapAccionRecetaAlta');
+              const ntRec = document.getElementById('notaFaltaRecepcion');
+              if (wrRec) wrRec.classList.toggle('sl-hidden', rad.value !== 'RECETA' || !rad.checked);
+              if (ntRec) ntRec.classList.toggle('sl-hidden', rad.value !== 'FALTA_RECEPCION' || !rad.checked);
+            });
+          });
           listaSeg.querySelectorAll('[data-cancelar-decision]').forEach(function (btn) {
             btn.addEventListener('click', function () {
               SLImp.confirmarDecisionClave = null;
@@ -3096,12 +3153,28 @@
                 ejecutarDecisionSeguimiento(art, env, dec, '');
                 return;
               }
+              const radiosNunca = listaSeg.querySelectorAll('input[name="origenNuncaEntro"]');
+              const radioSel = listaSeg.querySelector('input[name="origenNuncaEntro"]:checked');
+              if (radiosNunca.length > 0 && !radioSel) {
+                const errBox = document.getElementById('pendErrorBox');
+                if (errBox) {
+                  errBox.textContent = 'Elige una de las tres opciones en «Se vende sin haber entrado nunca».';
+                  setVisibilidad('pendErrorBox', true);
+                }
+                return;
+              }
+              const opcionNunca = radioSel ? String(radioSel.value || '') : '';
+              if (opcionNunca === 'RECETA') {
+                if (window.SLApp && typeof window.SLApp.abrirProductosYRecetas === 'function') {
+                  window.SLApp.abrirProductosYRecetas({ tab: 'recetas', destino_articulo: art, destino_envase: env });
+                }
+                return;
+              }
               const sel = document.getElementById('selGrupoSeguir');
               const inpFamNueva = document.getElementById('inpFamiliaNuevaSeguir');
               const selTip = document.getElementById('selTipoSeguir');
               const inpTipNuevo = document.getElementById('inpTipoNuevoSeguir');
               const chkEnv = document.getElementById('chkEnvaseSeguir');
-              const chkBp = document.getElementById('chkBajoPedidoSeguir');
               const famVal = sel ? String(sel.value || '') : '';
               const familia = famVal === '__NUEVA__'
                 ? String((inpFamNueva && inpFamNueva.value) || '').trim()
@@ -3116,7 +3189,9 @@
                 tipo: tipo,
                 color: tipVal === '__NUEVO__' ? color : '',
                 incluir_envase: Boolean(chkEnv && chkEnv.checked),
-                es_bajo_pedido: Boolean(chkBp && chkBp.checked)
+                es_bajo_pedido: opcionNunca === 'BAJO_PEDIDO',
+                falta_recepcion: opcionNunca === 'FALTA_RECEPCION',
+                opcion_nunca_entro: opcionNunca
               };
               ejecutarDecisionSeguimiento(art, env, dec, payload);
             });
@@ -3302,7 +3377,10 @@
             if (decision === 'SEGUIR') {
               const ap = Number((res && res.aplicados && res.aplicados.total) || 0);
               const grpTxt = grupoNombre ? (' en ' + nombreLegible(grupoNombre)) : ' en Sin agrupar';
-              box.textContent = nombreLegible(articulo) + ' · ' + nombreLegible(envase) + ' marcado como seguido' + grpTxt + '. Líneas aplicadas: ' + fmt(ap) + '.';
+              const partesMsg = [nombreLegible(articulo) + ' · ' + nombreLegible(envase) + ' marcado como seguido' + grpTxt + '. Líneas aplicadas: ' + fmt(ap) + '.'];
+              if (res && res.mensaje_confirmacion) partesMsg.push(String(res.mensaje_confirmacion));
+              if (res && res.aviso_plantilla) partesMsg.push(String(res.aviso_plantilla));
+              box.textContent = partesMsg.join(' ');
             } else {
               const ig = Number((res && res.ignorados && res.ignorados.total) || 0);
               box.textContent = nombreLegible(articulo) + ' · ' + nombreLegible(envase) + ' ignorado (' + pluraliza(ig, 'línea descartada', 'líneas descartadas') + ').';
@@ -5187,6 +5265,7 @@
       inyectarAjustesAsistente();
       inyectarAccesoFiabilidad();
       instalarAvisoCuadreVentas();
+      instalarAvisosPlantillaResumen();
 
       window.addEventListener('hashchange', function () {
         if (window.location && window.location.hash === '#fiabilidad') {
