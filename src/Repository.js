@@ -368,7 +368,7 @@ const SCHEMA_DEFINITIONS = {
     'tipo',
     'color'
   ],
-  // Recetas de confección y envases equivalentes (T-055).
+  // Recetas de confección y envases equivalentes (T-055, T-078 reparto).
   RECETAS: [
     'id_receta',
     'destino_articulo',
@@ -380,7 +380,8 @@ const SCHEMA_DEFINITIONS = {
     'desde',
     'notas',
     'actualizado_por',
-    'actualizado_en'
+    'actualizado_en',
+    'reparto'
   ],
   // Confecciones pendientes de asignar origen en el cierre o en descuadres (T-055).
   CONFECCIONES_PENDIENTES: [

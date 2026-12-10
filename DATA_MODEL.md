@@ -601,6 +601,24 @@ informe de ventas. Solo afecta al nombre del artículo; el envase no se transfor
 
 `CLIENTES_FECHA_ENTREGA` (ScriptProperties) guarda un array JSON de patrones de clientes cuyas ventas llegan con fecha de entrega (día siguiente). Al importar una venta de esos clientes, `DOCUMENTOS.fecha_documento` conserva la fecha original del albarán y `MOVIMIENTOS.fecha_negocio` se apunta el día anterior (si cae en domingo, el sábado; T-049).
 
+### 3.15. Tabla: `RECETAS` (T-055, T-078)
+Recetas de confección bajo pedido y envases equivalentes. Se edita desde **Ajustes · Productos y recetas** o `adminConfigurarRecetas` (es una hoja de configuración; T-073 la copia completa).
+
+| Campo | Tipo | Nulo | Descripción / Regla |
+| :--- | :--- | :---: | :--- |
+| `id_receta` | `VARCHAR(50)` | NO | Clave primaria generada con `nuevoId('REC')`. |
+| `destino_articulo` | `VARCHAR(150)` | NO | Artículo destino normalizado. |
+| `destino_envase` | `VARCHAR(150)` | NO | Envase destino normalizado. |
+| `modo` | `ENUM` | NO | `FIJO`, `PREGUNTAR` o `EQUIVALENTE`. |
+| `origenes` | `TEXT` | NO | JSON de objetos `{ articulo, envase, prioridad, rendimiento? }` ordenados por `prioridad`. |
+| `rendimiento` | `DECIMAL` | NO | Cajas de destino por caja de origen (> 0; `1` en `EQUIVALENTE`). |
+| `activa` | `BOOLEAN` | NO | `TRUE` si la receta está activa. |
+| `desde` | `DATE` | NO | Fecha de entrada en vigor (`YYYY-MM-DD`). |
+| `notas` | `TEXT` | SÍ | Observaciones libres. |
+| `actualizado_por` | `VARCHAR(100)` | SÍ | Usuario que guardó o desactivó la receta. |
+| `actualizado_en` | `DATETIME` | SÍ | Marca temporal ISO de la última modificación. |
+| `reparto` | `ENUM` | SÍ | `PRIORIDAD` (por defecto y si está vacía: consume orígenes por orden de prioridad) o `DISPONIBILIDAD` (solo en `FIJO`/`PREGUNTAR` con 2+ orígenes y sin rendimiento por origen: reparte caja a caja según el stock directo disponible, desempatando por prioridad; si no llega, el resto va por prioridad y cascada; T-078). |
+
 ---
 
 ## 4. Reconciliación y Reconstrucción de Stock

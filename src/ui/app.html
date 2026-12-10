@@ -983,6 +983,7 @@
         origenes: [''],
         rendimiento: '1',
         modo: 'FIJO',
+        reparto: 'PRIORIDAD',
         desde: ''
       },
       editFamiliaIdx: null,
@@ -1752,6 +1753,8 @@
         return Boolean(destArt && p[0] === destArt && p[1] && p[1] !== destEnv);
       })();
       if (!permiteEquiv && rf.modo === 'EQUIVALENTE') rf.modo = 'FIJO';
+      const permiteReparto = origsValidos.length >= 2 && rf.modo !== 'EQUIVALENTE';
+      if (!permiteReparto && rf.reparto !== 'PRIORIDAD') rf.reparto = 'PRIORIDAD';
 
       const formRecetaHtml = SLAjustes.formRecetaAbierto
         ? (
@@ -1790,6 +1793,15 @@
                 ? '<label class="sl3-receta-radio"><input type="radio" class="sl3-control sl3-control-radio" name="recModo" value="EQUIVALENTE"' + (rf.modo === 'EQUIVALENTE' ? ' checked' : '') + '><span>Es el mismo producto en otra caja</span></label>'
                 : '') +
             '</div>' +
+            (permiteReparto
+              ? '<div class="sl3-receta-q" id="bloqueRecetaReparto">' +
+                  '<label class="sl3-receta-q-title" for="selRecetaReparto">Elegir origen</label>' +
+                  '<select id="selRecetaReparto" class="sl3-control sl-select-inline" aria-label="Elegir origen">' +
+                    '<option value="PRIORIDAD"' + (rf.reparto !== 'DISPONIBILIDAD' ? ' selected' : '') + '>Por orden</option>' +
+                    '<option value="DISPONIBILIDAD"' + (rf.reparto === 'DISPONIBILIDAD' ? ' selected' : '') + '>Por disponibilidad</option>' +
+                  '</select>' +
+                '</div>'
+              : '') +
             '<div class="sl3-aj-form-grid">' +
               '<label class="sl3-alta-field"><span>Vigente desde</span><input type="date" id="inpRecetaDesde" class="sl3-control sl3-conf-note" value="' + esc(rf.desde) + '" aria-label="Fecha desde"></label>' +
             '</div>' +
@@ -1806,11 +1818,12 @@
           return nombreLegible(o.articulo) + ' · ' + nombreLegible(o.envase);
         }).join(' → ');
         const modoTxt = r.modo === 'FIJO' ? 'Fijo' : (r.modo === 'EQUIVALENTE' ? 'Misma mercancía (otra caja)' : 'Preguntar en cierre');
+        const repartoTxt = r.reparto === 'DISPONIBILIDAD' ? ' · Por disponibilidad' : '';
         return (
           '<div class="sl3-aj-row' + (r.activa ? '' : ' is-inactive') + '">' +
             '<div class="sl3-aj-row-main">' +
               '<div class="sl3-aj-row-title">' + esc(nombreLegible(r.destino_articulo) + ' · ' + nombreLegible(r.destino_envase)) + '</div>' +
-              '<div class="sl3-aj-row-sub">De: ' + esc(origsTxt || '—') + ' · ' + esc(modoTxt) + ' · Rend. ' + esc(String(r.rendimiento || 1).replace('.', ',')) + ' · Desde ' + esc(r.desde || '—') + (r.activa ? '' : ' · Inactiva') + '</div>' +
+              '<div class="sl3-aj-row-sub">De: ' + esc(origsTxt || '—') + ' · ' + esc(modoTxt) + esc(repartoTxt) + ' · Rend. ' + esc(String(r.rendimiento || 1).replace('.', ',')) + ' · Desde ' + esc(r.desde || '—') + (r.activa ? '' : ' · Inactiva') + '</div>' +
             '</div>' +
             '<div class="sl3-aj-row-actions">' +
               (r.activa ? '<button type="button" class="sl3-btn-ghost sl3-btn-sm" data-rec-desactivar="' + esc(r.id_receta) + '" aria-label="Desactivar receta">Desactivar</button>' : '') +
@@ -1877,6 +1890,12 @@
           renderAjustesRecetas();
         });
       });
+      const selReparto = document.getElementById('selRecetaReparto');
+      if (selReparto) {
+        selReparto.addEventListener('change', function () {
+          SLAjustes.recetaForm.reparto = selReparto.value === 'DISPONIBILIDAD' ? 'DISPONIBILIDAD' : 'PRIORIDAD';
+        });
+      }
       const btnCancelRec = document.getElementById('btnCancelarRecetaAj');
       if (btnCancelRec) {
         btnCancelRec.addEventListener('click', function () {
@@ -1900,10 +1919,14 @@
             mostrarMensajeAjustesProd('error', 'Selecciona al menos un origen.');
             return;
           }
+          const repartoPayload = origs.length >= 2 && SLAjustes.recetaForm.reparto === 'DISPONIBILIDAD'
+            ? 'DISPONIBILIDAD'
+            : 'PRIORIDAD';
           const payload = {
             destino_articulo: dParts[0],
             destino_envase: dParts[1],
             modo: SLAjustes.recetaForm.modo || 'FIJO',
+            reparto: repartoPayload,
             origenes: origs,
             rendimiento: SLAjustes.recetaForm.modo === 'EQUIVALENTE' ? 1 : (Number(SLAjustes.recetaForm.rendimiento) || 1),
             desde: SLAjustes.recetaForm.desde || ''
@@ -1914,7 +1937,7 @@
           window.SLBridge.call('apiGuardarReceta', payload)
             .then(function () {
               SLAjustes.formRecetaAbierto = false;
-              SLAjustes.recetaForm = { destino: '', origenes: [''], rendimiento: '1', modo: 'FIJO', desde: '' };
+              SLAjustes.recetaForm = { destino: '', origenes: [''], rendimiento: '1', modo: 'FIJO', reparto: 'PRIORIDAD', desde: '' };
               mostrarMensajeAjustesProd('ok', 'Receta guardada.');
               delete SL.datos.porClave['ajustes_recetas'];
               return cargarAjustesProductosYRecetas();

@@ -37,6 +37,7 @@ if (typeof require !== 'undefined') {
 }
 
 const MODOS_RECETA_ = new Set(['FIJO', 'PREGUNTAR', 'EQUIVALENTE']);
+const REPARTOS_RECETA_ = new Set(['PRIORIDAD', 'DISPONIBILIDAD']);
 const ORIGEN_NO_CONTROLADO_ = '*NO_CONTROLADO*';
 
 function _normReceta_(texto) {
@@ -136,6 +137,8 @@ function _hidratarReceta_(fila) {
   const destArt = _normReceta_(fila && fila.destino_articulo);
   const destEnv = _normReceta_(fila && fila.destino_envase);
   const modo = String((fila && fila.modo) || '').trim().toUpperCase();
+  const repartoRaw = String((fila && fila.reparto) || '').trim().toUpperCase();
+  const reparto = repartoRaw === 'DISPONIBILIDAD' ? 'DISPONIBILIDAD' : 'PRIORIDAD';
   const rendNum = Number(fila && fila.rendimiento !== undefined && fila.rendimiento !== '' ? fila.rendimiento : 1);
   const rendimiento = Number.isFinite(rendNum) && rendNum > 0 ? rendNum : 1;
   return {
@@ -143,6 +146,7 @@ function _hidratarReceta_(fila) {
     destino_articulo: destArt,
     destino_envase: destEnv,
     modo,
+    reparto,
     origenes: _parsearOrigenesReceta_(fila && fila.origenes, modo === 'EQUIVALENTE' ? destArt : ''),
     rendimiento,
     activa: _esRecetaActiva_(fila && fila.activa),
@@ -256,6 +260,25 @@ function validarRecetaPura_(receta, existentes = [], fechaDefecto = '') {
     throw new Error('La receta requiere al menos un origen.');
   }
 
+  const repartoRaw = receta.reparto !== undefined && receta.reparto !== null
+    ? String(receta.reparto).trim().toUpperCase()
+    : '';
+  const reparto = repartoRaw === '' ? 'PRIORIDAD' : repartoRaw;
+  if (!REPARTOS_RECETA_.has(reparto)) {
+    throw new Error(`Tipo de reparto no válido: '${receta.reparto}'. Debe ser PRIORIDAD o DISPONIBILIDAD.`);
+  }
+  if (reparto === 'DISPONIBILIDAD') {
+    if (modo !== 'FIJO' && modo !== 'PREGUNTAR') {
+      throw new Error('El reparto DISPONIBILIDAD solo se admite en modo FIJO o PREGUNTAR.');
+    }
+    if (origenes.length < 2) {
+      throw new Error('El reparto DISPONIBILIDAD requiere al menos dos orígenes.');
+    }
+    if (origenes.some(o => o && o.rendimiento !== undefined && o.rendimiento !== null)) {
+      throw new Error('El reparto DISPONIBILIDAD no se admite junto con un rendimiento por origen.');
+    }
+  }
+
   const desde = _fechaReceta_(receta.desde, fechaDefecto);
   if (!desde || !/^\d{4}-\d{2}-\d{2}$/.test(desde)) {
     throw new Error(`Fecha 'desde' no válida en la receta: '${receta.desde || ''}'.`);
@@ -281,6 +304,7 @@ function validarRecetaPura_(receta, existentes = [], fechaDefecto = '') {
     destino_articulo: destArt,
     destino_envase: destEnv,
     modo,
+    reparto,
     origenes,
     rendimiento,
     activa,
@@ -442,6 +466,7 @@ class RecetasService {
           destino_articulo: destArt,
           destino_envase: destEnv,
           modo: 'PREGUNTAR',
+          reparto: 'PRIORIDAD',
           origenes,
           rendimiento: 1,
           activa: true,
@@ -485,7 +510,8 @@ class RecetasService {
         desde: validada.desde,
         notas: validada.notas,
         actualizado_por: user,
-        actualizado_en: ahora
+        actualizado_en: ahora,
+        reparto: validada.reparto
       };
 
       this.repo.appendRecetas([fila]);
@@ -565,6 +591,7 @@ class RecetasService {
           const hidExist = _hidratarReceta_(mismaFecha);
           const validadaSinConflicto = validarRecetaPura_(item, [], hoy);
           const igual = hidExist.modo === validadaSinConflicto.modo
+            && hidExist.reparto === validadaSinConflicto.reparto
             && hidExist.rendimiento === validadaSinConflicto.rendimiento
             && JSON.stringify(hidExist.origenes) === JSON.stringify(validadaSinConflicto.origenes);
           if (igual) {
@@ -586,7 +613,8 @@ class RecetasService {
           desde: validada.desde,
           notas: validada.notas,
           actualizado_por: user,
-          actualizado_en: ahora
+          actualizado_en: ahora,
+          reparto: validada.reparto
         };
         nuevasFilas.push(fila);
         resultado.push(_hidratarReceta_(fila));
@@ -1330,6 +1358,7 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     RecetasService,
     MODOS_RECETA_,
+    REPARTOS_RECETA_,
     ORIGEN_NO_CONTROLADO_,
     validarRecetaPura_,
     seleccionarRecetaVigentePura_,

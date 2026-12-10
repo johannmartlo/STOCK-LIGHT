@@ -357,7 +357,150 @@ function _consumirUnOrigenConCascadaMotor_(estadoInicial, origSpec, destArt, des
 }
 
 /**
- * Consume orígenes por prioridad y FIFO (con cascada hasta `maxNiveles`, sin ciclos)
+ * Reparte `cantidad` cajas entre los orígenes disponibles de forma equivalente al
+ * reparto caja a caja (en cada paso se toma del que más stock tiene, desempatando
+ * por prioridad ascendente = `idx` menor), mediante cálculo directo sin bucle por caja.
+ *
+ * @param {Array<{ disponibleInicial?: number, disponible?: number }>} items
+ * @param {number} cantidad
+ * @returns {Array<number>}
+ * @private
+ */
+function _repartirPorDisponibilidadMotor_(items, cantidad) {
+  const n = Math.max(0, Math.floor(Number(cantidad || 0)));
+  const lista = Array.isArray(items) ? items : [];
+  const asignaciones = new Array(lista.length).fill(0);
+  if (n <= 0 || lista.length === 0) return asignaciones;
+
+  const stocks = lista.map((it, idx) => ({
+    idx,
+    stock: Math.max(0, Math.floor(Number((it && (it.disponibleInicial !== undefined ? it.disponibleInicial : it.disponible)) || 0)))
+  }));
+  const totalDirecto = stocks.reduce((acc, s) => acc + s.stock, 0);
+  if (totalDirecto <= 0) return asignaciones;
+
+  if (n >= totalDirecto) {
+    for (let i = 0; i < stocks.length; i++) {
+      asignaciones[stocks[i].idx] = stocks[i].stock;
+    }
+    return asignaciones;
+  }
+
+  const orden = stocks.slice().sort((a, b) => (b.stock - a.stock) || (a.idx - b.idx));
+  let restante = n;
+  for (let k = 0; k < orden.length && restante > 0; k++) {
+    const nivelActual = orden[k].stock;
+    const siguienteNivel = (k + 1 < orden.length) ? orden[k + 1].stock : 0;
+    const diff = nivelActual - siguienteNivel;
+    if (diff <= 0) continue;
+
+    const grupo = k + 1;
+    const capacidad = grupo * diff;
+    if (restante > capacidad) {
+      restante -= capacidad;
+      continue;
+    }
+
+    const q = Math.floor(restante / grupo);
+    const rem = restante % grupo;
+    const baseRemanente = nivelActual - q;
+    const top = orden.slice(0, grupo).sort((a, b) => a.idx - b.idx);
+    for (let j = 0; j < top.length; j++) {
+      const remanenteFinal = baseRemanente - (j < rem ? 1 : 0);
+      asignaciones[top[j].idx] = top[j].stock - remanenteFinal;
+    }
+    restante = 0;
+    break;
+  }
+  return asignaciones;
+}
+
+function _palabrasLegiblesMotor_(texto, ctx) {
+  const leg = _nombreLegibleMotor_(texto, ctx);
+  return leg ? leg.split(/\s+/).filter(Boolean) : [];
+}
+
+function _etiquetarOrigenesDisponibilidadMotor_(destArt, stockDirectoInicial, consumosDetalle, ctx) {
+  const destPalabras = _palabrasLegiblesMotor_(destArt, ctx);
+  const todosItems = [];
+  const clavesVistas = new Set();
+  const registrar = (art, env) => {
+    const aNorm = _normMotor_(art);
+    const eNorm = _normMotor_(env);
+    const k = `${aNorm}|${eNorm}`;
+    if (!aNorm || clavesVistas.has(k)) return;
+    clavesVistas.add(k);
+    todosItems.push({ articulo: aNorm, envase: eNorm, palabras: _palabrasLegiblesMotor_(aNorm, ctx) });
+  };
+  for (let i = 0; i < (stockDirectoInicial || []).length; i++) {
+    registrar(stockDirectoInicial[i].articulo, stockDirectoInicial[i].envase);
+  }
+  for (let i = 0; i < (consumosDetalle || []).length; i++) {
+    registrar(consumosDetalle[i].articulo, consumosDetalle[i].envase);
+  }
+
+  const envasesPorArt = new Map();
+  for (let i = 0; i < todosItems.length; i++) {
+    const it = todosItems[i];
+    if (!envasesPorArt.has(it.articulo)) envasesPorArt.set(it.articulo, new Set());
+    envasesPorArt.get(it.articulo).add(it.envase);
+  }
+
+  let prefijoComun = 0;
+  if (destPalabras.length > 1 && todosItems.length > 0) {
+    const minLen = todosItems.reduce((m, it) => Math.min(m, it.palabras.length), destPalabras.length);
+    for (let w = 0; w < minLen - 1; w++) {
+      const palabraDest = _normMotor_(destPalabras[w]);
+      if (todosItems.every(it => _normMotor_(it.palabras[w]) === palabraDest)) {
+        prefijoComun++;
+      } else {
+        break;
+      }
+    }
+  }
+
+  return function etiquetaDe(articulo, envase) {
+    const artNorm = _normMotor_(articulo);
+    const envNorm = _normMotor_(envase);
+    const palabras = _palabrasLegiblesMotor_(artNorm, ctx);
+    const artCorto = (prefijoComun > 0 && palabras.length > prefijoComun)
+      ? palabras.slice(prefijoComun).join(' ')
+      : _nombreLegibleMotor_(artNorm, ctx);
+    const envs = envasesPorArt.get(artNorm);
+    if (envs && envs.size > 1 && envNorm) {
+      return `${artCorto} (${_nombreLegibleMotor_(envNorm, ctx)})`;
+    }
+    return artCorto;
+  };
+}
+
+function _unirListaEsMotor_(partes) {
+  if (!partes || partes.length === 0) return '';
+  if (partes.length === 1) return partes[0];
+  if (partes.length === 2) return `${partes[0]} y ${partes[1]}`;
+  return `${partes.slice(0, -1).join(', ')} y ${partes[partes.length - 1]}`;
+}
+
+function _formatearTextoRepartoDisponibilidadMotor_(destArt, fabricadas, rendimiento, stockDirectoInicial, consumosDetalle, ctx) {
+  const etiquetaDe = _etiquetarOrigenesDisponibilidadMotor_(destArt, stockDirectoInicial, consumosDetalle, ctx);
+  const destLeg = _nombreLegibleMotor_(destArt, ctx);
+  const consumosTxt = _unirListaEsMotor_(
+    (consumosDetalle || []).map(c => `${c.cajas} de ${etiquetaDe(c.articulo, c.envase)}`)
+  );
+  const habiaTxt = _unirListaEsMotor_(
+    (stockDirectoInicial || []).map(o => `${etiquetaDe(o.articulo, o.envase)} ${o.disponibleInicial}`)
+  );
+  const rendTxt = Number(rendimiento || 1) !== 1
+    ? `, rendimiento ${_formatearRendimientoMotor_(rendimiento)}`
+    : '';
+  if (habiaTxt) {
+    return `${fabricadas} ${destLeg}: ${consumosTxt} (había ${habiaTxt}${rendTxt})`;
+  }
+  return `${fabricadas} ${destLeg}: ${consumosTxt}${rendTxt ? ` (${rendTxt.slice(2)})` : ''}`;
+}
+
+/**
+ * Consume orígenes por prioridad o disponibilidad y FIFO (con cascada hasta `maxNiveles`, sin ciclos)
  * cuando la receta usa un rendimiento único compartido por todos los orígenes.
  * @private
  */
@@ -371,22 +514,13 @@ function _consumirOrigenesConCascadaMotor_(estadoInicial, receta, destArt, destE
   let restanteOrigen = necesariasOrigen;
   let consumidoOrigen = 0;
 
-  const origenesOrdenados = (Array.isArray(receta.origenes) ? receta.origenes.slice() : [])
-    .sort((a, b) => (Number(a.prioridad || 999) - Number(b.prioridad || 999)));
+  const origenesOrdenados = (Array.isArray(receta.origenes) ? receta.origenes : [])
+    .map((o, idx) => ({ o, idx }))
+    .sort((a, b) => (Number((a.o && a.o.prioridad) || 999) - Number((b.o && b.o.prioridad) || 999)) || (a.idx - b.idx))
+    .map(x => x.o);
 
-  for (let i = 0; i < origenesOrdenados.length; i++) {
-    if (restanteOrigen <= 0) break;
-    const resOrig = _consumirUnOrigenConCascadaMotor_(
-      estado,
-      origenesOrdenados[i],
-      destArt,
-      destEnv,
-      restanteOrigen,
-      nivel,
-      visitadas,
-      params
-    );
-    if (resOrig.consumidoOrigen <= 0) continue;
+  const acumular = (resOrig) => {
+    if (!resOrig || resOrig.consumidoOrigen <= 0) return;
     estado = resOrig.estado;
     for (let k = 0; k < resOrig.movimientos.length; k++) movimientos.push(resOrig.movimientos[k]);
     for (let k = 0; k < resOrig.movsAConfNivel.length; k++) movsAConfNivel.push(resOrig.movsAConfNivel[k]);
@@ -400,6 +534,71 @@ function _consumirOrigenesConCascadaMotor_(estadoInicial, receta, destArt, destE
     }
     consumidoOrigen += resOrig.consumidoOrigen;
     restanteOrigen -= resOrig.consumidoOrigen;
+  };
+
+  const esDisponibilidad = String((receta && receta.reparto) || '').trim().toUpperCase() === 'DISPONIBILIDAD';
+  let stockDirectoInicial = null;
+
+  if (esDisponibilidad) {
+    stockDirectoInicial = origenesOrdenados.map(orig => {
+      const disponibles = origenesDisponiblesEnEstado_(estado, orig);
+      const disp = disponibles.reduce((acc, item) => acc + Math.max(0, Number(item.disponible || 0)), 0);
+      return {
+        orig,
+        articulo: _normMotor_(orig && orig.articulo),
+        envase: _normMotor_(orig && orig.envase),
+        disponibleInicial: disp
+      };
+    });
+
+    const asignaciones = _repartirPorDisponibilidadMotor_(stockDirectoInicial, necesariasOrigen);
+    for (let i = 0; i < stockDirectoInicial.length; i++) {
+      const topeDirecto = asignaciones[i];
+      if (topeDirecto <= 0) continue;
+      const resOrig = _consumirUnOrigenConCascadaMotor_(
+        estado,
+        stockDirectoInicial[i].orig,
+        destArt,
+        destEnv,
+        topeDirecto,
+        nivel,
+        visitadas,
+        params
+      );
+      acumular(resOrig);
+    }
+
+    if (restanteOrigen > 0) {
+      for (let i = 0; i < origenesOrdenados.length; i++) {
+        if (restanteOrigen <= 0) break;
+        const resOrig = _consumirUnOrigenConCascadaMotor_(
+          estado,
+          origenesOrdenados[i],
+          destArt,
+          destEnv,
+          restanteOrigen,
+          nivel,
+          visitadas,
+          params
+        );
+        acumular(resOrig);
+      }
+    }
+  } else {
+    for (let i = 0; i < origenesOrdenados.length; i++) {
+      if (restanteOrigen <= 0) break;
+      const resOrig = _consumirUnOrigenConCascadaMotor_(
+        estado,
+        origenesOrdenados[i],
+        destArt,
+        destEnv,
+        restanteOrigen,
+        nivel,
+        visitadas,
+        params
+      );
+      acumular(resOrig);
+    }
   }
 
   return {
@@ -409,7 +608,8 @@ function _consumirOrigenesConCascadaMotor_(estadoInicial, receta, destArt, destE
     recetasAplicadas,
     confeccionado,
     consumosDetalle,
-    consumidoOrigen
+    consumidoOrigen,
+    stockDirectoInicial
   };
 }
 
@@ -878,7 +1078,18 @@ function _resolverDesdeRecetaMotor_(estadoInicial, destArt, destEnv, faltan, niv
   const origTxt = consumoRes.consumosDetalle
     .map(c => `${c.cajas} ${_nombreLegibleMotor_(c.articulo, ctx)}`)
     .join(' + ');
-  const textoRec = `${fabricadas} ${_nombreLegibleMotor_(destArt, ctx)} ← ${origTxt} (receta, rendimiento ${_formatearRendimientoMotor_(rendimiento)})`;
+  const esDisponibilidad = !tieneRendimientoPorOrigen
+    && String((receta && receta.reparto) || '').trim().toUpperCase() === 'DISPONIBILIDAD';
+  const textoRec = esDisponibilidad
+    ? _formatearTextoRepartoDisponibilidadMotor_(
+      destArt,
+      fabricadas,
+      rendimiento,
+      consumoRes.stockDirectoInicial,
+      consumoRes.consumosDetalle,
+      ctx
+    )
+    : `${fabricadas} ${_nombreLegibleMotor_(destArt, ctx)} ← ${origTxt} (receta, rendimiento ${_formatearRendimientoMotor_(rendimiento)})`;
   recetasAplicadas.push({
     tipo: modo,
     id_receta: receta.id_receta,
@@ -1409,6 +1620,7 @@ if (typeof module !== 'undefined' && module.exports) {
     ORIGEN_NO_CONTROLADO_MOTOR_,
     MAX_NIVELES_CASCADA_MOTOR_,
     origenesDisponiblesEnEstado_,
+    _repartirPorDisponibilidadMotor_,
     resolverSalida_,
     saldarDeudas_
   };
