@@ -646,14 +646,33 @@ runTest('9. 30 semillas con versiones: consistencia, consumos, nada fuera y ecua
       const pendiente = pendienteModificadoDe(env, actual.numero);
       assert.ok(pendiente, `Semilla ${semilla}: pendiente de ${actual.numero}`);
       const previewVersion = correccion.previsualizarVersion(pendiente.id_pendiente);
-      assert.strictEqual(previewVersion.posible, true, `Semilla ${semilla}: preview ${indice} ${previewVersion.motivo || ''}`);
-      const aplicada = correccion.aplicarVersion(
-        pendiente.id_pendiente,
-        `Corrección de la venta ${actual.numero} en la semilla ${semilla}`,
-        'operador@test'
+      const tuvoSaldoDeuda = env.repo.getConfeccionesPendientes().some(d =>
+        String(d.documento_ref || '').trim() === `${pendiente.serie}/${pendiente.numero}`
+        && String(d.estado || '').trim().toUpperCase() === 'SALDADA'
       );
-      assert.strictEqual(aplicada.success, true, `Semilla ${semilla}: aplicar ${indice} ${aplicada.message || ''}`);
-      ventas[indice] = nueva;
+      if (tuvoSaldoDeuda) {
+        assert.strictEqual(previewVersion.posible, false, `Semilla ${semilla}: deuda saldada ${indice} debe bloquear preview`);
+        assert.strictEqual(
+          previewVersion.motivo,
+          'Esta venta ya se cubrió con una entrada posterior: revísala a mano antes de aplicar la versión'
+        );
+        const rechazada = correccion.aplicarVersion(
+          pendiente.id_pendiente,
+          `Corrección de la venta ${actual.numero} en la semilla ${semilla}`,
+          'operador@test'
+        );
+        assert.strictEqual(rechazada.success, false, `Semilla ${semilla}: rechazar ${indice}`);
+        assert.strictEqual(rechazada.status, 'NO_POSIBLE');
+      } else {
+        assert.strictEqual(previewVersion.posible, true, `Semilla ${semilla}: preview ${indice} ${previewVersion.motivo || ''}`);
+        const aplicada = correccion.aplicarVersion(
+          pendiente.id_pendiente,
+          `Corrección de la venta ${actual.numero} en la semilla ${semilla}`,
+          'operador@test'
+        );
+        assert.strictEqual(aplicada.success, true, `Semilla ${semilla}: aplicar ${indice} ${aplicada.message || ''}`);
+        ventas[indice] = nueva;
+      }
       comprobarSanidad(env);
     }
 

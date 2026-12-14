@@ -355,8 +355,8 @@ runTest('4. Una compra corregida con menos cajas de las vendidas deja la venta e
 
   const preview = correccion.previsualizarVersion(pendiente.id_pendiente);
   assert.strictEqual(preview.posible, true);
-  assert.strictEqual(preview.ventas_a_pendientes.length, 1);
-  assert.strictEqual(preview.ventas_a_pendientes[0].cajas, 80);
+  assert.strictEqual(preview.ventas_a_pendientes.length, 0);
+  assert.strictEqual(preview.confeccion.totales.deuda_rehecha, 60);
 
   const resultado = correccion.aplicarVersion(pendiente.id_pendiente, 'La compra real trae menos cajas', 'test@user');
   assert.strictEqual(resultado.success, true);
@@ -767,11 +767,12 @@ runTest('11. Todo o nada: si una línea de una venta dependiente no tiene stock,
 
   const preview = correccion.previsualizarVersion(pendiente.id_pendiente);
   assert.strictEqual(preview.posible, true);
-  assert.strictEqual(preview.ventas_a_pendientes.length, 3, 'Debe listar las tres líneas del albarán');
+  assert.strictEqual(preview.ventas_a_pendientes.length, 0, 'Con T-084 ninguna línea va a pendientes por STOCK_INSUFICIENTE');
+  assert.strictEqual(preview.confeccion.totales.deuda_rehecha, 2);
 
   const resultado = correccion.aplicarVersion(pendiente.id_pendiente, 'La compra ya no incluye el tomate C', 'test@user');
   assert.strictEqual(resultado.success, true);
-  assert.strictEqual(resultado.ventas_a_pendientes.length, 3);
+  assert.strictEqual(resultado.ventas_a_pendientes.length, 0);
 
   const pendientesStock = entorno.repo.getPendientes().filter(p =>
     p.motivo === 'STOCK_INSUFICIENTE' &&
@@ -846,7 +847,8 @@ runTest('12. La versión nueva de una venta sin stock suficiente aplica el albar
 
   const preview = correccion.previsualizarVersion(pendiente.id_pendiente);
   assert.strictEqual(preview.posible, true);
-  assert.strictEqual(preview.ventas_a_pendientes.length, 2);
+  assert.strictEqual(preview.ventas_a_pendientes.length, 0);
+  assert.strictEqual(preview.confeccion.totales.deuda_rehecha, 20);
 
   const resultado = correccion.aplicarVersion(pendiente.id_pendiente, 'La venta real es mucho mayor', 'test@user');
   assert.strictEqual(resultado.success, true);
