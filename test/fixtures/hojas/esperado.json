@@ -1,0 +1,79 @@
+[
+ {
+  "archivo": "entrada_htoro.gris.gz",
+  "codigo": "HTORO-v9",
+  "filas": {
+   "1": {
+    "leer": [
+     "CAJAS MADERA TDA",
+     "KG BRUTOS"
+    ],
+    "x": [],
+    "pale": "EURO"
+   },
+   "5": {
+    "leer": [
+     "CAJAS MADERA BLANCA",
+     "KG BRUTOS"
+    ],
+    "x": [],
+    "pale": "GRANDE"
+   },
+   "13": {
+    "leer": [
+     "CAJAS MADERA TDA",
+     "KG BRUTOS"
+    ],
+    "x": [],
+    "pale": "EURO"
+   }
+  }
+ },
+ {
+  "archivo": "carga_v8.gris.gz",
+  "codigo": "CARGA-H-v8",
+  "filas": {
+   "1": {
+    "leer": [
+     "CAJAS",
+     "AGRI- CULTOR Nº",
+     "BÁSCULA KG (acumulada)"
+    ],
+    "x": [
+     "E U R O",
+     "H . T O R O A M A R .",
+     "P R I M A G U S T O",
+     "G G G"
+    ],
+    "pale": ""
+   },
+   "2": {
+    "leer": [
+     "CAJAS",
+     "AGRI- CULTOR Nº",
+     "BÁSCULA KG (acumulada)"
+    ],
+    "x": [
+     "R O S A S A B O R",
+     "C O C K T A I L",
+     "G"
+    ],
+    "pale": ""
+   },
+   "3": {
+    "leer": [
+     "CAJAS",
+     "AGRI- CULTOR Nº",
+     "BÁSCULA KG (acumulada)"
+    ],
+    "x": [
+     "G R A N D E",
+     "R O S A",
+     "R A M A 5 0 0",
+     "M M M"
+    ],
+    "pale": ""
+   }
+  }
+ }
+]

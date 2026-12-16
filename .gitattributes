@@ -17,3 +17,4 @@ test/fixtures/csv/recepciones_agrupado_almacen_columna.csv binary -eol
 *.zip binary
 *.jpeg binary
 *.png binary
+*.gz binary
