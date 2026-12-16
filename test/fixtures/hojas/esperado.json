@@ -75,5 +75,128 @@
     "pale": ""
    }
   }
+ },
+ {
+  "archivo": "dificil_moresco.gris.gz",
+  "codigo": "MORESCO-v1",
+  "filas": {
+   "10": {
+    "leer": [
+     "CAJAS MORESCO",
+     "CAJAS CARTÓN MADERA",
+     "KG BRUTOS"
+    ],
+    "x": [],
+    "pale": "GRANDE"
+   },
+   "15": {
+    "leer": [
+     "CAJAS MORESCO",
+     "CAJAS CARTÓN MADERA",
+     "KG BRUTOS"
+    ],
+    "x": [],
+    "pale": "GRANDE"
+   },
+   "22": {
+    "leer": [
+     "CAJAS MORESCO",
+     "CAJAS CARTÓN MADERA",
+     "KG BRUTOS"
+    ],
+    "x": [],
+    "pale": "SIN"
+   },
+   "23": {
+    "leer": [
+     "CAJAS CARTÓN MADERA",
+     "KG BRUTOS"
+    ],
+    "x": [],
+    "pale": "GRANDE"
+   },
+   "24": {
+    "leer": [
+     "CAJAS MORESCO",
+     "CAJAS CARTÓN MADERA",
+     "KG BRUTOS"
+    ],
+    "x": [],
+    "pale": "SIN"
+   }
+  }
+ },
+ {
+  "archivo": "dificil_carga_sombra.gris.gz",
+  "codigo": "CARGA-H-v8",
+  "filas": {
+   "3": {
+    "leer": [
+     "CAJAS",
+     "BÁSCULA KG (acumulada)"
+    ],
+    "x": [
+     "H . T O R O A M A R .",
+     "R O S A",
+     "M",
+     "C A R T Ó N T D A"
+    ],
+    "pale": ""
+   },
+   "7": {
+    "leer": [
+     "CAJAS",
+     "AGRI- CULTOR Nº",
+     "BÁSCULA KG (acumulada)"
+    ],
+    "x": [
+     "R O S A S A B O R",
+     "M M",
+     "C A J A J A P I",
+     "O T R A"
+    ],
+    "pale": ""
+   },
+   "8": {
+    "leer": [
+     "AGRI- CULTOR Nº",
+     "BÁSCULA KG (acumulada)"
+    ],
+    "x": [
+     "V O L L E Y",
+     "A V E N T A D O R",
+     "R A M A G R A N E L",
+     "C A J A M O R E S C O"
+    ],
+    "pale": ""
+   },
+   "9": {
+    "leer": [
+     "CAJAS",
+     "BÁSCULA KG (acumulada)"
+    ],
+    "x": [
+     "J A P O N É S",
+     "G G",
+     "M A D E R A B L A N C A",
+     "4 0 X 3 0 X 1 4"
+    ],
+    "pale": ""
+   },
+   "10": {
+    "leer": [
+     "CAJAS",
+     "AGRI- CULTOR Nº",
+     "BÁSCULA KG (acumulada)"
+    ],
+    "x": [
+     "M O R E S C O",
+     "J A P O N É S",
+     "C A J A M O R E S C O",
+     "V O L L E Y 4 0 X 3 0"
+    ],
+    "pale": ""
+   }
+  }
  }
 ]

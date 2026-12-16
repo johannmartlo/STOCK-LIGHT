@@ -10,6 +10,7 @@
  */
 (function (raiz) {
   'use strict';
+  const RADIO = 10; // trazos de hasta 20 px (7 unidades) cuentan como tinta
   const K = 3; // píxeles por unidad de la plantilla en la hoja enderezada
 
   function reducir(im, f) {
@@ -44,14 +45,23 @@
   const punto = (h, x, y) => { const w = h[6] * x + h[7] * y + h[8]; return [(h[0] * x + h[1] * y + h[2]) / w, (h[3] * x + h[4] * y + h[5]) / w]; };
 
   function buscarQR(im, jsQR) {
-    for (const lado of [1600, 2400, 1100, 3200]) {
+    for (const lado of [1600, 1100, 800, 2400, 3200]) {
       const f = Math.min(1, lado / Math.max(im.width, im.height)), r = f < 1 ? reducir(im, f) : im;
       const q = jsQR(r.data, r.width, r.height);
       if (q && /^STOCKLIGHT\|/.test(q.data)) {
         const l = q.location, s = im.width / r.width;
         return { codigo: q.data.split('|')[1], p: [l.topLeftCorner, l.topRightCorner, l.bottomRightCorner, l.bottomLeftCorner].map(c => [c.x * s, c.y * s]) };
       }
-      if (f === 1) break;
+      if (f === 1 && lado >= 1600) break;
+    }
+    // con sombra encima: se iguala el papel y se prueba otra vez
+    for (const [lado, R] of [[1600, 22], [2200, 30], [1100, 16]]) {
+      const f = Math.min(1, lado / Math.max(im.width, im.height)), r = f < 1 ? reducir(im, f) : im, N = r.width * r.height, g = new Uint8Array(N), d = new Uint8ClampedArray(N * 4);
+      for (let i = 0; i < N; i++) g[i] = r.data[i * 4 + 1];
+      const bg = ventana(ventana(g, r.width, r.height, R, true), r.width, r.height, R, false);
+      for (let i = 0; i < N; i++) { const v = g[i] < bg[i] * .62 ? 0 : 255; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; d[i * 4 + 3] = 255; }
+      const q = jsQR(d, r.width, r.height);
+      if (q && /^STOCKLIGHT\|/.test(q.data)) { const l = q.location; return { codigo: q.data.split('|')[1], p: [l.topLeftCorner, l.topRightCorner, l.bottomRightCorner, l.bottomLeftCorner].map(c => [c.x / f, c.y / f]) }; }
     }
     // por trozos, a tamaño real: para fotos con mucha mesa alrededor
     const L = Math.round(Math.max(im.width, im.height) * .4), P = Math.round(L * .5);
@@ -77,17 +87,38 @@
     }
     const out = [], pila = [];
     for (let i = 0; i < w * h; i++) if (m[i] === 1) {
-      let n = 0, sx = 0, sy = 0, x0 = w, x1 = 0, y0 = h, y1 = 0; pila.push(i); m[i] = 2;
+      let n = 0, sx = 0, sy = 0, sq = 0, x0 = w, x1 = 0, y0 = h, y1 = 0; pila.push(i); m[i] = 2;
       while (pila.length) {
-        const p = pila.pop(), x = p % w, y = (p - x) / w; n++; sx += x; sy += y;
+        const p = pila.pop(), x = p % w, y = (p - x) / w; n++; sx += x; sy += y; sq += x * x + y * y;
         if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
         if (x > 0 && m[p - 1] === 1) { m[p - 1] = 2; pila.push(p - 1); } if (x < w - 1 && m[p + 1] === 1) { m[p + 1] = 2; pila.push(p + 1); }
         if (y > 0 && m[p - w] === 1) { m[p - w] = 2; pila.push(p - w); } if (y < h - 1 && m[p + w] === 1) { m[p + w] = 2; pila.push(p + w); }
       }
       const a = x1 - x0 + 1, b = y1 - y0 + 1;
-      if (a > lado * .6 && a < lado * 1.7 && b > lado * .6 && b < lado * 1.7 && a / b > .65 && a / b < 1.55 && n / (a * b) > .6) out.push([sx / n, sy / n]);
+const mom = (sq - (sx * sx + sy * sy) / n) / (n * n); // cuadrado macizo = 0,167, gire lo que gire; letras y trazos, mucho más
+      if (n > lado * lado * .3 && n < lado * lado * 2.6 && mom < .195 && a / b > .5 && a / b < 2) out.push([sx / n, sy / n]);
     }
     return out;
+  }
+
+  /**
+   * Nota de 0 a 1: parte de las rayas impresas de la tabla que aparecen donde dice la plantilla.
+   * Baja por varias tiras verticales siguiendo cada raya desde la anterior (papel curvado), de abajo arriba.
+   */
+  function rayasEnSuSitio(r, f, T, h) {
+    const g = (x, y) => { const p = punto(h, x, y), u = Math.round(p[0] * f), v = Math.round(p[1] * f); return u < 0 || v < 0 || u >= r.width || v >= r.height ? -1 : r.data[(v * r.width + u) * 4 + 1]; };
+    const F = T.filas, N = F.length, C = F[0], W = C[C.length - 1].r[0] + C[C.length - 1].r[2] - C[0].r[0]; let n = 0, t = 0, des = 0;
+    const ys = F.map(q => q[0].r[1]).concat(F[N - 1][0].r[1] + F[N - 1][0].r[3]);
+    for (const q of [.04, .2, .37, .53, .7, .86, .97]) {
+      const x = C[0].r[0] + W * q; let d0 = 0;
+      for (let i = N; i >= 0; i--) {
+        const R = i === N ? 9 : 2.5, v = []; for (let d = -R - 5; d <= R + 5; d++) v.push((g(x - 3, ys[i] + d0 + d) + g(x, ys[i] + d0 + d) + g(x + 3, ys[i] + d0 + d)) / 3);
+        t++; let mejor = 0, md = 0;
+        for (let k = 5; k < v.length - 5; k++) { const lado = Math.min(Math.max(v[k - 3], v[k - 4], v[k - 5]), Math.max(v[k + 3], v[k + 4], v[k + 5])); if (v[k] < 0 || lado <= 0) continue; const c = 1 - v[k] / lado - Math.abs(k - 5 - R) * .006; if (c > mejor) { mejor = c; md = k - 5 - R; } }
+        if (mejor > .1) { n++; d0 = Math.max(-16, Math.min(16, d0 + md)); } des += Math.abs(d0);
+      }
+    }
+    return n / t - des / t * .012;
   }
 
   function enderezar(im, T, qr) {
@@ -102,16 +133,20 @@
     // Candidatos cerca de cada esquina; gana la combinación que deja el QR en su sitio exacto.
     const cand = T.esq.map(p => {
       const est = [cq[0] + ux[0] * (p[0] - ce[0]) + uy[0] * (p[1] - ce[1]), cq[1] + ux[1] * (p[0] - ce[0]) + uy[1] * (p[1] - ce[1])];
-      return c.map(q => [dist(q, est), q]).filter(v => v[0] < 0.35 * dist(p, ce) * esc + 25 * esc).sort((m, n) => m[0] - n[0]).slice(0, 12).map(v => v[1]);
+      return c.map(q => [dist(q, est), q]).filter(v => v[0] < 0.45 * dist(p, ce) * esc + 25 * esc).sort((m, n) => m[0] - n[0]).slice(0, 12).map(v => v[1]);
     });
     const falta = cand.findIndex(v => !v.length); if (falta >= 0) return { error: 'No encuentro una de las 4 esquinas negras', falta, c, esc };
-    const Q = [[x, y], [x + a, y], [x + a, y + b], [x, y + b]]; let ok = null, peor = 1e9;
+    const Q = [[x, y], [x + a, y], [x + a, y + b], [x, y + b]], posibles = [];
     for (const p0 of cand[0]) for (const p1 of cand[1]) for (const p2 of cand[2]) for (const p3 of cand[3]) {
       const h = homografia(T.esq, [p0, p1, p2, p3]); if (!h) continue;
       let er = 0; Q.forEach((q, k) => { er = Math.max(er, dist(punto(h, q[0], q[1]), qr.p[k])); });
-      if (er < peor) { peor = er; ok = [p0, p1, p2, p3]; }
+      if (er < 30 * esc) posibles.push({ er, h, p: [p0, p1, p2, p3] });
     }
-    if (!ok || peor > 22 * esc) return { error: 'Las esquinas no encajan con la hoja. Repite la foto más plana y con las 4 esquinas.', falta: -1, c, esc, peor };
+    // El QR es pequeño y no basta: entre las que encajan gana la que tiene las rayas de la tabla donde toca. Así no se corre de fila.
+    posibles.sort((m, n) => m.er - n.er);
+    let ok = null, peor = 1e9, nota = -1;
+    for (const c of posibles.slice(0, 400)) { const n = rayasEnSuSitio(r, f, T, c.h) - c.er / esc * .004; if (n > nota) { nota = n; ok = c.p; peor = c.er; } }
+    if (!ok || nota < .66) return { error: 'Las esquinas no encajan con la hoja. Repite la foto más de frente, plana y con las 4 esquinas.', falta: -1, c, esc, peor, nota };
     const H = homografia(T.esq.map(p => [p[0] * K, p[1] * K]), T.esq.map((p, i) => ok[i]));
     const w = T.w * K, h = T.h * K, d = new Uint8ClampedArray(w * h * 4);
     for (let v = 0; v < h; v++) for (let u = 0; u < w; u++) {
@@ -121,22 +156,33 @@
       for (let k = 0; k < 3; k++) d[o + k] = (im.data[i + k] * (1 - fx) + im.data[i + 4 + k] * fx) * (1 - fy) + (im.data[j + k] * (1 - fx) + im.data[j + 4 + k] * fx) * fy;
       d[o + 3] = 255;
     }
-    return { hoja: { data: d, width: w, height: h }, esquinas: ok, error_qr: +(peor / esc).toFixed(2) };
+    return { hoja: { data: d, width: w, height: h }, esquinas: ok, error_qr: +(peor / esc).toFixed(2), encaje: +nota.toFixed(2) };
   }
 
-  /** Color del papel en cada punto (bloques de 16 px): así una sombra no parece tinta. */
+  /** Máximo (o mínimo) en ventana deslizante de 2R+1, por filas y por columnas. */
+  function ventana(a, w, h, R, max) {
+    const pasada = (src, n, m, paso, salto) => {
+      const out = new Uint8Array(src.length), q = new Int32Array(n + 1);
+      for (let l = 0; l < m; l++) {
+        const o = l * salto; let i0 = 0, i1 = 0;
+        for (let i = 0; i < n + R; i++) {
+          if (i < n) { const v = src[o + i * paso]; while (i1 > i0 && (max ? src[o + q[i1 - 1] * paso] <= v : src[o + q[i1 - 1] * paso] >= v)) i1--; q[i1++] = i; }
+          const c = i - R; if (c >= 0) { while (q[i0] < c - R) i0++; out[o + c * paso] = src[o + q[i0] * paso]; }
+        }
+      }
+      return out;
+    };
+    return pasada(pasada(a, w, h, 1, w), h, w, w, 1);
+  }
+  /** Color del papel en cada punto: se «borran» los trazos finos (cierre). El borde de una sombra se conserva y no parece tinta. */
   function fondo(h) {
-    const B = 16, w = Math.ceil(h.width / B), a = Math.ceil(h.height / B), f = new Float32Array(w * a);
-    for (let y = 0; y < a; y++) for (let x = 0; x < w; x++) {
-      const L = []; for (let v = y * B; v < Math.min(h.height, (y + 1) * B); v += 2) for (let u = x * B; u < Math.min(h.width, (x + 1) * B); u += 2) { const i = (v * h.width + u) * 4; L.push(Math.min(h.data[i], h.data[i + 1])); }
-      L.sort((p, q) => p - q); f[y * w + x] = L[Math.floor(L.length * .9)];
-    }
-    h.oscuro = new Uint8Array(h.width * h.height);
-    for (let v = 0; v < h.height; v++) for (let u = 0; u < h.width; u++) {
-      const gx = Math.min(w - 1.001, Math.max(0, u / B - .5)), gy = Math.min(a - 1.001, Math.max(0, v / B - .5)), x = Math.floor(gx), y = Math.floor(gy), p = gx - x, q = gy - y;
-      const k = y * w + x, bg = (f[k] * (1 - p) + f[k + 1] * p) * (1 - q) + (f[k + w] * (1 - p) + f[k + w + 1] * p) * q, i = (v * h.width + u) * 4;
-      const m = Math.min(h.data[i], h.data[i + 1]); if (m < bg * .7) h.oscuro[v * h.width + u] = m < bg * .6 ? 2 : 1;
-    }
+    const w = h.width, a = h.height, N = w * a, g = new Uint8Array(N), s = new Uint8Array(N);
+    for (let i = 0; i < N; i++) g[i] = Math.min(h.data[i * 4], h.data[i * 4 + 1]);
+    for (let y = 0; y < a; y++) for (let x = 0; x < w; x++) { // suaviza el grano
+      const i = y * w + x; s[i] = x && y && x < w - 1 && y < a - 1 ? (g[i] * 4 + (g[i - 1] + g[i + 1] + g[i - w] + g[i + w]) * 2 + g[i - w - 1] + g[i - w + 1] + g[i + w - 1] + g[i + w + 1]) >> 4 : g[i]; }
+    const bg = ventana(ventana(s, w, a, RADIO, true), w, a, RADIO, false);
+    h.oscuro = new Uint8Array(N);
+    for (let i = 0; i < N; i++) if (s[i] < bg[i] * .74) h.oscuro[i] = s[i] < bg[i] * .64 ? 2 : 1;
   }
   /** Parte de la zona cubierta de tinta. */
   function tinta(hoja, r, margen, quitar, fuerte) {
@@ -203,7 +249,7 @@
   }
 
   function leer(im, plantillas, jsQR) {
-    const qr = buscarQR(im, jsQR); if (!qr) return { ok: false, error: 'No leo el código QR. Repite la foto con la hoja entera y sin reflejos.' };
+    const qr = buscarQR(im, jsQR); if (!qr) return { ok: false, error: 'No leo el código QR: la foto está movida, desenfocada o muy oscura. Repítela quieto, con luz y la hoja entera.' };
     const T = plantillas[qr.codigo]; if (!T) return { ok: false, codigo: qr.codigo, error: 'Esta versión de la hoja no está dada de alta.' };
     const e = enderezar(im, T, qr); if (e.error) return { ok: false, codigo: qr.codigo, error: e.error, e };
     const H = e.hoja; fondo(H); const TF = ajustarTabla(H, T.filas); const recortes = [], filas = [];
@@ -249,7 +295,7 @@
       });
       if (F.leer.length || F.x.length || F.pale) filas.push(F);
     });
-    return { ok: true, codigo: qr.codigo, cabecera: cab.map(c => c.t > .015), sigue: sigue.op, filas, recortes, filasAj: TF, cabR, hoja: H, esquinas: e.esquinas, error_qr: e.error_qr };
+    return { ok: true, codigo: qr.codigo, cabecera: cab.map(c => c.t > .015), sigue: sigue.op, filas, recortes, filasAj: TF, cabR, hoja: H, esquinas: e.esquinas, error_qr: e.error_qr, encaje: e.encaje };
   }
   const api = { leer, reducir, homografia, K, punto, buscarQR };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else raiz.LectorHojas = api;
