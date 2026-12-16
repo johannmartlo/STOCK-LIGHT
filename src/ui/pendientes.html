@@ -1,14 +1,14 @@
-<section id="viewPendientes" class="sl3-view sl-hidden" aria-label="Pendientes">
+<section id="viewPendientes" class="sl3-view sl-hidden" aria-label="Por decidir">
   <div class="sl3-shell sl3-task-page">
     <header class="sl3-head-bar">
       <button type="button" id="btnVolverPendientes" class="sl3-icon-btn" aria-label="Volver a existencias">←</button>
-      <span class="sl3-muted">Pendientes <span id="pendTotalBadge" class="sl2-nav-badge">0</span></span>
-      <button type="button" id="tabPendAImportar" class="sl3-btn-ghost sl3-btn-sm" data-solo-escritura="1">Importar</button>
+      <span class="sl3-muted">Por decidir <span id="pendTotalBadge" class="sl2-nav-badge">0</span></span>
+      <button type="button" id="tabPendAImportar" class="sl3-btn-ghost sl3-btn-sm" data-solo-escritura="1">Pasar los informes</button>
     </header>
 
     <div class="sl3-page-head">
       <div>
-        <h1 class="sl3-page-title">Pendientes</h1>
+        <h1 class="sl3-page-title">Por decidir</h1>
         <p class="sl3-page-sub">Documentos y artículos en espera de stock, decisión o revisión.</p>
       </div>
     </div>
@@ -23,12 +23,12 @@
     </div>
 
     <div id="pendContenido">
-      <!-- Bloque 1: Ventas sin stock -->
+      <!-- Bloque 1: Vendido sin stock apuntado -->
       <section class="sl3-divider-top" aria-labelledby="lblPendStock">
         <div class="sl3-section-head">
           <div>
             <h2 id="lblPendStock" class="sl3-section-title">
-              Ventas sin stock <span id="pendCountStock" class="sl3-muted">0</span>
+              Vendido sin stock apuntado <span id="pendCountStock" class="sl3-muted">0</span>
             </h2>
             <p class="sl3-page-sub">Se aplican solas cuando entra el stock.</p>
           </div>
@@ -57,7 +57,7 @@
             <h2 id="lblPendModificados" class="sl3-section-title">
               Albaranes cambiados en Hispatec <span id="pendCountModificados" class="sl3-muted">0</span>
             </h2>
-            <p class="sl3-page-sub">Albaranes ya importados que han vuelto con líneas o cajas distintas.</p>
+            <p class="sl3-page-sub">Albaranes ya pasados que han vuelto con líneas o cajas distintas.</p>
           </div>
         </div>
         <div id="pendListaModificados"></div>
@@ -94,10 +94,10 @@
       PENDIENTE_NO_ENCONTRADO: 'No se encuentra el aviso de cambio.',
       DOCUMENTO_NO_ENCONTRADO: 'No se encuentra el albarán en el libro.',
       STOCK_INSUFICIENTE: 'No hay stock suficiente para rehacer las operaciones que dependen de este albarán.',
-      AJUSTE_CON_CONSUMOS: 'El ajuste ya tiene consumos y no se puede anular.',
-      AJUSTE_DIRIGIDO_NO_SOPORTADO_EN_CASCADA: 'Este ajuste va dirigido a una partida y no se puede rehacer en cascada.',
-      TIPO_NO_SOPORTADO: 'Este tipo de movimiento no se puede anular desde aquí.',
-      ID_REQUERIDO: 'Falta el identificador del movimiento.'
+      AJUSTE_CON_CONSUMOS: 'La corrección ya tiene salidas y no se puede anular.',
+      AJUSTE_DIRIGIDO_NO_SOPORTADO_EN_CASCADA: 'Esta corrección va sobre una partida concreta y no se puede rehacer en cadena.',
+      TIPO_NO_SOPORTADO: 'Este apunte no se puede anular desde aquí.',
+      ID_REQUERIDO: 'Falta el identificador del apunte.'
     };
 
     var estadoVersion = {
@@ -211,7 +211,7 @@
     function renderVentasPendientes(ventas) {
       var filas = Array.isArray(ventas) ? ventas : [];
       if (filas.length === 0) {
-        return '<div class="sl-ver-bloque"><h3>Ventas que pasarán a pendientes</h3><ul><li>Ninguna venta queda pendiente.</li></ul></div>';
+        return '<div class="sl-ver-bloque"><h3>Ventas que quedarán sin stock apuntado</h3><ul><li>Ninguna venta queda sin stock apuntado.</li></ul></div>';
       }
       var porDocumento = {};
       var orden = [];
@@ -229,13 +229,13 @@
         }).join('');
         return '<li class="sl3-ver-doc-item"><b>' + esc(clave) + '</b>' + lineas + '</li>';
       }).join('');
-      return '<div class="sl-ver-bloque peligro"><h3>Ventas que pasarán a pendientes</h3><ul>' + html + '</ul></div>';
+      return '<div class="sl-ver-bloque peligro"><h3>Ventas que quedarán sin stock apuntado</h3><ul>' + html + '</ul></div>';
     }
 
     function renderPreviewVersion(preview, opciones) {
       opciones = opciones || {};
       if (preview === null || preview === undefined) {
-        return '<div class="sl-ver-cargando" data-preview-pendiente="1">Calculando la vista previa de la versión nueva…</div>';
+        return '<div class="sl-ver-cargando" data-preview-pendiente="1">Revisando los cambios antes de aplicar la versión nueva…</div>';
       }
       if (preview.posible === false) {
         return '<div class="sl-ver-error" data-preview-imposible="1"><b>No se puede aplicar</b><br>' +
@@ -364,7 +364,7 @@
           if (feedback) {
             var pendientes = Number(res && res.ventas_a_pendientes && res.ventas_a_pendientes.length || 0);
             feedback.textContent = pendientes > 0
-              ? ('Versión aplicada. ' + pendientes + (pendientes === 1 ? ' línea queda pendiente' : ' líneas quedan pendientes') + ' de stock.')
+              ? ('Versión aplicada. ' + pendientes + (pendientes === 1 ? ' línea queda sin stock apuntado.' : ' líneas quedan sin stock apuntado.'))
               : 'Versión aplicada correctamente.';
             feedback.classList.remove('sl-hidden');
           }

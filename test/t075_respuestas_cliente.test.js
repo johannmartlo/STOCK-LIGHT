@@ -401,7 +401,7 @@ runTest('5. Prueba estática en src/ui/app.html: estado "Leyendo archivos…" co
   assert.ok(bloque.includes('SLImp.leyendo'), 'Debe controlar el estado SLImp.leyendo y evitar reentrada');
   assert.ok(bloque.includes('!respuesta || !Array.isArray(respuesta.archivos) || respuesta.archivos.length === 0'),
     'Debe comprobar si la respuesta llega null o sin archivos');
-  assert.ok(bloque.includes('La vista previa llegó vacía. Vuelve a intentarlo; si se repite, avisa al administrador.'),
+  assert.ok(bloque.includes('No se pudo revisar el archivo antes de pasar. Vuelve a intentarlo; si se repite, avisa al administrador.'),
     'Debe mostrar el mensaje exacto en impErrorBox cuando la respuesta llega vacía');
   assert.ok(bloque.includes('.finally(') && bloque.includes('setEstadoLecturaImportacion(false)'),
     'Debe restaurar la zona en finally');

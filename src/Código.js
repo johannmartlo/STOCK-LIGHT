@@ -1285,7 +1285,7 @@ function apiDecidirSeguimiento(articulo, envase, decision, grupo = '', options =
   res.aviso_plantilla = avisoPlantilla;
   if (decisionNorm === 'SEGUIR' && esFaltaRecepcion) {
     res.falta_recepcion = true;
-    res.mensaje_confirmacion = 'Queda pendiente de la recepción; se salda sola cuando la importes';
+    res.mensaje_confirmacion = 'Queda en espera de la entrada; se cubre sola cuando pases la recepción';
   }
   return _adjuntarRespuestaEscritura_(res, Object.assign({}, opts, { repository: repo }), { inicio: true, cierre: true });
 }

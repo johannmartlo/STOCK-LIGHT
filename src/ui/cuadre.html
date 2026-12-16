@@ -1,13 +1,13 @@
-<section id="viewCuadre" class="sl3-view sl-cuadre-page sl-hidden" aria-label="Cuadre de la noche">
+<section id="viewCuadre" class="sl3-view sl-cuadre-page sl-hidden" aria-label="Contar por la noche">
   <div class="sl3-shell sl3-task-page">
     <header class="sl3-head-bar">
-      <button type="button" id="btnCuadreCerrar" class="sl3-icon-btn" aria-label="Cerrar el cuadre">✕</button>
+      <button type="button" id="btnCuadreCerrar" class="sl3-icon-btn" aria-label="Cerrar">✕</button>
       <span id="cuadreProgresoTexto" class="sl3-muted" aria-live="polite">Familia 0 de 0</span>
-      <span class="sl3-muted">Cuadre</span>
+      <span class="sl3-muted">Contar</span>
     </header>
 
     <div class="sl3-cuadre-top">
-      <div id="cuadreProgreso" aria-label="Progreso del cuadre"></div>
+      <div id="cuadreProgreso" aria-label="Progreso al contar"></div>
     </div>
 
     <div id="cuadreError" class="sl3-banner is-red sl-hidden" role="alert"></div>
@@ -34,7 +34,7 @@
         <span role="columnheader">Debería</span>
         <span role="columnheader">Hay</span>
       </div>
-      <div id="cuadreFilas" role="rowgroup" aria-label="Recuento de la familia"></div>
+      <div id="cuadreFilas" role="rowgroup" aria-label="Cajas de la familia"></div>
 
       <p id="cuadreResumen" class="sl3-page-sub" aria-live="polite">Sin diferencias.</p>
 
@@ -45,17 +45,17 @@
 
       <div class="sl3-cuadre-bar">
         <button type="button" id="btnCuadreSaltar" class="sl3-btn-ghost">Saltar</button>
-        <button type="button" id="btnCuadreConfirmar" class="sl3-btn sl3-btn-primary">Cuadra · siguiente familia</button>
+        <button type="button" id="btnCuadreConfirmar" class="sl3-btn sl3-btn-primary">Bien · siguiente familia</button>
       </div>
     </div>
 
     <div id="cuadreFinal" class="sl3-state-block sl-hidden">
-      <h2 id="cuadreFinalTitulo" class="sl3-page-title">Cuadre terminado</h2>
+      <h2 id="cuadreFinalTitulo" class="sl3-page-title">Contado</h2>
       <p id="cuadreFinalTexto" class="sl3-page-sub"></p>
       <div id="cuadreFinalDatos" class="sl3-divider-top"></div>
       <div class="sl3-cierre-actions">
-        <button type="button" id="btnCuadreDescuadres" class="sl3-btn sl3-btn-primary">Revisar descuadres</button>
-        <button type="button" id="btnCuadreVerMovimientos" class="sl3-btn-ghost">Ver movimientos</button>
+        <button type="button" id="btnCuadreDescuadres" class="sl3-btn sl3-btn-primary">Revisar diferencias</button>
+        <button type="button" id="btnCuadreVerMovimientos" class="sl3-btn-ghost">Ver historial</button>
         <button type="button" id="btnCuadreVolver" class="sl3-btn-ghost">Volver a Inicio</button>
       </div>
     </div>
@@ -178,9 +178,9 @@
         return 'Revisa las cajas: solo números enteros.';
       }
       if (resumen.ajustes === 0) {
-        return 'Sin diferencias · la familia cuadra.';
+        return 'Sin diferencias · todo coincide.';
       }
-      return pluraliza(resumen.ajustes, 'ajuste', 'ajustes') + ' de recuento · ' +
+      return pluraliza(resumen.ajustes, 'corrección', 'correcciones') + ' al contar · ' +
         fmtSigned(resumen.cajas) + ' ' + (Math.abs(resumen.cajas) === 1 ? 'caja' : 'cajas');
     }
 
@@ -190,7 +190,7 @@
       if (texto) texto.textContent = textoResumen(resumen);
       var boton = el('btnCuadreConfirmar');
       if (boton) {
-        boton.textContent = resumen.ajustes === 0 ? 'Cuadra · siguiente familia' : 'Confirmar y seguir';
+        boton.textContent = resumen.ajustes === 0 ? 'Bien · siguiente familia' : 'Confirmar y seguir';
         boton.disabled = estado.confirmando || estado.stockCambiado || resumen.invalidas > 0;
       }
       var saltarBtn = el('btnCuadreSaltar');
@@ -286,11 +286,11 @@
       var meta = el('cuadreFamiliaMeta');
       if (meta) {
         if (familia.ultimo_cuadre && familia.ultimo_cuadre.fecha_hora) {
-          meta.textContent = 'Último cuadre ' + fmtFechaHora(familia.ultimo_cuadre.fecha_hora) +
+          meta.textContent = 'Última vez contado ' + fmtFechaHora(familia.ultimo_cuadre.fecha_hora) +
             ' · ' + (familia.ultimo_cuadre.usuario || '—') +
-            ' · ' + pluraliza(familia.ultimo_cuadre.ajustes, 'ajuste', 'ajustes');
+            ' · ' + pluraliza(familia.ultimo_cuadre.ajustes, 'corrección', 'correcciones');
         } else {
-          meta.textContent = 'Sin cuadres anteriores';
+          meta.textContent = 'Sin conteos anteriores';
         }
       }
 
@@ -367,13 +367,13 @@
       var texto = el('cuadreFinalTexto');
       var datos = el('cuadreFinalDatos');
       if (totalFamilias === 0) {
-        if (titulo) titulo.textContent = 'No hay nada que cuadrar';
-        if (texto) texto.textContent = 'No hay familias con stock ni artículos con movimientos en los últimos 7 días.';
+        if (titulo) titulo.textContent = 'No hay nada que contar';
+        if (texto) texto.textContent = 'No hay familias con stock ni artículos con actividad en los últimos 7 días.';
         if (datos) datos.innerHTML = '';
         return;
       }
 
-      if (titulo) titulo.textContent = 'Cuadre terminado';
+      if (titulo) titulo.textContent = 'Contado';
       if (texto) {
         texto.textContent = confirmadas === totalFamilias
           ? 'Has confirmado las ' + pluraliza(totalFamilias, 'familia', 'familias') + '.'
@@ -383,7 +383,7 @@
       }
       if (datos) {
         datos.innerHTML =
-          '<div class="sl3-mov-detail-row"><span class="sl3-mov-detail-k">Ajustes de recuento</span><span class="sl3-mov-detail-v">' + esc(fmt(ajustes)) + '</span></div>' +
+          '<div class="sl3-mov-detail-row"><span class="sl3-mov-detail-k">Correcciones al contar</span><span class="sl3-mov-detail-v">' + esc(fmt(ajustes)) + '</span></div>' +
           '<div class="sl3-mov-detail-row"><span class="sl3-mov-detail-k">Líneas con diferencia</span><span class="sl3-mov-detail-v">' + esc(fmt(conDiferencia)) + '</span></div>' +
           '<div class="sl3-mov-detail-row"><span class="sl3-mov-detail-k">Diferencia de cajas</span><span class="sl3-mov-detail-v">' + esc(fmtSigned(cajas)) + '</span></div>';
       }
@@ -413,7 +413,7 @@
       return window.SLBridge.call('apiObtenerCuadre').then(function (datos) {
         estado.cargando = false;
         if (!datos || !Array.isArray(datos.familias)) {
-          mostrarError('No se pudo leer el cuadre.');
+          mostrarError('No se pudo cargar para contar.');
           return;
         }
         estado.datos = datos;
@@ -447,7 +447,7 @@
       var avisoTexto = el('cuadreAvisoTexto');
       if (avisoTexto) {
         avisoTexto.textContent = 'El stock de ' + nombre + extra + stockNuevo +
-          ' ha cambiado desde que abriste el cuadre: vuelve a cargar.';
+          ' ha cambiado mientras contabas: vuelve a cargar.';
       }
       if (aviso) aviso.classList.remove('sl-hidden');
       var botonRecargar = el('btnCuadreRecargar');
@@ -498,8 +498,8 @@
         if (resultado && resultado.status === 'PARCIAL') {
           var aplicados = Array.isArray(resultado.aplicados) ? resultado.aplicados.length : 0;
           var noAplicados = Array.isArray(resultado.no_aplicados) ? resultado.no_aplicados.length : 0;
-          mostrarError('Se aplicaron ' + pluraliza(aplicados, 'ajuste', 'ajustes') + ' y quedaron ' +
-            pluraliza(noAplicados, 'línea', 'líneas') + ' sin aplicar. Revísalo en Movimientos.');
+          mostrarError('Se aplicaron ' + pluraliza(aplicados, 'corrección', 'correcciones') + ' y quedaron ' +
+            pluraliza(noAplicados, 'línea', 'líneas') + ' sin aplicar. Revísalo en Historial.');
           actualizarResumen();
           return;
         }

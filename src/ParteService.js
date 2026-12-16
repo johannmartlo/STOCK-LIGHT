@@ -232,19 +232,19 @@ function _textoPendientesParte_(pendientes) {
   const modificado = Number(porMotivo.MODIFICADO_EN_ERP || 0);
 
   if (stock > 0) {
-    partes.push(`${stock} ${stock === 1 ? 'venta' : 'ventas'} sin stock`);
+    partes.push(`${stock} ${stock === 1 ? 'venta' : 'ventas'} sin stock apuntado`);
   }
   if (desconocido > 0) {
-    partes.push(`${desconocido} ${desconocido === 1 ? 'documento' : 'documentos'} con seguimiento desconocido`);
+    partes.push(`${desconocido} ${desconocido === 1 ? 'producto' : 'productos'} sin ficha`);
   }
   if (modificado > 0) {
-    partes.push(`${modificado} ${modificado === 1 ? 'documento' : 'documentos'} modificado${modificado === 1 ? '' : 's'} en ERP`);
+    partes.push(`${modificado} ${modificado === 1 ? 'albarán cambiado' : 'albaranes cambiados'} en Hispatec`);
   }
   if (partes.length === 0) {
-    partes.push(`${total} ${total === 1 ? 'documento' : 'documentos'} pendiente${total === 1 ? '' : 's'}`);
+    partes.push(`${total} ${total === 1 ? 'documento' : 'documentos'} por decidir`);
   }
 
-  return `Pendientes: ${partes.join(' · ')}`;
+  return `Por decidir: ${partes.join(' · ')}`;
 }
 
 /**
@@ -256,7 +256,7 @@ function _textoImportadoParte_(importadoHasta) {
   const importado = importadoHasta || {};
   const compras = _fmtFechaDdMmParte_(importado.compras) || '—';
   const ventas = _fmtFechaDdMmParte_(importado.ventas) || '—';
-  return `Importado hasta: C ${compras} · V ${ventas}`;
+  return `Informes pasados hasta: C ${compras} · V ${ventas}`;
 }
 
 /**

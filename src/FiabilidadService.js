@@ -23,8 +23,8 @@ const CAUSAS_FIABILIDAD_ = [
   { id: 'ENVASE_HISPATEC', etiqueta: 'Envase o artículo mal puesto en Hispatec' },
   { id: 'GRUPAJE_DIA_CARGA', etiqueta: 'Grupaje o día de carga' },
   { id: 'CONFECCION_SIN_APUNTAR', etiqueta: 'Confección sin apuntar' },
-  { id: 'ERROR_CARGA', etiqueta: 'Error de carga' },
-  { id: 'RECUENTO_ANTERIOR', etiqueta: 'El recuento anterior estaba mal' },
+  { id: 'ERROR_CARGA', etiqueta: 'Error al apuntar' },
+  { id: 'RECUENTO_ANTERIOR', etiqueta: 'Al contar antes estaba mal' },
   { id: 'CONFIG_APP', etiqueta: 'Configuración de la app' },
   { id: 'OTRA', etiqueta: 'Otra (con nota obligatoria)' }
 ];
@@ -455,11 +455,11 @@ function calcularNochesFiabilidadPuro_(datos, opciones = {}) {
     const okPend = pendientesViejos === 0;
     const condPend = {
       clave: 'pendientes',
-      titulo: 'Pendientes antiguos',
+      titulo: 'Cosas antiguas por decidir',
       estado: okPend ? 'CUMPLE' : 'NO_CUMPLE',
       motivo: okPend
-        ? `Sin pendientes de más de ${umbrales.horas_pendiente} h`
-        : `${pendientesViejos} ${pendientesViejos === 1 ? 'pendiente' : 'pendientes'} con más de ${umbrales.horas_pendiente} h`
+        ? `Sin nada por decidir de más de ${umbrales.horas_pendiente} h`
+        : `${pendientesViejos} ${pendientesViejos === 1 ? 'aviso por decidir' : 'avisos por decidir'} con más de ${umbrales.horas_pendiente} h`
     };
 
     // Condición 4: duración del cierre en hora de Madrid

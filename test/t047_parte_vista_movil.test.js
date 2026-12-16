@@ -371,7 +371,7 @@ runTest('5. Texto corto y texto largo con fecha, hora y total con punto de miles
   assert.strictEqual(largo[posBrisa + 1], '  Ficticio Brisa Granel: 1.258');
   assert.ok(!parte.texto_largo.includes('FICTICIO AZUL'), 'La familia a 0 no sale en el texto largo');
   assert.ok(parte.texto_largo.includes('⚠ Sacar primero: Ficticio Brisa (23/11, 6 días)'));
-  assert.ok(parte.texto_largo.includes('Importado hasta: C 29/11 · V 28/11'));
+  assert.ok(parte.texto_largo.includes('Informes pasados hasta: C 29/11 · V 28/11'));
   assert.strictEqual(parte.texto, parte.texto_largo, '`texto` es el detalle largo para «Copiar texto» y el correo');
 });
 

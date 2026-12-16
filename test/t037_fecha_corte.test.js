@@ -398,7 +398,7 @@ runTest('5. 30 semillas: stock inicial + recepciones > corte − ventas aplicada
 runTest('6. La tarjeta de Importar incluye la fila gris de anteriores al corte', () => {
   const appHtml = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'app.html'), 'utf8');
   assert.ok(appHtml.includes('nAnteriorCorte'));
-  assert.ok(appHtml.includes('anteriores al stock inicial'));
+  assert.ok(appHtml.includes('anteriores al recuento inicial'));
   assert.ok(appHtml.includes('lineasAnterioresCorte'));
 });
 

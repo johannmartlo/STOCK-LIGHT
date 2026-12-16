@@ -989,12 +989,12 @@ runTest('12. Arreglos F: sin replaceTable en corregirFecha/cambiarDiaCarga, dia_
 
   // F5: Plurales del cierre (1 albarán vs 2 albaranes en paso 1 importar -> ventas)
   const cierre01 = env.cierreService.obtenerCierre('2026-12-01');
-  assert.match(cierre01.pasos[0].ventas.detalle, /1 albarán del 01\/12 importado el/);
+  assert.match(cierre01.pasos[0].ventas.detalle, /1 albarán del 01\/12 pasado el/);
   const csvVen2 = csvVentas([{ serie: 'AVT99', numero: 602, fecha: '01/12/2026', articulo: 'TOMATE FICTICIO G', envase: 'CAJA G', cajas: 5 }]);
   const prevV2 = env.impService.previsualizar(csvVen2);
   env.impService.confirmar(csvVen2, prevV2.hash, 'Ana');
   const cierre01Dos = env.cierreService.obtenerCierre('2026-12-01');
-  assert.match(cierre01Dos.pasos[0].ventas.detalle, /2 albaranes del 01\/12 importados el/);
+  assert.match(cierre01Dos.pasos[0].ventas.detalle, /2 albaranes del 01\/12 pasados el/);
 
   // F6: Domingo sin actividad (2026-11-29 es domingo) -> SALTADO «Sin actividad ese día» y cuenta como resuelto
   const cierreDom = env.cierreService.obtenerCierre('2026-11-29');

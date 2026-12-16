@@ -26,16 +26,83 @@ const TILDES_LEGIBLES = {
 };
 
 const MOTIVOS_LEGIBLES = {
-  STOCK_INICIAL: 'Stock inicial',
-  RECUENTO: 'Recuento',
-  ERROR_CARGA: 'Error de carga',
+  STOCK_INICIAL: 'Recuento inicial',
+  RECUENTO: 'Contar',
+  ERROR_CARGA: 'Error al apuntar',
   DESTRIO: 'Destrío',
   OTRO: 'Otro',
-  ANULACION_AJUSTE: 'Anulación de ajuste',
-  REPROCESO: 'Cambio de confección',
+  ANULACION_AJUSTE: 'Anulación de corrección',
+  REPROCESO: 'Cambio',
   CONFECCION: 'Confeccionado para pedido',
-  A_CONFECCION: 'Granel a confección'
+  A_CONFECCION: 'Granel a confección',
+  SALDO_DEUDA: 'Cubierto con entrada posterior',
+  PENDIENTE_ORIGEN: '¿De dónde salió?'
 };
+
+/**
+ * Mapa único de estados y términos internos a lenguaje de almacén (T-085).
+ * Debe coincidir exactamente con el de `src/ui/comun.html`.
+ */
+const ESTADOS_LEGIBLES = {
+  MODIFICADO_EN_ERP: 'Cambiado en Hispatec',
+  FALTA_EN_INFORME: 'No viene en el informe',
+  DESAPARECIDO_EN_ERP: 'Borrado en Hispatec',
+  EQUIVALENTE: 'Misma mercancía, otra caja',
+  DEUDA: 'Vendido sin stock apuntado',
+  DEUDAS: 'Vendido sin stock apuntado',
+  STOCK_INSUFICIENTE: 'Vendido sin stock apuntado',
+  PENDIENTE: 'Por decidir',
+  PENDIENTES: 'Por decidir',
+  PENDIENTE_ORIGEN: '¿De dónde salió?',
+  PENDIENTE_DECISION: 'Por decidir',
+  BAJO_PEDIDO: 'Se hace para el pedido',
+  SEGUIMIENTO_SI: 'Se controla',
+  SEGUIMIENTO_NO: 'No se controla',
+  SEGUIMIENTO_DESCONOCIDO: 'Producto sin ficha',
+  NO_SEGUIDA: 'No se controla',
+  DESCONOCIDA: 'Producto sin ficha',
+  ERROR_DATOS: 'Error en los datos',
+  ROJO: 'Importante',
+  AMBAR: 'Para revisar',
+  OK: 'Todo bien',
+  CONFIRMADA: 'Confirmada',
+  ANULADA: 'Anulada',
+  STOCK_INICIAL: 'Recuento inicial',
+  RECUENTO: 'Contar',
+  CUADRE: 'Contar',
+  DESCUADRE: 'Diferencia',
+  DESCUADRES: 'Diferencias',
+  REPROCESO: 'Cambio',
+  AJUSTE: 'Corrección',
+  CAPA: 'Partida',
+  LOTE: 'Partida',
+  MOVIMIENTOS: 'Historial',
+  IMPORTAR: 'Pasar los informes',
+  IMPORTACION: 'Pasar los informes',
+  VISTA_PREVIA: 'Revisar antes de pasar',
+  RENDIMIENTO: 'Cajas que salen de una',
+  FIFO: 'Lo más antiguo primero',
+  ENVASE_CRUZADO: 'Caja distinta'
+};
+
+/**
+ * Traduce un código interno o estado de negocio a texto en lenguaje de almacén (T-085).
+ * @param {*} codigo
+ * @returns {string}
+ */
+function textoAlmacen_(codigo) {
+  const raw = String(codigo === null || codigo === undefined ? '' : codigo).trim();
+  if (!raw) return '';
+  const clave = raw.toUpperCase();
+  if (Object.prototype.hasOwnProperty.call(ESTADOS_LEGIBLES, clave)) {
+    return ESTADOS_LEGIBLES[clave];
+  }
+  if (Object.prototype.hasOwnProperty.call(MOTIVOS_LEGIBLES, clave)) {
+    return MOTIVOS_LEGIBLES[clave];
+  }
+  const limpio = raw.replace(/_/g, ' ').toLowerCase();
+  return limpio.charAt(0).toUpperCase() + limpio.slice(1);
+}
 
 /**
  * Traduce un código de motivo de ajuste a su nombre legible (T-046).
@@ -132,10 +199,13 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     SIGLAS_LEGIBLES,
     MOTIVOS_LEGIBLES,
+    ESTADOS_LEGIBLES,
     nombreLegible: nombreLegible_,
     nombreLegible_,
     motivoLegible: motivoLegible_,
     motivoLegible_,
+    textoAlmacen: textoAlmacen_,
+    textoAlmacen_,
     etiquetaArticuloEnVariedad: etiquetaArticuloEnVariedad_,
     etiquetaArticuloEnVariedad_
   };

@@ -652,7 +652,7 @@ runTest('9. La pantalla Cuadre existe, está incluida y cumple las reglas de acc
   assert.ok(cuadreHtml.includes('STOCK_CAMBIADO'), 'La pantalla debe tratar STOCK_CAMBIADO');
   assert.ok(cuadreHtml.includes('Volver a cargar'), 'Debe existir el botón Volver a cargar');
   assert.ok(cuadreHtml.includes('Saltar'), 'Debe existir el botón Saltar');
-  assert.ok(cuadreHtml.includes('Cuadra · siguiente familia'), 'El botón cambia cuando no hay diferencias');
+  assert.ok(cuadreHtml.includes('Bien · siguiente familia'), 'El botón cambia cuando no hay diferencias');
   assert.ok(cuadreHtml.includes('sl-cuadre-'), 'La pantalla usa las clases sl-cuadre-*');
   assert.ok(estilosHtml.includes('.sl-cuadre-page'), 'Las clases sl-cuadre-* viven en estilos.html');
 

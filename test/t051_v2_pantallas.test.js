@@ -529,7 +529,7 @@ prueba('7. Sin campos estáticos de clase en FichaVariedadService/InicioService,
   assert.ok(indexHtml.includes("include_('ui/comun')"), 'Index.html debe incluir ui/comun');
   assert.ok(indexHtml.includes('id="navMovilV2"') && indexHtml.includes('id="hojaMas"'), 'Index.html debe tener barra móvil V2 y hoja Más');
   const guia = fs.readFileSync(path.join(__dirname, '..', 'docs', 'GUIA_USO.md'), 'utf8');
-  assert.ok(guia.includes('Inicio · Parte · Movimientos · Más'), 'GUIA_USO.md debe documentar la navegación nueva');
+  assert.ok(guia.includes('Inicio · Parte · Historial · Cierre · Más'), 'GUIA_USO.md debe documentar la navegación nueva');
 });
 
 // ---------------------------------------------------------------------------
@@ -670,7 +670,7 @@ prueba('9-13. Últimos días móvil oculta Cambios o Ajustes vacíos y nunca Ent
   const htmlFichaDias1 = doc.getElementById('fichaDias').innerHTML;
   assert.ok(htmlFichaDias1.includes('<th class="sl2-day-in">Entran</th>'), 'Ficha debe mantener Entran visible');
   assert.ok(htmlFichaDias1.includes('<th>Cambios</th>'), 'Ficha no debe ocultar Cambios si tiene datos');
-  assert.ok(htmlFichaDias1.includes('<th class="sl2-day-empty-mob">Ajustes</th>'), 'Ficha debe ocultar Ajustes en móvil si está vacío');
+  assert.ok(htmlFichaDias1.includes('<th class="sl2-day-empty-mob">Correcciones</th>'), 'Ficha debe ocultar Ajustes en móvil si está vacío');
 
   // Punto 11 en Inicio (T-063: sin tabla Últimos días en Inicio; cabecera muestra Ayer separando confección y ajustes)
   win.SLApp.renderInicio({
@@ -688,7 +688,7 @@ prueba('9-13. Últimos días móvil oculta Cambios o Ajustes vacíos y nunca Ent
     variedades: [{ grupo: 'Tomate Ficticio', cajas: 101, color: '#60A5FA', dias: 1, partidas: [] }]
   });
   const lineaAyer = doc.getElementById('inicioResumenLinea').innerHTML;
-  assert.ok(lineaAyer.includes('confección') && lineaAyer.includes('12') && lineaAyer.includes('ajustes') && lineaAyer.includes('1'), `Resumen debe separar confección y ajustes (obtenido: ${lineaAyer})`);
+  assert.ok(lineaAyer.includes('confección') && lineaAyer.includes('12') && lineaAyer.includes('correcciones') && lineaAyer.includes('1'), `Resumen debe separar confección y correcciones (obtenido: ${lineaAyer})`);
 
   // Punto 12: Movimientos hoja de filtros móvil y contador de filtros activos
   win.SLMov.cargar({ variedad: 'Tomate Ficticio', fecha: '2026-11-30' });

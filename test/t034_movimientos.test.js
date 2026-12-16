@@ -150,12 +150,12 @@ runTest('1. Sin vista previa no aparece botón de confirmar anulación ni de apl
 
   const anulacionHtml = mov.renderPreviewAnulacion(null);
   assert.ok(!anulacionHtml.includes('data-confirmar-anulacion="1"'), 'Sin vista previa no debe haber confirmación de anular');
-  assert.ok(/vista previa/i.test(anulacionHtml), 'Debe explicar que primero se calcula la vista previa');
+  assert.ok(/antes de anular/i.test(anulacionHtml), 'Debe explicar que primero se revisa qué cambia');
   assert.strictEqual(mov.puedeConfirmarAnulacion(null, 'motivo válido'), false, 'Sin vista previa no se puede confirmar la anulación');
 
   const versionHtml = pend.renderPreviewVersion(null);
   assert.ok(!versionHtml.includes('data-confirmar-version="1"'), 'Sin vista previa no debe haber confirmación de versión');
-  assert.ok(/vista previa/i.test(versionHtml), 'Debe explicar que primero se calcula la vista previa');
+  assert.ok(/antes de aplicar/i.test(versionHtml), 'Debe explicar que primero se revisan los cambios');
   assert.strictEqual(pend.puedeConfirmarVersion(null, 'motivo válido'), false, 'Sin vista previa no se puede aplicar la versión');
 });
 
@@ -168,7 +168,7 @@ runTest('2. posible:false oculta el botón de confirmar y enseña el motivo en l
 
   const ajuste = mov.renderPreviewAnulacion({ posible: false, motivo: 'AJUSTE_CON_CONSUMOS' });
   assert.ok(!ajuste.includes('data-confirmar-anulacion="1"'), 'Un ajuste con consumos no debe ofrecer confirmar');
-  assert.ok(/consumos posteriores/.test(ajuste), 'Debe traducir AJUSTE_CON_CONSUMOS a lenguaje llano');
+  assert.ok(/salidas posteriores/.test(ajuste), 'Debe traducir AJUSTE_CON_CONSUMOS a lenguaje llano');
 
   const pendiente = pend.renderPreviewVersion({ posible: false, motivo: 'PENDIENTE_NO_PENDIENTE' });
   assert.ok(!pendiente.includes('data-confirmar-version="1"'), 'Un pendiente resuelto no debe ofrecer confirmar');
@@ -338,7 +338,7 @@ runTest('7. La vista previa de versión lista todas las líneas de las ventas qu
     ],
     efecto_variedades: []
   });
-  assert.ok(html.includes('Ventas que pasarán a pendientes'), 'Debe haber un bloque de ventas a pendientes');
+  assert.ok(html.includes('Ventas que quedarán sin stock apuntado'), 'Debe haber un bloque de ventas sin stock apuntado');
   assert.ok(html.includes('AVT27/300'), 'Debe identificar el albarán');
   ['TOMATE A', 'TOMATE B', 'TOMATE C'].forEach((articulo) => {
     assert.ok(html.includes(articulo), `Debe listar la línea ${articulo}`);

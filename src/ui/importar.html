@@ -1,17 +1,17 @@
-<section id="viewImportar" class="sl3-view sl-hidden" aria-label="Importar de Hispatec">
+<section id="viewImportar" class="sl3-view sl-hidden" aria-label="Pasar informes de Hispatec">
   <div class="sl3-shell sl3-task-page">
     <header class="sl3-head-bar">
       <button type="button" id="btnVolverImportar" class="sl3-icon-btn" aria-label="Volver a existencias">←</button>
       <span class="sl3-muted">Hispatec</span>
       <button type="button" id="tabImpPendientes" class="sl3-btn-ghost sl3-btn-sm">
-        Pendientes
+        Por decidir
         <span id="tabPendientesBadge" class="sl2-nav-badge sl-hidden">0</span>
       </button>
     </header>
 
     <div class="sl3-page-head">
       <div>
-        <h1 id="impTituloVista" class="sl3-page-title">Importar</h1>
+        <h1 id="impTituloVista" class="sl3-page-title">Pasar los informes</h1>
         <p class="sl3-page-sub">Recepciones y ventas en el orden correcto.</p>
       </div>
     </div>
@@ -33,7 +33,7 @@
 
         <div id="impProgressWrap" class="sl3-divider-top sl-hidden" role="status" aria-live="polite">
           <div class="sl3-flat-row">
-            <span id="impProgressLabel">Importando…</span>
+            <span id="impProgressLabel">Pasando informes…</span>
             <span id="impProgressPct" class="sl3-num sl3-muted">0%</span>
           </div>
           <div class="sl-progress-track">
@@ -43,17 +43,17 @@
         </div>
 
         <div id="impConfirmBar" class="sl3-cierre-actions" data-solo-escritura="1">
-          <button type="button" id="btnConfirmarImportacion" class="sl3-btn sl3-btn-primary" data-solo-escritura="1">Importar todo</button>
+          <button type="button" id="btnConfirmarImportacion" class="sl3-btn sl3-btn-primary" data-solo-escritura="1">Pasar todo</button>
           <button type="button" id="btnLimpiarImportacion" class="sl3-btn-ghost">Limpiar</button>
         </div>
-        <div id="impConfirmHint" class="sl3-page-sub">Importa primero recepciones y después ventas.</div>
+        <div id="impConfirmHint" class="sl3-page-sub">Pasa primero recepciones y después ventas.</div>
       </div>
 
       <div id="impResultadoWrap" class="sl3-divider-top sl-hidden" aria-live="polite"></div>
 
-      <!-- Lo último importado (A4) -->
+      <!-- Lo último pasado (A4) -->
       <section class="sl3-imp-last" aria-labelledby="impLoUltimoTitulo">
-        <h2 id="impLoUltimoTitulo" class="sl3-section-title">Lo último importado</h2>
+        <h2 id="impLoUltimoTitulo" class="sl3-section-title">Lo último que se pasó</h2>
         <div id="impLoUltimoBody"></div>
       </section>
     </div>
@@ -63,7 +63,7 @@
     <div id="panelStockInicial" class="sl-hidden" data-solo-admin="1">
       <div class="sl3-flat-row">
         <div class="sl3-flat-row-copy">
-          <div class="sl3-flat-row-title">Carga de stock inicial (solo administrador)</div>
+          <div class="sl3-flat-row-title">Carga de recuento inicial (solo administrador)</div>
           <div class="sl3-flat-row-sub">Formato CSV separado por punto y coma: <code>Fecha;Proveedor;Articulo;Envase;Cajas[;Kg]</code></div>
         </div>
         <label class="sl3-btn sl3-btn-sm">
@@ -75,7 +75,7 @@
       <textarea id="siCsvInput" class="sl-textarea" rows="6" placeholder="Fecha;Proveedor;Articulo;Envase;Cajas;Kg&#10;20/11/2026;FINCA EJEMPLO;TOMATE EJEMPLO I G;CARTON 40X30;120;600"></textarea>
 
       <div class="sl3-cierre-actions">
-        <button type="button" id="btnSiPrevisualizar" class="sl3-btn sl3-btn-primary" data-solo-admin="1">Previsualizar stock inicial</button>
+        <button type="button" id="btnSiPrevisualizar" class="sl3-btn sl3-btn-primary" data-solo-admin="1">Revisar antes de pasar</button>
         <button type="button" id="btnSiLimpiar" class="sl3-btn-ghost">Limpiar</button>
       </div>
 
@@ -85,16 +85,16 @@
         <div id="siPreviewBody"></div>
 
         <div class="sl3-banner is-amber">
-          Copia de seguridad automática: antes de cargar el stock inicial se guardará una copia previa (<code>PRE_STOCK_INICIAL</code>) en Drive.
+          Copia de seguridad automática: antes de cargar el recuento inicial se guardará una copia de seguridad en Drive.
         </div>
 
         <label id="siAnadirWrap" class="sl-checkbox-row sl-hidden">
           <input type="checkbox" id="chkSiAnadir">
-          <span>Añadir al stock existente (ya hay movimientos confirmados; úsalo solo si quieres sumar esta carga).</span>
+          <span>Añadir al stock existente (ya hay apuntes confirmados; úsalo solo si quieres sumar esta carga).</span>
         </label>
 
         <div class="sl3-cierre-actions" data-solo-admin="1">
-          <button type="button" id="btnSiConfirmar" class="sl3-btn sl3-btn-primary" data-solo-admin="1">Confirmar stock inicial</button>
+          <button type="button" id="btnSiConfirmar" class="sl3-btn sl3-btn-primary" data-solo-admin="1">Confirmar recuento inicial</button>
         </div>
       </div>
 

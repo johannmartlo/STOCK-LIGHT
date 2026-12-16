@@ -41,7 +41,7 @@ if (typeof require !== 'undefined') {
 }
 
 const CIERRE_PASOS_ = [
-  { n: 1, clave: 'importar', titulo: 'Importar entradas y salidas' },
+  { n: 1, clave: 'importar', titulo: 'Pasar los informes de entradas y salidas' },
   { n: 2, clave: 'resumen', titulo: 'Resumen de la noche' },
   { n: 3, clave: 'parte', titulo: 'Enviar el parte' }
 ];
@@ -500,7 +500,7 @@ class CierreService {
       const usuarioImp = (ultimoAlb && ultimoAlb.usuario) || (ultima ? String(ultima.usuario || '') : '');
       const nAlb = albaranesDelDia.length;
       const palabraAlb = nAlb === 1 ? 'albarán' : 'albaranes';
-      const palabraImp = nAlb === 1 ? 'importado' : 'importados';
+      const palabraImp = nAlb === 1 ? 'pasado' : 'pasados';
       const detalle = `${nAlb} ${palabraAlb} del ${_ddMmCierre_(fecha)} ${palabraImp} el ${_ddMmCierre_(fechaImpIso)}${horaImp ? ` a las ${horaImp}` : ''}`;
       return {
         n,
@@ -525,7 +525,7 @@ class CierreService {
           clave,
           titulo,
           estado: 'HECHO',
-          detalle: 'Importación confirmada hoy',
+          detalle: 'Informes pasados hoy',
           hora: _horaCierre_(ultima.fecha_hora),
           usuario: String(ultima.usuario || '')
         };
@@ -536,7 +536,7 @@ class CierreService {
           clave,
           titulo,
           estado: 'HECHO',
-          detalle: documentosImp > 0 ? `${documentosImp} documentos de ${etiquetaTipo} importados` : 'Importación confirmada hoy',
+          detalle: documentosImp > 0 ? `${documentosImp} documentos de ${etiquetaTipo} pasados` : 'Informes pasados hoy',
           hora: _horaCierre_(ultima.fecha_hora),
           usuario: String(ultima.usuario || '')
         };
@@ -584,9 +584,9 @@ class CierreService {
       if (ultimaAnterior) {
         const fechaAnt = _ddMmCierre_(_fechaCierre_(ultimaAnterior.fecha_hora));
         const horaAnt = _horaCierre_(ultimaAnterior.fecha_hora);
-        motivo = `No hay importación de ${etiquetaTipo} confirmada el ${_ddMmCierre_(fecha)}; la última es del ${fechaAnt}${horaAnt ? ` a las ${horaAnt}` : ''}.`;
+        motivo = `No se ha pasado el informe de ${etiquetaTipo} el ${_ddMmCierre_(fecha)}; el último es del ${fechaAnt}${horaAnt ? ` a las ${horaAnt}` : ''}.`;
       } else {
-        motivo = `No hay importación de ${etiquetaTipo} confirmada el ${_ddMmCierre_(fecha)}.`;
+        motivo = `No se ha pasado el informe de ${etiquetaTipo} el ${_ddMmCierre_(fecha)}.`;
       }
     }
 
@@ -595,7 +595,7 @@ class CierreService {
       clave,
       titulo,
       estado: 'PENDIENTE',
-      detalle: tipoCsv === 'RECEPCIONES' ? 'Falta importar las recepciones de hoy' : 'Falta importar las ventas de hoy',
+      detalle: tipoCsv === 'RECEPCIONES' ? 'Falta pasar las recepciones de hoy' : 'Falta pasar las ventas de hoy',
       motivo,
       hora: '',
       usuario: ''
@@ -822,9 +822,9 @@ class CierreService {
     const tieneMarcasAntiguas = Boolean(marcas.cambios || marcas.cuadre || marcas.pendientes || marcas.recepciones || marcas.ventas);
     const esCierreAntiguoCerrado = tieneMarcaParte && !marcas.resumen && (tieneMarcasAntiguas || (hoyIso && fechaCanonica < hoyIso));
 
-    // Paso 1: Importar entradas y salidas (hecho con recepciones Y ventas del día)
-    const subRec = this._pasoImportacion_(1, 'recepciones', 'Importar recepciones', 'RECEPCIONES', fechaCanonica, importaciones, marcas.recepciones, resImportaciones.error, documentos, movimientos);
-    const subVen = this._pasoImportacion_(2, 'ventas', 'Importar ventas', 'VENTAS', fechaCanonica, importaciones, marcas.ventas, resImportaciones.error, documentos, movimientos);
+    // Paso 1: Pasar los informes de entradas y salidas (hecho con recepciones Y ventas del día)
+    const subRec = this._pasoImportacion_(1, 'recepciones', 'Pasar recepciones', 'RECEPCIONES', fechaCanonica, importaciones, marcas.recepciones, resImportaciones.error, documentos, movimientos);
+    const subVen = this._pasoImportacion_(2, 'ventas', 'Pasar ventas', 'VENTAS', fechaCanonica, importaciones, marcas.ventas, resImportaciones.error, documentos, movimientos);
 
     const recOk = subRec.estado === 'HECHO' || subRec.estado === 'SALTADO';
     const venOk = subVen.estado === 'HECHO' || subVen.estado === 'SALTADO';
@@ -880,9 +880,9 @@ class CierreService {
         titulo: CIERRE_PASOS_[0].titulo,
         estado: 'PENDIENTE',
         detalle: faltan.length === 2
-          ? 'Falta importar recepciones y ventas de hoy'
-          : `Falta importar ${faltan[0]} de hoy`,
-        motivo: resImportaciones.error || motivos.join(' ') || `Falta importar ${faltan.join(' y ')} el ${_ddMmCierre_(fechaCanonica)}.`,
+          ? 'Falta pasar recepciones y ventas de hoy'
+          : `Falta pasar ${faltan[0]} de hoy`,
+        motivo: resImportaciones.error || motivos.join(' ') || `Falta pasar ${faltan.join(' y ')} el ${_ddMmCierre_(fechaCanonica)}.`,
         hora: subRec.hora || subVen.hora || '',
         usuario: subRec.usuario || subVen.usuario || '',
         recepciones: subRec,
@@ -918,7 +918,7 @@ class CierreService {
         clave: 'resumen',
         titulo: CIERRE_PASOS_[1].titulo,
         estado: 'PENDIENTE',
-        detalle: 'Pendiente de revisar el resumen de la noche',
+        detalle: 'Falta revisar el resumen de la noche',
         motivo: resFilasCierre.error || `Falta pulsar «Revisado» en el resumen del ${_ddMmCierre_(fechaCanonica)}.`,
         hora: '',
         usuario: ''

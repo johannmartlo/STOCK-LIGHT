@@ -335,12 +335,12 @@ function _formatearOrigenPartidaInicio_(capa, movEntrada, vieneDe, fechaCapa) {
       return 'Cambio de confección';
     }
     if (tipoMov === 'AJUSTE') {
-      return ddMm ? `Cuadre del ${ddMm}` : 'Cuadre';
+      return ddMm ? `Contar del ${ddMm}` : 'Contar';
     }
   }
   const docRef = String((capa && capa.documento_ref) || '').trim().toUpperCase();
   if (docRef.startsWith('ANCLAJE') || docRef.startsWith('CUADRE') || docRef.startsWith('AJUSTE')) {
-    return ddMm ? `Cuadre del ${ddMm}` : 'Cuadre';
+    return ddMm ? `Contar del ${ddMm}` : 'Contar';
   }
   const provRaw = String((capa && capa.proveedor) || (movEntrada && movEntrada.entidad_nombre) || '').trim();
   if (provRaw) {
@@ -349,7 +349,7 @@ function _formatearOrigenPartidaInicio_(capa, movEntrada, vieneDe, fechaCapa) {
       : (typeof global !== 'undefined' && typeof global.nombreLegible_ === 'function' ? global.nombreLegible_ : null);
     return legFn ? legFn(provRaw) : provRaw;
   }
-  return ddMm ? `Cuadre del ${ddMm}` : 'Sin origen';
+  return ddMm ? `Contar del ${ddMm}` : 'Sin origen';
 }
 
 function _esFilaActivaInicio_(val) {
@@ -1425,7 +1425,7 @@ class InicioService {
     if (Number(puntoHoy.salidas || 0) !== 0) partesHoy.push(`salen ${fmtMilesInicio(puntoHoy.salidas)}`);
     if (Number(puntoHoy.cambios || 0) !== 0) {
       const sigC = Number(puntoHoy.cambios) > 0 ? '+' : '−';
-      partesHoy.push(`cambios y cuadre ${sigC}${fmtMilesInicio(puntoHoy.cambios)}`);
+      partesHoy.push(`cambios y contar ${sigC}${fmtMilesInicio(puntoHoy.cambios)}`);
     }
     const resumenHoy = {
       fecha: fechaFin,
@@ -1438,7 +1438,7 @@ class InicioService {
       destrio: Number(puntoHoy.destrio || 0),
       quedan: total,
       fecha_entrega: Array.isArray(puntoHoy.fecha_entrega) ? puntoHoy.fecha_entrega : listaEntregaDe(fechaFin),
-      texto: partesHoy.length > 0 ? `Hoy: ${partesHoy.join(' · ')}` : 'Hoy sin movimientos'
+      texto: partesHoy.length > 0 ? `Hoy: ${partesHoy.join(' · ')}` : 'Hoy sin actividad'
     };
 
     // T-063 regla 4.2: «Ayer: entran · salen · confección · ajustes»

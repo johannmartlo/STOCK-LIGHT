@@ -1,4 +1,4 @@
-<section id="viewDescuadres" class="sl3-view sl-descuadres-page sl-hidden" aria-label="Revisar descuadres">
+<section id="viewDescuadres" class="sl3-view sl-descuadres-page sl-hidden" aria-label="Revisar diferencias">
   <div class="sl3-shell sl3-task-page">
     <header class="sl3-head-bar">
       <button type="button" id="btnDescuadresCerrar" class="sl3-icon-btn" aria-label="Volver al cierre">←</button>
@@ -8,8 +8,8 @@
 
     <div class="sl3-page-head">
       <div>
-        <h1 class="sl3-page-title">Revisar descuadres</h1>
-        <p class="sl3-page-sub">Confección del día y diferencias del cuadre.</p>
+        <h1 class="sl3-page-title">Revisar diferencias</h1>
+        <p class="sl3-page-sub">Confección del día y diferencias al contar.</p>
       </div>
     </div>
 
@@ -26,7 +26,7 @@
 
     <div id="descuadresContenido" class="sl-hidden">
       <div id="descuadresVacio" class="sl3-state-block sl-hidden">
-        <h2 class="sl3-section-title">Sin descuadres pendientes</h2>
+        <h2 class="sl3-section-title">Sin diferencias por revisar</h2>
         <p class="sl3-page-sub">Todo lo contado hoy está explicado y confirmado.</p>
         <div class="sl3-cierre-actions">
           <button type="button" id="btnDescuadresIrCierre" class="sl3-btn sl3-btn-primary">Volver al cierre</button>
@@ -58,8 +58,8 @@
       <section id="descuadresSecDescartarDia" class="sl3-divider-top sl-hidden" data-solo-admin="1" aria-label="Descartar líneas del día">
         <div class="sl3-flat-row">
           <div class="sl3-flat-row-copy">
-            <div class="sl3-flat-row-title">Descartar líneas pendientes de este día</div>
-            <div class="sl3-flat-row-sub">Marca como descartadas las líneas de cuadre pendientes sin tocar el stock.</div>
+            <div class="sl3-flat-row-title">Descartar líneas de este día sin revisar</div>
+            <div class="sl3-flat-row-sub">Marca como descartadas las diferencias sin revisar al contar sin tocar el stock.</div>
           </div>
           <div class="sl3-flat-row-actions">
             <input type="text" id="inpDescartarDiaNota" class="sl-input-inline" placeholder="Motivo (opcional)" aria-label="Motivo para descartar">
@@ -173,7 +173,7 @@
           );
         }
         if (Array.isArray(orig.partidas) && orig.partidas.length > 1) {
-          var opciones = '<option value="">FIFO (más vieja primero)</option>' + orig.partidas.map(function (p) {
+          var opciones = '<option value="">Lo más antiguo primero</option>' + orig.partidas.map(function (p) {
             var etiqueta = (p.proveedor ? nombreLegible(p.proveedor) + ' · ' : '') +
               (p.fecha_capa || '') + ' (' + p.cajas_restantes + ' cj)';
             return '<option value="' + esc(p.id_capa) + '">' + esc(etiqueta) + '</option>';
@@ -372,7 +372,7 @@
       return window.SLBridge.call('apiConfirmarDescuadre', payload).then(function (res) {
         estado.ocupado = false;
         if (res && res.id_confirmacion) {
-          mostrarBarraDeshacer(res.id_confirmacion, 'Confirmado · ' + (prop.cifra || 'descuadre'));
+          mostrarBarraDeshacer(res.id_confirmacion, 'Confirmado · ' + (prop.cifra || 'diferencia'));
         }
         return cargar(estado.fecha);
       }).catch(function (err) {
@@ -463,7 +463,7 @@
         estado.ocupado = false;
         if (inp) inp.value = '';
         var n = Number(res && res.descartadas || 0);
-        mostrarBarraDeshacer(null, n > 0 ? ('Descartadas ' + n + ' líneas del ' + estado.fecha + '.') : 'No había líneas pendientes.');
+        mostrarBarraDeshacer(null, n > 0 ? ('Descartadas ' + n + ' líneas del ' + estado.fecha + '.') : 'No había líneas sin revisar.');
         var bar = el('descuadresDeshacerBar');
         if (bar) bar.classList.remove('sl-hidden');
         return cargar(estado.fecha);

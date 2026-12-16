@@ -141,7 +141,7 @@ runTest('1. Venta sin entrada previa: 3 opciones, «Falta la recepción» crea d
 
   assert.strictEqual(resDec.success, true);
   assert.strictEqual(resDec.falta_recepcion, true);
-  assert.strictEqual(resDec.mensaje_confirmacion, 'Queda pendiente de la recepción; se salda sola cuando la importes');
+  assert.strictEqual(resDec.mensaje_confirmacion, 'Queda en espera de la entrada; se cubre sola cuando pases la recepción');
   assert.strictEqual(resDec.aviso_plantilla, '');
 
   // Queda seguido, sin receta, sin regla BAJO_PEDIDO y con deuda abierta de 15 cajas
@@ -329,7 +329,7 @@ runTest('4. Seguridad: APIs implicadas sin sesión devuelven «Acceso no autoriz
 runTest('5. UI en app.html: 3 opciones sin marcar por defecto, mensaje confirmación y Resumen de la noche ámbar', () => {
   const appHtml = fs.readFileSync(path.join(ROOT_DIR, 'src', 'ui', 'app.html'), 'utf8');
   assert.ok(appHtml.includes('Falta la recepción en Hispatec'), 'Debe mostrar la tercera opción');
-  assert.ok(appHtml.includes('Queda pendiente de la recepción; se salda sola cuando la importes'), 'Debe incluir el texto de confirmación');
+  assert.ok(appHtml.includes('Queda en espera de la entrada; se cubre sola cuando pases la recepción'), 'Debe incluir el texto de confirmación');
   assert.ok(appHtml.includes('name="origenNuncaEntro"'), 'Las tres opciones usan radios sin marcar');
   const radiosTags = appHtml.match(/<input type="radio" name="origenNuncaEntro"[^>]*>/g) || [];
   assert.strictEqual(radiosTags.length, 3, 'Debe haber exactamente 3 radios origenNuncaEntro');

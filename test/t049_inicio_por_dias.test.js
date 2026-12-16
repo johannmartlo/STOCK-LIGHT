@@ -365,7 +365,7 @@ test('4. Cuadre con -255 el día D: «cambios y cuadre −255» en la fila D y e
   assert.strictEqual(filaHoy.cambios, -255);
   assert.strictEqual(filaHoy.quedan, 245);
   assert.strictEqual(inicio.resumen_hoy.cambios, -255);
-  assert.ok(inicio.resumen_hoy.texto.includes('cambios y cuadre −255'), `Cabecera esperada: ${inicio.resumen_hoy.texto}`);
+  assert.ok(inicio.resumen_hoy.texto.includes('cambios y contar −255'), `Cabecera esperada: ${inicio.resumen_hoy.texto}`);
 });
 
 // 5. Aceptación 5: Invariante (30 semillas)

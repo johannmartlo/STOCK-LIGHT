@@ -630,7 +630,7 @@ runTest('9. UI: Resumen de la noche pinta bloque de autoauditoría; Inicio solo 
     fecha: '2026-12-07', estado: 'EN_BALANCE',
     auditoria: { estado: 'VERDE', hora: '23:30', rojos: 0, ambares: 0, comprobaciones: [] }
   });
-  assert.ok(htmlVerde.includes('Autoauditoría: todo en orden · 23:30'), 'Debe mostrar mensaje verde con hora');
+  assert.ok(htmlVerde.includes('Comprobación del día: todo en orden · 23:30'), 'Debe mostrar mensaje verde con hora');
 
   // Resumen de la noche con ROJO + ÁMBAR
   const htmlErr = win.SLCierre.renderResumenNocheHtml({
@@ -644,7 +644,7 @@ runTest('9. UI: Resumen de la noche pinta bloque de autoauditoría; Inicio solo 
       ]
     }
   });
-  assert.ok(htmlErr.includes('1 error · 2 avisos'), 'Debe mostrar recuento 1 error · 2 avisos');
+  assert.ok(htmlErr.includes('1 importante · 2 para revisar'), 'Debe mostrar recuento 1 importante · 2 para revisar');
   assert.ok(htmlErr.includes('slp-rn-row is-err') && htmlErr.includes('slp-rn-row is-amber'), 'Rojo con is-err y ámbar con is-amber');
 
   // Inicio Pendiente: con ROJO aparece primero; con AMBAR no aparece
@@ -655,7 +655,7 @@ runTest('9. UI: Resumen de la noche pinta bloque de autoauditoría; Inicio solo 
     sacar_primero: [],
     ultima_auditoria: { estado: 'ROJO', rojos: 1, ambares: 0 }
   }, { sinAnim: true });
-  assert.ok(doc.getElementById('inicioPendienteList').innerHTML.includes('Error en la autoauditoría'), 'ROJO debe salir en Pendiente de Inicio');
+  assert.ok(doc.getElementById('inicioPendienteList').innerHTML.includes('Aviso importante'), 'ROJO debe salir en Pendiente de Inicio');
 
   win.SLApp.renderInicio({
     total: 500, fecha_referencia: '2026-12-07',
@@ -664,7 +664,7 @@ runTest('9. UI: Resumen de la noche pinta bloque de autoauditoría; Inicio solo 
     sacar_primero: [],
     ultima_auditoria: { estado: 'AMBAR', rojos: 0, ambares: 2 }
   }, { sinAnim: true });
-  assert.ok(!doc.getElementById('inicioPendienteList').innerHTML.includes('Error en la autoauditoría'), 'ÁMBAR no debe salir en Pendiente de Inicio');
+  assert.ok(!doc.getElementById('inicioPendienteList').innerHTML.includes('Aviso importante'), 'ÁMBAR no debe salir en Pendiente de Inicio');
 });
 
 console.log('\n================================================================');

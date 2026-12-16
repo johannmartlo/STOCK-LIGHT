@@ -1,9 +1,9 @@
-<section id="viewMovimientos" class="sl3-view sl-hidden" aria-label="Movimientos">
+<section id="viewMovimientos" class="sl3-view sl-hidden" aria-label="Historial">
   <div class="sl3-shell">
     <header class="sl3-page-head">
       <div>
-        <div class="sl3-muted">Historial</div>
-        <h1 class="sl3-page-title">Movimientos</h1>
+        <div class="sl3-muted">Almacén</div>
+        <h1 class="sl3-page-title">Historial</h1>
       </div>
       <div>
         <span id="histActualizado" class="sl3-time-line" aria-live="polite"></span>
@@ -12,7 +12,7 @@
 
     <div class="sl3-mov-controls">
       <div class="sl3-mov-search-row">
-        <input id="histTexto" class="sl3-input" type="search" placeholder="Buscar variedad, albarán, persona…" aria-label="Buscar en movimientos">
+        <input id="histTexto" class="sl3-input" type="search" placeholder="Buscar variedad, albarán, persona…" aria-label="Buscar en el historial">
         <button type="button" id="btnHistFiltros" class="sl3-btn sl2-mov-filters-btn" aria-expanded="false" aria-controls="histFiltrosSheet">
           Filtros
           <span id="histFiltrosBadge" class="sl2-badge sl-hidden"></span>
@@ -74,14 +74,14 @@
     <div class="sl3-mov-layout">
       <div>
         <div id="histLista"></div>
-        <div id="histVacio" class="sl3-state-block sl3-muted sl-hidden">No hay movimientos con estos filtros.</div>
+        <div id="histVacio" class="sl3-state-block sl3-muted sl-hidden">No hay apuntes con estos filtros.</div>
         <div id="histMasWrap" class="sl-hist-mas sl-hidden">
-          <button type="button" id="histCargarMas" class="sl3-btn">Cargar más movimientos</button>
+          <button type="button" id="histCargarMas" class="sl3-btn">Cargar más apuntes</button>
         </div>
         <div id="histCentinela" class="sl-hist-centinela" aria-hidden="true"></div>
       </div>
-      <aside id="histDetailPane" class="sl3-mov-detail-pane" aria-label="Detalle del movimiento seleccionado">
-        <div class="sl3-muted">Selecciona un movimiento para ver su detalle.</div>
+      <aside id="histDetailPane" class="sl3-mov-detail-pane" aria-label="Detalle del apunte seleccionado">
+        <div class="sl3-muted">Selecciona un apunte para ver su detalle.</div>
       </aside>
     </div>
   </div>
@@ -105,22 +105,22 @@
       { id: 'entradas', nombre: 'Entradas', tipos: ['entrada', 'stock inicial'] },
       { id: 'salidas', nombre: 'Salidas', tipos: ['salida'] },
       { id: 'cambios', nombre: 'Cambios', tipos: ['cambio'] },
-      { id: 'ajustes', nombre: 'Ajustes', tipos: ['ajuste', 'destrio', 'anulacion'] }
+      { id: 'ajustes', nombre: 'Correcciones', tipos: ['ajuste', 'destrio', 'anulacion'] }
     ];
 
     var ICONOS = {
       entrada: { sym: '+', titulo: 'entrada' },
-      'stock inicial': { sym: '+', titulo: 'stock inicial' },
+      'stock inicial': { sym: '+', titulo: 'recuento inicial' },
       salida: { sym: '−', titulo: 'salida' },
       cambio: { sym: '⇄', titulo: 'cambio' },
       destrio: { sym: '−', titulo: 'destrío' },
-      ajuste: { sym: '±', titulo: 'ajuste' },
+      ajuste: { sym: '±', titulo: 'corrección' },
       anulacion: { sym: '↺', titulo: 'anulación' }
     };
 
     var NOMBRES_DEUDA_MOV = {
-      PENDIENTE_ORIGEN: 'Pendiente de origen',
-      SALDO_DEUDA: 'Deuda saldada'
+      PENDIENTE_ORIGEN: '¿De dónde salió?',
+      SALDO_DEUDA: 'Cubierto con entrada posterior'
     };
 
     function nombreLegibleMov(texto) {
@@ -208,12 +208,12 @@
       VERSION_SIN_LINEAS: 'La versión nueva no tiene líneas que aplicar.',
       PENDIENTE_NO_ENCONTRADO: 'No se encuentra el aviso de cambio.',
       DOCUMENTO_NO_ENCONTRADO: 'No se encuentra el albarán en el libro.',
-      STOCK_INSUFICIENTE: 'No hay stock suficiente para deshacer este movimiento.',
-      AJUSTE_CON_CONSUMOS: 'Este ajuste ya tiene consumos posteriores y no se puede anular.',
-      AJUSTE_DIRIGIDO_NO_SOPORTADO_EN_CASCADA: 'Este ajuste va dirigido a una partida y no se puede rehacer en cascada.',
-      NO_SE_PUEDE_ANULAR: 'No se puede anular: tiene consumos posteriores.',
-      TIPO_NO_SOPORTADO: 'Este tipo de movimiento no se puede anular desde aquí.',
-      ID_REQUERIDO: 'Falta el identificador del movimiento.'
+      STOCK_INSUFICIENTE: 'No hay stock suficiente para deshacer este apunte.',
+      AJUSTE_CON_CONSUMOS: 'Esta corrección ya tiene salidas posteriores y no se puede anular.',
+      AJUSTE_DIRIGIDO_NO_SOPORTADO_EN_CASCADA: 'Esta corrección va sobre una partida concreta y no se puede rehacer en cadena.',
+      NO_SE_PUEDE_ANULAR: 'No se puede anular: tiene salidas posteriores.',
+      TIPO_NO_SOPORTADO: 'Este tipo de apunte no se puede anular desde aquí.',
+      ID_REQUERIDO: 'Falta el identificador del apunte.'
     };
 
     var estado = {
@@ -312,7 +312,7 @@
       }
       if (/consumid/i.test(texto)) return 'No se puede anular: tiene consumos posteriores.';
       if (/consumo/i.test(texto) && /no se puede anular/i.test(texto)) return MOTIVOS.AJUSTE_CON_CONSUMOS;
-      if (/ya (fue|está|esta) anulad/i.test(texto)) return 'Este movimiento ya está anulado.';
+      if (/ya (fue|está|esta) anulad/i.test(texto)) return 'Este apunte ya está anulado.';
       if (/no se puede anular/i.test(texto)) return texto;
       return texto;
     }
@@ -377,7 +377,7 @@
       opciones = opciones || {};
       if (opciones.esConsulta) return '';
       if (preview === null || preview === undefined) {
-        return '<div class="sl-hist-preview-pendiente" data-preview-pendiente="1">Calculando la vista previa de la anulación…</div>';
+        return '<div class="sl-hist-preview-pendiente" data-preview-pendiente="1">Revisando qué cambia antes de anular…</div>';
       }
       if (preview.posible === false) {
         return (
@@ -387,12 +387,12 @@
         );
       }
 
-      var tituloBoton = 'Anular el movimiento';
+      var tituloBoton = 'Anular el apunte';
       if (opciones.tipo === 'entrada' || opciones.tipo === 'stock inicial') tituloBoton = 'Anular la entrada';
       else if (opciones.tipo === 'salida') tituloBoton = 'Anular la salida';
       else if (opciones.tipo === 'cambio') tituloBoton = 'Anular el cambio';
       else if (opciones.tipo === 'destrio') tituloBoton = 'Anular el destrío';
-      else if (opciones.tipo === 'ajuste') tituloBoton = 'Anular el ajuste';
+      else if (opciones.tipo === 'ajuste') tituloBoton = 'Anular la corrección';
 
       var variedades = (preview.efecto_variedades || []).map(function (v) {
         return '<li><b>' + esc(v.variedad) + '</b> ' + esc(fmtSigned(v.cajas)) + ' cj</li>';
@@ -432,7 +432,7 @@
 
     function renderDetalleHtml(t, opciones) {
       opciones = opciones || {};
-      if (!t) return '<div class="sl-hist-alert error">Movimiento no encontrado.</div>';
+      if (!t) return '<div class="sl-hist-alert error">Apunte no encontrado.</div>';
       var ic = icono(t.tipo);
       var nombreLegFn = (window.SLApp && typeof window.SLApp.nombreLegible === 'function')
         ? window.SLApp.nombreLegible
@@ -466,9 +466,9 @@
         cuerpo += '<div class="sl3-divider-top"><div class="sl3-muted">Detalle</div><div>' + esc(t.detalle) + '</div></div>';
       }
       if (t.tipo === 'anulacion' && t.anula_id) {
-        cuerpo += '<div class="sl3-divider-top"><button type="button" class="sl3-btn-ghost" data-abrir-original="' + esc(t.anula_id) + '">Ver el movimiento anulado</button></div>';
+        cuerpo += '<div class="sl3-divider-top"><button type="button" class="sl3-btn-ghost" data-abrir-original="' + esc(t.anula_id) + '">Ver el apunte anulado</button></div>';
       } else if (t.anulado) {
-        cuerpo += '<div class="sl3-banner sl3-divider-top">Este movimiento está anulado.' +
+        cuerpo += '<div class="sl3-banner sl3-divider-top">Este apunte está anulado.' +
           (t.anulado_por ? ' <button type="button" class="sl3-btn-ghost sl3-btn-sm" data-abrir-anulacion="' + esc(t.anulado_por) + '">Ver la anulación</button>' : '') +
           '</div>';
       }
@@ -531,12 +531,12 @@
       var tipo = String((t && t.tipo) || '').toLowerCase();
       if (tipo === 'cambio') return 'Cambio de caja';
       if (tipo === 'destrio') return 'Destrío';
-      if (tipo === 'stock inicial') return 'Stock inicial';
+      if (tipo === 'stock inicial') return 'Recuento inicial';
       if (tipo === 'anulacion') return 'Anulación';
-      if (tipo === 'ajuste') return 'Ajuste';
+      if (tipo === 'ajuste') return 'Corrección';
       if (tipo === 'entrada') return 'Entrada';
       if (tipo === 'salida') return 'Venta';
-      return 'Movimiento';
+      return 'Apunte';
     }
 
     function renderItem(t) {
@@ -699,7 +699,7 @@
         '<div class="sl-hist-resumen-dia-nums">' +
         '<span>Entran <b class="sl3-num sl-dias-entran">' + esc(fmtCel(r.entran, false)) + '</b></span>' +
         '<span>Salen <b class="sl3-num sl-dias-salen">' + esc(fmtCel(r.salen, false)) + '</b></span>' +
-        '<span>Cambios y cuadre <b class="sl3-num ' + (esDestrio ? 'sl-dias-destrio' : 'sl-dias-cambios') + '">' + esc(fmtCel(r.cambios, true)) + '</b></span>' +
+        '<span>Cambios y correcciones <b class="sl3-num ' + (esDestrio ? 'sl-dias-destrio' : 'sl-dias-cambios') + '">' + esc(fmtCel(r.cambios, true)) + '</b></span>' +
         '</div>';
       box.classList.remove('sl-hidden');
     }

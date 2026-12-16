@@ -270,7 +270,7 @@ runTest('2. Con FUENTE_ENTRADAS=RECEPCIONES se rechaza COMPRAS sin escribir; con
   properties.setProperty('FUENTE_ENTRADAS', 'RECEPCIONES');
   assert.throws(
     () => conRecepciones.previsualizar(compras),
-    (err) => err instanceof Error && err.message === 'Las entradas se importan con el informe de recepciones'
+    (err) => err instanceof Error && err.message === 'Las entradas se pasan con el informe de recepciones'
   );
   assert.strictEqual(env.repo.getDocumentos().length, antes.docs);
   assert.strictEqual(env.repo.getMovimientos().length, antes.movs);
@@ -287,7 +287,7 @@ runTest('2. Con FUENTE_ENTRADAS=RECEPCIONES se rechaza COMPRAS sin escribir; con
   assert.strictEqual(preview.tipoCsv, 'COMPRAS');
   assert.throws(
     () => conCompras.previsualizar(RECEPCIONES_TEXTO),
-    (err) => err instanceof Error && err.message === 'Las entradas se importan con el informe de compras'
+    (err) => err instanceof Error && err.message === 'Las entradas se pasan con el informe de compras'
   );
   assert.strictEqual(env.repo.getDocumentos().length, antes.docs);
   assert.strictEqual(env.repo.getMovimientos().length, antes.movs);

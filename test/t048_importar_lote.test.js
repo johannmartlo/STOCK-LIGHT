@@ -204,10 +204,10 @@ test('9. Interfaz presenta una confirmación única y conserva las señales de T
   const app = fs.readFileSync(path.join(DIR, 'src/ui/app.html'), 'utf8');
   const api = fs.readFileSync(path.join(DIR, 'docs/API_PUBLICA.md'), 'utf8');
   assert.match(html, /Suelta aquí las recepciones y las ventas \(puedes soltar las dos a la vez\)/);
-  assert.match(html, />Importar todo</);
+  assert.match(html, />Pasar todo</);
   assert.match(app, /apiPrevisualizarLote/);
   assert.match(app, /apiConfirmarLote/);
-  assert.match(app, /Última importación:/);
+  assert.match(app, /Último informe pasado:/);
   assert.match(api, /apiPrevisualizarLote/);
   assert.match(api, /apiConfirmarLote/);
 });

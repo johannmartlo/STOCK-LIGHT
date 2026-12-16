@@ -330,7 +330,7 @@ runTest('4. Sacar primero: 4 capas activas más antiguas (fecha asc, cajas desc)
   // Origen legible en partidas: proveedor legible y «Cuadre del 07/12»
   const vGamma = ini.variedades.find(v => v.grupo === 'GAMMA');
   const pCuadre = vGamma.partidas.find(p => p.fecha === '2026-12-07');
-  assert.strictEqual(pCuadre.origen, 'Cuadre del 07/12', 'Capa de ajuste debe llevar «Cuadre del dd/mm»');
+  assert.strictEqual(pCuadre.origen, 'Contar del 07/12', 'Capa de ajuste debe llevar «Contar del dd/mm»');
   const pProv = vGamma.partidas.find(p => p.fecha === '2026-12-02');
   assert.ok(pProv.origen && !pProv.origen.includes('CUADRE') && pProv.origen.toLowerCase().includes('huerta'), 'Capa de compra debe llevar proveedor legible');
 });
@@ -454,7 +454,7 @@ runTest('7. Accesibilidad: columnas <button>, filas <button aria-expanded>, barr
     sacar_primero: []
   }, { sinAnim: true });
   const ledgerHtml = doc.getElementById('inicioLedger').innerHTML;
-  assert.ok(ledgerHtml.includes('sin importar') && !ledgerHtml.includes('sli-l-note is-amber'), '«sin importar» debe ir en gris neutro, no en ámbar');
+  assert.ok(ledgerHtml.includes('sin pasar') && !ledgerHtml.includes('sli-l-note is-amber'), '«sin pasar» debe ir en gris neutro, no en ámbar');
 
   const varsHtml = doc.getElementById('inicioVariedadesBody').innerHTML;
   assert.ok(/<button type="button" class="slp-var-btn"[^>]*aria-expanded="false"/.test(varsHtml), 'Filas de variedad deben ser <button> con aria-expanded');

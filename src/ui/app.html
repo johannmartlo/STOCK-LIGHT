@@ -304,7 +304,7 @@
       if (haceMasDe12h) {
         const ddMmHhMm = fechaHoraMadridCorta(info.fecha_hora)
           || ((info.fecha ? fmtFechaDdMm(info.fecha) : '') + (info.hora ? (' ' + String(info.hora)) : '')).trim();
-        if (ddMmHhMm) textoAviso = 'Última importación: ' + ddMmHhMm;
+        if (ddMmHhMm) textoAviso = 'Último informe pasado: ' + ddMmHhMm;
       }
       const sello = document.getElementById('inicioSelloImportacionDesk');
       if (!sello) return;
@@ -826,7 +826,7 @@
       box.innerHTML =
         fila('Recepciones', fRec, undefined, recAtrasada) +
         fila('Ventas', fVen, undefined, venAtrasada) +
-        fila('Pendientes', '', pendTotal > 0 ? pluraliza(pendTotal, '1 por revisar', pendTotal + ' por revisar') : 'Al día', pendTotal > 0);
+        fila('Por decidir', '', pendTotal > 0 ? pluraliza(pendTotal, '1 por revisar', pendTotal + ' por revisar') : 'Al día', pendTotal > 0);
     }
 
     function activarPestanaImportar(tab) {
@@ -834,7 +834,7 @@
       setVisibilidad('panelImpCsv', !esStock);
       setVisibilidad('panelStockInicial', esStock);
       const tituloEl = document.getElementById('impTituloVista');
-      if (tituloEl) tituloEl.textContent = esStock ? 'Stock inicial' : 'Importar';
+      if (tituloEl) tituloEl.textContent = esStock ? 'Recuento inicial' : 'Pasar los informes';
       const tCsv = document.getElementById('tabImpCsv');
       const tSi = document.getElementById('tabImpStockInicial');
       if (tCsv) tCsv.setAttribute('aria-selected', esStock ? 'false' : 'true');
@@ -936,8 +936,8 @@
             const txt = (p && p.texto) ? String(p.texto) : ('Nuevo: ' + nombreLegible(p && (p.articulo_legible || p.articulo || '')) + '. Comprueba que está en la plantilla de salidas');
             return '<div class="slp-rn-row is-amber"><span>' + esc(txt) + '</span></div>';
           }).join('');
-          if (html.indexOf('Sin avisos pendientes.') >= 0) {
-            html = html.replace('<div class="slp-rn-empty">Sin avisos pendientes.</div>', '<div class="slp-rn-list">' + filas + '</div>');
+          if (html.indexOf('Sin avisos.') >= 0) {
+            html = html.replace('<div class="slp-rn-empty">Sin avisos.</div>', '<div class="slp-rn-list">' + filas + '</div>');
           } else {
             const mAvisos = html.lastIndexOf('</div></div></div>');
             if (mAvisos >= 0) html = html.slice(0, mAvisos) + filas + html.slice(mAvisos);
@@ -999,7 +999,7 @@
       boton.setAttribute('data-solo-escritura', '1');
       boton.innerHTML =
         '<span class="sl-round-icon"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path><rect x="9" y="3" width="6" height="4" rx="1"></rect><path d="M9 14l2 2 4-4"></path></svg></span>' +
-        'Cuadre';
+        'Contar';
       boton.addEventListener('click', abrirCuadre);
       contenedor.appendChild(boton);
       contenedor.style.gridTemplateColumns = 'repeat(' + contenedor.children.length + ', minmax(0, 1fr))';
@@ -1079,16 +1079,16 @@
           '<div class="sl3-shell sl3-task-page">' +
             '<header class="sl3-head-bar">' +
               '<button type="button" id="btnVolverAjustesProd" class="sl3-icon-btn" aria-label="Volver a existencias">←</button>' +
-              '<span class="sl3-muted">Ajustes</span>' +
+              '<span class="sl3-muted">Configuración</span>' +
             '</header>' +
             '<h1 class="sl3-page-title">Productos y recetas</h1>' +
-            '<nav class="sl3-aj-index" aria-label="Índice de Ajustes">' +
+            '<nav class="sl3-aj-index" aria-label="Índice de configuración">' +
               '<button type="button" id="ajIdxProductos" class="sl3-aj-index-link is-active">Catálogo y productos</button>' +
               '<button type="button" id="ajIdxRecetas" class="sl3-aj-index-link">Recetas</button>' +
               '<button type="button" id="ajIdxFiabilidad" class="sl3-aj-index-link">Fiabilidad</button>' +
               '<button type="button" id="ajIdxAsistente" class="sl3-aj-index-link">Asistente</button>' +
-              '<button type="button" id="ajIdxCuadre" class="sl3-aj-index-link">Herramientas · Cuadre</button>' +
-              '<button type="button" id="ajIdxDescuadres" class="sl3-aj-index-link">Herramientas · Descuadres</button>' +
+              '<button type="button" id="ajIdxCuadre" class="sl3-aj-index-link">Herramientas · Contar</button>' +
+              '<button type="button" id="ajIdxDescuadres" class="sl3-aj-index-link">Herramientas · Diferencias</button>' +
             '</nav>' +
             '<div class="sl3-aj-tabs" role="tablist" aria-label="Secciones de configuración">' +
               '<button type="button" id="tabAjProductos" class="sl3-aj-tab" role="tab" aria-selected="true" aria-controls="panelAjProductos">Productos</button>' +
@@ -1184,7 +1184,7 @@
           '<div class="sl3-shell sl3-task-page">' +
             '<header class="sl3-head-bar">' +
               '<button type="button" id="btnVolverAjustesIa" class="sl3-icon-btn" aria-label="Volver a existencias" style="min-width:44px;min-height:44px">←</button>' +
-              '<span class="sl3-muted">Ajustes</span>' +
+              '<span class="sl3-muted">Configuración</span>' +
             '</header>' +
             '<h1 class="sl3-page-title">Asistente</h1>' +
             '<div id="ajIaError" class="sl3-banner is-red sl-hidden" role="alert"></div>' +
@@ -1819,11 +1819,11 @@
             '</div>' +
             '<div class="sl3-receta-q">' +
               '<label class="sl3-receta-q-title" for="inpRecetaRend">3. ¿Cuántas cajas salen de una?</label>' +
-              '<input type="number" id="inpRecetaRend" min="0.01" step="0.01" class="sl3-control sl3-conf-note" value="' + esc(rf.modo === 'EQUIVALENTE' ? '1' : rf.rendimiento) + '"' + (rf.modo === 'EQUIVALENTE' ? ' disabled' : '') + ' aria-label="Rendimiento cajas de destino por caja de origen">' +
+              '<input type="number" id="inpRecetaRend" min="0.01" step="0.01" class="sl3-control sl3-conf-note" value="' + esc(rf.modo === 'EQUIVALENTE' ? '1' : rf.rendimiento) + '"' + (rf.modo === 'EQUIVALENTE' ? ' disabled' : '') + ' aria-label="Cajas que salen de una">' +
             '</div>' +
             '<div class="sl3-receta-q">' +
               '<div class="sl3-receta-q-title">4. ¿Siempre del mismo origen o te pregunto?</div>' +
-              '<label class="sl3-receta-radio"><input type="radio" class="sl3-control sl3-control-radio" name="recModo" value="FIJO"' + (rf.modo === 'FIJO' ? ' checked' : '') + '><span>Siempre del mismo origen (descuenta al importar)</span></label>' +
+              '<label class="sl3-receta-radio"><input type="radio" class="sl3-control sl3-control-radio" name="recModo" value="FIJO"' + (rf.modo === 'FIJO' ? ' checked' : '') + '><span>Siempre del mismo origen (descuenta al pasar informes)</span></label>' +
               '<label class="sl3-receta-radio"><input type="radio" class="sl3-control sl3-control-radio" name="recModo" value="PREGUNTAR"' + (rf.modo === 'PREGUNTAR' ? ' checked' : '') + '><span>Preguntarme en el cierre</span></label>' +
               (permiteEquiv
                 ? '<label class="sl3-receta-radio"><input type="radio" class="sl3-control sl3-control-radio" name="recModo" value="EQUIVALENTE"' + (rf.modo === 'EQUIVALENTE' ? ' checked' : '') + '><span>Es el mismo producto en otra caja</span></label>'
@@ -1859,7 +1859,7 @@
           '<div class="sl3-aj-row' + (r.activa ? '' : ' is-inactive') + '">' +
             '<div class="sl3-aj-row-main">' +
               '<div class="sl3-aj-row-title">' + esc(nombreLegible(r.destino_articulo) + ' · ' + nombreLegible(r.destino_envase)) + '</div>' +
-              '<div class="sl3-aj-row-sub">De: ' + esc(origsTxt || '—') + ' · ' + esc(modoTxt) + esc(repartoTxt) + ' · Rend. ' + esc(String(r.rendimiento || 1).replace('.', ',')) + ' · Desde ' + esc(r.desde || '—') + (r.activa ? '' : ' · Inactiva') + '</div>' +
+              '<div class="sl3-aj-row-sub">De: ' + esc(origsTxt || '—') + ' · ' + esc(modoTxt) + esc(repartoTxt) + ' · Salen ' + esc(String(r.rendimiento || 1).replace('.', ',')) + ' · Desde ' + esc(r.desde || '—') + (r.activa ? '' : ' · Inactiva') + '</div>' +
             '</div>' +
             '<div class="sl3-aj-row-actions">' +
               (r.activa ? '<button type="button" class="sl3-btn-ghost sl3-btn-sm" data-rec-desactivar="' + esc(r.id_receta) + '" aria-label="Desactivar receta">Desactivar</button>' : '') +
@@ -2181,7 +2181,7 @@
               return '<div class="sl-pend-line-row"><span class="txt-corte">' +
                 esc((d.serie || '') + '/' + (d.numero || '')) + ' · ' + esc(fmtFechaDdMm(d.fecha)) +
                 ' · aplicadas ' + fmt(ap) + (ap === 1 ? ' línea' : ' líneas') +
-                ', pendientes ' + fmt(pe) +
+                ', sin aplicar ' + fmt(pe) +
                 '</span><span class="sl-mono">' + fmt(cOk) + ' cj</span></div>';
             }).join('');
           };
@@ -2190,7 +2190,7 @@
             '<span class="sl-dot-ind" style="background:var(--sl-amber)"></span>' +
             '<span style="flex:1"><b>Albaranes a medias</b> (' + fmt(docsParciales.length) + ') · aplicadas ' +
             fmt(lineasApParc) + (lineasApParc === 1 ? ' línea' : ' líneas') +
-            ', pendientes ' + fmt(lineasPendParc) + '</span>' +
+            ', sin aplicar ' + fmt(lineasPendParc) + '</span>' +
             '<span class="sl-mono" style="color:var(--sl-amber)">' + fmt(cajasParc) + ' cj</span>' +
             '</summary><div class="sl-imp-details-body">' + renderParcialItems(docsParciales) + '</div></details>';
         }
@@ -2210,12 +2210,12 @@
             '<details class="sl-imp-details" open><summary>' +
             '<span class="sl-dot-ind" style="background:var(--sl-brand)"></span>' +
             '<span style="flex:1"><b>' + esc(prev.confeccionadoTexto) + '</b></span>' +
-            '</summary><div class="sl-imp-details-body">Artículos bajo pedido: se confeccionan al importar la venta y el granel se descuenta al revisar los descuadres de la noche.</div></details>';
+            '</summary><div class="sl-imp-details-body">Artículos que se hacen para el pedido: se confeccionan al pasar la venta y el granel se descuenta al revisar las diferencias de la noche.</div></details>';
         }
         if (prev.fechaEntregaTexto || (Array.isArray(prev.fechaEntregaDetalle) && prev.fechaEntregaDetalle.length > 0)) {
           const lineasEntregaHtml = Array.isArray(prev.fechaEntregaDetalle) && prev.fechaEntregaDetalle.length > 0
             ? prev.fechaEntregaDetalle.map(function (linea) { return '<div>' + esc(linea) + '</div>'; }).join('')
-            : 'El albarán conserva su fecha original y el movimiento se apunta el día de carga correspondiente.';
+            : 'El albarán conserva su fecha original y el apunte queda en el día de carga correspondiente.';
           filasDetalle +=
             '<details class="sl-imp-details" open><summary>' +
             '<span class="sl-dot-ind" style="background:var(--sl-amber)"></span>' +
@@ -2233,7 +2233,7 @@
           filasDetalle +=
             '<details class="sl-imp-details"><summary>' +
             '<span class="sl-dot-ind" style="background:var(--sl-text-secondary)"></span>' +
-            '<span style="flex:1"><b>' + esc(pluraliza(docsYa.length, 'ya importado', 'ya importados')) + '</b> · ' + (docsYa.length === 1 ? 'se salta' : 'se saltan') + '</span>' +
+            '<span style="flex:1"><b>' + esc(pluraliza(docsYa.length, 'ya pasado', 'ya pasados')) + '</b> · ' + (docsYa.length === 1 ? 'se salta' : 'se saltan') + '</span>' +
             '<span class="sl-mono" style="color:var(--sl-text-label)">—</span>' +
             '</summary><div class="sl-imp-details-body">' + renderDocItems(docsYa) + '</div></details>';
         }
@@ -2241,7 +2241,7 @@
           filasDetalle +=
             '<details class="sl-imp-details danger"><summary>' +
             '<span class="sl-dot-ind" style="background:var(--sl-amber)"></span>' +
-            '<span style="flex:1"><b>' + esc(pluraliza(docsMod.length, 'modificado en Hispatec', 'modificados en Hispatec')) + '</b> · ' + (docsMod.length === 1 ? 'pasará a Pendientes para revisión' : 'pasarán a Pendientes para revisión') + '</span>' +
+            '<span style="flex:1"><b>' + esc(pluraliza(docsMod.length, 'cambiado en Hispatec', 'cambiados en Hispatec')) + '</b> · ' + (docsMod.length === 1 ? 'pasará a Por decidir para revisión' : 'pasarán a Por decidir para revisión') + '</span>' +
             '<span class="sl-mono" style="color:var(--sl-amber)">Revisar</span>' +
             '</summary><div class="sl-imp-details-body">' + renderDocItems(docsMod) + '</div></details>';
         }
@@ -2263,13 +2263,13 @@
             filasDetalle +=
               '<details class="sl-imp-details" open><summary>' +
               '<span class="sl-dot-ind" style="background:var(--sl-text-secondary)"></span>' +
-              '<span style="flex:1;color:var(--sl-text-secondary)"><b>Se comprueba al aplicar las recepciones de esta importación</b> · ' + esc(pluraliza(docsSinStock.length, 'albarán', 'albaranes')) + '</span>' +
+              '<span style="flex:1;color:var(--sl-text-secondary)"><b>Se comprueba al aplicar las recepciones de estos informes</b> · ' + esc(pluraliza(docsSinStock.length, 'albarán', 'albaranes')) + '</span>' +
               '</summary><div class="sl-imp-details-body">' + renderDocItems(docsSinStock) + '</div></details>';
           } else {
             filasDetalle +=
               '<details class="sl-imp-details danger" open><summary>' +
               '<span class="sl-dot-ind" style="background:var(--sl-red)"></span>' +
-              '<span style="flex:1;color:var(--sl-red)"><b>' + fmt(docsSinStock.length) + ' sin stock</b> · ' + (docsSinStock.length === 1 ? 'queda pendiente y se aplica solo cuando haya' : 'quedan pendientes y se aplican solos cuando haya') + '</span>' +
+              '<span style="flex:1;color:var(--sl-red)"><b>' + fmt(docsSinStock.length) + ' sin stock apuntado</b> · ' + (docsSinStock.length === 1 ? 'queda a la espera y se aplica solo cuando haya' : 'quedan a la espera y se aplican solos cuando haya') + '</span>' +
               '</summary><div class="sl-imp-details-body">' + renderDocItems(docsSinStock) + '</div></details>';
           }
         }
@@ -2278,8 +2278,8 @@
           filasDetalle +=
             '<details class="sl-imp-details"><summary>' +
             '<span class="sl-dot-ind" style="background:var(--sl-amber)"></span>' +
-            '<span style="flex:1"><b>' + esc(pluraliza(nPend, 'línea de artículo sin decidir', 'líneas de artículos sin decidir')) + '</b> · ' + (nPend === 1 ? 'irá a Pendientes' : 'irán a Pendientes') + '</span>' +
-            '</summary><div class="sl-imp-details-body">Podrás decidir en Pendientes si seguir o ignorar cada artículo.</div></details>';
+            '<span style="flex:1"><b>' + esc(pluraliza(nPend, 'línea de artículo por decidir', 'líneas de artículos por decidir')) + '</b> · ' + (nPend === 1 ? 'irá a Por decidir' : 'irán a Por decidir') + '</span>' +
+            '</summary><div class="sl-imp-details-body">Podrás decidir en Por decidir si se controla o se ignora cada artículo.</div></details>';
         }
         if (nClienteExcluido > 0) {
           filasDetalle +=
@@ -2293,9 +2293,9 @@
           filasDetalle +=
             '<details class="sl-imp-details"><summary>' +
             '<span class="sl-dot-ind" style="background:var(--sl-text-secondary)"></span>' +
-            '<span style="flex:1;color:var(--sl-text-secondary)"><b>' + esc(pluraliza(nAnteriorCorte, 'línea anterior al stock inicial', 'líneas anteriores al stock inicial')) + '</b> · ' + (nAnteriorCorte === 1 ? 'no cuenta' : 'no cuentan') + '</span>' +
+            '<span style="flex:1;color:var(--sl-text-secondary)"><b>' + esc(pluraliza(nAnteriorCorte, 'línea anterior al recuento inicial', 'líneas anteriores al recuento inicial')) + '</b> · ' + (nAnteriorCorte === 1 ? 'no cuenta' : 'no cuentan') + '</span>' +
             '<span class="sl-mono" style="color:var(--sl-text-label)">—</span>' +
-            '</summary><div class="sl-imp-details-body">Líneas con fecha anterior a la fecha de corte; ya están incluidas en el stock inicial.</div></details>';
+            '</summary><div class="sl-imp-details-body">Líneas con fecha anterior a la fecha de corte; ya están incluidas en el recuento inicial.</div></details>';
         }
         if (nIgn > 0) {
           const partesIgn = [];
@@ -2317,11 +2317,11 @@
         }
 
         const estadoBadge = todoYaImportado
-          ? '<span style="font-weight:600;color:var(--sl-text-secondary)">Ya importado' + (rango ? ' · ' + esc(rango) : '') + '</span>'
+          ? '<span style="font-weight:600;color:var(--sl-text-secondary)">Ya pasado' + (rango ? ' · ' + esc(rango) : '') + '</span>'
           : '<span style="font-weight:600;color:var(--sl-green)">#' + (idx + 1) + ' · Leído</span>';
 
         const bannerYa = todoYaImportado
-          ? '<div class="sl-imp-summary"><div class="sl-alert-box">Ya importado entero' + (rango ? ' (' + esc(rango) + ')' : '') + '. No se importará otra vez.</div></div>'
+          ? '<div class="sl-imp-summary"><div class="sl-alert-box">Ya pasado entero' + (rango ? ' (' + esc(rango) + ')' : '') + '. No se pasará otra vez.</div></div>'
           : (
             '<div class="sl-imp-summary">' +
             '<div style="font-weight:600;letter-spacing:.06em;color:var(--sl-text-label)">QUÉ VA A PASAR</div>' +
@@ -2367,11 +2367,11 @@
       const cSaldadas = Number(r.deudas_saldadas || 0);
       const lineas = [
         'Nuevos: ' + fmt(Number(nuevos.RECEPCIONES || 0)) + ' recepciones y ' + fmt(Number(nuevos.VENTAS || 0)) + ' ventas',
-        'Ya importados: ' + fmt(Number(ya.RECEPCIONES || 0)) + ' recepciones y ' + fmt(Number(ya.VENTAS || 0)) + ' ventas',
+        'Ya pasados: ' + fmt(Number(ya.RECEPCIONES || 0)) + ' recepciones y ' + fmt(Number(ya.VENTAS || 0)) + ' ventas',
         'Entran ' + fmt(cEntran) + ' cj · salen ' + fmt(cSalen) + ' cj',
-        'Integridad: ' + fmt(cCsv) + ' cj del CSV · ' + fmt(cDeuda) + ' con deuda · ' + fmt(cSaldadas) + ' deudas saldadas',
-        'Pendientes: ' + fmt(Number(r.documentosPendientes || 0)) + ' albaranes y ' + fmt(Number(r.lineasPendientes || 0)) + ' líneas',
-        'Modificados en Hispatec: ' + fmt(Number(r.modificadosEnErp || 0))
+        'Cajas del informe: ' + fmt(cCsv) + ' cj · ' + fmt(cDeuda) + ' vendido sin stock apuntado · ' + fmt(cSaldadas) + ' cubiertas',
+        'Por decidir: ' + fmt(Number(r.documentosPendientes || 0)) + ' albaranes y ' + fmt(Number(r.lineasPendientes || 0)) + ' líneas',
+        'Cambiados en Hispatec: ' + fmt(Number(r.modificadosEnErp || 0))
       ];
       if (Array.isArray(r.recetasLineas) && r.recetasLineas.length > 0) {
         r.recetasLineas.forEach(function (linea) { lineas.push(linea); });
@@ -2471,7 +2471,7 @@
         setVisibilidad('impLoteSummary', false);
         list.innerHTML = '';
         if (btnConf) {
-          btnConf.textContent = 'Importar todo';
+          btnConf.textContent = 'Pasar todo';
           btnConf.disabled = true;
         }
         return;
@@ -2491,7 +2491,7 @@
 
       if (btnConf) {
         const hayAlgo = Boolean(resumen.hayAlgoConfirmable);
-        btnConf.textContent = hayAlgo ? 'Importar todo' : 'Nada nuevo que importar';
+        btnConf.textContent = hayAlgo ? 'Pasar todo' : 'Nada nuevo que pasar';
         btnConf.disabled = !hayAlgo || SLImp.confirmando;
       }
     }
@@ -2572,7 +2572,7 @@
               SLImp.hashLote = '';
               SLImp.resumenLote = null;
               renderPrevisualizacionImportacion();
-              throw new Error('La vista previa llegó vacía. Vuelve a intentarlo; si se repite, avisa al administrador.');
+              throw new Error('No se pudo revisar el archivo antes de pasar. Vuelve a intentarlo; si se repite, avisa al administrador.');
             }
             SLImp.hashLote = respuesta.hash_lote || '';
             SLImp.resumenLote = respuesta.resumen || null;
@@ -2622,7 +2622,7 @@
 
       const onBeforeUnload = function (e) {
         e.preventDefault();
-        e.returnValue = 'Hay una importación en curso. ¿Seguro que quieres salir?';
+        e.returnValue = 'Se están pasando los informes. ¿Seguro que quieres salir?';
         return e.returnValue;
       };
       window.addEventListener('beforeunload', onBeforeUnload);
@@ -2641,14 +2641,14 @@
       const textos = [];
       SLImp.archivos.forEach(function (archivo) { textos[Number(archivo.indice)] = archivo.texto; });
       const progresoLabel = document.getElementById('impProgressLabel');
-      if (progresoLabel) progresoLabel.textContent = 'Importando el lote…';
+      if (progresoLabel) progresoLabel.textContent = 'Pasando los informes…';
       const fillInicio = document.getElementById('impProgressFill');
       if (fillInicio) fillInicio.style.width = '15%';
 
       window.SLBridge.call('apiConfirmarLote', textos, SLImp.hashLote)
         .then(function (respuesta) {
           if (respuesta && respuesta.status === 'HASH_LOTE_NO_COINCIDE') {
-            throw new Error(respuesta.error || 'Los archivos han cambiado. Repite la vista previa.');
+            throw new Error(respuesta.error || 'Los archivos han cambiado. Vuelve a revisarlos antes de pasar.');
           }
           const confirmados = Array.isArray(respuesta && respuesta.importados) ? respuesta.importados : [];
           const avisosResultado = [];
@@ -2665,25 +2665,25 @@
           if (resWrap) {
             resWrap.innerHTML =
               '<div class="sl3-banner is-green">' +
-              '<div style="font-weight:700;color:' + (respuesta && respuesta.success === false ? 'var(--sl-amber)' : 'var(--sl-green)') + '">' + (respuesta && respuesta.success === false ? 'Lote importado parcialmente' : (respuesta && respuesta.status === 'SIN_CAMBIOS' ? 'Nada nuevo que importar' : 'Importación completada')) + (totalesRes.rangoFechas ? ' · ' + esc(totalesRes.rangoFechas) : '') + '</div>' +
-              (respuesta && respuesta.success === false ? '<div class="sl-alert-box amber" style="margin-top:10px">Falló el archivo ' + esc(String(Number(respuesta.archivo) + 1)) + ': ' + esc(respuesta.error || 'error de importación') + '. Se confirmaron ' + fmt(confirmados.length) + ' archivo(s) antes del fallo.</div>' : '') +
+              '<div style="font-weight:700;color:' + (respuesta && respuesta.success === false ? 'var(--sl-amber)' : 'var(--sl-green)') + '">' + (respuesta && respuesta.success === false ? 'Informes pasados a medias' : (respuesta && respuesta.status === 'SIN_CAMBIOS' ? 'Nada nuevo que pasar' : 'Informes pasados')) + (totalesRes.rangoFechas ? ' · ' + esc(totalesRes.rangoFechas) : '') + '</div>' +
+              (respuesta && respuesta.success === false ? '<div class="sl-alert-box amber" style="margin-top:10px">Falló el archivo ' + esc(String(Number(respuesta.archivo) + 1)) + ': ' + esc(respuesta.error || 'error al pasar los informes') + '. Se pasaron ' + fmt(confirmados.length) + ' archivo(s) antes del fallo.</div>' : '') +
               '<div class="sl-si-grid slp-num" style="margin-top:12px">' +
               '<div class="sl-pend-item"><span style="color:var(--sl-text-secondary)">Documentos aplicados</span><span class="slp-num" style="font-weight:700">' + fmt(totalesRes.documentosAplicados) + '</span></div>' +
               '<div class="sl-pend-item"><span style="color:var(--sl-text-secondary)">Cajas que entran</span><span class="slp-num" style="font-weight:700;color:var(--sl-green)">' + esc(fmtSigned(Math.abs(totalesRes.cajasEntran || 0))) + '</span></div>' +
               '<div class="sl-pend-item"><span style="color:var(--sl-text-secondary)">Cajas que salen</span><span class="slp-num" style="font-weight:700">' + esc(fmtSigned(-Math.abs(totalesRes.cajasSalen || 0))) + '</span></div>' +
-              '<div class="sl-pend-item"><span style="color:var(--sl-text-secondary)">Cajas del CSV</span><span class="slp-num" style="font-weight:700">' + fmt(totalesRes.cajasCsv) + '</span></div>' +
-              '<div class="sl-pend-item"><span style="color:var(--sl-text-secondary)">Cajas con deuda</span><span class="slp-num" style="font-weight:700;color:' + (totalesRes.cajasConDeuda > 0 ? 'var(--sl-amber)' : 'var(--sl-text-secondary)') + '">' + fmt(totalesRes.cajasConDeuda) + '</span></div>' +
-              '<div class="sl-pend-item"><span style="color:var(--sl-text-secondary)">Deudas saldadas</span><span class="slp-num" style="font-weight:700;color:' + (totalesRes.deudasSaldadas > 0 ? 'var(--sl-green)' : 'var(--sl-text-secondary)') + '">' + fmt(totalesRes.deudasSaldadas) + '</span></div>' +
+              '<div class="sl-pend-item"><span style="color:var(--sl-text-secondary)">Cajas del informe</span><span class="slp-num" style="font-weight:700">' + fmt(totalesRes.cajasCsv) + '</span></div>' +
+              '<div class="sl-pend-item"><span style="color:var(--sl-text-secondary)">Vendido sin stock apuntado</span><span class="slp-num" style="font-weight:700;color:' + (totalesRes.cajasConDeuda > 0 ? 'var(--sl-amber)' : 'var(--sl-text-secondary)') + '">' + fmt(totalesRes.cajasConDeuda) + '</span></div>' +
+              '<div class="sl-pend-item"><span style="color:var(--sl-text-secondary)">Cubiertas al pasar</span><span class="slp-num" style="font-weight:700;color:' + (totalesRes.deudasSaldadas > 0 ? 'var(--sl-green)' : 'var(--sl-text-secondary)') + '">' + fmt(totalesRes.deudasSaldadas) + '</span></div>' +
               '</div>' +
               (totalesRes.pendientesResueltas > 0
-                ? '<div class="sl-alert-box ok" style="margin-top:12px"><b>Pendientes resueltas solas:</b> ' + esc(pluraliza(totalesRes.pendientesResueltas, 'pendiente se ha aplicado automáticamente', 'pendientes se han aplicado automáticamente')) + ' al entrar el stock.</div>'
+                ? '<div class="sl-alert-box ok" style="margin-top:12px"><b>Resueltas solas:</b> ' + esc(pluraliza(totalesRes.pendientesResueltas, 'línea se ha aplicado sola', 'líneas se han aplicado solas')) + ' al entrar el stock.</div>'
                 : '') +
               (avisosResultado.length > 0
                 ? '<div class="sl-alert-box amber" style="margin-top:12px">' + avisosResultado.map(function (a) { return '<div>' + esc(a) + '</div>'; }).join('') + '</div>'
                 : '') +
               '<div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap">' +
               '<button type="button" id="btnImpIrExistencias" class="sl-btn">Ver existencias</button>' +
-              '<button type="button" id="btnImpIrPendientes" class="sl-ghost">Ver pendientes</button>' +
+              '<button type="button" id="btnImpIrPendientes" class="sl-ghost">Ver por decidir</button>' +
               '</div></div>';
             setVisibilidad('impResultadoWrap', true);
             const bEx = document.getElementById('btnImpIrExistencias');
@@ -2737,7 +2737,7 @@
         setVisibilidad('siPreviewWrap', false);
         const errBox = document.getElementById('siErrorBox');
         if (errBox) {
-          errBox.textContent = (prev && prev.error) || 'No se pudo previsualizar el CSV de stock inicial.';
+          errBox.textContent = (prev && prev.error) || 'No se pudo revisar el archivo de recuento inicial.';
           setVisibilidad('siErrorBox', true);
         }
         return;
@@ -2765,13 +2765,16 @@
       }).join('');
       const filasRows = filas.map(function (f) {
         const col = f.estado === 'OK' ? 'var(--sl-green)' : (f.estado === 'NO_SEGUIDA' ? 'var(--sl-text-secondary)' : 'var(--sl-red)');
+        const estTxt = (window.SLComun && typeof window.SLComun.textoAlmacen === 'function')
+          ? window.SLComun.textoAlmacen(f.estado)
+          : String(f.estado || '');
         return (
           '<tr>' +
           '<td class="num">' + esc(f.linea || '') + '</td>' +
           '<td>' + esc(fmtFechaDdMm(f.fecha)) + '</td>' +
           '<td>' + esc(nombreLegible(f.articulo)) + ' · ' + esc(nombreLegible(f.envase)) + '</td>' +
           '<td class="num">' + fmt(f.cajas) + '</td>' +
-          '<td style="color:' + col + ';font-weight:600">' + esc(f.estado) + (f.motivo ? ' (' + esc(f.motivo) + ')' : '') + (f.aviso ? ' · ' + esc(f.aviso) : '') + '</td>' +
+          '<td style="color:' + col + ';font-weight:600">' + esc(estTxt) + (f.motivo ? ' (' + esc(f.motivo) + ')' : '') + (f.aviso ? ' · ' + esc(f.aviso) : '') + '</td>' +
           '</tr>'
         );
       }).join('');
@@ -2780,10 +2783,10 @@
         '<div class="sl3-divider-top">' +
         '<div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:10px">' +
         '<div><div style="color:var(--sl-text-secondary)">Total general a cargar</div>' +
-        '<div class="sl-imp-big-num">' + fmt(gen.cajas) + ' <span style="font-weight:400;color:var(--sl-text-secondary)">' + (Math.round(Number(gen.cajas) || 0) === 1 ? 'caja' : 'cajas') + ' · ' + esc(pluraliza(gen.filas, 'fila OK', 'filas OK')) + '</span></div></div>' +
+        '<div class="sl-imp-big-num">' + fmt(gen.cajas) + ' <span style="font-weight:400;color:var(--sl-text-secondary)">' + (Math.round(Number(gen.cajas) || 0) === 1 ? 'caja' : 'cajas') + ' · ' + esc(pluraliza(gen.filas, 'fila correcta', 'filas correctas')) + '</span></div></div>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
-        '<span class="sl-count-pill" style="color:var(--sl-green)">OK: ' + fmt(conteoEstados.OK) + '</span>' +
-        '<span class="sl-count-pill">No seguida: ' + fmt(conteoEstados.NO_SEGUIDA) + '</span>' +
+        '<span class="sl-count-pill" style="color:var(--sl-green)">Todo bien: ' + fmt(conteoEstados.OK) + '</span>' +
+        '<span class="sl-count-pill">No se controla: ' + fmt(conteoEstados.NO_SEGUIDA) + '</span>' +
         '<span class="sl-count-pill" style="color:var(--sl-red)">Bloqueos: ' + fmt(prev.bloqueos || 0) + '</span>' +
         '</div></div>' +
         '<div class="sl-si-grid">' +
@@ -2810,7 +2813,7 @@
       if (!texto) {
         const errBox = document.getElementById('siErrorBox');
         if (errBox) {
-          errBox.textContent = 'Pega o elige un archivo CSV de stock inicial primero.';
+          errBox.textContent = 'Pega o elige un archivo CSV de recuento inicial primero.';
           setVisibilidad('siErrorBox', true);
         }
         return;
@@ -2937,7 +2940,7 @@
       const listaSeg = document.getElementById('pendListaSeguimiento');
       if (listaSeg) {
         if (gruposSeg.length === 0) {
-          listaSeg.innerHTML = '<div style="color:var(--sl-text-secondary)">No hay artículos nuevos sin decidir.</div>';
+          listaSeg.innerHTML = '<div style="color:var(--sl-text-secondary)">No hay artículos nuevos por decidir.</div>';
         } else {
           listaSeg.innerHTML = gruposSeg.map(function (g) {
             const confirmandoEsta = SLImp.confirmarDecisionClave && SLImp.confirmarDecisionClave.clave === g.clave;
@@ -2986,13 +2989,13 @@
                     '</label>' +
                     '<label class="sl3-alta-check">' +
                       '<input type="radio" name="origenNuncaEntro" value="BAJO_PEDIDO">' +
-                      '<span>Marcar como bajo pedido sin origen (preguntará en el cierre)</span>' +
+                      '<span>Se hace para el pedido sin origen (preguntará en el cierre)</span>' +
                     '</label>' +
                     '<label class="sl3-alta-check">' +
                       '<input type="radio" name="origenNuncaEntro" value="FALTA_RECEPCION">' +
                       '<span>Falta la recepción en Hispatec</span>' +
                     '</label>' +
-                    '<div id="notaFaltaRecepcion" class="sl3-muted sl-hidden">Queda pendiente de la recepción; se salda sola cuando la importes</div>' +
+                    '<div id="notaFaltaRecepcion" class="sl3-muted sl-hidden">Queda en espera de la entrada; se cubre sola cuando pases la recepción</div>' +
                     '<div class="sl-pend-actions sl-hidden" id="wrapAccionRecetaAlta">' +
                       '<button type="button" class="sl-ghost" data-ir-receta-alta="1" data-art="' + esc(g.articulo) + '" data-env="' + esc(g.envase) + '" data-solo-admin="1">Crear receta</button>' +
                     '</div>' +
@@ -3241,7 +3244,7 @@
       if (pc && !document.getElementById('pendBloqueDesaparecidos')) {
         const s = document.createElement('section');
         s.id = 'pendBloqueDesaparecidos'; s.className = 'sl3-divider-top';
-        s.innerHTML = '<div class="sl3-section-head"><div><h2 class="sl3-section-title">Recepciones desaparecidas en Hispatec <span id="pendCountDesaparecidos" class="sl3-muted">0</span></h2><p class="sl3-page-sub">Recepciones ya importadas que faltan en el informe.</p></div></div><div id="pendListaDesaparecidos"></div>';
+        s.innerHTML = '<div class="sl3-section-head"><div><h2 class="sl3-section-title">Recepciones borradas en Hispatec <span id="pendCountDesaparecidos" class="sl3-muted">0</span></h2><p class="sl3-page-sub">Recepciones ya pasadas que no vienen en el informe.</p></div></div><div id="pendListaDesaparecidos"></div>';
         pc.appendChild(s);
       }
       const cD = document.getElementById('pendCountDesaparecidos');
@@ -3249,7 +3252,7 @@
       const lD = document.getElementById('pendListaDesaparecidos');
       if (lD) {
         const dd = Array.isArray(bloqueDesap.documentos) ? bloqueDesap.documentos : [];
-        lD.innerHTML = !dd.length ? '<div style="color:var(--sl-text-secondary)">No hay recepciones desaparecidas en Hispatec.</div>' : dd.map(d => {
+        lD.innerHTML = !dd.length ? '<div style="color:var(--sl-text-secondary)">No hay recepciones borradas en Hispatec.</div>' : dd.map(d => {
           const id = (d.lineas && d.lineas[0] && d.lineas[0].id_pendiente) || '';
           const ls = (d.lineas || []).map(l => '<div class="sl-pend-line-row"><span class="txt-corte">' + esc(nombreLegible(l.articulo)) + ' · ' + esc(nombreLegible(l.envase)) + '</span><span class="sl-mono">' + fmt(l.cajas) + ' cj</span></div>').join('');
           const ac = d.puede_anular
@@ -3348,7 +3351,7 @@
           if (box) {
             box.textContent = aplicados > 0
               ? ('Reintento completado: ' + pluraliza(aplicados, 'línea aplicada', 'líneas aplicadas') + (docsConf > 0 ? (' (' + pluraliza(docsConf, 'albarán confirmado', 'albaranes confirmados') + ')') : '') + '.')
-              : 'Reintento completado: no había stock suficiente todavía para las ventas pendientes.';
+              : 'Reintento completado: no había stock suficiente todavía para las ventas sin stock apuntado.';
             setVisibilidad('pendFeedbackBox', true);
           }
           cargarInicio({ silencioso: true });
@@ -3377,7 +3380,7 @@
             if (decision === 'SEGUIR') {
               const ap = Number((res && res.aplicados && res.aplicados.total) || 0);
               const grpTxt = grupoNombre ? (' en ' + nombreLegible(grupoNombre)) : ' en Sin agrupar';
-              const partesMsg = [nombreLegible(articulo) + ' · ' + nombreLegible(envase) + ' marcado como seguido' + grpTxt + '. Líneas aplicadas: ' + fmt(ap) + '.'];
+              const partesMsg = [nombreLegible(articulo) + ' · ' + nombreLegible(envase) + ' ahora se controla' + grpTxt + '. Líneas aplicadas: ' + fmt(ap) + '.'];
               if (res && res.mensaje_confirmacion) partesMsg.push(String(res.mensaje_confirmacion));
               if (res && res.aviso_plantilla) partesMsg.push(String(res.aviso_plantilla));
               box.textContent = partesMsg.join(' ');
@@ -3416,7 +3419,7 @@
     }
 
     function anularEntradaDesaparecidaPendiente(idPendiente, nota) {
-      return ejecutarAccionPendiente('apiAnularEntradaDesaparecida', idPendiente, nota || '', 'Entrada anulada y pendiente resuelto.', 'No se pudo anular la entrada.');
+      return ejecutarAccionPendiente('apiAnularEntradaDesaparecida', idPendiente, nota || '', 'Entrada anulada y aviso resuelto.', 'No se pudo anular la entrada.');
     }
 
     function marcarPendienteRevisado(idPendiente, nota) {
@@ -3595,7 +3598,7 @@
     }
 
     function textoMovimientoDiaInicio(d) {
-      if (!d || typeof d !== 'object') return 'sin movimientos';
+      if (!d || typeof d !== 'object') return 'sin actividad';
       const ent = Number(d.entradas !== undefined ? d.entradas : d.entran || 0);
       const sal = Number(d.salidas !== undefined ? d.salidas : d.salen || 0);
       const tieneSep = d.cambios_caja !== undefined || d.ajustes !== undefined;
@@ -3605,8 +3608,8 @@
       if (ent !== 0) partes.push('entran ' + fmt(ent));
       if (sal !== 0) partes.push('salen ' + fmt(sal));
       if (cam !== 0) partes.push('cambios ' + fmtSigned(cam));
-      if (aju !== 0) partes.push('ajustes ' + fmtSigned(aju));
-      return partes.length > 0 ? partes.join(' · ') : 'sin movimientos';
+      if (aju !== 0) partes.push('correcciones ' + fmtSigned(aju));
+      return partes.length > 0 ? partes.join(' · ') : 'sin actividad';
     }
 
     /* === INICIO T-069 START === */
@@ -3662,7 +3665,7 @@
     const iniSg = n => { const v = Math.round(Number(n || 0)); return v === 0 ? '—' : (v > 0 ? '+' : '\u2212') + fmt(Math.abs(v)); };
     function iniNotaMotivo(mot) {
       const m = String(mot || '').trim().toUpperCase();
-      if (m === 'ANCLAJE' || m === 'CUADRE' || m === 'CONTEO') return 'cuadre Excel';
+      if (m === 'ANCLAJE' || m === 'CUADRE' || m === 'CONTEO') return 'conteo Excel';
       if (m === 'DESTRIO' || m === 'MERMA' || m === 'ROTURA' || m === 'DETERIORO') return 'destrío';
       return '';
     }
@@ -3696,7 +3699,7 @@
       if (impEl) {
         const info = data && data.ultima_importacion;
         const det = info && (info.fecha_hora || info.fecha) ? [info.fecha ? fmtFechaDdMm(info.fecha) : '', (info.hora || horaMadridDeIso(info.fecha_hora)) ? 'a las ' + (info.hora || horaMadridDeIso(info.fecha_hora)) : ''].filter(Boolean).join(' ') : '';
-        impEl.textContent = det ? 'Última importación: ' + det : 'Sin importaciones';
+        impEl.textContent = det ? 'Último informe pasado: ' + det : 'Sin informes pasados';
       }
       if (data) renderPendienteInicio(data);
     }
@@ -3718,7 +3721,7 @@
         else {
           const h = (data.ultima_importacion && data.ultima_importacion.hora) || horaMadridDeIso((data.ultima_importacion && data.ultima_importacion.fecha_hora) || data.ultimo_movimiento_hora);
           const ch = data.importado_hasta && data.importado_hasta.compras ? fmtFechaDdMm(data.importado_hasta.compras) : '';
-          frEl.textContent = [h ? 'Datos de las ' + h : '', ch ? 'compras hasta el ' + ch : ''].filter(Boolean).join(' · ') || 'Sin importaciones';
+          frEl.textContent = [h ? 'Datos de las ' + h : '', ch ? 'compras hasta el ' + ch : ''].filter(Boolean).join(' · ') || 'Sin informes pasados';
         }
       }
       if (numEl) iniAnimNum(numEl, animDur >= 1000 ? 0 : (Number(String(numEl.textContent || '0').replace(/\./g, '')) || 0), stockVal, animDur);
@@ -3730,7 +3733,7 @@
       const rlEl = $id('inicioResumenLinea');
       if (rlEl && data.resumen_ayer) {
         const ay = data.resumen_ayer;
-        rlEl.innerHTML = 'Ayer: entran ' + esc(fmt(ay.entran || 0)) + ' · salen ' + esc(fmt(ay.salen || 0)) + ' · confección ' + esc(fmt(ay.confeccion || 0)) + ' · ajustes ' + esc(fmt(ay.ajustes || 0));
+        rlEl.innerHTML = 'Ayer: entran ' + esc(fmt(ay.entran || 0)) + ' · salen ' + esc(fmt(ay.salen || 0)) + ' · confección ' + esc(fmt(ay.confeccion || 0)) + ' · correcciones ' + esc(fmt(ay.ajustes || 0));
       }
       const lEl = $id('inicioLedger');
       if (lEl) {
@@ -3740,10 +3743,10 @@
         const confN = sel.confeccion_neta !== undefined ? Number(sel.confeccion_neta || 0) : (Number(sel.cambios || 0) - aju);
         const cel = (l, v, c, nt) => '<div class="sli-l-cell"><div class="sli-l-lbl">' + esc(l) + '</div><div class="sli-l-val' + (c ? ' ' + c : '') + '">' + esc(v) + '</div>' + (nt ? '<div class="sli-l-note">' + esc(nt) + '</div>' : '') + '</div>';
         lEl.innerHTML = cel(esHoy ? 'Ayer' : 'Día anterior', prev ? fmt(prev.stock) : '—', prev ? '' : 'is-muted') +
-          cel('Entran', sinImp || !ent ? '—' : '+' + fmt(ent), sinImp || !ent ? 'is-muted' : '', sinImp ? 'sin importar' : '') +
+          cel('Entran', sinImp || !ent ? '—' : '+' + fmt(ent), sinImp || !ent ? 'is-muted' : '', sinImp ? 'sin pasar' : '') +
           cel('Salen', !sal ? '—' : '\u2212' + fmt(sal), !sal ? 'is-muted' : '') +
           cel('Confección', iniSg(confN), !confN ? 'is-muted' : '') +
-          cel('Ajustes', iniSg(aju), !aju ? 'is-muted' : '', esHoy ? iniNotaMotivo(sel.motivo_ajuste) : '') +
+          cel('Correcciones', iniSg(aju), !aju ? 'is-muted' : '', esHoy ? iniNotaMotivo(sel.motivo_ajuste) : '') +
           cel(esHoy ? 'Ahora' : 'Al cierre', fmt(stockVal), 'is-now');
       }
     }
@@ -3828,17 +3831,17 @@
       if (!box) return;
       const items = [], rn = SL.resumenNoche, esCons = String(SL.rol || '').toUpperCase() === 'CONSULTA';
       if (data && data.ultima_auditoria && String(data.ultima_auditoria.estado || '').toUpperCase() === 'ROJO') {
-        items.push({ t: 'Error en la autoauditoría', s: 'Revisa el Resumen de la noche', err: true, a: 'Resumen', tp: 'cierre' });
+        items.push({ t: 'Aviso importante', s: 'Revisa el Resumen de la noche', err: true, a: 'Resumen', tp: 'cierre' });
       }
       if (rn && typeof rn === 'object') {
         const nd = Number((rn.recuentos && rn.recuentos.deudas_abiertas) || (rn.deudas && Array.isArray(rn.deudas.abiertas) ? rn.deudas.abiertas.length : 0));
         const na = Number((rn.recuentos && rn.recuentos.total_avisos) || (rn.avisos && rn.avisos.total) || 0);
         const ft = fmtFechaDdMm(rn.fecha || (data && data.fecha_referencia));
-        if (nd > 0) items.push({ t: pluraliza(nd, 'deuda abierta', 'deudas abiertas'), s: 'Resumen de la noche del ' + ft, amb: false, a: 'Resumen', tp: 'cierre' });
+        if (nd > 0) items.push({ t: pluraliza(nd, 'venta sin stock apuntado', 'ventas sin stock apuntado'), s: 'Resumen de la noche del ' + ft, amb: false, a: 'Resumen', tp: 'cierre' });
         else if (na > 0) items.push({ t: pluraliza(na, 'aviso de la noche', 'avisos de la noche'), s: 'Resumen de la noche del ' + ft, amb: false, a: 'Resumen', tp: 'cierre' });
       }
       const np = Number((data && data.pendientes && data.pendientes.total) || 0);
-      if (np > 0) items.push({ t: pluraliza(np, 'albarán cambiado en Hispatec', 'albaranes cambiados en Hispatec'), s: 'Hay que revisarlos antes de importar', amb: true, a: 'Importar', tp: 'pendientes' });
+      if (np > 0) items.push({ t: pluraliza(np, 'albarán cambiado en Hispatec', 'albaranes cambiados en Hispatec'), s: 'Hay que revisarlos antes de pasar los informes', amb: true, a: 'Pasar informes', tp: 'pendientes' });
       if (!esCons) {
         const h = Number((data && data.cierre && data.cierre.hechos) || 0), tp = Number((data && data.cierre && data.cierre.total_pasos) || 3);
         items.push({ t: 'Cierre de hoy', s: h >= tp ? 'Completado' : h + ' de ' + tp + ' pasos', amb: false, a: h >= tp ? 'Ver' : 'Empezar', tp: 'cierre' });
@@ -4327,7 +4330,7 @@
       if (deskBody) {
         deskBody.innerHTML = '';
         if (ultimos.length === 0) {
-          deskBody.innerHTML = '<div style="padding:16px;color:var(--sl-text-secondary)">Sin movimientos todavía.</div>';
+          deskBody.innerHTML = '<div style="padding:16px;color:var(--sl-text-secondary)">Sin apuntes todavía.</div>';
         } else {
           ultimos.forEach(m => {
             const ic = iconoMovimiento(m);
@@ -4584,8 +4587,8 @@
         badge.style.background = 'rgba(255,255,255,.06)';
         badge.style.color = 'var(--sl-text-secondary)';
         badge.textContent = (p.origen && p.origen.tipo === 'STOCK_INICIAL')
-          ? 'Stock inicial'
-          : (p.origen && p.origen.tipo === 'AJUSTE' ? 'Ajuste' : 'Compra');
+          ? 'Recuento inicial'
+          : (p.origen && p.origen.tipo === 'AJUSTE' ? 'Corrección' : 'Compra');
       }
 
       document.getElementById('partidaFechaFifo').textContent =
@@ -4642,9 +4645,9 @@
       } else {
         const orig = p.origen || {};
         const etiquetaOrig = orig.tipo === 'STOCK_INICIAL'
-          ? 'Stock inicial'
+          ? 'Recuento inicial'
           : (orig.tipo === 'AJUSTE'
-            ? (String(orig.motivo || '').toUpperCase() === 'CONFECCION' ? 'Confeccionado para pedido' : 'Ajuste positivo')
+            ? (String(orig.motivo || '').toUpperCase() === 'CONFECCION' ? 'Confeccionado para pedido' : 'Corrección positiva')
             : 'Compra');
         timeline.innerHTML =
           '<div style="line-height:1.5">' +
@@ -4664,17 +4667,17 @@
         despues.innerHTML = '<div style="color:var(--sl-text-secondary)">Todavía no ha salido nada de esta partida.</div>';
       } else {
         const etiquetasConsumo = {
-          REPROCESO: 'Cambio (reproceso)',
+          REPROCESO: 'Cambio',
           VENTA: 'Venta',
           A_CONFECCION: 'Granel a confección',
           CONFECCION: 'Confeccionado para pedido',
           DESTRIO: 'Destrío',
-          RECUENTO: 'Recuento'
+          RECUENTO: 'Contar'
         };
         let html = '<div style="display:flex;flex-direction:column;gap:8px">';
         consumos.forEach(c => {
           const claveTipo = String(c.tipo || '').toUpperCase();
-          const titulo = etiquetasConsumo[claveTipo] || ('Ajuste · ' + c.tipo);
+          const titulo = etiquetasConsumo[claveTipo] || ('Corrección · ' + ((window.SLComun && typeof window.SLComun.textoAlmacen === 'function') ? window.SLComun.textoAlmacen(c.tipo) : c.tipo));
           html +=
             '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-radius:10px;background:var(--sl-elevated)">' +
             '<span><b>' + esc(titulo) + '</b> · ' + esc(fmtFechaDdMm(c.fecha)) + (c.entidad ? ' · ' + esc(nombreLegible(c.entidad)) : (c.documento_ref ? ' · ' + esc(c.documento_ref) : '')) + '</span>' +
@@ -5071,21 +5074,21 @@
     function enlazarEventos() {
       document.querySelectorAll('[data-proxima-version]').forEach(el => {
         const txt = String(el.textContent || '').trim();
-        if (txt === 'Importar CSV' || txt === 'Importar') {
+        if (txt === 'Pasar informes' || txt === 'Pasar los informes') {
           el.addEventListener('click', function (e) {
             e.preventDefault();
             abrirImportar('csv');
           });
           return;
         }
-        if (txt === 'Cargar stock inicial') {
+        if (txt === 'Cargar recuento inicial') {
           el.addEventListener('click', function (e) {
             e.preventDefault();
             abrirImportar('stock_inicial');
           });
           return;
         }
-        if (txt === 'Movimientos' || txt.indexOf('Ver todos') === 0) {
+        if (txt === 'Historial' || txt.indexOf('Ver todos') === 0) {
           el.addEventListener('click', function (e) {
             e.preventDefault();
             abrirMovimientos();

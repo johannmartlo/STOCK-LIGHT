@@ -265,9 +265,9 @@ runTest('2. Formato: miles, orden, sin variedades vacías, pendientes condiciona
     'El desglose debe ir de mayor a menor'
   );
   assert.strictEqual(lineas[posMoresco + 2], 'Sale primero: 10/11 (16 días)');
-  assert.ok(parte.texto.includes('Pendientes: 2 ventas sin stock · Importado hasta: C 26/11 · V 26/11'));
+  assert.ok(parte.texto.includes('Por decidir: 2 ventas sin stock apuntado · Informes pasados hasta: C 26/11 · V 26/11'));
 
-  // Sin pendientes: no aparece el bloque, pero sí «Importado hasta».
+  // Sin pendientes: no aparece el bloque, pero sí «Informes pasados hasta».
   const sinPendientes = crearInicioEjemplo();
   sinPendientes.pendientes = { total: 0, totalDocumentos: 0, totalFilas: 0, porMotivo: {}, filasPorMotivo: {} };
   const servicioSin = new ParteService({
@@ -275,21 +275,21 @@ runTest('2. Formato: miles, orden, sin variedades vacías, pendientes condiciona
     clock: () => new Date('2026-11-26T20:00:00Z')
   });
   const parteSin = servicioSin.generarParte();
-  assert.ok(!parteSin.texto.includes('Pendientes:'), 'Sin pendientes no debe aparecer el bloque');
-  assert.ok(parteSin.texto.includes('Importado hasta: C 26/11 · V 26/11'));
+  assert.ok(!parteSin.texto.includes('Por decidir:'), 'Sin pendientes no debe aparecer el bloque');
+  assert.ok(parteSin.texto.includes('Informes pasados hasta: C 26/11 · V 26/11'));
 
   // Sin importaciones: el bloque sigue apareciendo con guiones.
   const sinImportado = crearInicioEjemplo();
   sinImportado.importado_hasta = { compras: null, ventas: null };
   const servicioSinImportado = new ParteService({ inicioService: crearInicioFalso(sinImportado) });
-  assert.ok(servicioSinImportado.generarParte().texto.includes('Importado hasta: C — · V —'));
+  assert.ok(servicioSinImportado.generarParte().texto.includes('Informes pasados hasta: C — · V —'));
 
   assert.ok(parte.html.includes('<table'), 'El HTML debe llevar tabla');
   assert.ok(parte.html.includes('Total: <strong>2.522 cajas</strong>'));
   assert.ok(parte.html.includes('MORESCO'));
   assert.ok(parte.html.includes('I GG'));
-  assert.ok(parte.html.includes('Pendientes: 2 ventas sin stock'));
-  assert.ok(parte.html.includes('Importado hasta: C 26/11 · V 26/11'));
+  assert.ok(parte.html.includes('Por decidir: 2 ventas sin stock apuntado'));
+  assert.ok(parte.html.includes('Informes pasados hasta: C 26/11 · V 26/11'));
   assert.ok(parte.html.includes('style="'), 'El HTML debe usar estilos en línea');
   assert.ok(!/<img\b/i.test(parte.html), 'El HTML no debe tener imágenes');
 });

@@ -70,9 +70,9 @@
         <nav class="sl2-desktop-links" aria-label="Destinos">
           <button type="button" id="navExistencias" class="sl2-nav-link" aria-current="page">Inicio</button>
           <button type="button" id="navParte" class="sl2-nav-link">Parte</button>
-          <button type="button" id="navMovimientos" class="sl2-nav-link">Movimientos</button>
-          <button type="button" id="navImportar" class="sl2-nav-link" data-solo-escritura="1">Importar<span id="navPendientesBadge" class="sl2-nav-badge sl-hidden">0</span></button>
-          <button type="button" id="navPendientes" class="sl2-nav-link sl-consulta-only">Pendientes<span id="navPendientesConsultaBadge" class="sl2-nav-badge sl-hidden">0</span></button>
+          <button type="button" id="navMovimientos" class="sl2-nav-link">Historial</button>
+          <button type="button" id="navImportar" class="sl2-nav-link" data-solo-escritura="1">Pasar informes<span id="navPendientesBadge" class="sl2-nav-badge sl-hidden">0</span></button>
+          <button type="button" id="navPendientes" class="sl2-nav-link sl-consulta-only">Por decidir<span id="navPendientesConsultaBadge" class="sl2-nav-badge sl-hidden">0</span></button>
           <button type="button" id="navCambios" class="sl2-nav-link" data-solo-escritura="1">Cambiar</button>
           <button type="button" id="navCierre" class="sl2-nav-link" data-solo-escritura="1">Cierre<span id="navCierreBadge" class="sl2-nav-badge sl-hidden">0/3</span></button>
         </nav>
@@ -84,12 +84,12 @@
             <kbd class="sl2-kbd">/</kbd>
           </button>
           <div class="sl3-settings-wrap" data-solo-escritura="1">
-            <button type="button" id="btnAjustesDesk" class="sl2-nav-link" data-solo-escritura="1" aria-expanded="false" aria-controls="menuAjustesDesk" aria-label="Ajustes">Ajustes</button>
-            <div id="menuAjustesDesk" class="sl3-settings-menu sl-hidden" role="menu" aria-label="Ajustes">
-              <button type="button" id="btnAjustesStockInicial" class="sl3-settings-item" role="menuitem" data-solo-admin="1" data-solo-escritura="1">Cargar stock inicial</button>
+            <button type="button" id="btnAjustesDesk" class="sl2-nav-link" data-solo-escritura="1" aria-expanded="false" aria-controls="menuAjustesDesk" aria-label="Configuración">Configuración</button>
+            <div id="menuAjustesDesk" class="sl3-settings-menu sl-hidden" role="menu" aria-label="Configuración">
+              <button type="button" id="btnAjustesStockInicial" class="sl3-settings-item" role="menuitem" data-solo-admin="1" data-solo-escritura="1">Cargar recuento inicial</button>
               <div class="sl3-settings-sep" role="separator" data-solo-escritura="1">Herramientas</div>
-              <button type="button" id="btnAjustesCuadre" class="sl3-settings-item" role="menuitem" data-solo-escritura="1">Cuadre</button>
-              <button type="button" id="btnAjustesDescuadres" class="sl3-settings-item" role="menuitem" data-solo-escritura="1">Descuadres</button>
+              <button type="button" id="btnAjustesCuadre" class="sl3-settings-item" role="menuitem" data-solo-escritura="1">Contar</button>
+              <button type="button" id="btnAjustesDescuadres" class="sl3-settings-item" role="menuitem" data-solo-escritura="1">Diferencias</button>
             </div>
           </div>
           <span id="lblUsuarioAvatar" class="sl-avatar">SL</span>
@@ -129,7 +129,7 @@
       </button>
       <button type="button" id="navMobMovimientos" class="sl2-bottom-item">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"></path></svg>
-        <span>Movimientos</span>
+        <span>Historial</span>
       </button>
       <button type="button" id="navMobCierre" class="sl2-bottom-item" data-solo-escritura="1">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
@@ -152,8 +152,8 @@
       </div>
       <div class="sl2-more-list">
         <button type="button" id="masImportar" class="sl2-more-row" data-solo-escritura="1">
-          <span class="sl2-more-row-left">Importar</span>
-          <span class="sl2-more-row-sub">CSV de recepciones y ventas</span>
+          <span class="sl2-more-row-left">Pasar los informes</span>
+          <span class="sl2-more-row-sub">Recepciones y ventas de Hispatec</span>
         </button>
         <button type="button" id="masCierre" class="sl2-more-row" data-solo-escritura="1">
           <span class="sl2-more-row-left">Cierre del día</span>
@@ -165,10 +165,10 @@
         </button>
         <button type="button" id="masDestrio" class="sl2-more-row" data-solo-escritura="1">
           <span class="sl2-more-row-left">Destrío</span>
-          <span class="sl2-more-row-sub">Mermas y ajustes</span>
+          <span class="sl2-more-row-sub">Mermas y correcciones</span>
         </button>
         <button type="button" id="masPendientes" class="sl2-more-row">
-          <span class="sl2-more-row-left">Pendientes</span>
+          <span class="sl2-more-row-left">Por decidir</span>
           <span id="masPendientesBadge" class="sl2-nav-badge sl-hidden">0</span>
         </button>
         <button type="button" id="btnBuscarGlobalMob" class="sl2-more-row">
@@ -176,23 +176,23 @@
           <span class="sl2-more-row-sub">Variedad, calibre o albarán</span>
         </button>
         <button type="button" id="masStockInicial" class="sl2-more-row" data-solo-admin="1" data-solo-escritura="1">
-          <span class="sl2-more-row-left">Stock inicial</span>
-          <span class="sl2-more-row-sub">Ajustes · solo administrador</span>
+          <span class="sl2-more-row-left">Recuento inicial</span>
+          <span class="sl2-more-row-sub">Solo administrador</span>
         </button>
-        <div class="sl2-more-section-label" data-solo-escritura="1">Ajustes · Herramientas</div>
+        <div class="sl2-more-section-label" data-solo-escritura="1">Herramientas</div>
         <button type="button" id="masHerrCuadre" class="sl2-more-row sl2-more-row-subtle" data-solo-escritura="1">
-          <span class="sl2-more-row-left">Cuadre</span>
-          <span class="sl2-more-row-sub">Herramienta de conteo</span>
+          <span class="sl2-more-row-left">Contar</span>
+          <span class="sl2-more-row-sub">Contar las cámaras</span>
         </button>
         <button type="button" id="masHerrDescuadres" class="sl2-more-row sl2-more-row-subtle" data-solo-escritura="1">
-          <span class="sl2-more-row-left">Descuadres</span>
+          <span class="sl2-more-row-left">Diferencias</span>
           <span class="sl2-more-row-sub">Revisión puntual</span>
         </button>
       </div>
       <div class="sl2-more-foot">
         <div class="sl2-more-user">
           <span id="lblUsuarioAvatarMob" class="sl-avatar">SL</span>
-          <span id="lblUsuarioMob" class="txt-corte">Ajustes de sesión</span>
+          <span id="lblUsuarioMob" class="txt-corte">Sesión</span>
         </div>
         <button type="button" id="btnSalirMob" class="sl-btn-salir-pill" style="display: none;" title="Cerrar sesión">Salir</button>
       </div>

@@ -204,18 +204,18 @@
       var desconocido = Number(porMotivo.SEGUIMIENTO_DESCONOCIDO || 0);
       var modificado = Number(porMotivo.MODIFICADO_EN_ERP || 0);
       var partes = [];
-      if (stock > 0) partes.push(stock + (stock === 1 ? ' venta sin stock' : ' ventas sin stock'));
-      if (desconocido > 0) partes.push(desconocido + (desconocido === 1 ? ' documento con seguimiento desconocido' : ' documentos con seguimiento desconocido'));
-      if (modificado > 0) partes.push(modificado + (modificado === 1 ? ' documento modificado en ERP' : ' documentos modificados en ERP'));
-      if (partes.length === 0) partes.push(total + (total === 1 ? ' documento pendiente' : ' documentos pendientes'));
-      return 'Pendientes: ' + partes.join(' · ');
+      if (stock > 0) partes.push(stock + (stock === 1 ? ' venta sin stock apuntado' : ' ventas sin stock apuntado'));
+      if (desconocido > 0) partes.push(desconocido + (desconocido === 1 ? ' producto sin ficha' : ' productos sin ficha'));
+      if (modificado > 0) partes.push(modificado + (modificado === 1 ? ' albarán cambiado en Hispatec' : ' albaranes cambiados en Hispatec'));
+      if (partes.length === 0) partes.push(total + (total === 1 ? ' documento por decidir' : ' documentos por decidir'));
+      return 'Por decidir: ' + partes.join(' · ');
     }
 
     function textoImportado(importadoHasta) {
       var importado = importadoHasta || {};
       var compras = fmtFechaDdMm(importado.compras) || '—';
       var ventas = fmtFechaDdMm(importado.ventas) || '—';
-      return 'Importado hasta: C ' + compras + ' · V ' + ventas;
+      return 'Informes pasados hasta: C ' + compras + ' · V ' + ventas;
     }
 
     function textoCorto(parte) {
@@ -431,7 +431,7 @@
         var pendientes = parte.pendientes_texto !== undefined ? parte.pendientes_texto : textoPendientes(datos.pendientes);
         var importadoRaw = parte.importado_texto !== undefined ? parte.importado_texto : textoImportado(datos.importado_hasta);
         var importadoVista = String(importadoRaw || '').replace(
-          /^Importado hasta:\s*C\s*([^·]+?)\s*·\s*V\s*(.+)$/i,
+          /^Informes pasados hasta:\s*C\s*([^·]+?)\s*·\s*V\s*(.+)$/i,
           'Recepciones $1 · Ventas $2'
         );
         pieEl.innerHTML = (pendientes ? '<div><b>' + esc(pendientes) + '</b></div>' : '') +

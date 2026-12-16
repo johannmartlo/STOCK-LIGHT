@@ -815,7 +815,7 @@ async function main() {
         window.SLApp.renderInicio(copia, { sinAnim: true });
         return document.getElementById('inicioAvisoUltImp').textContent;
       })()`);
-      assert.strictEqual(sinImpTxt, 'Sin importaciones', 'Muestra Sin importaciones cuando no hay importaciones');
+      assert.strictEqual(sinImpTxt, 'Sin informes pasados', 'Muestra Sin informes pasados cuando no hay informes pasados');
 
       // Verificar que window.SL_TIEMPOS registró las navegaciones
       const nTiempos = await evalJs(`(window.SL_TIEMPOS || []).length`);

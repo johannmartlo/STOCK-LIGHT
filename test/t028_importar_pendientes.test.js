@@ -433,19 +433,19 @@ runTest('10. Previsualización con compras y ventas juntas difiere stock en gris
   // Caso A: ventas + compras juntas
   const resJuntos = SLApp.construirHtmlPrevisualizacionImportacion([itemVentas, itemCompras]);
   assert.strictEqual(resJuntos.hayAlgoConfirmable, true);
-  assert.ok(resJuntos.html.includes('Se comprueba al aplicar las recepciones de esta importación'), 'Debe mostrar mensaje gris al haber recepciones en el lote');
-  assert.ok(!resJuntos.html.includes('sin stock</b>'), 'No debe mostrar bloque rojo «X sin stock» cuando hay compras en el lote');
+  assert.ok(resJuntos.html.includes('Se comprueba al aplicar las recepciones de estos informes'), 'Debe mostrar mensaje gris al haber recepciones en el lote');
+  assert.ok(!resJuntos.html.includes('sin stock apuntado</b>'), 'No debe mostrar bloque rojo «X sin stock apuntado» cuando hay compras en el lote');
   assert.ok(!resJuntos.html.includes('class="sl-imp-details danger"'), 'No debe pintar bloque danger en rojo para ventas diferidas');
   assert.ok(resJuntos.html.includes('hasta 18') && resJuntos.html.includes('cajas salen'), 'Debe mostrar «hasta 18 cajas salen»');
   assert.ok(!resJuntos.html.includes('−0') && !resJuntos.html.includes('+0'), 'Nunca debe mostrar −0 ni +0');
   assert.ok(resJuntos.html.includes('1 serie ignorada'), 'Debe usar singular «1 serie ignorada»');
-  assert.ok(resJuntos.html.includes('1 línea de artículo sin decidir'), 'Debe usar singular «1 línea de artículo sin decidir»');
+  assert.ok(resJuntos.html.includes('1 línea de artículo por decidir'), 'Debe usar singular «1 línea de artículo por decidir»');
 
   // Caso B: ventas solas (sin archivo de compras)
   const resSoloVentas = SLApp.construirHtmlPrevisualizacionImportacion([itemVentas]);
-  assert.ok(resSoloVentas.html.includes('2 sin stock</b>'), 'Sin compras en el lote debe mostrar «2 sin stock»');
+  assert.ok(resSoloVentas.html.includes('2 sin stock apuntado</b>'), 'Sin compras en el lote debe mostrar «2 sin stock apuntado»');
   assert.ok(resSoloVentas.html.includes('class="sl-imp-details danger"'), 'Sin compras en el lote debe marcar el bloque como danger');
-  assert.ok(!resSoloVentas.html.includes('Se comprueba al aplicar las recepciones de esta importación'));
+  assert.ok(!resSoloVentas.html.includes('Se comprueba al aplicar las recepciones de estos informes'));
   assert.ok(!resSoloVentas.html.includes('−0') && !resSoloVentas.html.includes('+0'), 'Nunca debe mostrar −0 ni +0');
 });
 
@@ -455,7 +455,7 @@ runTest('10. Previsualización con compras y ventas juntas difiere stock en gris
 runTest('11. Estado vacío de Existencias menciona el conteo con nombres de Hispatec y no «desde el Excel»', () => {
   const existenciasHtml = fs.readFileSync(path.join(SRC_DIR, 'ui', 'existencias.html'), 'utf8');
   assert.ok(
-    existenciasHtml.includes('Carga el stock inicial (conteo con los nombres de Hispatec) y después importa'),
+    existenciasHtml.includes('Carga el recuento inicial (conteo con los nombres de Hispatec) y después pasa'),
     'Debe mostrar el texto corregido en el estado vacío de Existencias'
   );
   assert.ok(!existenciasHtml.includes('desde el Excel'), 'No debe quedar referencia a «desde el Excel»');

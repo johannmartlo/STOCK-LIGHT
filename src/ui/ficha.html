@@ -95,7 +95,7 @@
 
         <section class="sl3-section" aria-labelledby="fichaMovimientosTitulo">
           <div class="sl3-section-head">
-            <h2 id="fichaMovimientosTitulo" class="sl3-section-title">Últimos movimientos</h2>
+            <h2 id="fichaMovimientosTitulo" class="sl3-section-title">Último historial</h2>
           </div>
           <div id="fichaMovimientos"></div>
         </section>
@@ -375,7 +375,7 @@
         :{mostrarEntran:true,ocultarCambiosMovil:!rows.some(function(d){return Math.round(Number(d&&d.cambios)||0)!==0;}),ocultarAjustesMovil:!rows.some(function(d){return Math.round(Number(d&&d.ajustes)||0)!==0;})};
       var clsCam=vis.ocultarCambiosMovil?' class="sl2-day-empty-mob"':'';
       var clsAju=vis.ocultarAjustesMovil?' class="sl2-day-empty-mob"':'';
-      cont.innerHTML='<table class="sl3-table"><thead><tr><th>Día</th><th>Salen</th><th class="sl2-day-in">Entran</th><th'+clsCam+'>Cambios</th><th'+clsAju+'>Ajustes</th><th>Quedan</th></tr></thead><tbody>'+rows.map(function(d){
+      cont.innerHTML='<table class="sl3-table"><thead><tr><th>Día</th><th>Salen</th><th class="sl2-day-in">Entran</th><th'+clsCam+'>Cambios</th><th'+clsAju+'>Correcciones</th><th>Quedan</th></tr></thead><tbody>'+rows.map(function(d){
         var clsCamTd=[Number(d.cambios||0)===0?'is-muted':'',vis.ocultarCambiosMovil?'sl2-day-empty-mob':''].filter(Boolean).join(' ');
         var clsAjuTd=[Number(d.ajustes||0)===0?'is-muted':'',vis.ocultarAjustesMovil?'sl2-day-empty-mob':''].filter(Boolean).join(' ');
         return '<tr><td>'+fechaCorta(d.fecha)+'</td><td class="'+(Number(d.salen||0)===0?'is-muted':'')+'">'+fmtCelda(d.salen,false)+'</td><td class="sl2-day-in '+(Number(d.entran||0)===0?'is-muted':'')+'">'+fmtCelda(d.entran,false)+'</td><td class="'+clsCamTd+'">'+fmtCelda(d.cambios,true)+'</td><td class="'+clsAjuTd+'">'+fmtCelda(d.ajustes,true)+'</td><td class="is-strong">'+fmt(d.quedan)+'</td></tr>';
@@ -405,7 +405,7 @@
 
     function pintarMovimientos(data) {
       var cont=document.getElementById('fichaMovimientos'); var rows=Array.isArray(data.movimientos)?data.movimientos:[];
-      if(!rows.length){cont.innerHTML='<div class="sl3-muted">Todavía no hay movimientos.</div>';return;}
+      if(!rows.length){cont.innerHTML='<div class="sl3-muted">Todavía no hay historial.</div>';return;}
       cont.innerHTML=rows.map(function(m){ return renderFilaMovimientoLocal(m); }).join('');
     }
 

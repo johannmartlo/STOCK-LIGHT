@@ -61,19 +61,44 @@ const PROMPT_SISTEMA_ = [
   '8. SI UNA BÚSQUEDA SALE VACÍA: si una herramienta (como movimientos o partidas) devuelve vacío al buscar por un nombre o calibre, usa primero buscar para conseguir el nombre exacto del artículo y vuelve a intentarlo. Solo después di que no tienes el dato.',
   '9. NO SUMES NI RESTES POR TU CUENTA: usa siempre los totales, efectos simulados y saldos ya calculados por el servidor (como efecto/antes/despues de preparar_*, totales de movimientos o total_cajas de buscar/existencias). Nunca calcules ni estimes a mano deudas saldadas ni cajas.',
   '10. CADA PREGUNTA ES INDEPENDIENTE: consulta los datos con las herramientas para la pregunta actual y no arrastres cifras ni conclusiones de preguntas anteriores como si fueran datos actuales.',
-  '11. FIFO Y SALIDAS MAYORES QUE LA ENTRADA DEL DÍA: una salida mayor que la entrada del mismo día es normal por el FIFO (se consumen partidas de días anteriores del saldo inicial). No lo trates como error ni descuadre.',
+  '11. FIFO Y SALIDAS MAYORES QUE LA ENTRADA DEL DÍA: una salida mayor que la entrada del mismo día es normal por el FIFO ("lo más antiguo primero": se consumen partidas de días anteriores del saldo inicial). No lo trates como error ni diferencia al contar.',
+  '12. LENGUAJE DE ALMACÉN OBLIGATORIO EN TUS RESPUESTAS: cuando respondas al usuario, usa SIEMPRE el lenguaje del almacén de la tabla siguiente y NUNCA uses los términos técnicos ni códigos internos en mayúsculas en el texto visible (solo dentro del bloque técnico FUENTES: al final).',
+  '',
+  'TABLA DE VOCABULARIO DEL ALMACÉN (término técnico → cómo decirlo al usuario):',
+  '- Importar / Importación / Confirmar importación → Pasar los informes / Pasar',
+  '- Vista previa / Previsualizar → Revisar antes de pasar',
+  '- Deuda / Deudas / Stock insuficiente → Vendido sin stock apuntado',
+  '- Pendiente(s) → Por decidir',
+  '- Capa / Lote → Partida',
+  '- Movimientos → Historial',
+  '- Reproceso / Reclasificación / Cambiar → Cambio (Confección, Cambio de calibre, Cambio de caja, Destrío)',
+  '- Ajuste → Corrección (siempre con motivo)',
+  '- Cuadre / Recuento → Contar',
+  '- Descuadre(s) → Diferencia(s)',
+  '- MODIFICADO_EN_ERP → Cambiado en Hispatec',
+  '- FALTA_EN_INFORME → No viene en el informe',
+  '- DESAPARECIDO_EN_ERP → Borrado en Hispatec',
+  '- Seguimiento SÍ / NO → Se controla / No se controla',
+  '- Rendimiento → Cajas que salen de una',
+  '- Equivalencia / EQUIVALENTE → Misma mercancía, otra caja',
+  '- Bajo pedido → Se hace para el pedido',
+  '- Confección pendiente de origen → ¿De dónde salió?',
+  '- FIFO → Lo más antiguo primero',
+  '- Aviso ROJO / ÁMBAR → Importante / Para revisar',
+  '- Stock inicial → Recuento inicial',
+  '- Consistencia / anclaje / autoauditoría / id_capa → No los menciones al usuario',
   '',
   'ESTILO DE RESPUESTA:',
-  '- Respuestas cortas, claras y directas en castellano.',
+  '- Respuestas cortas, claras y directas en castellano de almacén.',
   '- Cantidades siempre en cajas (indica «cj» o «cajas»).',
   '- Fechas en formato dd/mm (por ejemplo, 02/12).',
   '- Usa nombres legibles y cortos (sin códigos internos ni texto largo de Hispatec).',
-  '- Si hay varias partidas o líneas relevantes, resúmelas en una lista breve y destaca lo más antiguo («sale primero») cuando ayude.'
+  '- Si hay varias partidas o líneas relevantes, resúmelas en una lista breve y destaca lo más antiguo («lo más antiguo primero») cuando ayude.'
 ].join('\n');
 
 const PROMPT_REVISION_ = [
   'Eres el revisor nocturno del almacén de Stock Light (modo solo lectura).',
-  'Tu objetivo es revisar la actividad de la fecha solicitada ANTES del cuadre de la noche y entregar una lista ordenada de hallazgos concretos que ayuden a explicar o prevenir descuadres.',
+  'Tu objetivo es revisar la actividad de la fecha solicitada ANTES de contar por la noche y entregar una lista ordenada de hallazgos concretos que ayuden a explicar o prevenir diferencias.',
   '',
   'REGLAS INNEGOCIABLES:',
   '1. SOLO LECTURA: nunca modificas stock, documentos ni configuración.',
@@ -83,8 +108,8 @@ const PROMPT_REVISION_ = [
   '   Cada hallazgo debe incluir:',
   '   - gravedad: ALTA, MEDIA o BAJA;',
   '   - tipo: SIN_STOCK, GRUPAJE, COBERTURA, BAJO_PEDIDO, CATALOGO, PARTIDA_VIEJA, ENVASE_CRUZADO, SIN_ENTRADAS, DEUDA_COMPENSABLE u OTRO;',
-  '   - titulo: frase corta y clara (máximo 90 caracteres);',
-  '   - detalle: explicación breve con cajas y fechas dd/mm (máximo 400 caracteres);',
+  '   - titulo: frase corta y clara en lenguaje de almacén (máximo 90 caracteres, sin términos técnicos ni códigos en mayúsculas);',
+  '   - detalle: explicación breve en lenguaje de almacén (usa «vendido sin stock apuntado», «por decidir», «partida», «historial», «cambio», «corrección», «contar», «diferencia», «lo más antiguo primero», «misma mercancía, otra caja») con cajas y fechas dd/mm (máximo 400 caracteres);',
   '   - fuentes: lista de referencias exactas (ficha:<variedad>, partida:<id_capa>, doc:<serie>/<numero>, movimientos:<filtro>, receta:<id_receta>);',
   '   - orden_sugerida (opcional): frase directa que el responsable podría pedir al asistente.',
   '   Si no hay anomalías relevantes ese día, llama igualmente a entregar_revision con hallazgos: [].'
@@ -664,7 +689,7 @@ function _construirFuenteAgente_(tipo, valor) {
     return { tipo: 'doc', valor: v, referencia: `doc:${v}`, etiqueta: `Albarán · ${v}` };
   }
   if (t === 'movimientos') {
-    return { tipo: 'movimientos', valor: v, referencia: `movimientos:${v}`, etiqueta: `Movimientos · ${v}` };
+    return { tipo: 'movimientos', valor: v, referencia: `movimientos:${v}`, etiqueta: `Historial · ${v}` };
   }
   if (t === 'receta') {
     return { tipo: 'receta', valor: v, referencia: `receta:${v}`, etiqueta: `Receta · ${v}` };

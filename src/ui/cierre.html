@@ -187,7 +187,7 @@
         if (paso.hora) partesProv.push(String(paso.hora));
         return partesProv.join(' · ');
       }
-      return base || 'Pendiente';
+      return base || 'Por hacer';
     }
 
     function fmtNum(n) {
@@ -202,7 +202,7 @@
     function botonesPasoActual(paso) {
       var botones = [];
       if (paso.clave === 'importar' || paso.clave === 'recepciones' || paso.clave === 'ventas') {
-        botones.push('<button type="button" class="sl3-btn sl3-btn-primary" data-cierre-accion="importar">Abrir Importar</button>');
+        botones.push('<button type="button" class="sl3-btn sl3-btn-primary" data-cierre-accion="importar">Pasar los informes</button>');
       } else if (paso.clave === 'resumen') {
         botones.push('<button type="button" class="sl3-btn sl3-btn-primary" data-cierre-accion="marcar-resumen">Revisado</button>');
         if (rolActualCierre() !== 'CONSULTA') {
@@ -237,7 +237,7 @@
         ? ('Noche del ' + fmtDdMm(rn.fecha) + ': en balance')
         : ('Noche del ' + fmtDdMm(rn.fecha) + ': ' +
           [
-            abiertas.length > 0 ? (abiertas.length + (abiertas.length === 1 ? ' deuda abierta' : ' deudas abiertas')) : '',
+            abiertas.length > 0 ? (abiertas.length + (abiertas.length === 1 ? ' venta sin stock apuntado' : ' ventas sin stock apuntado')) : '',
             Number(rec.total_avisos || 0) > 0 ? (rec.total_avisos + (Number(rec.total_avisos) === 1 ? ' aviso' : ' avisos')) : ''
           ].filter(Boolean).join(' · '));
 
@@ -251,8 +251,8 @@
           '<div class="slp-rn-metric"><div class="slp-rn-metric-label">Salen</div><div class="slp-rn-metric-val">' + esc(fmtMetrica(imp.cajas_salen)) + '</div></div>' +
           '<div class="slp-rn-metric"><div class="slp-rn-metric-label">Documentos</div><div class="slp-rn-metric-val">' + esc(fmtMetrica(imp.documentos)) + '</div></div>' +
           '<div class="slp-rn-metric"><div class="slp-rn-metric-label">Cajas CSV</div><div class="slp-rn-metric-val">' + esc(fmtMetrica(imp.cajas_csv)) + '</div></div>' +
-          '<div class="slp-rn-metric"><div class="slp-rn-metric-label">Con deuda</div><div class="slp-rn-metric-val">' + esc(fmtMetrica(imp.cajas_con_deuda)) + '</div></div>' +
-          '<div class="slp-rn-metric"><div class="slp-rn-metric-label">Saldadas</div><div class="slp-rn-metric-val">' + esc(fmtMetrica(imp.deudas_saldadas)) + '</div></div>' +
+          '<div class="slp-rn-metric"><div class="slp-rn-metric-label">Sin stock apuntado</div><div class="slp-rn-metric-val">' + esc(fmtMetrica(imp.cajas_con_deuda)) + '</div></div>' +
+          '<div class="slp-rn-metric"><div class="slp-rn-metric-label">Cubiertas</div><div class="slp-rn-metric-val">' + esc(fmtMetrica(imp.deudas_saldadas)) + '</div></div>' +
         '</div>';
 
       // 2. Lo que el sistema dedujo solo
@@ -271,7 +271,7 @@
       // 3. Deudas abiertas y saldadas hoy
       var deudasHtml = '';
       if (abiertas.length === 0 && saldadas.length === 0) {
-        deudasHtml = '<div class="slp-rn-empty">Sin deudas abiertas ni saldadas hoy.</div>';
+        deudasHtml = '<div class="slp-rn-empty">Ninguna venta sin stock apuntado ni cubierta hoy.</div>';
       } else {
         var filasDeuda = abiertas.map(function (d) {
           var diasTxt = Number(d.antiguedad_dias || 0) === 0 ? 'hoy' : (Number(d.antiguedad_dias) === 1 ? '1 día' : (d.antiguedad_dias + ' días'));
@@ -285,7 +285,7 @@
         saldadas.forEach(function (d) {
           filasDeuda.push(
             '<div class="slp-rn-row">' +
-              '<span>Saldada hoy: ' + esc(nombreLegible(d.articulo) + (d.envase ? ' · ' + nombreLegible(d.envase) : '')) + '</span>' +
+              '<span>Cubierta hoy: ' + esc(nombreLegible(d.articulo) + (d.envase ? ' · ' + nombreLegible(d.envase) : '')) + '</span>' +
               '<span class="slp-rn-meta">' + esc(fmtNum(d.cajas) + ' cj') + '</span>' +
             '</div>'
           );
@@ -298,7 +298,7 @@
       mods.forEach(function (m) {
         avisosFilas.push(
           '<div class="slp-rn-row is-amber">' +
-            '<span>Albarán modificado en ERP: ' + esc(m.documento || '') + '</span>' +
+            '<span>Albarán cambiado en Hispatec: ' + esc(m.documento || '') + '</span>' +
             '<span class="slp-rn-meta">' + esc(fmtNum(m.cajas) + ' cj') + '</span>' +
           '</div>'
         );
@@ -314,16 +314,16 @@
       catPend.forEach(function (c) {
         avisosFilas.push(
           '<div class="slp-rn-row is-amber">' +
-            '<span>Pendiente de catálogo: ' + esc(nombreLegible(c.articulo) + ' · ' + nombreLegible(c.envase)) + '</span>' +
+            '<span>Producto sin ficha: ' + esc(nombreLegible(c.articulo) + ' · ' + nombreLegible(c.envase)) + '</span>' +
             '<span class="slp-rn-meta">' + esc(fmtNum(c.cajas) + ' cj') + '</span>' +
           '</div>'
         );
       });
       var avisosHtml = avisosFilas.length === 0
-        ? '<div class="slp-rn-empty">Sin avisos pendientes.</div>'
+        ? '<div class="slp-rn-empty">Sin avisos.</div>'
         : '<div class="slp-rn-list">' + avisosFilas.join('') + '</div>';
 
-      // 0. Autoauditoría arriba del todo (T-068)
+      // 0. Revisión interna arriba del todo (T-068)
       var aud = rn.auditoria && typeof rn.auditoria === 'object' ? rn.auditoria : null;
       var audHtml = '';
       if (aud) {
@@ -332,16 +332,16 @@
         if (audEst === 'VERDE') {
           audHtml =
             '<div class="slp-rn-block" id="rnAuditoriaBloque" data-auditoria-estado="VERDE">' +
-              '<div class="slp-rn-status is-ok"><span>Autoauditoría: todo en orden' + (audHora ? ' · ' + esc(audHora) : '') + '</span></div>' +
+              '<div class="slp-rn-status is-ok"><span>Comprobación del día: todo en orden' + (audHora ? ' · ' + esc(audHora) : '') + '</span></div>' +
             '</div>';
         } else {
           var audComps = Array.isArray(aud.comprobaciones) ? aud.comprobaciones.filter(function (c) { return c && c.estado === 'FALLO'; }) : [];
           var nRojos = Number(aud.rojos !== undefined ? aud.rojos : audComps.filter(function (c) { return c.nivel === 'ROJO'; }).length);
           var nAmb = Number(aud.ambares !== undefined ? aud.ambares : audComps.filter(function (c) { return c.nivel === 'AMBAR'; }).length);
           var partesAud = [];
-          if (nRojos > 0) partesAud.push(nRojos + (nRojos === 1 ? ' error' : ' errores'));
-          if (nAmb > 0) partesAud.push(nAmb + (nAmb === 1 ? ' aviso' : ' avisos'));
-          var titAud = partesAud.length ? partesAud.join(' · ') : 'Autoauditoría con avisos';
+          if (nRojos > 0) partesAud.push(nRojos + (nRojos === 1 ? ' importante' : ' importantes'));
+          if (nAmb > 0) partesAud.push(nAmb + (nAmb === 1 ? ' para revisar' : ' para revisar'));
+          var titAud = partesAud.length ? partesAud.join(' · ') : 'Comprobación con avisos';
           var filasAud = audComps.map(function (c) {
             var cls = String(c.nivel || '').toUpperCase() === 'ROJO' ? ' is-err' : ' is-amber';
             return (
@@ -354,7 +354,7 @@
           audHtml =
             '<div class="slp-rn-block" id="rnAuditoriaBloque" data-auditoria-estado="' + esc(audEst) + '">' +
               '<div class="slp-rn-status ' + (nRojos > 0 ? 'is-err' : 'is-warn') + '">' +
-                '<span>Autoauditoría: ' + esc(titAud) + '</span>' +
+                '<span>Comprobación: ' + esc(titAud) + '</span>' +
                 (audHora ? '<span class="slp-rn-meta">' + esc(audHora) + '</span>' : '') +
               '</div>' +
               (filasAud ? '<div class="slp-rn-list">' + filasAud + '</div>' : '') +
@@ -370,7 +370,7 @@
           '</div>' +
           metricasHtml +
           '<div class="slp-rn-block"><h3 class="slp-rn-block-title">Lo que el sistema dedujo solo</h3>' + deducidoHtml + '</div>' +
-          '<div class="slp-rn-block"><h3 class="slp-rn-block-title">Deudas</h3>' + deudasHtml + '</div>' +
+          '<div class="slp-rn-block"><h3 class="slp-rn-block-title">Vendido sin stock apuntado</h3>' + deudasHtml + '</div>' +
           '<div class="slp-rn-block"><h3 class="slp-rn-block-title">Avisos</h3>' + avisosHtml + '</div>' +
         '</div>'
       );
@@ -427,7 +427,7 @@
     function renderConfeccionesPendientes(paso) {
       var lista = paso && Array.isArray(paso.confecciones_pendientes) ? paso.confecciones_pendientes : [];
       if (lista.length === 0) return '';
-      return '<div class="sl3-conf-list" aria-label="Confecciones pendientes de origen">' + lista.map(function (item, idx) {
+      return '<div class="sl3-conf-list" aria-label="¿De dónde salió la confección?">' + lista.map(function (item, idx) {
         var id = String(item.id || '');
         var prop = item.propuesta || {};
         var origProp = Array.isArray(prop.origenes) ? prop.origenes : [];
@@ -515,7 +515,7 @@
     function descartarConfeccionUi(id, nota) {
       var texto = String(nota || '').trim();
       if (!texto) {
-        mostrarError('Escribe un motivo para descartar la confección pendiente.');
+        mostrarError('Escribe un motivo para descartar esta confección.');
         return;
       }
       if (typeof window === 'undefined' || !window.SLBridge || typeof window.SLBridge.call !== 'function') return;
@@ -595,7 +595,7 @@
         cuerpoHtml = '<div class="sl3-muted" role="status">Revisando el día…</div>';
       } else if (desactivado) {
         estadoAttr = 'desactivado';
-        cuerpoHtml = '<div class="sl3-muted" role="status">El asistente está desactivado. Puedes continuar con el cuadre normalmente.</div>';
+        cuerpoHtml = '<div class="sl3-muted" role="status">El asistente está desactivado. Puedes continuar con el cierre normalmente.</div>';
       } else if (rev && (rev.error === true || rev.tope_alcanzado || rev.limite_hora)) {
         estadoAttr = 'error';
         cuerpoHtml = '<div class="sl3-muted" role="status">' + esc(rev.aviso || rev.texto || 'No se pudo completar la revisión del día.') + '</div>';
@@ -636,7 +636,7 @@
               } else if (tipoH === 'SIN_ENTRADAS') {
                 ordenPrompt = 'Prepara no seguir (sin ejecutar) ' + (h.articulo || '') + (h.envase ? ' (' + h.envase + ')' : '');
               } else if (tipoH === 'DEUDA_COMPENSABLE') {
-                ordenPrompt = 'Prepara saldar deudas abiertas (sin ejecutar)' + (h.desde ? ' desde ' + h.desde : '');
+                ordenPrompt = 'Prepara cubrir ventas sin stock apuntado (sin ejecutar)' + (h.desde ? ' desde ' + h.desde : '');
               }
             }
             if (partesPrueba.length > 0 && ordenPrompt.indexOf('(') < 0) {
@@ -1094,7 +1094,7 @@
     function ejecutarAccion(accion) {
       if (accion === 'importar') {
         if (window.SLApp && typeof window.SLApp.abrirImportar === 'function') window.SLApp.abrirImportar('csv');
-        else mostrarError('No se pudo abrir Importar.');
+        else mostrarError('No se pudo abrir Pasar los informes.');
       } else if (accion === 'pendientes') {
         if (window.SLApp && typeof window.SLApp.abrirPendientes === 'function') window.SLApp.abrirPendientes();
       } else if (accion === 'cuadre') {

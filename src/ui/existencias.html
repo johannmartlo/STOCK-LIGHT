@@ -24,10 +24,10 @@
   <div id="estadoVacio" class="sli-page sl-hidden">
     <div class="sl3-state-block">
       <h2 class="sl3-section-title">Aún no hay stock</h2>
-      <p class="sl3-muted">Carga el stock inicial (conteo con los nombres de Hispatec) y después importa las compras y ventas de Hispatec.</p>
+      <p class="sl3-muted">Carga el recuento inicial (conteo con los nombres de Hispatec) y después pasa las compras y ventas de Hispatec.</p>
       <div class="sl2-state-actions">
-        <button type="button" data-proxima-version="1" data-solo-escritura="1" class="sl3-btn sl3-btn-primary">Cargar stock inicial</button>
-        <button type="button" data-proxima-version="1" data-solo-escritura="1" class="sl3-btn">Importar CSV</button>
+        <button type="button" data-proxima-version="1" data-solo-escritura="1" class="sl3-btn sl3-btn-primary">Cargar recuento inicial</button>
+        <button type="button" data-proxima-version="1" data-solo-escritura="1" class="sl3-btn">Pasar informes</button>
       </div>
     </div>
   </div>
@@ -112,7 +112,7 @@
         <div id="inicioVariedadesBody" role="region" aria-label="Lista de variedades"></div>
       </section>
 
-      <aside class="sli-rail" aria-label="Prioridades y pendientes">
+      <aside class="sli-rail" aria-label="Prioridades y por decidir">
         <section class="sli-rail-block" aria-labelledby="lblSacarPrimero">
           <div class="sli-rail-head">
             <h2 id="lblSacarPrimero" class="sli-rail-title">Sacar primero</h2>
@@ -124,7 +124,7 @@
 
         <section class="sli-rail-block sli-rail-pend" aria-labelledby="lblPendienteInicio">
           <div class="sli-rail-head">
-            <h2 id="lblPendienteInicio" class="sli-rail-title">Pendiente</h2>
+            <h2 id="lblPendienteInicio" class="sli-rail-title">Por decidir</h2>
           </div>
           <div id="inicioPendienteList" class="sli-pend-list"></div>
         </section>
@@ -134,7 +134,7 @@
 
   <!-- Contenedores heredados ocultos para compatibilidad con tests existentes -->
   <div id="inicioAvisosBar" class="sl-hidden" aria-hidden="true">
-    <span id="inicioAvisoUltImp">Sin importaciones</span>
+    <span id="inicioAvisoUltImp">Sin informes pasados</span>
     <span id="inicioResumenLinea"></span>
   </div>
   <span id="inicioActualizado" class="sl-hidden" aria-hidden="true"></span>

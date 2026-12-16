@@ -572,10 +572,10 @@ class ImportacionService {
     const parseado = this._parsear_(textoCsv);
     const fuenteEntradas = this._fuenteEntradas_();
     if (parseado.tipo === 'COMPRAS' && fuenteEntradas === 'RECEPCIONES') {
-      throw new Error('Las entradas se importan con el informe de recepciones');
+      throw new Error('Las entradas se pasan con el informe de recepciones');
     }
     if (parseado.tipo === 'RECEPCIONES' && fuenteEntradas === 'COMPRAS') {
-      throw new Error('Las entradas se importan con el informe de compras');
+      throw new Error('Las entradas se pasan con el informe de compras');
     }
     // T-037: el corte se aplica antes de normalizar equivalencias y clasificar.
     const fechaCorte = this._fechaCorte_();
@@ -974,12 +974,12 @@ class ImportacionService {
     const alb = [documento.serie, documento.numero].filter(Boolean).join('/');
     if (coincidencias.length === 1) {
       const c = coincidencias[0];
-      return `${alb} · ${c.artLegible} · ${c.cajas} cj (${c.ddMmLinea}): hay un recuento de ${c.artLegible} del ${c.ddMmRec}${c.hora ? ` a las ${c.hora}` : ''}. Si ese recuento ya tenía esta venta descontada, se restará dos veces.`;
+      return `${alb} · ${c.artLegible} · ${c.cajas} cj (${c.ddMmLinea}): ya se contó ${c.artLegible} el ${c.ddMmRec}${c.hora ? ` a las ${c.hora}` : ''}. Si al contar ya estaba quitada esta venta, se restará dos veces.`;
     }
     const detalle = coincidencias.map(c =>
-      `${c.artLegible} · ${c.cajas} cj (${c.ddMmLinea}, recuento del ${c.ddMmRec}${c.hora ? ` a las ${c.hora}` : ''})`
+      `${c.artLegible} · ${c.cajas} cj (${c.ddMmLinea}, contado el ${c.ddMmRec}${c.hora ? ` a las ${c.hora}` : ''})`
     ).join('; ');
-    return `${alb}: hay recuentos previos para ${detalle}. Si esos recuentos ya tenían estas ventas descontadas, se restarán dos veces.`;
+    return `${alb}: ya se contó antes para ${detalle}. Si al contar ya estaban quitadas estas ventas, se restarán dos veces.`;
   }
 
   _registrarDesaparecidosErp_(desaparecidos, importacion) {

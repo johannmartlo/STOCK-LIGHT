@@ -582,7 +582,7 @@ runTest('7. Auditoría estática: sin clases de tarjeta ni style="..." fijo; Imp
 
   const importarHtml = fs.readFileSync(path.join(UI_DIR, 'importar.html'), 'utf8');
   assert.strictEqual(/UTF-8|Windows-1252/i.test(importarHtml), false, 'Importar no debe mostrar «UTF-8 / Windows-1252»');
-  assert.ok(importarHtml.includes('Lo último importado'), 'Importar debe incluir sección «Lo último importado»');
+  assert.ok(importarHtml.includes('Lo último que se pasó'), 'Importar debe incluir sección «Lo último que se pasó»');
 
   const indexHtml = fs.readFileSync(path.join(SRC_DIR, 'Index.html'), 'utf8');
   assert.ok(indexHtml.includes('id="btnAjustesDesk"') && indexHtml.includes('id="btnAjustesStockInicial"'), 'Index.html debe exponer Stock inicial en Ajustes (solo admin)');

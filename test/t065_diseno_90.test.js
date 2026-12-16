@@ -321,8 +321,8 @@ runTest('6. Movimientos: agrupación de confecciones suma exactamente los movimi
   assert.strictEqual(grupo.cajas_neto, 54 - 27, 'cajas_neto del grupo debe igualar la suma de sus movimientos');
 
   // Nombres legibles de deudas
-  assert.strictEqual(mov.nombreLegibleMov('PENDIENTE_ORIGEN'), 'Pendiente de origen');
-  assert.strictEqual(mov.nombreLegibleMov('SALDO_DEUDA'), 'Deuda saldada');
+  assert.strictEqual(mov.nombreLegibleMov('PENDIENTE_ORIGEN'), '¿De dónde salió?');
+  assert.strictEqual(mov.nombreLegibleMov('SALDO_DEUDA'), 'Cubierto con entrada posterior');
 });
 
 runTest('7. Cambiar, Ficha y Ajustes: controles nuevos y permisos ADMIN', () => {

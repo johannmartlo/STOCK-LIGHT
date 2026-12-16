@@ -9,7 +9,7 @@
     <div class="sl3-page-head">
       <div>
         <h1 class="sl3-page-title">Fiabilidad</h1>
-        <p class="sl3-page-sub">Seguimiento diario para saber cuándo dejar el Excel.</p>
+        <p class="sl3-page-sub">Control diario para saber cuándo dejar el Excel.</p>
       </div>
     </div>
 
@@ -26,8 +26,8 @@
       <div id="fiabilidadResumen" class="sl3-fiab-resumen"></div>
       <div id="fiabilidadGrafico" class="sl3-fiab-chart-box sl-hidden"></div>
       <div id="fiabilidadVacio" class="sl3-state-block sl-hidden">
-        <h2 class="sl3-section-title">Todavía no hay cuadres</h2>
-        <p class="sl3-page-sub">Cuando confirmes el primer cuadre nocturno aparecerá aquí el histórico de fiabilidad.</p>
+        <h2 class="sl3-section-title">Todavía no hay días contados</h2>
+        <p class="sl3-page-sub">Cuando confirmes el primer conteo de la noche aparecerá aquí el histórico de fiabilidad.</p>
       </div>
       <div id="fiabilidadLista" class="sl3-fiab-lista" aria-label="Histórico diario de fiabilidad"></div>
     </div>
@@ -42,8 +42,8 @@
       { id: 'ENVASE_HISPATEC', label: 'Envase o artículo mal puesto en Hispatec' },
       { id: 'GRUPAJE_DIA_CARGA', label: 'Grupaje o día de carga' },
       { id: 'CONFECCION_SIN_APUNTAR', label: 'Confección sin apuntar' },
-      { id: 'ERROR_CARGA', label: 'Error de carga' },
-      { id: 'RECUENTO_ANTERIOR', label: 'El recuento anterior estaba mal' },
+      { id: 'ERROR_CARGA', label: 'Error al apuntar' },
+      { id: 'RECUENTO_ANTERIOR', label: 'Al contar antes estaba mal' },
       { id: 'CONFIG_APP', label: 'Configuración de la app' },
       { id: 'OTRA', label: 'Otra (con nota obligatoria)' }
     ];
@@ -290,7 +290,7 @@
       var condItems = [
         { k: 'porcentaje', lbl: '% dif.' },
         { k: 'familias', lbl: 'Familias' },
-        { k: 'pendientes', lbl: 'Pendientes' },
+        { k: 'pendientes', lbl: 'Por decidir' },
         { k: 'cierre', lbl: 'Cierre' }
       ];
       var pillsHtml = condItems.map(function (c) {
@@ -315,7 +315,7 @@
         });
 
         var famsHtml = famsConDif.length === 0
-          ? '<div class="sl3-muted">Sin diferencias en las familias de este cuadre.</div>'
+          ? '<div class="sl3-muted">Sin diferencias en las familias de este día.</div>'
           : famsConDif.map(function (fam) {
             var lineasDif = (Array.isArray(fam.lineas) ? fam.lineas : []).filter(function (l) {
               return Math.abs(Number(l.diferencia || 0)) > 0;
@@ -349,7 +349,7 @@
             '</div>' +
             '<div class="sl3-fiab-noche-metricas">' +
               '<span>Diferencia: ' + esc(fmtPct(noche.pct)) + ' (' + esc(noche.cajas_diferencia + '/' + noche.cajas_contadas + ' cj') + ')</span>' +
-              '<span>Pendientes &gt;24h: ' + esc(String(noche.pendientes_viejos || 0)) + '</span>' +
+              '<span>Por decidir &gt;24h: ' + esc(String(noche.pendientes_viejos || 0)) + '</span>' +
               '<span>' + esc(cierreTxt) + '</span>' +
             '</div>' +
             '<div class="sl3-fiab-conds">' + pillsHtml + '</div>' +
@@ -385,7 +385,7 @@
           ? (actual + ' de ' + objetivo + ': ya podéis dejar el Excel')
           : ('Racha actual: ' + actual + ' de ' + objetivo + ' noches');
         var meta = 'Umbrales: <' + umbrales.pct + ' % dif., ≤' + umbrales.cajas_familia +
-          ' cj sin causa/familia, 0 pendientes >' + umbrales.horas_pendiente +
+          ' cj sin causa/familia, 0 por decidir >' + umbrales.horas_pendiente +
           'h, cierre <' + umbrales.minutos_cierre + ' min.';
         resumen.innerHTML =
           '<div class="sl3-fiab-resumen-head">' +
