@@ -149,6 +149,7 @@ no las expone.
 | `apiResumenNoche` | `src/Código.js` | LECTURA | Devuelve el resumen de la noche de una fecha: importado (con contadores T-062), confecciones deducidas, deudas abiertas/saldadas, avisos (incluidos nuevos artículos de recepción para plantilla de salidas) y estado (`EN_BALANCE`/`CON_AVISOS`); rol CONSULTA (T-063, T-079). |
 | `apiDescartarLineasCuadre` | `src/Código.js` | ESCRITURA | Marca como `DESCARTADA` las líneas pendientes de `CUADRE_LINEAS` de una fecha con nota, sin tocar el stock; usuario del servidor; rol ADMIN (T-063). |
 | `apiObtenerFiabilidad` | `src/Código.js` | LECTURA | Devuelve la racha de noches en regla, los umbrales y el histórico diario de fiabilidad (máximo 60 días, solo lectura); rol ENCARGADO (T-060). |
+| `apiObtenerLectorHojas` | `src/Código.js` | LECTURA | Devuelve el código del lector de hojas de muelle sin etiquetas `script` (solo lectura, sin tocar hojas); rol ENCARGADO (T-088). |
 | `apiExplicarDiferencia` | `src/Código.js` | ESCRITURA | Guarda la causa y la nota opcional de una diferencia en una línea de `CUADRE_LINEAS` sin tocar el stock; usuario del servidor; rol ENCARGADO (T-060). |
 | `apiObtenerPartida` | `src/Código.js` | LECTURA | Devuelve origen, consumos y destinos de reproceso de una partida; rol CONSULTA (T-024). |
 | `apiObtenerFichaVariedad` | `src/Código.js` | LECTURA | Devuelve el total, calibres, matriz por fecha, partidas vivas, últimos días y movimientos de una variedad; rol CONSULTA (T-050). |

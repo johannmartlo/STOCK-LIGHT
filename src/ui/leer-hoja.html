@@ -1,0 +1,916 @@
+<section id="viewLeerHoja" class="sl3-view sl-hidden" aria-label="Leer hoja">
+  <div class="sl3-shell sl3-task-page">
+    <header class="sl3-head-bar">
+      <button type="button" id="btnLeerHojaVolver" class="sl3-icon-btn sl3-lh-touch" aria-label="Volver a Inicio">←</button>
+      <span class="sl3-muted">Leer hoja</span>
+      <span id="lhEstadoCabecera" class="sl3-muted" aria-live="polite"></span>
+    </header>
+
+    <div class="sl3-page-head">
+      <div>
+        <h1 class="sl3-page-title">Leer hoja</h1>
+        <p class="sl3-page-sub">Foto de una hoja del muelle</p>
+      </div>
+    </div>
+
+    <div id="lhAvisoPruebas" class="sl3-banner is-amber sl3-lh-aviso" role="note">
+      <strong>En pruebas.</strong> Esta pantalla no cambia las existencias.
+    </div>
+
+    <div id="lhCargandoLector" class="sl3-lh-estado-box sl-hidden" role="status" aria-live="polite" aria-busy="true">
+      <span class="sl3-lh-spinner" aria-hidden="true"></span>
+      <span>Preparando el lector de hojas…</span>
+    </div>
+
+    <div id="lhErrorLector" class="sl3-banner is-red sl-hidden" role="alert">
+      <div class="sl3-lh-err-lector-row">
+        <span id="lhErrorLectorTexto">No se pudo cargar el lector de hojas.</span>
+        <button type="button" id="btnLhReintentarLector" class="sl3-btn sl3-lh-touch">Reintentar</button>
+      </div>
+    </div>
+
+    <div id="lhAccionesInicio" class="sl3-lh-acciones-box">
+      <input type="file" id="lhInputCamara" accept="image/*" capture="environment" class="sl-hidden" aria-hidden="true" tabindex="-1">
+      <input type="file" id="lhInputGaleria" accept="image/*" class="sl-hidden" aria-hidden="true" tabindex="-1">
+
+      <div class="sl3-lh-botones">
+        <button type="button" id="btnLhHacerFoto" class="sl3-btn sl3-btn-primary sl3-lh-btn-accion">Hacer foto</button>
+        <button type="button" id="btnLhElegirFoto" class="sl3-btn sl3-btn-ghost sl3-lh-btn-accion">Elegir foto</button>
+      </div>
+      <p class="sl3-lh-pista">Pon la hoja plana, con las cuatro esquinas negras dentro de la foto y sin sombras.</p>
+    </div>
+
+    <div id="lhLeyendo" class="sl3-lh-leyendo sl-hidden" role="status" aria-live="polite" aria-busy="true">
+      <span class="sl3-lh-spinner" aria-hidden="true"></span>
+      <div class="sl3-lh-leyendo-txt">
+        <strong>Leyendo la hoja…</strong>
+        <span class="sl3-muted">Esto puede tardar unos segundos.</span>
+      </div>
+    </div>
+
+    <div id="lhErrorResultado" class="sl3-lh-error-box sl-hidden" role="alert">
+      <p id="lhErrorTexto" class="sl3-lh-error-texto"></p>
+      <p class="sl3-lh-error-ayuda">Pon la hoja plana, con las cuatro esquinas negras dentro de la foto y sin sombras.</p>
+      <div class="sl3-lh-error-acciones">
+        <button type="button" id="btnLhRepetirError" class="sl3-btn sl3-btn-primary sl3-lh-touch">Leer otra hoja</button>
+      </div>
+    </div>
+
+    <div id="lhResultado" class="sl3-lh-resultado sl-hidden" aria-live="polite">
+      <div class="sl3-lh-res-head">
+        <div class="sl3-lh-res-meta">
+          <h2 id="lhResCodigo" class="sl3-lh-codigo"></h2>
+          <p id="lhResCuenta" class="sl3-muted sl3-lh-cuenta"></p>
+        </div>
+        <button type="button" id="btnLhLeerOtra" class="sl3-btn sl3-btn-primary sl3-lh-touch">Leer otra hoja</button>
+      </div>
+
+      <div id="lhResFilas" class="sl3-lh-filas"></div>
+      <div id="lhResCabecera" class="sl3-lh-bloque sl-hidden"></div>
+      <div id="lhResSigue" class="sl3-lh-bloque sl-hidden"></div>
+      <div id="lhResHojaCompleta" class="sl3-lh-hoja-wrap sl-hidden"></div>
+
+      <div class="sl3-lh-res-pie">
+        <button type="button" id="btnLhLeerOtraPie" class="sl3-btn sl3-btn-ghost sl3-lh-touch">Leer otra hoja</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  (function () {
+    'use strict';
+
+    var MAX_LADO_IMAGEN = 2600;
+    var CONSEJO_FOTO = 'Pon la hoja plana, con las cuatro esquinas negras dentro de la foto y sin sombras.';
+
+    var estado = {
+      visible: false,
+      lectorCargado: false,
+      promesaLector: null,
+      ocupado: false,
+      ultimoResultado: null,
+      lienzosActivos: [],
+      objectUrlsActivos: []
+    };
+
+    function el(id) {
+      return typeof document === 'undefined' ? null : document.getElementById(id);
+    }
+
+    function lectorDisponible() {
+      return typeof window !== 'undefined'
+        && window.LectorHojas
+        && typeof window.LectorHojas.leer === 'function'
+        && window.PLANTILLAS_HOJAS
+        && typeof window.jsQR === 'function';
+    }
+
+    function registrarLienzo(canvas) {
+      if (canvas) estado.lienzosActivos.push(canvas);
+      return canvas;
+    }
+
+    function registrarObjectUrl(url) {
+      if (url) estado.objectUrlsActivos.push(url);
+      return url;
+    }
+
+    function revocarObjectUrl(url) {
+      if (!url) return;
+      try {
+        if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+          URL.revokeObjectURL(url);
+        }
+      } catch (e) {}
+      var idx = estado.objectUrlsActivos.indexOf(url);
+      if (idx >= 0) estado.objectUrlsActivos.splice(idx, 1);
+    }
+
+    function liberarRecursos() {
+      var urls = estado.objectUrlsActivos.slice();
+      estado.objectUrlsActivos = [];
+      for (var i = 0; i < urls.length; i++) {
+        try {
+          if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+            URL.revokeObjectURL(urls[i]);
+          }
+        } catch (e) {}
+      }
+
+      var lienzos = estado.lienzosActivos.slice();
+      estado.lienzosActivos = [];
+      for (var j = 0; j < lienzos.length; j++) {
+        try {
+          lienzos[j].width = 0;
+          lienzos[j].height = 0;
+        } catch (e) {}
+      }
+
+      estado.ultimoResultado = null;
+
+      var idsVaciar = ['lhResFilas', 'lhResCabecera', 'lhResSigue', 'lhResHojaCompleta'];
+      for (var k = 0; k < idsVaciar.length; k++) {
+        var nodo = el(idsVaciar[k]);
+        if (nodo) nodo.textContent = '';
+      }
+    }
+
+    function setBotonesActivos(activos) {
+      var habilitado = Boolean(activos) && !estado.ocupado && (estado.lectorCargado || lectorDisponible());
+      var ids = ['btnLhHacerFoto', 'btnLhElegirFoto', 'btnLhLeerOtra', 'btnLhLeerOtraPie', 'btnLhRepetirError'];
+      for (var i = 0; i < ids.length; i++) {
+        var btn = el(ids[i]);
+        if (btn) btn.disabled = !habilitado;
+      }
+      var inpCam = el('lhInputCamara');
+      var inpGal = el('lhInputGaleria');
+      if (inpCam) inpCam.disabled = !habilitado;
+      if (inpGal) inpGal.disabled = !habilitado;
+    }
+
+    function mostrarEstadoPantalla(modo) {
+      var acc = el('lhAccionesInicio');
+      var ley = el('lhLeyendo');
+      var err = el('lhErrorResultado');
+      var res = el('lhResultado');
+      if (acc) acc.classList.toggle('sl-hidden', modo !== 'vacia');
+      if (ley) ley.classList.toggle('sl-hidden', modo !== 'leyendo');
+      if (err) err.classList.toggle('sl-hidden', modo !== 'error');
+      if (res) res.classList.toggle('sl-hidden', modo !== 'resultado');
+    }
+
+    function mostrarErrorLector(mensaje) {
+      var carg = el('lhCargandoLector');
+      var box = el('lhErrorLector');
+      var txt = el('lhErrorLectorTexto');
+      if (carg) carg.classList.add('sl-hidden');
+      if (txt) txt.textContent = mensaje || 'No se pudo cargar el lector de hojas.';
+      if (box) box.classList.remove('sl-hidden');
+    }
+
+    function ocultarErrorLector() {
+      var box = el('lhErrorLector');
+      if (box) box.classList.add('sl-hidden');
+    }
+
+    function asegurarLector() {
+      if (estado.lectorCargado && lectorDisponible()) {
+        ocultarErrorLector();
+        var cargOk = el('lhCargandoLector');
+        if (cargOk) cargOk.classList.add('sl-hidden');
+        setBotonesActivos(true);
+        return Promise.resolve(true);
+      }
+      if (lectorDisponible()) {
+        estado.lectorCargado = true;
+        ocultarErrorLector();
+        var cargYa = el('lhCargandoLector');
+        if (cargYa) cargYa.classList.add('sl-hidden');
+        setBotonesActivos(true);
+        return Promise.resolve(true);
+      }
+      if (estado.promesaLector) {
+        return estado.promesaLector;
+      }
+
+      if (typeof window === 'undefined' || !window.SLBridge || typeof window.SLBridge.call !== 'function') {
+        mostrarErrorLector('No hay conexión con el servidor.');
+        setBotonesActivos(false);
+        return Promise.reject(new Error('No hay conexión con el servidor.'));
+      }
+
+      ocultarErrorLector();
+      var carg = el('lhCargandoLector');
+      if (carg) carg.classList.remove('sl-hidden');
+      setBotonesActivos(false);
+
+      estado.promesaLector = window.SLBridge.call('apiObtenerLectorHojas')
+        .then(function (resp) {
+          var codigo = resp && typeof resp.codigo === 'string' ? resp.codigo : '';
+          if (!codigo.trim()) {
+            throw new Error('El servidor no devolvió el código del lector.');
+          }
+          var script = document.createElement('script');
+          script.textContent = codigo;
+          var destino = document.head || document.body || document.documentElement;
+          destino.appendChild(script);
+
+          if (!lectorDisponible()) {
+            throw new Error('El lector no se pudo iniciar en este navegador.');
+          }
+          estado.lectorCargado = true;
+          estado.promesaLector = null;
+          if (carg) carg.classList.add('sl-hidden');
+          ocultarErrorLector();
+          setBotonesActivos(true);
+          return true;
+        })
+        .catch(function (err) {
+          estado.promesaLector = null;
+          estado.lectorCargado = false;
+          var msg = err && err.message ? err.message : String(err || 'No se pudo cargar el lector de hojas.');
+          mostrarErrorLector(msg);
+          setBotonesActivos(false);
+          throw err;
+        });
+
+      return estado.promesaLector;
+    }
+
+    function esperarDosFrames() {
+      return new Promise(function (resolve) {
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(function () {
+            requestAnimationFrame(resolve);
+          });
+        } else {
+          setTimeout(resolve, 0);
+        }
+      });
+    }
+
+    function esArchivoImagen(file) {
+      if (!file || typeof file !== 'object') return false;
+      var tipo = String(file.type || '').trim().toLowerCase();
+      if (tipo) {
+        return tipo.indexOf('image/') === 0;
+      }
+      var nombre = String(file.name || '').trim().toLowerCase();
+      if (!nombre) return true;
+      var extNoImagen = /\.(pdf|txt|csv|json|xml|html?|js|zip|gz|xlsx?|docx?|mp4|mov|mp3)$/i;
+      return !extNoImagen.test(nombre);
+    }
+
+    function dimensionesEscaladas(anchoOrig, altoOrig, maxLado) {
+      var w = Math.max(1, Math.round(Number(anchoOrig) || 0));
+      var h = Math.max(1, Math.round(Number(altoOrig) || 0));
+      var limite = Number(maxLado) || MAX_LADO_IMAGEN;
+      var mayor = Math.max(w, h);
+      if (mayor <= limite) return { width: w, height: h };
+      var escala = limite / mayor;
+      return {
+        width: Math.max(1, Math.round(w * escala)),
+        height: Math.max(1, Math.round(h * escala))
+      };
+    }
+
+    function leerConImgFallback(file) {
+      return new Promise(function (resolve, reject) {
+        if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+          reject(new Error('No se pudo abrir la imagen en este navegador.'));
+          return;
+        }
+        var url = registrarObjectUrl(URL.createObjectURL(file));
+        var img = typeof Image === 'function' ? new Image() : document.createElement('img');
+        img.onload = function () {
+          try {
+            var w0 = img.naturalWidth || img.width || 0;
+            var h0 = img.naturalHeight || img.height || 0;
+            if (w0 <= 0 || h0 <= 0) {
+              revocarObjectUrl(url);
+              reject(new Error('La imagen está dañada o vacía.'));
+              return;
+            }
+            var dim = dimensionesEscaladas(w0, h0, MAX_LADO_IMAGEN);
+            var canvas = registrarLienzo(document.createElement('canvas'));
+            canvas.width = dim.width;
+            canvas.height = dim.height;
+            var ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, dim.width, dim.height);
+            var imData = ctx.getImageData(0, 0, dim.width, dim.height);
+            canvas.width = 0;
+            canvas.height = 0;
+            revocarObjectUrl(url);
+            resolve(imData);
+          } catch (e) {
+            revocarObjectUrl(url);
+            reject(new Error('No se pudo leer la imagen.'));
+          }
+        };
+        img.onerror = function () {
+          revocarObjectUrl(url);
+          reject(new Error('No se pudo abrir la imagen. Comprueba que la foto no esté dañada.'));
+        };
+        img.src = url;
+      });
+    }
+
+    function prepararImagen(file) {
+      if (typeof createImageBitmap === 'function') {
+        return createImageBitmap(file, { imageOrientation: 'from-image' })
+          .then(function (bitmap) {
+            try {
+              var w0 = bitmap && bitmap.width ? bitmap.width : 0;
+              var h0 = bitmap && bitmap.height ? bitmap.height : 0;
+              if (w0 <= 0 || h0 <= 0) {
+                throw new Error('La imagen está vacía.');
+              }
+              var dim = dimensionesEscaladas(w0, h0, MAX_LADO_IMAGEN);
+              var canvas = registrarLienzo(document.createElement('canvas'));
+              canvas.width = dim.width;
+              canvas.height = dim.height;
+              var ctx = canvas.getContext('2d');
+              ctx.drawImage(bitmap, 0, 0, dim.width, dim.height);
+              var imData = ctx.getImageData(0, 0, dim.width, dim.height);
+              canvas.width = 0;
+              canvas.height = 0;
+              return imData;
+            } finally {
+              if (bitmap && typeof bitmap.close === 'function') {
+                try { bitmap.close(); } catch (e) {}
+              }
+            }
+          })
+          .catch(function () {
+            return leerConImgFallback(file);
+          });
+      }
+      return leerConImgFallback(file);
+    }
+
+    function calcularRectanguloRecorte(r, K, anchoHoja, altoHoja) {
+      var factor = Number(K) > 0 ? Number(K) : 3;
+      var rx = Number(r && r[0]) || 0;
+      var ry = Number(r && r[1]) || 0;
+      var rw = Number(r && r[2]) || 0;
+      var rh = Number(r && r[3]) || 0;
+      var sx = Math.max(0, Math.round(rx * factor));
+      var sy = Math.max(0, Math.round(ry * factor));
+      var sw = Math.max(1, Math.round(rw * factor));
+      var sh = Math.max(1, Math.round(rh * factor));
+      if (Number(anchoHoja) > 0 && sx + sw > anchoHoja) {
+        sw = Math.max(1, anchoHoja - sx);
+      }
+      if (Number(altoHoja) > 0 && sy + sh > altoHoja) {
+        sh = Math.max(1, altoHoja - sy);
+      }
+      return { sx: sx, sy: sy, sw: sw, sh: sh };
+    }
+
+    function crearLienzoHoja(hoja) {
+      var canvas = registrarLienzo(document.createElement('canvas'));
+      var w = Number(hoja && hoja.width) || 0;
+      var h = Number(hoja && hoja.height) || 0;
+      canvas.width = w;
+      canvas.height = h;
+      if (w > 0 && h > 0 && hoja.data) {
+        var ctx = canvas.getContext('2d');
+        if (ctx) {
+          var imgData = null;
+          if (typeof ImageData === 'function') {
+            try {
+              imgData = new ImageData(new Uint8ClampedArray(hoja.data), w, h);
+            } catch (e) {
+              imgData = null;
+            }
+          }
+          if (!imgData && typeof ctx.createImageData === 'function') {
+            imgData = ctx.createImageData(w, h);
+            if (imgData && imgData.data && imgData.data.set) {
+              imgData.data.set(hoja.data);
+            }
+          }
+          if (imgData && typeof ctx.putImageData === 'function') {
+            ctx.putImageData(imgData, 0, 0);
+          }
+        }
+      }
+      return canvas;
+    }
+
+    function crearLienzoRecorte(canvasHoja, hoja, recorte, K) {
+      var rect = calcularRectanguloRecorte(
+        recorte && recorte.r,
+        K,
+        hoja ? hoja.width : 0,
+        hoja ? hoja.height : 0
+      );
+      var canvas = registrarLienzo(document.createElement('canvas'));
+      canvas.className = 'sl3-lh-recorte-canvas';
+      canvas.width = rect.sw;
+      canvas.height = rect.sh;
+      var ctx = canvas.getContext('2d');
+      if (ctx && typeof ctx.drawImage === 'function') {
+        ctx.drawImage(canvasHoja, rect.sx, rect.sy, rect.sw, rect.sh, 0, 0, rect.sw, rect.sh);
+      }
+      return canvas;
+    }
+
+    function esHojaDeEntrada(codigo, plantilla, fila) {
+      if (plantilla && Array.isArray(plantilla.filas) && plantilla.filas.length > 0 && Array.isArray(plantilla.filas[0])) {
+        return plantilla.filas[0].some(function (celda) {
+          return celda && Array.isArray(celda.op) && celda.op.length > 0;
+        });
+      }
+      if (fila && Object.prototype.hasOwnProperty.call(fila, 'pale')) {
+        return true;
+      }
+      var cod = String(codigo || '').toUpperCase();
+      return Boolean(cod) && cod.indexOf('CARGA') !== 0 && cod.indexOf('CAMBIOS') !== 0;
+    }
+
+    function mostrarErrorResultado(mensaje) {
+      var txt = el('lhErrorTexto');
+      if (txt) txt.textContent = mensaje || 'No se pudo leer la hoja.';
+      var cab = el('lhEstadoCabecera');
+      if (cab) cab.textContent = '';
+      mostrarEstadoPantalla('error');
+    }
+
+    function renderResultado(resultado) {
+      if (!resultado || !resultado.ok) {
+        mostrarErrorResultado(resultado && resultado.error ? resultado.error : 'No se pudo leer la hoja.');
+        return;
+      }
+
+      estado.ultimoResultado = resultado;
+
+      var codigo = String(resultado.codigo || '');
+      var plantillas = (typeof window !== 'undefined' && window.PLANTILLAS_HOJAS) ? window.PLANTILLAS_HOJAS : {};
+      var plantilla = plantillas[codigo] || null;
+      var cols = (plantilla && Array.isArray(plantilla.cols)) ? plantilla.cols : [];
+      var K = (typeof window !== 'undefined' && window.LectorHojas && Number(window.LectorHojas.K) > 0)
+        ? Number(window.LectorHojas.K)
+        : 3;
+
+      var filas = Array.isArray(resultado.filas) ? resultado.filas : [];
+      var recortes = Array.isArray(resultado.recortes) ? resultado.recortes : [];
+      var hoja = resultado.hoja || { width: 0, height: 0, data: null };
+      var canvasHoja = crearLienzoHoja(hoja);
+
+      var cab = el('lhEstadoCabecera');
+      if (cab) cab.textContent = codigo;
+
+      var elCod = el('lhResCodigo');
+      if (elCod) elCod.textContent = codigo || 'Hoja leída';
+
+      var elCuenta = el('lhResCuenta');
+      if (elCuenta) {
+        elCuenta.textContent = filas.length === 1 ? '1 fila escrita' : (filas.length + ' filas escritas');
+      }
+
+      // Clasificar recortes: por fila (f<fila>c<col>), cabecera (cab<n>) y sigue
+      var recortesPorFila = {};
+      var recortesCab = [];
+      var recorteSigue = null;
+
+      for (var i = 0; i < recortes.length; i++) {
+        var rec = recortes[i];
+        if (!rec || !rec.id) continue;
+        var id = String(rec.id);
+        var mFila = id.match(/^f(\d+)c(\d+)$/);
+        if (mFila) {
+          var numFila = Number(mFila[1]);
+          var numCol = Number(mFila[2]);
+          if (!recortesPorFila[numFila]) recortesPorFila[numFila] = [];
+          recortesPorFila[numFila].push({ recorte: rec, colIdx: numCol });
+          continue;
+        }
+        var mCab = id.match(/^cab(\d+)$/);
+        if (mCab) {
+          recortesCab.push({ recorte: rec, orden: Number(mCab[1]) });
+          continue;
+        }
+        if (id === 'sigue') {
+          recorteSigue = rec;
+        }
+      }
+
+      recortesCab.sort(function (a, b) { return a.orden - b.orden; });
+
+      // 1. Filas escritas
+      var contFilas = el('lhResFilas');
+      if (contFilas) {
+        contFilas.textContent = '';
+        if (filas.length === 0) {
+          var vacio = document.createElement('p');
+          vacio.className = 'sl3-muted sl3-lh-vacio';
+          vacio.textContent = 'No se ve ninguna fila escrita en esta hoja.';
+          contFilas.appendChild(vacio);
+        } else {
+          for (var fIdx = 0; fIdx < filas.length; fIdx++) {
+            var fila = filas[fIdx] || {};
+            var tarjeta = document.createElement('article');
+            tarjeta.className = 'sl3-lh-fila-card';
+
+            var tit = document.createElement('h3');
+            tit.className = 'sl3-lh-fila-titulo';
+            var prod = String(fila.producto || '').trim();
+            tit.textContent = prod ? ('Fila ' + fila.fila + ' · ' + prod) : ('Fila ' + fila.fila);
+            tarjeta.appendChild(tit);
+
+            var recsFila = recortesPorFila[Number(fila.fila)] || [];
+            if (recsFila.length > 0) {
+              var gridRecs = document.createElement('div');
+              gridRecs.className = 'sl3-lh-recortes-grid';
+              for (var rIdx = 0; rIdx < recsFila.length; rIdx++) {
+                var item = recsFila[rIdx];
+                var nombreCol = (cols[item.colIdx] !== undefined && cols[item.colIdx] !== '')
+                  ? String(cols[item.colIdx])
+                  : ('Columna ' + (item.colIdx + 1));
+
+                var fig = document.createElement('div');
+                fig.className = 'sl3-lh-recorte-item';
+
+                var lbl = document.createElement('span');
+                lbl.className = 'sl3-lh-col-nombre';
+                lbl.textContent = nombreCol;
+                fig.appendChild(lbl);
+
+                var cRec = crearLienzoRecorte(canvasHoja, hoja, item.recorte, K);
+                cRec.setAttribute('aria-label', nombreCol);
+                fig.appendChild(cRec);
+
+                gridRecs.appendChild(fig);
+              }
+              tarjeta.appendChild(gridRecs);
+            }
+
+            // Palé
+            var pale = String(fila.pale || '').trim();
+            var entrada = esHojaDeEntrada(codigo, plantilla, fila);
+            if (pale) {
+              var divPale = document.createElement('div');
+              divPale.className = 'sl3-lh-pale';
+              divPale.textContent = 'Palé: ' + pale;
+              tarjeta.appendChild(divPale);
+            }
+
+            // Marcas X
+            var marcas = Array.isArray(fila.x) ? fila.x : [];
+            if (marcas.length > 0) {
+              var divMarcas = document.createElement('div');
+              divMarcas.className = 'sl3-lh-marcas';
+
+              var lblMarcas = document.createElement('span');
+              lblMarcas.className = 'sl3-lh-marcas-lbl';
+              lblMarcas.textContent = 'Marcas:';
+              divMarcas.appendChild(lblMarcas);
+
+              for (var mIdx = 0; mIdx < marcas.length; mIdx++) {
+                var chip = document.createElement('span');
+                chip.className = 'sl3-lh-marca-chip';
+                chip.textContent = String(marcas[mIdx] || '');
+                divMarcas.appendChild(chip);
+              }
+              tarjeta.appendChild(divMarcas);
+            }
+
+            // Avisos en ámbar (incluye «Palé sin ver claro» si falta palé en hoja de entrada)
+            var avisosLista = [];
+            if (Array.isArray(fila.avisos)) {
+              for (var aIdx = 0; aIdx < fila.avisos.length; aIdx++) {
+                var avTxt = String(fila.avisos[aIdx] || '').trim();
+                if (avTxt) avisosLista.push(avTxt);
+              }
+            }
+            if (entrada && !pale) {
+              avisosLista.push('Palé sin ver claro');
+            }
+            if (avisosLista.length > 0) {
+              var divAvisos = document.createElement('div');
+              divAvisos.className = 'sl3-lh-avisos';
+              for (var kIdx = 0; kIdx < avisosLista.length; kIdx++) {
+                var avisoEl = document.createElement('div');
+                avisoEl.className = 'sl3-lh-aviso-item';
+                avisoEl.textContent = avisosLista[kIdx];
+                divAvisos.appendChild(avisoEl);
+              }
+              tarjeta.appendChild(divAvisos);
+            }
+
+            contFilas.appendChild(tarjeta);
+          }
+        }
+      }
+
+      // 2. Cabecera
+      var contCab = el('lhResCabecera');
+      if (contCab) {
+        contCab.textContent = '';
+        if (recortesCab.length > 0) {
+          var hCab = document.createElement('h3');
+          hCab.className = 'sl3-section-title sl3-lh-bloque-titulo';
+          hCab.textContent = 'Cabecera';
+          contCab.appendChild(hCab);
+
+          var rowCab = document.createElement('div');
+          rowCab.className = 'sl3-lh-cab-grid';
+          for (var cIdx = 0; cIdx < recortesCab.length; cIdx++) {
+            var cCab = crearLienzoRecorte(canvasHoja, hoja, recortesCab[cIdx].recorte, K);
+            cCab.setAttribute('aria-label', 'Cabecera ' + (recortesCab[cIdx].orden + 1));
+            rowCab.appendChild(cCab);
+          }
+          contCab.appendChild(rowCab);
+          contCab.classList.remove('sl-hidden');
+        } else {
+          contCab.classList.add('sl-hidden');
+        }
+      }
+
+      // 3. ¿Sigue en otra hoja?
+      var contSigue = el('lhResSigue');
+      if (contSigue) {
+        contSigue.textContent = '';
+        if (recorteSigue) {
+          var hSig = document.createElement('h3');
+          hSig.className = 'sl3-section-title sl3-lh-bloque-titulo';
+          hSig.textContent = '¿Sigue en otra hoja?';
+          contSigue.appendChild(hSig);
+
+          var cSig = crearLienzoRecorte(canvasHoja, hoja, recorteSigue, K);
+          cSig.setAttribute('aria-label', '¿Sigue en otra hoja?');
+          contSigue.appendChild(cSig);
+          contSigue.classList.remove('sl-hidden');
+        } else {
+          contSigue.classList.add('sl-hidden');
+        }
+      }
+
+      // 4. Hoja enderezada completa (plegada por defecto)
+      var contHoja = el('lhResHojaCompleta');
+      if (contHoja) {
+        contHoja.textContent = '';
+        if (hoja.width > 0 && hoja.height > 0) {
+          var details = document.createElement('details');
+          details.className = 'sl3-lh-hoja-details';
+
+          var summary = document.createElement('summary');
+          summary.className = 'sl3-lh-hoja-summary';
+          summary.textContent = 'Ver hoja enderezada completa';
+          details.appendChild(summary);
+
+          var bodyHoja = document.createElement('div');
+          bodyHoja.className = 'sl3-lh-hoja-body';
+          canvasHoja.className = 'sl3-lh-hoja-canvas';
+          canvasHoja.setAttribute('aria-label', 'Hoja enderezada completa');
+          bodyHoja.appendChild(canvasHoja);
+          details.appendChild(bodyHoja);
+
+          contHoja.appendChild(details);
+          contHoja.classList.remove('sl-hidden');
+        } else {
+          contHoja.classList.add('sl-hidden');
+        }
+      }
+
+      mostrarEstadoPantalla('resultado');
+    }
+
+    function leerImageData(imageData) {
+      if (estado.ocupado) return Promise.resolve(null);
+      liberarRecursos();
+
+      if (!imageData || !imageData.data || !imageData.width || !imageData.height) {
+        mostrarErrorResultado('La imagen no se ha podido preparar.');
+        setBotonesActivos(true);
+        return Promise.resolve({ ok: false, error: 'La imagen no se ha podido preparar.' });
+      }
+
+      estado.ocupado = true;
+      setBotonesActivos(false);
+      mostrarEstadoPantalla('leyendo');
+
+      return esperarDosFrames()
+        .then(function () {
+          return asegurarLector();
+        })
+        .then(function () {
+          var res;
+          try {
+            res = window.LectorHojas.leer(imageData, window.PLANTILLAS_HOJAS, window.jsQR);
+          } catch (e) {
+            res = { ok: false, error: e && e.message ? e.message : 'No se pudo leer la hoja.' };
+          }
+          if (!res || !res.ok) {
+            mostrarErrorResultado(res && res.error ? res.error : 'No se pudo leer la hoja.');
+          } else {
+            renderResultado(res);
+          }
+          return res;
+        })
+        .catch(function (err) {
+          var msg = err && err.message ? err.message : 'No se pudo leer la hoja.';
+          mostrarErrorResultado(msg);
+          return { ok: false, error: msg };
+        })
+        .finally(function () {
+          estado.ocupado = false;
+          setBotonesActivos(true);
+        });
+    }
+
+    function leerArchivo(file) {
+      if (estado.ocupado) return Promise.resolve(null);
+      liberarRecursos();
+
+      if (!file) {
+        setBotonesActivos(true);
+        return Promise.resolve(null);
+      }
+
+      if (!esArchivoImagen(file)) {
+        var msgNoImg = 'El archivo elegido no es una imagen. Elige una foto.';
+        mostrarErrorResultado(msgNoImg);
+        setBotonesActivos(true);
+        return Promise.resolve({ ok: false, error: msgNoImg });
+      }
+
+      estado.ocupado = true;
+      setBotonesActivos(false);
+      mostrarEstadoPantalla('leyendo');
+
+      return esperarDosFrames()
+        .then(function () {
+          return asegurarLector();
+        })
+        .then(function () {
+          return prepararImagen(file);
+        })
+        .then(function (imageData) {
+          var res;
+          try {
+            res = window.LectorHojas.leer(imageData, window.PLANTILLAS_HOJAS, window.jsQR);
+          } catch (e) {
+            res = { ok: false, error: e && e.message ? e.message : 'No se pudo leer la hoja.' };
+          }
+          if (!res || !res.ok) {
+            mostrarErrorResultado(res && res.error ? res.error : 'No se pudo leer la hoja.');
+          } else {
+            renderResultado(res);
+          }
+          return res;
+        })
+        .catch(function (err) {
+          var msg = err && err.message ? err.message : 'No se pudo leer la imagen.';
+          mostrarErrorResultado(msg);
+          return { ok: false, error: msg };
+        })
+        .finally(function () {
+          estado.ocupado = false;
+          setBotonesActivos(true);
+        });
+    }
+
+    function leerOtraHoja() {
+      liberarRecursos();
+      var cab = el('lhEstadoCabecera');
+      if (cab) cab.textContent = '';
+      var inpCam = el('lhInputCamara');
+      var inpGal = el('lhInputGaleria');
+      if (inpCam) inpCam.value = '';
+      if (inpGal) inpGal.value = '';
+      mostrarEstadoPantalla('vacia');
+      setBotonesActivos(true);
+    }
+
+    function abrir() {
+      leerOtraHoja();
+      return asegurarLector().catch(function () { return false; });
+    }
+
+    function setVisible(visible) {
+      estado.visible = Boolean(visible);
+      if (typeof document === 'undefined') return;
+      var sec = el('viewLeerHoja');
+      if (sec) sec.classList.toggle('sl-hidden', !estado.visible);
+      if (!estado.visible) {
+        liberarRecursos();
+      }
+    }
+
+    function gestionarSeleccionInput(inputEl) {
+      if (!inputEl) return;
+      var archivo = inputEl.files && inputEl.files.length > 0 ? inputEl.files[0] : null;
+      // Vaciar inmediatamente para que elegir dos veces el mismo archivo vuelva a disparar change.
+      inputEl.value = '';
+      if (archivo) {
+        leerArchivo(archivo);
+      }
+    }
+
+    function inicializar() {
+      if (typeof document === 'undefined') return;
+
+      var btnVolver = el('btnLeerHojaVolver');
+      if (btnVolver) {
+        btnVolver.addEventListener('click', function () {
+          if (window.SLApp && typeof window.SLApp.volverAExistencias === 'function') {
+            window.SLApp.volverAExistencias();
+          } else if (window.SLApp && typeof window.SLApp.mostrarVista === 'function') {
+            window.SLApp.mostrarVista('existencias');
+          }
+        });
+      }
+
+      var inpCam = el('lhInputCamara');
+      var inpGal = el('lhInputGaleria');
+      var btnCam = el('btnLhHacerFoto');
+      var btnGal = el('btnLhElegirFoto');
+
+      if (btnCam && inpCam) {
+        btnCam.addEventListener('click', function () {
+          if (btnCam.disabled) return;
+          inpCam.value = '';
+          inpCam.click();
+        });
+        inpCam.addEventListener('change', function () {
+          gestionarSeleccionInput(inpCam);
+        });
+      }
+
+      if (btnGal && inpGal) {
+        btnGal.addEventListener('click', function () {
+          if (btnGal.disabled) return;
+          inpGal.value = '';
+          inpGal.click();
+        });
+        inpGal.addEventListener('change', function () {
+          gestionarSeleccionInput(inpGal);
+        });
+      }
+
+      var btnReintentarLector = el('btnLhReintentarLector');
+      if (btnReintentarLector) {
+        btnReintentarLector.addEventListener('click', function () {
+          asegurarLector().catch(function () { return false; });
+        });
+      }
+
+      var idsOtra = ['btnLhLeerOtra', 'btnLhLeerOtraPie', 'btnLhRepetirError'];
+      for (var i = 0; i < idsOtra.length; i++) {
+        var btnOtra = el(idsOtra[i]);
+        if (btnOtra) {
+          btnOtra.addEventListener('click', leerOtraHoja);
+        }
+      }
+    }
+
+    if (typeof window !== 'undefined') {
+      window.SLLeerHoja = {
+        abrir: abrir,
+        setVisible: setVisible,
+        asegurarLector: asegurarLector,
+        leerArchivo: leerArchivo,
+        leerImageData: leerImageData,
+        leerOtraHoja: leerOtraHoja,
+        liberarRecursos: liberarRecursos,
+        renderResultado: renderResultado,
+        mostrarErrorResultado: mostrarErrorResultado,
+        mostrarEstadoPantalla: mostrarEstadoPantalla,
+        calcularRectanguloRecorte: calcularRectanguloRecorte,
+        dimensionesEscaladas: dimensionesEscaladas,
+        esArchivoImagen: esArchivoImagen,
+        CONSEJO_FOTO: CONSEJO_FOTO,
+        MAX_LADO_IMAGEN: MAX_LADO_IMAGEN,
+        _estado: estado
+      };
+    }
+
+    if (typeof document !== 'undefined' && document.addEventListener) {
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', inicializar);
+      else inicializar();
+    }
+  })();
+</script>

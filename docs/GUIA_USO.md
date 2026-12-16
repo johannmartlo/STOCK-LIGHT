@@ -169,6 +169,10 @@ Los días con albaranes pasados pero sin haber contado rompen la racha; los fest
 
 Para explicar una diferencia, despliega cualquier noche y, en las líneas sin causa, elige una de las causas de la lista (**Envase o artículo mal puesto en Hispatec**, **Grupaje o día de carga**, **Confección sin apuntar**, **Error al apuntar**, **Al contar antes estaba mal**, **Configuración de la app** u **Otra** con nota obligatoria) y pulsa **Guardar causa**. Esto solo anota el motivo y nunca modifica el stock.
 
+### Leer hoja del muelle (en pruebas)
+
+Desde **Configuración → Leer hoja** (en el ordenador) o **Más → Leer hoja** (en el móvil), encargados y administradores pueden probar el lector de hojas de papel del muelle. Al hacer o elegir una foto, el navegador endereza la hoja en el propio dispositivo y muestra el código de la hoja, las filas escritas con cada recorte ampliado, el palé rodeado o las marcas, la cabecera y la hoja enderezada completa plegada al final. La foto no se envía ni se guarda en ningún sitio y esta pantalla no cambia las existencias.
+
 El contador del menú se actualiza solo. Si un dato cambia (por ejemplo, entra un aviso nuevo por decidir), el paso vuelve a **Por hacer**. Los pasos automáticos no se marcan a mano; solo se marcan **Hoy no hubo entradas**, **Está todo apuntado** y el envío del parte.
 
 - **Navegación (V2):** en el móvil tienes una barra inferior de cristal con destinos directos: **Inicio · Parte · Historial · Cierre · Más** (donde **Más** abre la hoja inferior con Pasar los informes, Cierre del día, Cambiar, Destrío, Por decidir, Buscar, Recuento inicial, Contar, Diferencias y Salir). En la ficha de una variedad, la barra inferior se oculta para dejar sitio a las acciones rápidas (**Cambiar · Destrío · Compartir**). En el ordenador, la barra superior muestra la marca a la izquierda, los destinos en el centro y el acceso rápido a la búsqueda (`/` o `Ctrl+K`), **Configuración** y usuario a la derecha.

@@ -4716,6 +4716,25 @@ function apiExplicarDiferencia(id_linea_cuadre, causa, nota = '', options = {}) 
   return _resolveFiabilidadService_(opts).explicarDiferencia(id_linea_cuadre, causa, nota, user);
 }
 
+/**
+ * Devuelve el código JavaScript del lector de hojas de muelle sin etiquetas `<script>` (T-088).
+ * Solo lectura: no toca stock ni hojas y no recibe fotos.
+ * Categoría: LECTURA (rol mínimo ENCARGADO).
+ *
+ * @returns {{ codigo: string }}
+ */
+function apiObtenerLectorHojas() {
+  exigirSesionApi_();
+  if (!rolAlcanza_(rolActual_(), 'ENCARGADO')) {
+    throw new Error('Permiso denegado');
+  }
+  const html = include_('ui/lector-hojas');
+  const codigo = String(html || '')
+    .replace(/^\s*<script\b[^>]*>/i, '')
+    .replace(/<\/script>\s*$/i, '');
+  return { codigo };
+}
+
 /** Repara filas históricas desplazadas de IMPORTACIONES; simula por defecto. */
 function adminRepararImportaciones(params = {}, options = {}) {
   exigirSesionApi_();
@@ -5117,6 +5136,7 @@ if (typeof module !== 'undefined' && module.exports) {
     apiDescartarLineasCuadre,
     apiObtenerFiabilidad,
     apiExplicarDiferencia,
+    apiObtenerLectorHojas,
     apiObtenerPartida,
     apiObtenerFichaVariedad,
     apiListarExclusiones,

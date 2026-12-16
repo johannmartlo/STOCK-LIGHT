@@ -784,6 +784,7 @@
       if (window.SLDescuadres) window.SLDescuadres.setVisible(vista === 'descuadres');
       if (window.SLCierre) window.SLCierre.setVisible(vista === 'cierre');
       if (window.SLFiabilidad) window.SLFiabilidad.setVisible(vista === 'fiabilidad');
+      if (window.SLLeerHoja) window.SLLeerHoja.setVisible(vista === 'leer_hoja');
       if (window.SLParte) window.SLParte.setVisible(vista === 'parte');
       if (window.SLFicha) window.SLFicha.setVisible(vista === 'ficha');
       actualizarNavActivo(vista);
@@ -890,6 +891,12 @@
       if (window.SLFiabilidad) window.SLFiabilidad.cargar();
     }
 
+    function abrirLeerHoja() {
+      if (SL.rol === 'CONSULTA') return;
+      mostrarVista('leer_hoja');
+      if (window.SLLeerHoja) window.SLLeerHoja.abrir();
+    }
+
     function instalarAvisoCuadreVentas() {
       const c = typeof window !== 'undefined' && window.SLCuadre;
       if (!c || c._t077) return;
@@ -979,6 +986,43 @@
         btnMas.addEventListener('click', function () {
           cerrarHojaMas();
           abrirFiabilidad();
+        });
+        listaMas.appendChild(btnMas);
+      }
+    }
+
+    function inyectarAccesoLeerHoja() {
+      if (typeof document === 'undefined') return;
+      const menuDesk = document.getElementById('menuAjustesDesk');
+      if (menuDesk && !document.getElementById('btnAjustesLeerHoja')) {
+        const btnDesk = document.createElement('button');
+        btnDesk.type = 'button';
+        btnDesk.id = 'btnAjustesLeerHoja';
+        btnDesk.className = 'sl3-settings-item';
+        btnDesk.setAttribute('role', 'menuitem');
+        btnDesk.setAttribute('data-solo-escritura', '1');
+        btnDesk.textContent = 'Leer hoja';
+        btnDesk.addEventListener('click', function () {
+          menuDesk.classList.add('sl-hidden');
+          const trig = document.getElementById('btnAjustesDesk');
+          if (trig) trig.setAttribute('aria-expanded', 'false');
+          abrirLeerHoja();
+        });
+        menuDesk.appendChild(btnDesk);
+      }
+      const listaMas = document.querySelector('#hojaMas .sl2-more-list');
+      if (listaMas && !document.getElementById('masLeerHoja')) {
+        const btnMas = document.createElement('button');
+        btnMas.type = 'button';
+        btnMas.id = 'masLeerHoja';
+        btnMas.className = 'sl2-more-row';
+        btnMas.setAttribute('data-solo-escritura', '1');
+        btnMas.innerHTML =
+          '<span class="sl2-more-row-left">Leer hoja</span>' +
+          '<span class="sl2-more-row-sub">Foto de una hoja del muelle</span>';
+        btnMas.addEventListener('click', function () {
+          cerrarHojaMas();
+          abrirLeerHoja();
         });
         listaMas.appendChild(btnMas);
       }
@@ -5267,6 +5311,7 @@
       inyectarAjustesProductosYRecetas();
       inyectarAjustesAsistente();
       inyectarAccesoFiabilidad();
+      inyectarAccesoLeerHoja();
       instalarAvisoCuadreVentas();
       instalarAvisosPlantillaResumen();
 
@@ -5603,6 +5648,7 @@
       abrirDescuadres,
       abrirCierre,
       abrirFiabilidad,
+      abrirLeerHoja,
       abrirProductosYRecetas,
       abrirAjustesAsistente,
       abrirBuscar,

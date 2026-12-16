@@ -77,6 +77,7 @@ const PERMISOS_API = {
   apiObtenerCierre: 'ENCARGADO',
   apiResumenNoche: 'CONSULTA',
   apiObtenerFiabilidad: 'ENCARGADO',
+  apiObtenerLectorHojas: 'ENCARGADO',
   apiUltimaAuditoria: 'ENCARGADO',
   apiAuditarAhora: 'ADMIN',
   apiAnalizarDescuadres: 'ENCARGADO',
