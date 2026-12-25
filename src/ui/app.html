@@ -785,6 +785,7 @@
       if (window.SLCierre) window.SLCierre.setVisible(vista === 'cierre');
       if (window.SLFiabilidad) window.SLFiabilidad.setVisible(vista === 'fiabilidad');
       if (window.SLLeerHoja) window.SLLeerHoja.setVisible(vista === 'leer_hoja');
+      if (window.SLUsuarios) window.SLUsuarios.setVisible(vista === 'usuarios');
       if (window.SLParte) window.SLParte.setVisible(vista === 'parte');
       if (window.SLFicha) window.SLFicha.setVisible(vista === 'ficha');
       actualizarNavActivo(vista);
@@ -895,6 +896,12 @@
       if (SL.rol === 'CONSULTA') return;
       mostrarVista('leer_hoja');
       if (window.SLLeerHoja) window.SLLeerHoja.abrir();
+    }
+
+    function abrirUsuarios() {
+      if (SL.rol !== 'ADMIN') return;
+      mostrarVista('usuarios');
+      if (window.SLUsuarios) window.SLUsuarios.abrir();
     }
 
     function instalarAvisoCuadreVentas() {
@@ -1028,6 +1035,45 @@
       }
     }
 
+    function inyectarAccesoUsuarios() {
+      if (typeof document === 'undefined') return;
+      const menuDesk = document.getElementById('menuAjustesDesk');
+      if (menuDesk && !document.getElementById('btnAjustesUsuarios')) {
+        const btnDesk = document.createElement('button');
+        btnDesk.type = 'button';
+        btnDesk.id = 'btnAjustesUsuarios';
+        btnDesk.className = 'sl3-settings-item';
+        btnDesk.setAttribute('role', 'menuitem');
+        btnDesk.setAttribute('data-solo-admin', '1');
+        btnDesk.setAttribute('data-solo-escritura', '1');
+        btnDesk.textContent = 'Usuarios';
+        btnDesk.addEventListener('click', function () {
+          menuDesk.classList.add('sl-hidden');
+          const trig = document.getElementById('btnAjustesDesk');
+          if (trig) trig.setAttribute('aria-expanded', 'false');
+          abrirUsuarios();
+        });
+        menuDesk.appendChild(btnDesk);
+      }
+      const listaMas = document.querySelector('#hojaMas .sl2-more-list');
+      if (listaMas && !document.getElementById('masUsuarios')) {
+        const btnMas = document.createElement('button');
+        btnMas.type = 'button';
+        btnMas.id = 'masUsuarios';
+        btnMas.className = 'sl2-more-row';
+        btnMas.setAttribute('data-solo-admin', '1');
+        btnMas.setAttribute('data-solo-escritura', '1');
+        btnMas.innerHTML =
+          '<span class="sl2-more-row-left">Usuarios</span>' +
+          '<span class="sl2-more-row-sub">Accesos, contraseñas y dispositivos</span>';
+        btnMas.addEventListener('click', function () {
+          cerrarHojaMas();
+          abrirUsuarios();
+        });
+        listaMas.appendChild(btnMas);
+      }
+    }
+
     /**
      * Añade la acción «Cuadre» a la barra de acciones del móvil (T-040).
      * El botón se oculta solo para CONSULTA con `data-solo-escritura`, igual que el resto.
@@ -1131,6 +1177,7 @@
               '<button type="button" id="ajIdxRecetas" class="sl3-aj-index-link">Recetas</button>' +
               '<button type="button" id="ajIdxFiabilidad" class="sl3-aj-index-link">Fiabilidad</button>' +
               '<button type="button" id="ajIdxAsistente" class="sl3-aj-index-link">Asistente</button>' +
+              '<button type="button" id="ajIdxUsuarios" class="sl3-aj-index-link">Usuarios</button>' +
               '<button type="button" id="ajIdxCuadre" class="sl3-aj-index-link">Herramientas · Contar</button>' +
               '<button type="button" id="ajIdxDescuadres" class="sl3-aj-index-link">Herramientas · Diferencias</button>' +
             '</nav>' +
@@ -1158,12 +1205,14 @@
         const idxRec = document.getElementById('ajIdxRecetas');
         const idxFiab = document.getElementById('ajIdxFiabilidad');
         const idxAsist = document.getElementById('ajIdxAsistente');
+        const idxUsr = document.getElementById('ajIdxUsuarios');
         const idxCuadre = document.getElementById('ajIdxCuadre');
         const idxDesc = document.getElementById('ajIdxDescuadres');
         if (idxProd) idxProd.addEventListener('click', function () { activarTabAjustesProd('productos'); });
         if (idxRec) idxRec.addEventListener('click', function () { activarTabAjustesProd('recetas'); });
         if (idxFiab) idxFiab.addEventListener('click', function () { const b = document.getElementById('btnAjustesFiabilidad'); if (b) b.click(); });
         if (idxAsist) idxAsist.addEventListener('click', function () { const b = document.getElementById('btnAjustesAsistente'); if (b) b.click(); });
+        if (idxUsr) idxUsr.addEventListener('click', function () { abrirUsuarios(); });
         if (idxCuadre) idxCuadre.addEventListener('click', function () { const b = document.getElementById('btnAjustesCuadre'); if (b) b.click(); });
         if (idxDesc) idxDesc.addEventListener('click', function () { const b = document.getElementById('btnAjustesDescuadres'); if (b) b.click(); });
       }
@@ -5312,6 +5361,7 @@
       inyectarAjustesAsistente();
       inyectarAccesoFiabilidad();
       inyectarAccesoLeerHoja();
+      inyectarAccesoUsuarios();
       instalarAvisoCuadreVentas();
       instalarAvisosPlantillaResumen();
 

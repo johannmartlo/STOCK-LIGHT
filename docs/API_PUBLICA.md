@@ -12,7 +12,7 @@ qué nivel de acceso tiene.
 | **LECTURA** | La app puede llamarla. No modifica stock, configuración ni hojas. |
 | **ESCRITURA** | La app puede llamarla. Escribe datos; la auditoría usa siempre `usuarioActual_()` y **nunca** el usuario que envía el navegador. |
 | **ADMIN** | Reservada al propietario del script. Empieza con `exigirPropietario_()`, que lanza `Operación reservada al administrador` si el usuario activo no coincide con el efectivo o no se identifica. Se ejecuta desde el editor de Apps Script, no desde la web app. |
-| **ENTRADA** | Punto de entrada del cliente (T-020). `apiLlamar` es el despachador único de las llamadas autenticadas; `apiEntrar` y `apiEstablecerPin` son las únicas funciones públicas de la API sin sesión; `apiSalir` solo borra la sesión indicada. `doGet` es la entrada HTTP de la interfaz. |
+| **ENTRADA** | Punto de entrada del cliente (T-020, T-087). `apiLlamar` es el despachador único de las llamadas autenticadas; `apiEntrarConClave`, `apiEstrenarClave`, `apiEntrarConDispositivo`, `apiEntrar`, `apiEstablecerPin` y `apiComprobarSesion` son funciones públicas sin sesión; `apiSalir` cierra la sesión y revoca el dispositivo indicado. `doGet` es la entrada HTTP de la interfaz. |
 | **INTERNA** | Función auxiliar pura o de infraestructura. Queda expuesta por la plataforma, pero no toca stock ni configuración y no la usa la interfaz. |
 
 Desde T-020 (D-032), las funciones de LECTURA y ESCRITURA que puede invocar el despachador
@@ -160,11 +160,16 @@ no las expone.
 | `apiGetMaestroEnvases` | `src/Código.js` | LECTURA | Catálogo maestro de envases. |
 | `apiSubirYAnalizarPdf` | `src/Código.js` | LECTURA | Analiza un PDF sin mutar stock. |
 | `apiLlamar` | `src/Código.js` | ENTRADA | Despachador único: valida la sesión, comprueba `PERMISOS_API`, fija el contexto de usuario y lo limpia en `finally`. |
-| `apiEntrar` | `src/Código.js` | ENTRADA | Abre sesión con token + PIN. Devuelve el código de causa si falla (T-042). |
-| `apiEstablecerPin` | `src/Código.js` | ENTRADA | Fija el PIN inicial o tras regenerar el enlace y abre sesión. |
+| `apiEntrar` | `src/Código.js` | ENTRADA | Abre sesión con token + PIN (acceso antiguo; deja de valer en cuanto el usuario tiene contraseña). Devuelve el código de causa si falla (T-042, T-087). |
+| `apiEstablecerPin` | `src/Código.js` | ENTRADA | Fija el PIN inicial o tras regenerar el enlace (acceso antiguo; deja de valer si el usuario tiene contraseña). |
+| `apiEntrarConClave` | `src/Código.js` | ENTRADA | Abre sesión con usuario y contraseña (PBKDF2-HMAC-SHA256 + `CLAVE_SECRETO_APP`); opcionalmente recuerda el dispositivo 30 días (T-087). |
+| `apiEstrenarClave` | `src/Código.js` | ENTRADA | Comprueba la contraseña provisional, guarda la contraseña definitiva y abre sesión (T-087). |
+| `apiEntrarConDispositivo` | `src/Código.js` | ENTRADA | Abre sesión con un token de dispositivo recordado válido, incluso si el usuario está bloqueado por fallos de contraseña (T-087). |
 | `apiComprobarSesion` | `src/Código.js` | ENTRADA | Comprobación ligera de sesión (LECTURA sin rol mínimo): valida y renueva la sesión guardada; devuelve `{ ok, nombre, rol }` o `{ ok: false }` (T-042). |
-| `apiSalir` | `src/Código.js` | ENTRADA | Borra la sesión indicada. |
-| `adminConfigurarUrlApp` | `src/Código.js` | ADMIN | Configura la propiedad `URL_APP` (`https://script.google.com/macros/s/.../exec`) para generar enlaces sin `/dev` (T-042). |
+| `apiSalir` | `src/Código.js` | ENTRADA | Borra la sesión indicada y revoca el dispositivo si se proporciona su token (T-020, T-087). |
+| `adminConfigurarUrlApp` | `src/Código.js` | ADMIN | Configura la propiedad `URL_APP` (`https://script.google.com/macros/s/.../exec`) para el enlace de la aplicación (T-042). |
+| `adminPrepararAccesos` | `src/Código.js` | ADMIN | Asigna usuario y contraseña provisional (72 h) a cada usuario activo que aún no tenga contraseña; idempotente; reservada al propietario (T-087). |
+| `adminRecuperarAcceso` | `src/Código.js` | ADMIN | Genera una contraseña provisional nueva (72 h) para el ADMIN activo más antiguo y cierra sus sesiones/dispositivos; reservada al propietario (T-087). |
 | `adminMedirVelocidad` | `src/Código.js` | ADMIN | Cronometra `obtenerInicio`, `obtenerCuadre`, `obtenerCierre`, `listarMovimientos` y `listarPendientes`; con `grupoFicha` opcional mide también `obtenerFichaVariedad` con caché caliente (T-045, T-050). |
 | `adminConfigurarLecturaEnBloque` | `src/Código.js` | ADMIN | Activa o desactiva el interruptor `LECTURA_EN_BLOQUE` (`SI`/`NO`, apagado por defecto) que habilita `batchGet` en `preloadTables` (T-045). |
 | `adminCompararLecturas` | `src/Código.js` | ADMIN | Compara campo a campo la lectura normal (`getValues`) frente a `batchGet` en todas las hojas de `preloadTables` y registra diferencias o `IGUALES`, sin escribir nada (T-045). |
@@ -174,8 +179,12 @@ no las expone.
 | `listarUsuarios` | `src/Código.js` | ADMIN | Lista los usuarios sin tokens, hashes ni sales. |
 | `apiListarUsuarios` | `src/Código.js` | LECTURA | Versión para la app de `listarUsuarios`; rol ADMIN. |
 | `apiCrearUsuario` | `src/Código.js` | ESCRITURA | Versión para la app de `crearUsuario`; rol ADMIN. |
+| `apiCrearUsuarioConClave` | `src/Código.js` | ESCRITURA | Crea un usuario con nombre de acceso y contraseña provisional (72 h); rol ADMIN (T-087). |
+| `apiRestablecerClave` | `src/Código.js` | ESCRITURA | Genera una contraseña provisional nueva para un usuario y cierra todas sus sesiones y dispositivos; rol ADMIN (T-087). |
+| `apiCerrarSesionesUsuario` | `src/Código.js` | ESCRITURA | Cierra todas las sesiones y revoca todos los dispositivos de un usuario; rol ADMIN (T-087). |
+| `apiCambiarMiClave` | `src/Código.js` | ESCRITURA | Cambia la contraseña del usuario de la sesión actual (identificado por `id_usuario` en servidor), cierra sus demás sesiones y devuelve una nueva; rol CONSULTA (T-087). |
 | `apiRegenerarEnlace` | `src/Código.js` | ESCRITURA | Versión para la app de `regenerarEnlace`; rol ADMIN. |
-| `apiDesactivarUsuario` | `src/Código.js` | ESCRITURA | Versión para la app de `desactivarUsuario`; rol ADMIN. |
+| `apiDesactivarUsuario` | `src/Código.js` | ESCRITURA | Versión para la app de `desactivarUsuario`; impide desactivarse a sí mismo o al último ADMIN; rol ADMIN (T-020, T-087). |
 | `apiEjecutarPruebaAisladaInicializacion` | `src/Código.js` | ADMIN | Prueba aislada de inicialización en la hoja autorizada. |
 | `normalizeCommercialText` | `src/CommercialGroupResolver.js` | INTERNA | Normaliza texto comercial. |
 | `extraerCalibreYCategoria` | `src/CalibreCategoria.js` | INTERNA | Extrae calibre y categoría de un artículo. |

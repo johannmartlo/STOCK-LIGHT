@@ -90,11 +90,11 @@ Hazlo primero en DEV y repite después en PROD.
    - provisiona todas las hojas, incluida `STOCK_INICIAL_ENTRADA` con su cabecera;
    - siembra el catálogo **solo si** `ATRIBUTOS` y `REGLAS_CLASIFICACION` están vacías;
    - instala la copia diaria si hay carpeta de copias;
-   - si no existe ningún ADMIN, crea el primero y devuelve su **enlace personal**.
+   - si no existe ningún ADMIN, crea el primero con usuario y contraseña provisional (72 h).
 
-   Devuelve un informe `{ hecho, yaEstaba, falta, enlace }`. Si `falta` menciona una
-   función (por ejemplo `configurarSpreadsheetId`), ejecútala y vuelve a lanzar
-   `adminInstalarStockLight`. Si se vuelve a ejecutar sin cambios, `hecho` queda vacío y
+   Devuelve un informe `{ hecho, yaEstaba, falta, enlace, usuario, clave_temporal, url }`. Si
+   `falta` menciona una función (por ejemplo `configurarSpreadsheetId`), ejecútala y vuelve a
+   lanzar `adminInstalarStockLight`. Si se vuelve a ejecutar sin cambios, `hecho` queda vacío y
    `yaEstaba` indica lo que ya estaba listo.
 
 6. **Fuente de entradas y equivalencias.** En una instalación nueva, las entradas se
@@ -119,27 +119,26 @@ Hazlo primero en DEV y repite después en PROD.
      repositorio.
    - `apiListarEquivalencias()` permite consultar la configuración (rol CONSULTA).
 
-7. **Crear el resto de usuarios** desde el editor, uno a uno:
+7. **Crear el resto de usuarios** desde la app en **Configuración → Usuarios → Nuevo usuario**
+   (solo `ADMIN`). Si ya existían usuarios de la versión anterior (con enlace y PIN), ejecuta
+   una vez desde el editor:
 
    ```text
-   crearUsuario('Nombre de la persona', 'CONSULTA')
-   crearUsuario('Nombre de la persona', 'ENCARGADO')
-   crearUsuario('Nombre de la persona', 'ADMIN')
+   adminPrepararAccesos()
    ```
 
    Roles: `CONSULTA` solo lectura; `ENCARGADO` lectura y operaciones; `ADMIN` además
-   configuración y usuarios. El enlace personal se muestra una sola vez: guárdalo en la
-   pantalla de inicio del móvil de esa persona. El PIN se fija la primera vez que se abre
-   el enlace.
+   configuración y usuarios. La contraseña provisional se muestra una sola vez (caduca a las
+   72 h) y al entrar por primera vez cada persona elige su contraseña definitiva. Si el
+   responsable se queda fuera, puede ejecutar `adminRecuperarAcceso()` en el editor.
 
 8. **Publicar la web app y fijar `URL_APP`.** En el editor: *Implementar → Nueva
    implementación → Aplicación web*. Ejecutar como **el propietario** y acceso **cualquier
-   persona con cuenta de Google** (la identidad real la da el enlace con PIN). Copia la URL
-   de la implementación (`/exec`, nunca `/dev`). El archivo `appsscript.json` ya lleva esa
-   configuración.
+   persona** (`ANYONE_ANONYMOUS`, sin cuenta de Google; la identidad real la da el usuario y
+   la contraseña). Copia la URL de la implementación (`/exec`, nunca `/dev`). El archivo
+   `appsscript.json` ya lleva esa configuración.
 
-   Guarda esa URL en las propiedades del script para que `crearUsuario` y `regenerarEnlace`
-   generen siempre enlaces válidos (`/exec`) incluso al ejecutarlos desde el editor:
+   Guarda esa URL en las propiedades del script:
 
    ```text
    adminConfigurarUrlApp('https://script.google.com/macros/s/<ID_IMPLEMENTACION>/exec')
@@ -327,8 +326,8 @@ La URL de la web app no cambia si se actualiza la implementación existente:
 3. `clasp deployments` para ver el ID de la implementación de PROD.
 4. `clasp deploy -i <ID_DE_LA_IMPLEMENTACION>` para actualizar esa implementación. La URL
    se mantiene.
-5. Prueba rápida en el móvil: entrar con PIN, consultar el stock y hacer una operación de
-   prueba en DEV (no en PROD).
+5. Prueba rápida en el móvil: entrar con usuario y contraseña, consultar el stock y hacer una
+   operación de prueba en DEV (no en PROD).
 6. Si algo falla, vuelve a la versión anterior. `clasp versions` lista las versiones y
    `clasp deploy -i <ID_DE_LA_IMPLEMENTACION> -V <NUMERO_DE_VERSION>` vuelve a desplegar
    una versión anterior en la misma implementación.
@@ -341,8 +340,7 @@ cambiar la URL que ya tienen los móviles.
 - [ ] PROD usa la cuenta Gmail dedicada (P-5) y la hoja no se comparte.
 - [ ] `.clasp.json`, `.clasp.dev.json` y `.clasp.prod.json` no están en el repositorio.
 - [ ] La carpeta de copias está configurada y la copia diaria instalada.
-- [ ] Cada persona tiene su enlace personal; no se comparten enlaces entre personas.
-- [ ] Los enlaces se guardan en la pantalla de inicio del móvil y no se envían por canales
-      públicos.
+- [ ] Cada persona tiene su propio usuario y contraseña; no se comparten cuentas entre personas.
+- [ ] En ordenadores compartidos no se marca «Recordar este dispositivo 30 días».
 - [ ] Se ha probado la restauración de una copia en DEV.
 - [ ] No hay IDs, correos ni nombres reales en el repositorio.

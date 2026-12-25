@@ -22,6 +22,19 @@ if (typeof require !== 'undefined') {
     const idsMod = require('./Ids');
     global.nuevoId = global.nuevoId || idsMod.nuevoId;
   } catch (e) {}
+  try {
+    const claveMod = require('./ClaveSegura');
+    global.CLAVE_PBKDF2_ITERACIONES_ = global.CLAVE_PBKDF2_ITERACIONES_ || claveMod.CLAVE_PBKDF2_ITERACIONES_;
+    global.CLAVE_SECRETO_PROP_ = global.CLAVE_SECRETO_PROP_ || claveMod.CLAVE_SECRETO_PROP_;
+    global.normalizarUsuario_ = global.normalizarUsuario_ || claveMod.normalizarUsuario_;
+    global.esUsuarioValido_ = global.esUsuarioValido_ || claveMod.esUsuarioValido_;
+    global.generarUsuarioDesdeNombre_ = global.generarUsuarioDesdeNombre_ || claveMod.generarUsuarioDesdeNombre_;
+    global.validarContrasena_ = global.validarContrasena_ || claveMod.validarContrasena_;
+    global.generarClaveProvisional_ = global.generarClaveProvisional_ || claveMod.generarClaveProvisional_;
+    global.derivarClaveHash_ = global.derivarClaveHash_ || claveMod.derivarClaveHash_;
+    global.verificarClaveHash_ = global.verificarClaveHash_ || claveMod.verificarClaveHash_;
+    global.calcularHashSimulado_ = global.calcularHashSimulado_ || claveMod.calcularHashSimulado_;
+  } catch (e) {}
 }
 
 /** Roles de la aplicación, de menor a mayor privilegio (D-032). */
@@ -149,8 +162,12 @@ const PERMISOS_API = {
   apiPrevisualizarStockInicial: 'ADMIN',
   apiConfirmarStockInicial: 'ADMIN',
   apiCrearUsuario: 'ADMIN',
+  apiCrearUsuarioConClave: 'ADMIN',
+  apiRestablecerClave: 'ADMIN',
+  apiCerrarSesionesUsuario: 'ADMIN',
   apiRegenerarEnlace: 'ADMIN',
   apiDesactivarUsuario: 'ADMIN',
+  apiCambiarMiClave: 'CONSULTA',
   apiCambiarDiaCarga: 'ADMIN',
   apiCorregirFechaPartida: 'ADMIN',
   apiDescartarLineasCuadre: 'ADMIN',
@@ -192,10 +209,10 @@ function exigirSesionApi_() {
  * @param {Function} fn - Función que se ejecuta dentro del contexto.
  * @returns {*} Resultado de fn.
  */
-function ejecutarConContexto_(usuario, rol, fn) {
+function ejecutarConContexto_(usuario, rol, fn, idUsuario = null) {
   const anterior = _contextoUsuarioActual_;
   _contextoUsuarioActual_ = {
-    id_usuario: null,
+    id_usuario: idUsuario === null || idUsuario === undefined || idUsuario === '' ? null : String(idUsuario),
     nombre: usuario === null || usuario === undefined ? null : String(usuario),
     rol: String(rol || 'ADMIN').toUpperCase()
   };
@@ -213,10 +230,69 @@ function ejecutarConContexto_(usuario, rol, fn) {
  * @param {string|null} usuario - Nombre del usuario, o null para usar el email de Session.
  * @param {string} rol - CONSULTA | ENCARGADO | ADMIN
  * @param {Function} fn - Función que se ejecuta dentro del contexto.
+ * @param {string|null} [idUsuario]
  * @returns {*} Resultado de fn.
  */
-function conContextoDePrueba_(usuario, rol, fn) {
-  return ejecutarConContexto_(usuario, rol, fn);
+function conContextoDePrueba_(usuario, rol, fn, idUsuario = null) {
+  return ejecutarConContexto_(usuario, rol, fn, idUsuario);
+}
+
+/**
+ * Devuelve el id_usuario del contexto actual (T-087), o '' si no hay.
+ *
+ * @returns {string}
+ */
+function idUsuarioActual_() {
+  return _contextoUsuarioActual_ && _contextoUsuarioActual_.id_usuario
+    ? String(_contextoUsuarioActual_.id_usuario)
+    : '';
+}
+
+/**
+ * Comprueba si un valor es una función o un objeto no serializable con al menos
+ * un método propio o heredado (excluyendo Object.prototype, Array y Date).
+ *
+ * @param {*} value
+ * @returns {boolean}
+ */
+function _esDependenciaConMetodo_(value) {
+  if (typeof value === 'function') return true;
+  if (!value || typeof value !== 'object' || Array.isArray(value) || value instanceof Date) return false;
+  let obj = value;
+  while (obj && obj !== Object.prototype) {
+    const nombres = Object.getOwnPropertyNames(obj);
+    for (let i = 0; i < nombres.length; i++) {
+      const name = nombres[i];
+      if (name === 'constructor') continue;
+      const desc = Object.getOwnPropertyDescriptor(obj, name);
+      if (desc && typeof desc.value === 'function') return true;
+    }
+    obj = Object.getPrototypeOf(obj);
+  }
+  return false;
+}
+
+/**
+ * Filtro único para las funciones de entrada (T-087, sección D).
+ * Solo deja pasar funciones u objetos con métodos (dependencias inyectables
+ * por pruebas que google.script.run no puede enviar). Descarta todo número,
+ * texto, booleano, array u objeto plano.
+ *
+ * @param {*} options
+ * @returns {Object}
+ */
+function _opcionesEntrada_(options) {
+  if (!options || typeof options !== 'object' || Array.isArray(options)) return {};
+  const filtradas = {};
+  const claves = Object.keys(options);
+  for (let i = 0; i < claves.length; i++) {
+    const k = claves[i];
+    const v = options[k];
+    if (_esDependenciaConMetodo_(v)) {
+      filtradas[k] = v;
+    }
+  }
+  return filtradas;
 }
 
 /**
@@ -557,6 +633,9 @@ class ServicioAcceso {
     this.intentosMaximos = Number(options.intentosMaximos) > 0 ? Number(options.intentosMaximos) : 5;
     this.bloqueoMinutos = Number(options.bloqueoMinutos) > 0 ? Number(options.bloqueoMinutos) : 15;
     this._sesionesVersionLocal = 1;
+    this._fallosLocal = new Map();
+    this._secretoAppLocal = '';
+    this.onHashCalculado = typeof options.onHashCalculado === 'function' ? options.onHashCalculado : null;
   }
 
   // --- utilidades internas ---
@@ -901,12 +980,424 @@ class ServicioAcceso {
   }
 
   /**
-   * Desactiva a un usuario e invalida su enlace y sus sesiones.
+   * Desactiva a un usuario e invalida su enlace, sus sesiones y sus dispositivos.
+   * No permite desactivarse a sí mismo ni dejar la app sin ningún ADMIN activo.
    *
    * @param {string} idUsuario
+   * @param {string} [idActor]
    * @returns {{ id_usuario: string, activo: boolean }}
    */
-  desactivarUsuario(idUsuario) {
+  desactivarUsuario(idUsuario, idActor) {
+    const id = String(idUsuario || '').trim();
+    if (!id) throw new Error('El identificador de usuario es obligatorio.');
+    if (idActor && String(idActor).trim() === id) {
+      throw new Error('No puedes desactivarte a ti mismo.');
+    }
+
+    return this._conBloqueo_(() => {
+      const usuarios = this._leerUsuarios_();
+      const indice = usuarios.findIndex(u => String(u.id_usuario || '') === id);
+      if (indice < 0) throw new Error('Usuario no encontrado.');
+
+      const usuario = usuarios[indice];
+      if (String(usuario.rol || '').trim().toUpperCase() === 'ADMIN' && _usuarioEstaActivo_(usuario)) {
+        const adminsActivos = usuarios.filter(u => (
+          String(u.rol || '').trim().toUpperCase() === 'ADMIN' && _usuarioEstaActivo_(u)
+        )).length;
+        if (adminsActivos <= 1) {
+          throw new Error('No se puede desactivar al último administrador activo.');
+        }
+      }
+
+      usuario.activo = false;
+      usuario.version_credenciales = Number(usuario.version_credenciales || 1) + 1;
+      usuarios[indice] = usuario;
+      this._invalidarUsuarioEnCache_(usuario.id_usuario);
+      this._revocarDispositivosUsuario_(usuario.id_usuario);
+      this._guardarUsuarios_(usuarios);
+      this._logSeguridad_(
+        'ACCESO_BAJA_USUARIO',
+        usuarioActual_(),
+        usuario.id_usuario,
+        'Usuario desactivado: ' + (usuario.usuario || usuario.nombre)
+      );
+
+      return { id_usuario: usuario.id_usuario, activo: false };
+    });
+  }
+
+  /**
+   * Lista los usuarios sin tokens, hashes ni sales, incluyendo el recuento de dispositivos activos.
+   *
+   * @returns {Array<Object>}
+   */
+  listarUsuarios() {
+    const ahoraMs = this._ahora_().getTime();
+    const dispositivos = this._leerDispositivos_();
+    return this._leerUsuarios_().map(u => {
+      const id = String(u.id_usuario || '');
+      const ver = Number(u.version_credenciales || 1);
+      let numDisp = 0;
+      for (let i = 0; i < dispositivos.length; i++) {
+        const d = dispositivos[i];
+        if (!d || String(d.id_usuario || '') !== id) continue;
+        if (_dispositivoEstaRevocado_(d)) continue;
+        if (Number(d.version_credenciales || 0) !== ver) continue;
+        const exp = _fechaBloqueo_(d.expira_en);
+        if (!exp || exp.getTime() <= ahoraMs) continue;
+        numDisp += 1;
+      }
+      return {
+        id_usuario: id,
+        nombre: String(u.nombre || ''),
+        usuario: String(u.usuario || ''),
+        rol: String(u.rol || '').toUpperCase(),
+        activo: _usuarioEstaActivo_(u),
+        tiene_pin: !!String(u.pin_hash || '').trim(),
+        tiene_clave: !!String(u.clave_hash || '').trim(),
+        clave_temporal: _claveEsTemporal_(u),
+        dispositivos: numDisp,
+        intentos_fallidos: Number(u.intentos_fallidos || 0),
+        bloqueado_hasta: String(u.bloqueado_hasta || ''),
+        version_credenciales: ver,
+        fecha_alta: String(u.fecha_alta || ''),
+        ultimo_acceso: String(u.ultimo_acceso || '')
+      };
+    });
+  }
+
+  // --- utilidades T-087 (contraseñas, bloqueos sin escribir en USUARIOS, dispositivos y log) ---
+
+  _logSeguridad_(operacion, usuarioNombre, referencia, observaciones) {
+    try {
+      if (!this.repository || typeof this.repository.appendLogOperacion !== 'function') return;
+      this.repository.appendLogOperacion({
+        id_log: nuevoId('LOG'),
+        fecha_hora: this._ahora_().toISOString(),
+        usuario: String(usuarioNombre || usuarioActual_() || 'SISTEMA'),
+        operacion: String(operacion || 'ACCESO'),
+        referencia: String(referencia || ''),
+        estado: 'CORRECTA',
+        observaciones: String(observaciones || '')
+      });
+    } catch (e) {}
+  }
+
+  _leerDispositivos_() {
+    if (!this.repository || typeof this.repository.getDispositivos !== 'function') {
+      return [];
+    }
+    return this.repository.getDispositivos() || [];
+  }
+
+  _guardarDispositivos_(lista) {
+    if (!this.repository || typeof this.repository.saveDispositivos !== 'function') {
+      return 0;
+    }
+    return this.repository.saveDispositivos(Array.isArray(lista) ? lista : []);
+  }
+
+  _revocarDispositivosUsuario_(idUsuario) {
+    const id = String(idUsuario || '').trim();
+    if (!id) return;
+    const dispositivos = this._leerDispositivos_();
+    let cambio = false;
+    for (let i = 0; i < dispositivos.length; i++) {
+      if (String(dispositivos[i].id_usuario || '') === id && !_dispositivoEstaRevocado_(dispositivos[i])) {
+        dispositivos[i].revocado = true;
+        cambio = true;
+      }
+    }
+    if (cambio) {
+      this._guardarDispositivos_(dispositivos);
+    }
+  }
+
+  _obtenerSecretoApp_(permitirCrear, usuariosPreleidos) {
+    const props = this._leerPropertiesSeguridad_();
+    let secreto = '';
+    if (props && typeof props.getProperty === 'function') {
+      try {
+        secreto = String(props.getProperty(CLAVE_SECRETO_PROP_) || '').trim();
+      } catch (e) {}
+    } else if (this._secretoAppLocal) {
+      secreto = this._secretoAppLocal;
+    }
+    if (secreto) return secreto;
+
+    const usuarios = Array.isArray(usuariosPreleidos) ? usuariosPreleidos : this._leerUsuarios_();
+    const hayClaves = usuarios.some(u => !!String(u && u.clave_hash || '').trim());
+    if (hayClaves) {
+      const msg = 'ERROR CRÍTICO DE SEGURIDAD: falta CLAVE_SECRETO_APP en las propiedades del script y ya existen contraseñas guardadas. No se crea otro secreto.';
+      try {
+        if (typeof Logger !== 'undefined' && Logger && typeof Logger.log === 'function') {
+          Logger.log(msg);
+        } else if (typeof console !== 'undefined' && typeof console.error === 'function') {
+          console.error(msg);
+        }
+      } catch (e) {}
+      throw new Error('Falta CLAVE_SECRETO_APP en las propiedades del script.');
+    }
+
+    if (!permitirCrear) {
+      return '';
+    }
+
+    const nuevoSecreto = _aleatorioHex_(this.random, 2);
+    if (props && typeof props.setProperty === 'function') {
+      props.setProperty(CLAVE_SECRETO_PROP_, nuevoSecreto);
+    } else {
+      this._secretoAppLocal = nuevoSecreto;
+    }
+    return nuevoSecreto;
+  }
+
+  _leerEstadoFallos_(idUsuario, usuarioNorm) {
+    const clave = idUsuario
+      ? ('SL_FAIL_USR_' + String(idUsuario))
+      : ('SL_FAIL_NOUSR_' + _sha256Hex_(String(usuarioNorm || '')));
+    let crudo = null;
+    if (idUsuario) {
+      const props = this._leerPropertiesSeguridad_();
+      if (props && typeof props.getProperty === 'function') {
+        try { crudo = props.getProperty(clave); } catch (e) {}
+      } else {
+        crudo = this._fallosLocal.get(clave) || null;
+      }
+    } else if (this.cache && typeof this.cache.get === 'function') {
+      try { crudo = this.cache.get(clave); } catch (e) {}
+    } else {
+      crudo = this._fallosLocal.get(clave) || null;
+    }
+
+    if (!crudo) return { n: 0, hasta: '' };
+    try {
+      const obj = JSON.parse(String(crudo));
+      return {
+        n: Number(obj && obj.n || 0),
+        hasta: String(obj && obj.hasta || '')
+      };
+    } catch (e) {
+      return { n: 0, hasta: '' };
+    }
+  }
+
+  _guardarEstadoFallos_(idUsuario, usuarioNorm, estado) {
+    const clave = idUsuario
+      ? ('SL_FAIL_USR_' + String(idUsuario))
+      : ('SL_FAIL_NOUSR_' + _sha256Hex_(String(usuarioNorm || '')));
+    const payload = JSON.stringify({
+      n: Number(estado && estado.n || 0),
+      hasta: String(estado && estado.hasta || '')
+    });
+    if (idUsuario) {
+      const props = this._leerPropertiesSeguridad_();
+      if (props && typeof props.setProperty === 'function') {
+        try { props.setProperty(clave, payload); return; } catch (e) {}
+      }
+      this._fallosLocal.set(clave, payload);
+    } else if (this.cache && typeof this.cache.put === 'function') {
+      const ttl = Math.max(1800, Math.ceil(this.bloqueoMinutos * 60) + 300);
+      try { this.cache.put(clave, payload, ttl); return; } catch (e) {}
+      this._fallosLocal.set(clave, payload);
+    } else {
+      this._fallosLocal.set(clave, payload);
+    }
+  }
+
+  _limpiarEstadoFallos_(idUsuario, usuarioNorm) {
+    this._guardarEstadoFallos_(idUsuario, usuarioNorm, { n: 0, hasta: '' });
+  }
+
+  _registrarDispositivo_(usuario, descripcion, ahora) {
+    const token = _aleatorioHex_(this.random, 2);
+    const ahoraMs = ahora.getTime();
+    const expiraEn = new Date(ahoraMs + 30 * 24 * 60 * 60 * 1000).toISOString();
+    const descLimpia = String(descripcion === null || descripcion === undefined ? '' : descripcion)
+      .trim()
+      .slice(0, 100) || 'Navegador';
+    const idUsuario = String(usuario.id_usuario);
+    const ver = Number(usuario.version_credenciales || 1);
+
+    // Purga caducados al crear uno nuevo (E.6)
+    const dispositivos = this._leerDispositivos_().filter(d => {
+      const exp = _fechaBloqueo_(d && d.expira_en);
+      return exp && exp.getTime() > ahoraMs;
+    });
+
+    // Máximo 10 dispositivos activos por usuario: revoca los más antiguos (E.6)
+    const activosUsuario = dispositivos
+      .filter(d => String(d.id_usuario || '') === idUsuario
+        && !_dispositivoEstaRevocado_(d)
+        && Number(d.version_credenciales || 0) === ver)
+      .sort((a, b) => {
+        const ta = _fechaBloqueo_(a.creado_en);
+        const tb = _fechaBloqueo_(b.creado_en);
+        return (ta ? ta.getTime() : 0) - (tb ? tb.getTime() : 0);
+      });
+
+    while (activosUsuario.length >= 10) {
+      const masAntiguo = activosUsuario.shift();
+      if (masAntiguo) masAntiguo.revocado = true;
+    }
+
+    dispositivos.push({
+      id_dispositivo: nuevoId('DISP'),
+      id_usuario: idUsuario,
+      token_hash: _sha256Hex_(token),
+      descripcion: descLimpia,
+      version_credenciales: ver,
+      creado_en: ahora.toISOString(),
+      ultimo_uso: ahora.toISOString(),
+      expira_en: expiraEn,
+      revocado: false
+    });
+
+    this._guardarDispositivos_(dispositivos);
+    return token;
+  }
+
+  /**
+   * Crea un usuario nuevo con nombre de acceso y contraseña provisional (G.1).
+   *
+   * @param {string} nombre
+   * @param {string} usuarioEntrada
+   * @param {string} rol
+   * @returns {Object}
+   */
+  crearUsuarioConClave(nombre, usuarioEntrada, rol) {
+    const nombreLimpio = String(nombre === null || nombre === undefined ? '' : nombre).trim();
+    const rolLimpio = String(rol === null || rol === undefined ? '' : rol).trim().toUpperCase();
+    const usuarioNorm = normalizarUsuario_(usuarioEntrada);
+
+    if (!nombreLimpio) throw new Error('El nombre del usuario es obligatorio.');
+    if (!esUsuarioValido_(usuarioNorm)) {
+      throw new Error('El usuario debe tener entre 3 y 30 caracteres (letras, números, punto, guion o guion bajo).');
+    }
+    if (!ROLES_USUARIO[rolLimpio]) {
+      throw new Error('El rol debe ser CONSULTA, ENCARGADO o ADMIN.');
+    }
+
+    const claveTemporal = generarClaveProvisional_(this.random);
+    const sal = this._nuevoSalt_();
+    const usuariosPrev = this._leerUsuarios_();
+    const secretoApp = this._obtenerSecretoApp_(true, usuariosPrev);
+    const claveHash = derivarClaveHash_(claveTemporal, secretoApp, sal, CLAVE_PBKDF2_ITERACIONES_);
+    const ahora = this._ahora_();
+    const caducaEn = new Date(ahora.getTime() + 72 * 60 * 60 * 1000).toISOString();
+
+    return this._conBloqueo_(() => {
+      const usuarios = this._leerUsuarios_();
+      const duplicado = usuarios.some(u => normalizarUsuario_(u.usuario) === usuarioNorm);
+      if (duplicado) {
+        throw new Error('Ya existe un usuario con ese nombre de acceso.');
+      }
+
+      const nuevo = {
+        id_usuario: nuevoId('USR'),
+        nombre: nombreLimpio,
+        rol: rolLimpio,
+        activo: true,
+        token_hash: '',
+        pin_hash: '',
+        pin_salt: '',
+        intentos_fallidos: 0,
+        bloqueado_hasta: '',
+        version_credenciales: 1,
+        fecha_alta: ahora.toISOString(),
+        ultimo_acceso: '',
+        usuario: usuarioNorm,
+        clave_hash: claveHash,
+        clave_temporal: 'SI',
+        clave_caduca: caducaEn
+      };
+      usuarios.push(nuevo);
+      this._guardarUsuarios_(usuarios);
+      this._logSeguridad_(
+        'ACCESO_ALTA_USUARIO',
+        usuarioActual_(),
+        nuevo.id_usuario,
+        'Alta de usuario ' + nuevo.usuario + ' (' + nuevo.rol + ')'
+      );
+
+      return {
+        id_usuario: nuevo.id_usuario,
+        nombre: nuevo.nombre,
+        usuario: nuevo.usuario,
+        rol: nuevo.rol,
+        clave_temporal: claveTemporal,
+        caduca_en: caducaEn,
+        url: this._urlBase_()
+      };
+    });
+  }
+
+  /**
+   * Genera una contraseña provisional nueva para un usuario existente,
+   * cierra sus sesiones y anula todos sus dispositivos (G.1).
+   *
+   * @param {string} idUsuario
+   * @returns {Object}
+   */
+  restablecerClave(idUsuario) {
+    const id = String(idUsuario || '').trim();
+    if (!id) throw new Error('El identificador de usuario es obligatorio.');
+
+    const claveTemporal = generarClaveProvisional_(this.random);
+    const sal = this._nuevoSalt_();
+    const usuariosPrev = this._leerUsuarios_();
+    const secretoApp = this._obtenerSecretoApp_(true, usuariosPrev);
+    const claveHash = derivarClaveHash_(claveTemporal, secretoApp, sal, CLAVE_PBKDF2_ITERACIONES_);
+    const ahora = this._ahora_();
+    const caducaEn = new Date(ahora.getTime() + 72 * 60 * 60 * 1000).toISOString();
+
+    return this._conBloqueo_(() => {
+      const usuarios = this._leerUsuarios_();
+      const indice = usuarios.findIndex(u => String(u.id_usuario || '') === id);
+      if (indice < 0) throw new Error('Usuario no encontrado.');
+
+      const u = usuarios[indice];
+      if (!normalizarUsuario_(u.usuario)) {
+        const existentes = new Set(usuarios.map(x => normalizarUsuario_(x.usuario)).filter(Boolean));
+        u.usuario = generarUsuarioDesdeNombre_(u.nombre, existentes);
+      }
+      u.clave_hash = claveHash;
+      u.clave_temporal = 'SI';
+      u.clave_caduca = caducaEn;
+      u.intentos_fallidos = 0;
+      u.bloqueado_hasta = '';
+      u.version_credenciales = Number(u.version_credenciales || 1) + 1;
+      usuarios[indice] = u;
+
+      this._invalidarUsuarioEnCache_(u.id_usuario);
+      this._revocarDispositivosUsuario_(u.id_usuario);
+      this._limpiarEstadoFallos_(u.id_usuario, u.usuario);
+      this._guardarUsuarios_(usuarios);
+      this._logSeguridad_(
+        'ACCESO_RESTABLECER_CLAVE',
+        usuarioActual_(),
+        u.id_usuario,
+        'Contraseña provisional generada para ' + u.usuario
+      );
+
+      return {
+        id_usuario: u.id_usuario,
+        nombre: String(u.nombre || ''),
+        usuario: String(u.usuario || ''),
+        clave_temporal: claveTemporal,
+        caduca_en: caducaEn,
+        url: this._urlBase_()
+      };
+    });
+  }
+
+  /**
+   * Cierra todas las sesiones y dispositivos de un usuario (G.1).
+   *
+   * @param {string} idUsuario
+   * @returns {{ success: boolean, id_usuario: string }}
+   */
+  cerrarSesionesUsuario(idUsuario) {
     const id = String(idUsuario || '').trim();
     if (!id) throw new Error('El identificador de usuario es obligatorio.');
 
@@ -915,35 +1406,458 @@ class ServicioAcceso {
       const indice = usuarios.findIndex(u => String(u.id_usuario || '') === id);
       if (indice < 0) throw new Error('Usuario no encontrado.');
 
-      const usuario = usuarios[indice];
-      usuario.activo = false;
-      usuario.version_credenciales = Number(usuario.version_credenciales || 1) + 1;
-      usuarios[indice] = usuario;
-      this._invalidarUsuarioEnCache_(usuario.id_usuario);
+      const u = usuarios[indice];
+      u.version_credenciales = Number(u.version_credenciales || 1) + 1;
+      usuarios[indice] = u;
+      this._invalidarUsuarioEnCache_(u.id_usuario);
+      this._revocarDispositivosUsuario_(u.id_usuario);
       this._guardarUsuarios_(usuarios);
+      this._logSeguridad_(
+        'ACCESO_CERRAR_SESIONES',
+        usuarioActual_(),
+        u.id_usuario,
+        'Sesiones cerradas para ' + (u.usuario || u.nombre)
+      );
 
-      return { id_usuario: usuario.id_usuario, activo: false };
+      return { success: true, id_usuario: u.id_usuario };
     });
   }
 
   /**
-   * Lista los usuarios sin tokens, hashes ni sales.
+   * Cambia la contraseña del usuario de la sesión actual (G.1).
+   * Fallar la contraseña actual cuenta para el bloqueo. Cierra el resto de sesiones
+   * y dispositivos y devuelve una sesión nueva para quien la cambia.
    *
-   * @returns {Array<Object>}
+   * @param {string} idUsuario
+   * @param {string} claveActual
+   * @param {string} claveNueva
+   * @returns {Object}
    */
-  listarUsuarios() {
-    return this._leerUsuarios_().map(u => ({
-      id_usuario: String(u.id_usuario || ''),
-      nombre: String(u.nombre || ''),
-      rol: String(u.rol || '').toUpperCase(),
-      activo: _usuarioEstaActivo_(u),
-      tiene_pin: !!String(u.pin_hash || '').trim(),
-      intentos_fallidos: Number(u.intentos_fallidos || 0),
-      bloqueado_hasta: String(u.bloqueado_hasta || ''),
-      version_credenciales: Number(u.version_credenciales || 1),
-      fecha_alta: String(u.fecha_alta || ''),
-      ultimo_acceso: String(u.ultimo_acceso || '')
+  cambiarMiClave(idUsuario, claveActual, claveNueva) {
+    const id = String(idUsuario || '').trim();
+    if (!id) throw new Error('Acceso no autorizado');
+
+    const usuariosPrev = this._leerUsuarios_();
+    const uPrev = usuariosPrev.find(u => String(u.id_usuario || '') === id) || null;
+    if (!uPrev || !_usuarioEstaActivo_(uPrev) || !String(uPrev.clave_hash || '').trim()) {
+      throw _errorAcceso_('CREDENCIALES_INVALIDAS');
+    }
+
+    const secretoApp = this._obtenerSecretoApp_(false, usuariosPrev);
+    const actualOk = verificarClaveHash_(claveActual, uPrev.clave_hash, secretoApp);
+    if (this.onHashCalculado) this.onHashCalculado();
+
+    const ahora = this._ahora_();
+    const estado = this._leerEstadoFallos_(id, uPrev.usuario);
+    const bloqueadoHasta = _fechaBloqueo_(estado.hasta);
+    if (bloqueadoHasta && bloqueadoHasta.getTime() > ahora.getTime()) {
+      throw _errorAcceso_('BLOQUEADO', { hasta: bloqueadoHasta.toISOString() });
+    }
+    if (bloqueadoHasta && bloqueadoHasta.getTime() <= ahora.getTime()) {
+      estado.n = 0;
+      estado.hasta = '';
+    }
+
+    if (!actualOk) {
+      estado.n = Number(estado.n || 0) + 1;
+      if (estado.n >= this.intentosMaximos) {
+        estado.hasta = new Date(ahora.getTime() + this.bloqueoMinutos * 60 * 1000).toISOString();
+        this._guardarEstadoFallos_(id, uPrev.usuario, estado);
+        this._logSeguridad_('ACCESO_BLOQUEO', uPrev.nombre, id, 'Bloqueo al cambiar contraseña');
+        throw _errorAcceso_('BLOQUEADO', { hasta: estado.hasta });
+      }
+      this._guardarEstadoFallos_(id, uPrev.usuario, estado);
+      throw _errorAcceso_('CREDENCIALES_INVALIDAS');
+    }
+
+    if (claveNueva === claveActual || !validarContrasena_(claveNueva, uPrev.usuario).ok) {
+      throw _errorAcceso_('CLAVE_DEBIL');
+    }
+
+    // Calcular el nuevo hash ANTES del bloqueo del script (D)
+    const sal = this._nuevoSalt_();
+    const nuevoHash = derivarClaveHash_(claveNueva, secretoApp, sal, CLAVE_PBKDF2_ITERACIONES_);
+
+    return this._conBloqueo_(() => {
+      const usuarios = this._leerUsuarios_();
+      const indice = usuarios.findIndex(u => String(u.id_usuario || '') === id);
+      if (indice < 0 || !_usuarioEstaActivo_(usuarios[indice])) {
+        throw _errorAcceso_('CREDENCIALES_INVALIDAS');
+      }
+      const u = usuarios[indice];
+      u.clave_hash = nuevoHash;
+      u.clave_temporal = 'NO';
+      u.clave_caduca = '';
+      u.version_credenciales = Number(u.version_credenciales || 1) + 1;
+      usuarios[indice] = u;
+
+      this._invalidarUsuarioEnCache_(u.id_usuario);
+      this._revocarDispositivosUsuario_(u.id_usuario);
+      this._limpiarEstadoFallos_(u.id_usuario, u.usuario);
+      this._guardarUsuarios_(usuarios);
+
+      const nuevaSesion = this._crearSesion_(u);
+      this._logSeguridad_('ACCESO_CAMBIO_CLAVE', u.nombre, u.id_usuario, 'Cambio de contraseña propio');
+
+      return {
+        success: true,
+        sesion: nuevaSesion.sesion,
+        nombre: nuevaSesion.nombre,
+        rol: nuevaSesion.rol
+      };
+    });
+  }
+
+  /**
+   * Entra con usuario y contraseña (D.1).
+   * Calcula el hash antes de adquirir LockService y nunca escribe en USUARIOS en un fallo.
+   *
+   * @param {string} usuarioEntrada
+   * @param {string} clave
+   * @param {boolean} [recordar]
+   * @param {string} [descripcion]
+   * @returns {Object}
+   */
+  entrarConClave(usuarioEntrada, clave, recordar, descripcion) {
+    const usuarioNorm = normalizarUsuario_(usuarioEntrada);
+    const usuariosPrev = this._leerUsuarios_();
+    const secretoApp = this._obtenerSecretoApp_(false, usuariosPrev);
+    const uPrev = usuarioNorm
+      ? (usuariosPrev.find(u => normalizarUsuario_(u.usuario) === usuarioNorm) || null)
+      : null;
+
+    const activo = Boolean(uPrev && _usuarioEstaActivo_(uPrev));
+    const tieneClave = Boolean(activo && String(uPrev.clave_hash || '').trim());
+
+    let claveOk = false;
+    if (tieneClave) {
+      claveOk = verificarClaveHash_(clave, uPrev.clave_hash, secretoApp);
+    } else {
+      calcularHashSimulado_(clave, secretoApp);
+    }
+    if (this.onHashCalculado) this.onHashCalculado();
+
+    const idParaFallo = uPrev ? String(uPrev.id_usuario) : '';
+    const ahora = this._ahora_();
+    const estado = this._leerEstadoFallos_(idParaFallo, usuarioNorm);
+    const bloqueadoHasta = _fechaBloqueo_(estado.hasta);
+
+    if (bloqueadoHasta && bloqueadoHasta.getTime() > ahora.getTime()) {
+      throw _errorAcceso_('BLOQUEADO', { hasta: bloqueadoHasta.toISOString() });
+    }
+    if (bloqueadoHasta && bloqueadoHasta.getTime() <= ahora.getTime()) {
+      estado.n = 0;
+      estado.hasta = '';
+    }
+
+    if (!claveOk) {
+      estado.n = Number(estado.n || 0) + 1;
+      if (estado.n >= this.intentosMaximos) {
+        estado.hasta = new Date(ahora.getTime() + this.bloqueoMinutos * 60 * 1000).toISOString();
+        this._guardarEstadoFallos_(idParaFallo, usuarioNorm, estado);
+        this._logSeguridad_(
+          'ACCESO_BLOQUEO',
+          uPrev ? uPrev.nombre : (usuarioNorm || 'DESCONOCIDO'),
+          idParaFallo || usuarioNorm,
+          'Bloqueo tras ' + estado.n + ' intentos fallidos'
+        );
+        throw _errorAcceso_('BLOQUEADO', { hasta: estado.hasta });
+      }
+      this._guardarEstadoFallos_(idParaFallo, usuarioNorm, estado);
+      throw _errorAcceso_('CREDENCIALES_INVALIDAS');
+    }
+
+    // La contraseña coincide: comprobar si es provisional
+    if (_claveEsTemporal_(uPrev)) {
+      const caduca = _fechaBloqueo_(uPrev.clave_caduca);
+      if (caduca && caduca.getTime() <= ahora.getTime()) {
+        throw _errorAcceso_('CLAVE_CADUCADA');
+      }
+      throw _errorAcceso_('CAMBIAR_CLAVE');
+    }
+
+    this._limpiarEstadoFallos_(idParaFallo, usuarioNorm);
+
+    return this._conBloqueo_(() => {
+      const usuarios = this._leerUsuarios_();
+      const indice = usuarios.findIndex(u => String(u.id_usuario || '') === String(uPrev.id_usuario));
+      if (indice < 0 || !_usuarioEstaActivo_(usuarios[indice])) {
+        throw _errorAcceso_('CREDENCIALES_INVALIDAS');
+      }
+      const u = usuarios[indice];
+      u.ultimo_acceso = ahora.toISOString();
+      usuarios[indice] = u;
+      this._guardarUsuarios_(usuarios);
+
+      const res = this._crearSesion_(u);
+      if (recordar) {
+        res.dispositivo = this._registrarDispositivo_(u, descripcion, ahora);
+      }
+      this._logSeguridad_(
+        'ACCESO_ENTRADA',
+        u.nombre,
+        u.id_usuario,
+        recordar ? 'Entrada con clave (dispositivo recordado)' : 'Entrada con clave'
+      );
+      return res;
+    });
+  }
+
+  /**
+   * Comprueba la contraseña provisional, guarda la definitiva y abre sesión (D.2).
+   *
+   * @param {string} usuarioEntrada
+   * @param {string} claveTemporal
+   * @param {string} claveNueva
+   * @param {boolean} [recordar]
+   * @param {string} [descripcion]
+   * @returns {Object}
+   */
+  estrenarClave(usuarioEntrada, claveTemporal, claveNueva, recordar, descripcion) {
+    const usuarioNorm = normalizarUsuario_(usuarioEntrada);
+    const usuariosPrev = this._leerUsuarios_();
+    const secretoApp = this._obtenerSecretoApp_(false, usuariosPrev);
+    const uPrev = usuarioNorm
+      ? (usuariosPrev.find(u => normalizarUsuario_(u.usuario) === usuarioNorm) || null)
+      : null;
+
+    const activo = Boolean(uPrev && _usuarioEstaActivo_(uPrev));
+    const tieneClave = Boolean(activo && String(uPrev.clave_hash || '').trim());
+
+    let temporalOk = false;
+    if (tieneClave) {
+      temporalOk = verificarClaveHash_(claveTemporal, uPrev.clave_hash, secretoApp);
+    } else {
+      calcularHashSimulado_(claveTemporal, secretoApp);
+    }
+    if (this.onHashCalculado) this.onHashCalculado();
+
+    const idParaFallo = uPrev ? String(uPrev.id_usuario) : '';
+    const ahora = this._ahora_();
+    const estado = this._leerEstadoFallos_(idParaFallo, usuarioNorm);
+    const bloqueadoHasta = _fechaBloqueo_(estado.hasta);
+
+    if (bloqueadoHasta && bloqueadoHasta.getTime() > ahora.getTime()) {
+      throw _errorAcceso_('BLOQUEADO', { hasta: bloqueadoHasta.toISOString() });
+    }
+    if (bloqueadoHasta && bloqueadoHasta.getTime() <= ahora.getTime()) {
+      estado.n = 0;
+      estado.hasta = '';
+    }
+
+    if (!temporalOk || !_claveEsTemporal_(uPrev)) {
+      estado.n = Number(estado.n || 0) + 1;
+      if (estado.n >= this.intentosMaximos) {
+        estado.hasta = new Date(ahora.getTime() + this.bloqueoMinutos * 60 * 1000).toISOString();
+        this._guardarEstadoFallos_(idParaFallo, usuarioNorm, estado);
+        this._logSeguridad_(
+          'ACCESO_BLOQUEO',
+          uPrev ? uPrev.nombre : (usuarioNorm || 'DESCONOCIDO'),
+          idParaFallo || usuarioNorm,
+          'Bloqueo al estrenar contraseña'
+        );
+        throw _errorAcceso_('BLOQUEADO', { hasta: estado.hasta });
+      }
+      this._guardarEstadoFallos_(idParaFallo, usuarioNorm, estado);
+      throw _errorAcceso_('CREDENCIALES_INVALIDAS');
+    }
+
+    const caduca = _fechaBloqueo_(uPrev.clave_caduca);
+    if (caduca && caduca.getTime() <= ahora.getTime()) {
+      throw _errorAcceso_('CLAVE_CADUCADA');
+    }
+
+    if (claveNueva === claveTemporal || !validarContrasena_(claveNueva, usuarioNorm).ok) {
+      throw _errorAcceso_('CLAVE_DEBIL');
+    }
+
+    // Calcular hash nuevo antes del bloqueo del script (D)
+    const sal = this._nuevoSalt_();
+    const nuevoHash = derivarClaveHash_(claveNueva, secretoApp, sal, CLAVE_PBKDF2_ITERACIONES_);
+    this._limpiarEstadoFallos_(idParaFallo, usuarioNorm);
+
+    return this._conBloqueo_(() => {
+      const usuarios = this._leerUsuarios_();
+      const indice = usuarios.findIndex(u => String(u.id_usuario || '') === String(uPrev.id_usuario));
+      if (indice < 0 || !_usuarioEstaActivo_(usuarios[indice]) || !_claveEsTemporal_(usuarios[indice])) {
+        throw _errorAcceso_('CREDENCIALES_INVALIDAS');
+      }
+
+      const u = usuarios[indice];
+      u.clave_hash = nuevoHash;
+      u.clave_temporal = 'NO';
+      u.clave_caduca = '';
+      u.version_credenciales = Number(u.version_credenciales || 1) + 1;
+      u.ultimo_acceso = ahora.toISOString();
+      usuarios[indice] = u;
+
+      this._invalidarUsuarioEnCache_(u.id_usuario);
+      this._revocarDispositivosUsuario_(u.id_usuario);
+      this._guardarUsuarios_(usuarios);
+
+      const res = this._crearSesion_(u);
+      if (recordar) {
+        res.dispositivo = this._registrarDispositivo_(u, descripcion, ahora);
+      }
+      this._logSeguridad_(
+        'ACCESO_CAMBIO_CLAVE',
+        u.nombre,
+        u.id_usuario,
+        'Estreno de contraseña'
+      );
+      return res;
+    });
+  }
+
+  /**
+   * Abre sesión usando un token de dispositivo recordado (D.3, E).
+   * Sigue funcionando aunque el usuario esté bloqueado por fallos de contraseña.
+   *
+   * @param {string} token
+   * @returns {Object}
+   */
+  entrarConDispositivo(token) {
+    const valor = String(token || '').trim();
+    if (!valor) throw _errorAcceso_('DISPOSITIVO_NO_VALIDO');
+
+    const hash = _sha256Hex_(valor);
+    const ahora = this._ahora_();
+    const dispositivos = this._leerDispositivos_();
+    const disp = dispositivos.find(d => _hashesIguales_(d.token_hash, hash)) || null;
+    if (!disp || _dispositivoEstaRevocado_(disp)) {
+      throw _errorAcceso_('DISPOSITIVO_NO_VALIDO');
+    }
+
+    const expira = _fechaBloqueo_(disp.expira_en);
+    if (!expira || expira.getTime() <= ahora.getTime()) {
+      throw _errorAcceso_('DISPOSITIVO_NO_VALIDO');
+    }
+
+    const usuario = this._buscarPorId_(disp.id_usuario);
+    if (!usuario || !_usuarioEstaActivo_(usuario)) {
+      throw _errorAcceso_('DISPOSITIVO_NO_VALIDO');
+    }
+
+    if (Number(disp.version_credenciales || 0) !== Number(usuario.version_credenciales || 1)) {
+      throw _errorAcceso_('DISPOSITIVO_NO_VALIDO');
+    }
+
+    // Actualizar ultimo_uso como mucho una vez al día (E.6)
+    const hoyIso = ahora.toISOString().slice(0, 10);
+    const ultimoIso = String(disp.ultimo_uso || '').slice(0, 10);
+    if (ultimoIso !== hoyIso) {
+      this._conBloqueo_(() => {
+        const lista = this._leerDispositivos_();
+        const idx = lista.findIndex(d => String(d.id_dispositivo || '') === String(disp.id_dispositivo));
+        if (idx >= 0 && !_dispositivoEstaRevocado_(lista[idx])) {
+          lista[idx].ultimo_uso = ahora.toISOString();
+          this._guardarDispositivos_(lista);
+        }
+      });
+    }
+
+    const res = this._crearSesion_(usuario);
+    this._logSeguridad_('ACCESO_ENTRADA', usuario.nombre, usuario.id_usuario, 'Entrada con dispositivo recordado');
+    return res;
+  }
+
+  /**
+   * Asigna usuario y contraseña provisional a cada usuario activo que aún no
+   * tenga contraseña (G.3). Idempotente para quienes ya tienen clave_hash.
+   *
+   * @returns {{ preparados: Array<Object>, ya_tenian: number, url: string }}
+   */
+  prepararAccesos() {
+    const usuariosPrev = this._leerUsuarios_();
+    const secretoApp = this._obtenerSecretoApp_(true, usuariosPrev);
+    const ahora = this._ahora_();
+    const caducaEn = new Date(ahora.getTime() + 72 * 60 * 60 * 1000).toISOString();
+    const existentes = new Set(usuariosPrev.map(u => normalizarUsuario_(u.usuario)).filter(Boolean));
+
+    const planes = [];
+    let yaTenian = 0;
+
+    for (let i = 0; i < usuariosPrev.length; i++) {
+      const u = usuariosPrev[i];
+      if (!_usuarioEstaActivo_(u)) continue;
+      if (String(u.clave_hash || '').trim()) {
+        yaTenian += 1;
+        continue;
+      }
+      const userNorm = normalizarUsuario_(u.usuario) || generarUsuarioDesdeNombre_(u.nombre, existentes);
+      existentes.add(userNorm);
+      const claveTemporal = generarClaveProvisional_(this.random);
+      const sal = this._nuevoSalt_();
+      const claveHash = derivarClaveHash_(claveTemporal, secretoApp, sal, CLAVE_PBKDF2_ITERACIONES_);
+      planes.push({
+        id_usuario: String(u.id_usuario),
+        nombre: String(u.nombre || ''),
+        usuario: userNorm,
+        clave_temporal: claveTemporal,
+        clave_hash: claveHash,
+        caduca_en: caducaEn
+      });
+    }
+
+    if (planes.length > 0) {
+      this._conBloqueo_(() => {
+        const usuarios = this._leerUsuarios_();
+        for (let i = 0; i < planes.length; i++) {
+          const p = planes[i];
+          const idx = usuarios.findIndex(u => String(u.id_usuario || '') === p.id_usuario);
+          if (idx < 0 || String(usuarios[idx].clave_hash || '').trim()) continue;
+          usuarios[idx].usuario = p.usuario;
+          usuarios[idx].clave_hash = p.clave_hash;
+          usuarios[idx].clave_temporal = 'SI';
+          usuarios[idx].clave_caduca = p.caduca_en;
+        }
+        this._guardarUsuarios_(usuarios);
+        for (let i = 0; i < planes.length; i++) {
+          this._logSeguridad_(
+            'ACCESO_RESTABLECER_CLAVE',
+            usuarioActual_(),
+            planes[i].id_usuario,
+            'Acceso preparado para ' + planes[i].usuario
+          );
+        }
+      });
+    }
+
+    const url = this._urlBase_();
+    const preparados = planes.map(p => ({
+      id_usuario: p.id_usuario,
+      nombre: p.nombre,
+      usuario: p.usuario,
+      clave_temporal: p.clave_temporal,
+      caduca_en: p.caduca_en
     }));
+
+    return { preparados, ya_tenian: yaTenian, url };
+  }
+
+  /**
+   * Genera una contraseña provisional nueva para el ADMIN activo más antiguo (G.3).
+   *
+   * @returns {Object}
+   */
+  recuperarAcceso() {
+    const usuarios = this._leerUsuarios_();
+    const adminsActivos = usuarios
+      .map((u, idx) => ({ u, idx }))
+      .filter(item => String(item.u.rol || '').trim().toUpperCase() === 'ADMIN' && _usuarioEstaActivo_(item.u))
+      .sort((a, b) => {
+        const ta = _fechaBloqueo_(a.u.fecha_alta);
+        const tb = _fechaBloqueo_(b.u.fecha_alta);
+        const ma = ta ? ta.getTime() : Number.MAX_SAFE_INTEGER;
+        const mb = tb ? tb.getTime() : Number.MAX_SAFE_INTEGER;
+        if (ma !== mb) return ma - mb;
+        return a.idx - b.idx;
+      });
+
+    if (adminsActivos.length === 0) {
+      throw new Error('No hay ningún usuario ADMIN activo.');
+    }
+    return this.restablecerClave(adminsActivos[0].u.id_usuario);
   }
 
   /**
@@ -969,7 +1883,7 @@ class ServicioAcceso {
    */
   entrar(token, pin) {
     const usuarioToken = this._buscarPorToken_(token);
-    if (!usuarioToken || !_usuarioEstaActivo_(usuarioToken)) {
+    if (!usuarioToken || !_usuarioEstaActivo_(usuarioToken) || String(usuarioToken.clave_hash || '').trim()) {
       throw _errorAcceso_('ENLACE_NO_VALIDO');
     }
 
@@ -979,7 +1893,9 @@ class ServicioAcceso {
       if (indice < 0) throw _errorAcceso_('ENLACE_NO_VALIDO');
 
       const usuario = usuarios[indice];
-      if (!_usuarioEstaActivo_(usuario)) throw _errorAcceso_('ENLACE_NO_VALIDO');
+      if (!_usuarioEstaActivo_(usuario) || String(usuario.clave_hash || '').trim()) {
+        throw _errorAcceso_('ENLACE_NO_VALIDO');
+      }
 
       const ahora = this._ahora_();
       let intentos = Number(usuario.intentos_fallidos || 0);
@@ -1048,7 +1964,7 @@ class ServicioAcceso {
     }
 
     const usuarioToken = this._buscarPorToken_(token);
-    if (!usuarioToken || !_usuarioEstaActivo_(usuarioToken)) {
+    if (!usuarioToken || !_usuarioEstaActivo_(usuarioToken) || String(usuarioToken.clave_hash || '').trim()) {
       throw _errorAcceso_('ENLACE_NO_VALIDO');
     }
 
@@ -1058,7 +1974,9 @@ class ServicioAcceso {
       if (indice < 0) throw _errorAcceso_('ENLACE_NO_VALIDO');
 
       const usuario = usuarios[indice];
-      if (!_usuarioEstaActivo_(usuario)) throw _errorAcceso_('ENLACE_NO_VALIDO');
+      if (!_usuarioEstaActivo_(usuario) || String(usuario.clave_hash || '').trim()) {
+        throw _errorAcceso_('ENLACE_NO_VALIDO');
+      }
       if (String(usuario.pin_hash || '').trim()) {
         const err = new Error('El usuario ya tiene PIN establecido.');
         err.errorCode = 'CREDENCIALES_INVALIDAS';
@@ -1213,24 +2131,59 @@ class ServicioAcceso {
   }
 
   /**
-   * Borra una sesión e invalida la caché de validación al instante (T-066).
+   * Borra una sesión, invalida la caché de validación al instante (T-066)
+   * y revoca el dispositivo si se indicó su token (T-087).
    *
    * @param {string} sesion
+   * @param {string} [tokenDispositivo]
    * @returns {boolean}
    */
-  salir(sesion) {
+  salir(sesion, tokenDispositivo) {
     const idSesion = String(sesion || '').trim();
-    if (!idSesion || !this.cache) return false;
-    try {
-      const sesVer = this._leerSesionesVersion_();
-      this.cache.remove(this.prefijoCache + idSesion);
-      this.cache.remove(this._claveCacheValidacion_(idSesion, sesVer));
-      this._subirSesionesVersion_();
-      return true;
-    } catch (e) {
-      return false;
+    const tokDisp = typeof tokenDispositivo === 'string' ? tokenDispositivo.trim() : '';
+    let ok = false;
+    if (idSesion && this.cache) {
+      try {
+        const sesVer = this._leerSesionesVersion_();
+        this.cache.remove(this.prefijoCache + idSesion);
+        this.cache.remove(this._claveCacheValidacion_(idSesion, sesVer));
+        this._subirSesionesVersion_();
+        ok = true;
+      } catch (e) {
+        ok = false;
+      }
     }
+    if (tokDisp) {
+      try {
+        const hash = _sha256Hex_(tokDisp);
+        this._conBloqueo_(() => {
+          const dispositivos = this._leerDispositivos_();
+          const idx = dispositivos.findIndex(d => _hashesIguales_(d.token_hash, hash));
+          if (idx >= 0 && !_dispositivoEstaRevocado_(dispositivos[idx])) {
+            dispositivos[idx].revocado = true;
+            this._guardarDispositivos_(dispositivos);
+          }
+        });
+      } catch (e) {}
+    }
+    return ok;
   }
+}
+
+function _claveEsTemporal_(usuario) {
+  if (!usuario) return false;
+  const val = usuario.clave_temporal;
+  if (val === true || val === 1) return true;
+  const txt = String(val === undefined || val === null ? '' : val).trim().toUpperCase();
+  return txt === 'SI' || txt === 'SÍ' || txt === 'TRUE' || txt === '1';
+}
+
+function _dispositivoEstaRevocado_(disp) {
+  if (!disp) return true;
+  const val = disp.revocado;
+  if (val === true || val === 1) return true;
+  const txt = String(val === undefined || val === null ? '' : val).trim().toUpperCase();
+  return txt === 'SI' || txt === 'SÍ' || txt === 'TRUE' || txt === '1';
 }
 
 /**
@@ -1301,8 +2254,10 @@ if (typeof module !== 'undefined' && module.exports) {
     ejecutarConContexto_,
     conContextoDePrueba_,
     usuarioActual_,
+    idUsuarioActual_,
     rolActual_,
     rolAlcanza_,
+    _opcionesEntrada_,
     _leerUrlApp_,
     _validarUrlApp_,
     _guardarUrlApp_,

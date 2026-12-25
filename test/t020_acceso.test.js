@@ -266,7 +266,8 @@ console.log('================================================================\n'
 runTest('1.1 La hoja USUARIOS está al final del esquema y no guarda token ni PIN en claro', () => {
   assert.deepStrictEqual(SCHEMA_DEFINITIONS.USUARIOS, [
     'id_usuario', 'nombre', 'rol', 'activo', 'token_hash', 'pin_hash', 'pin_salt',
-    'intentos_fallidos', 'bloqueado_hasta', 'version_credenciales', 'fecha_alta', 'ultimo_acceso'
+    'intentos_fallidos', 'bloqueado_hasta', 'version_credenciales', 'fecha_alta', 'ultimo_acceso',
+    'usuario', 'clave_hash', 'clave_temporal', 'clave_caduca'
   ]);
   assert.strictEqual(Object.keys(SCHEMA_DEFINITIONS)[Object.keys(SCHEMA_DEFINITIONS).length - 1], 'USUARIOS');
 
@@ -645,7 +646,7 @@ runTest('7.2 apiEstablecerPin solo funciona sin PIN previo; tras regenerar el en
   }
 });
 
-runTest('7.3 doGet pasa el token y el estado del PIN a la plantilla', () => {
+runTest('7.3 doGet marca enlaceAntiguo cuando llega ?k= y no consulta USUARIOS', () => {
   const lab = crearLaboratorio();
   const { creado, token } = crearUsuarioConPin(lab, 'Ana', 'CONSULTA');
   const restaurar = instalarGlobals(lab);
@@ -656,8 +657,7 @@ runTest('7.3 doGet pasa el token y el estado del PIN a la plantilla', () => {
     XFrameOptionsMode: { DEFAULT: 'DEFAULT' },
     createTemplateFromFile: function () {
       plantilla = {
-        k: null,
-        tienePin: null,
+        enlaceAntiguo: null,
         evaluate: function () {
           return {
             setTitle: function () { return this; },
@@ -672,12 +672,10 @@ runTest('7.3 doGet pasa el token y el estado del PIN a la plantilla', () => {
 
   try {
     codigo.doGet({ parameter: { k: token } });
-    assert.strictEqual(plantilla.k, token);
-    assert.strictEqual(plantilla.tienePin, true);
+    assert.strictEqual(plantilla.enlaceAntiguo, true);
 
     codigo.doGet({});
-    assert.strictEqual(plantilla.k, '');
-    assert.strictEqual(plantilla.tienePin, false);
+    assert.strictEqual(plantilla.enlaceAntiguo, false);
     assert.ok(creado.id_usuario);
   } finally {
     global.HtmlService = anteriorHtml;
@@ -685,21 +683,21 @@ runTest('7.3 doGet pasa el token y el estado del PIN a la plantilla', () => {
   }
 });
 
-runTest('7.4 appsscript.json declara la web app ejecutada como propietario y accesible', () => {
+runTest('7.4 appsscript.json declara la web app ejecutada como propietario y accesible sin cuenta de Google', () => {
   const config = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'src', 'appsscript.json'), 'utf8'));
-  assert.deepStrictEqual(config.webapp, { executeAs: 'USER_DEPLOYING', access: 'ANYONE' });
+  assert.deepStrictEqual(config.webapp, { executeAs: 'USER_DEPLOYING', access: 'ANYONE_ANONYMOUS' });
 });
 
-runTest('7.5 El cliente usa apiLlamar, guarda el token en localStorage y quita la k de la URL', () => {
+runTest('7.5 El cliente usa apiLlamar, guarda sesión/dispositivo en localStorage, quita la k de la URL y ofrece formulario accesible', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'Index.html'), 'utf8');
   assert.ok(html.includes('apiLlamar(state.sesion, fnName, args)'), 'El puente llama a apiLlamar');
-  assert.ok(html.includes('localStorage'), 'El token se guarda en localStorage');
-  assert.ok(html.includes('google.script.history.replace'), 'El token se quita de la URL');
+  assert.ok(html.includes('localStorage'), 'Usa localStorage');
+  assert.ok(html.includes('google.script.history.replace'), 'Quita ?k= de la URL');
   assert.ok(html.includes('id="pantallaEntrada"'), 'Existe pantalla de entrada');
   assert.ok(html.includes('id="btnSalir"'), 'Existe botón Salir');
   assert.ok(html.includes('id="lblUsuario"'), 'La cabecera muestra el usuario');
-  assert.ok(html.includes('data-digito="1"'), 'Existe teclado numérico');
-  assert.ok(/min-height:\s*5[0-9]px/.test(html), 'Las teclas tienen área de pulsación grande');
+  assert.ok(html.includes('id="formEntrada"') && html.includes('id="entradaUsuario"') && html.includes('id="entradaClave"'), 'Existe formulario de usuario y contraseña');
+  assert.ok(/min-height:\s*4[89]px|min-height:\s*5[0-9]px/.test(html), 'Los controles tienen área de pulsación >= 48 px');
 });
 
 console.log('\n================================================================');

@@ -4,10 +4,17 @@ Esta guía explica lo que se hace cada día en Stock Light. Está pensada para e
 
 ## 1. Entrar
 
-1. Abre en el móvil el **enlace personal** que te ha enviado el responsable. Es tuyo y no se comparte.
-2. La primera vez, elige un **PIN de 4 a 6 cifras**. Después, escribe ese PIN cada vez que entres.
-3. Para tenerlo a mano, abre el menú del navegador y elige **Añadir a pantalla de inicio**. Así entras como una app, sin buscar el enlace.
-4. Si olvidas el PIN, pide al responsable un **enlace nuevo**. No hay forma de recuperar el PIN antiguo.
+1. Abre el enlace de Stock Light desde cualquier dispositivo (móvil, ordenador o tableta). El
+   enlace es el mismo para todos y se puede guardar en favoritos o en la pantalla de inicio.
+2. Escribe tu **usuario** y tu **contraseña** y pulsa **Entrar**. La primera vez que entras
+   con una contraseña provisional, la app te pedirá elegir tu contraseña definitiva (mínimo
+   8 caracteres).
+3. Si estás en tu propio móvil u ordenador, puedes marcar **Recordar este dispositivo 30 días**
+   para no escribir la contraseña cada vez. No la marques en un ordenador compartido.
+4. Para cambiar tu contraseña en cualquier momento, pulsa **Contraseña** en la barra superior
+   (o **Cambiar contraseña** en **Más** desde el móvil).
+5. Si olvidas tu contraseña, pide al responsable que te ponga una nueva desde
+   **Configuración → Usuarios**.
 
 ![Pantalla para escribir el PIN](guia/01-entrar-390.png)
 
@@ -93,7 +100,7 @@ En **Por decidir** hay cuatro bloques:
 
 ## 8. Comerciales (móvil)
 
-1. Abre tu enlace y entra con el PIN.
+1. Abre el enlace de Stock Light y entra con tu usuario y contraseña.
 2. En **Existencias** ves el total y las variedades. La fila muestra los calibres y una barra de antigüedad; el aviso **Sale primero** usa el umbral configurado.
 3. Pulsa una variedad para abrir su ficha. El total, el reparto por calibre, el cuadro de días y la línea de partidas explican cuánto hay y de cuándo es. Pulsa una partida para abrir su detalle.
 4. En el móvil, **Cambiar** y **Destrío** abren las operaciones para esa variedad. **Compartir** prepara una imagen y un texto breve.

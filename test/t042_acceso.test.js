@@ -199,6 +199,9 @@ function montarInterfazEntrada(opts = {}) {
     const attributes = Object.assign({}, attrs);
     return {
       id,
+      type: attrs.type || 'text',
+      value: attrs.value || '',
+      checked: Boolean(attrs.checked),
       style: { display: '' },
       textContent: '',
       innerHTML: '',
@@ -223,40 +226,52 @@ function montarInterfazEntrada(opts = {}) {
       setAttribute(name, val) {
         attributes[name] = String(val);
       },
+      focus() {},
       addEventListener(ev, fn) {
         if (!listeners[ev]) listeners[ev] = [];
         listeners[ev].push(fn);
       },
       click() {
-        (listeners.click || []).forEach(fn => fn({ target: this }));
+        (listeners.click || []).forEach(fn => fn({ target: this, preventDefault() {} }));
+      },
+      submit() {
+        (listeners.submit || []).forEach(fn => fn({ target: this, preventDefault() {} }));
       }
     };
   }
 
   const elementos = {
     pantallaEntrada: crearEl('pantallaEntrada', {
-      'data-token': opts.tokenInicial || '',
-      'data-tiene-pin': opts.tienePin ? '1' : '0'
+      'data-enlace-antiguo': opts.enlaceAntiguo ? '1' : '0'
     }),
     entradaTitulo: crearEl('entradaTitulo'),
     entradaTexto: crearEl('entradaTexto'),
-    entradaPin: crearEl('entradaPin'),
-    entradaTeclado: crearEl('entradaTeclado'),
+    entradaAvisoEnlaceAntiguo: crearEl('entradaAvisoEnlaceAntiguo'),
+    formEntrada: crearEl('formEntrada'),
+    entradaUsuario: crearEl('entradaUsuario'),
+    entradaClave: crearEl('entradaClave', { type: 'password' }),
+    btnVerClave: crearEl('btnVerClave'),
+    entradaRecordar: crearEl('entradaRecordar', { type: 'checkbox', checked: false }),
     btnEntradaConfirmar: crearEl('btnEntradaConfirmar'),
+    formEstrenar: crearEl('formEstrenar'),
+    estrenarClaveNueva: crearEl('estrenarClaveNueva', { type: 'password' }),
+    estrenarClaveRepite: crearEl('estrenarClaveRepite', { type: 'password' }),
+    btnVerEstrenarNueva: crearEl('btnVerEstrenarNueva'),
+    btnVerEstrenarRepite: crearEl('btnVerEstrenarRepite'),
+    btnEstrenarConfirmar: crearEl('btnEstrenarConfirmar'),
+    btnVolverEntrada: crearEl('btnVolverEntrada'),
     entradaError: crearEl('entradaError'),
-    btnCambiarModo: crearEl('btnCambiarModo'),
+    entradaAvisoAlmacen: crearEl('entradaAvisoAlmacen'),
     app: crearEl('app'),
     lblUsuario: crearEl('lblUsuario'),
     lblUsuarioAvatar: crearEl('lblUsuarioAvatar'),
     lblUsuarioAvatarMob: crearEl('lblUsuarioAvatarMob'),
     btnSalir: crearEl('btnSalir'),
-    btnSalirMob: crearEl('btnSalirMob')
+    btnSalirMob: crearEl('btnSalirMob'),
+    btnCambiarMiClaveDesk: crearEl('btnCambiarMiClaveDesk'),
+    btnCambiarMiClaveMob: crearEl('btnCambiarMiClaveMob')
   };
 
-  const botonesDigito = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].map(d =>
-    crearEl('digito_' + d, { dataset: { digito: d } })
-  );
-  const btnBorrar = crearEl('btnBorrar');
   const bodyEl = crearEl('body');
 
   const docMock = {
@@ -266,12 +281,10 @@ function montarInterfazEntrada(opts = {}) {
     getElementById(id) {
       return elementos[id] || null;
     },
-    querySelectorAll(sel) {
-      if (sel === '#entradaTeclado [data-digito]') return botonesDigito;
+    querySelectorAll() {
       return [];
     },
-    querySelector(sel) {
-      if (sel === '#entradaTeclado [data-accion="borrar"]') return btnBorrar;
+    querySelector() {
       return null;
     },
     addEventListener() {}
@@ -317,12 +330,10 @@ function montarInterfazEntrada(opts = {}) {
 
   vm.runInNewContext(codigoScript, sandbox);
 
-  function teclearPin(pin) {
-    for (const ch of String(pin)) {
-      const btn = botonesDigito.find(b => b.dataset.digito === ch);
-      assert.ok(btn, `No se encontró tecla para ${ch}`);
-      btn.click();
-    }
+  function enviarCredenciales(usuario, clave) {
+    elementos.entradaUsuario.value = usuario;
+    elementos.entradaClave.value = clave;
+    elementos.formEntrada.submit();
   }
 
   return {
@@ -333,7 +344,7 @@ function montarInterfazEntrada(opts = {}) {
     setItemCalls,
     llamadasBridge,
     winMock,
-    teclearPin
+    enviarCredenciales
   };
 }
 
@@ -591,12 +602,11 @@ async function main() {
   // -------------------------------------------------------------------------
   // Aceptación 6: interfaz (extrayendo de src/Index.html)
   // -------------------------------------------------------------------------
-  await runAsyncTest('6. Interfaz Index.html: guarda sl_sesion (sin PIN), auto-entra con apiComprobarSesion, borra al salir y con ENLACE_NO_VALIDO borra sl_token', async () => {
-    // 6.1 Entrar con PIN guarda sl_sesion (nunca el PIN) y Salir la borra
+  await runAsyncTest('6. Interfaz Index.html: guarda sl_sesion (sin contraseña), auto-entra con apiComprobarSesion, borra al salir y muestra errores claros', async () => {
+    // 6.1 Entrar con usuario/clave guarda sl_sesion (nunca la contraseña) y Salir la borra
     const ui1 = montarInterfazEntrada({
-      localStorage: { sl_token: 'tok-ficticio-1', 'sl_pin_tok-ficticio-1': '1' },
       onApi(fnName, args, resolve) {
-        if (fnName === 'apiEntrar') {
+        if (fnName === 'apiEntrarConClave') {
           resolve({ sesion: 'ses-ficticia-001', nombre: 'Elena', rol: 'ENCARGADO' });
           return;
         }
@@ -608,26 +618,23 @@ async function main() {
       }
     });
 
-    // Comprobación estática: aviso fijo del enlace presente y ningún localStorage.setItem guarda el PIN
     assert.ok(
-      ui1.html.includes('Para entrar en otro dispositivo usa tu enlace personal (el del mensaje); copiar la dirección del navegador no sirve.'),
-      'Falta el aviso fijo sobre el enlace en Index.html'
+      ui1.html.includes('Ahora se entra con usuario y contraseña. Si no los tienes, pídelos al responsable.'),
+      'Falta el aviso de enlace antiguo en Index.html'
     );
-    const llamadasGuardarAlmacen = ui1.codigoScript.match(/(?:localStorage\.setItem|guardarAlmacen)\s*\([^)]*\)/g) || [];
+    const llamadasGuardarAlmacen = ui1.codigoScript.match(/(?<!function\s+)(?:localStorage\.setItem|guardarAlmacen)\s*\([^)]*\)/g) || [];
     for (const llamada of llamadasGuardarAlmacen) {
-      assert.ok(!/\bpin\b|\bpinBuffer\b/i.test(llamada), `Ningún setItem puede guardar el PIN: ${llamada}`);
+      assert.ok(!/\bclave\b|\bpassword\b/i.test(llamada), `Ningún setItem puede guardar la contraseña: ${llamada}`);
     }
 
-    ui1.teclearPin('4829');
-    ui1.elementos.btnEntradaConfirmar.click();
+    ui1.enviarCredenciales('elena.demo', 'ClavePrueba2026!');
     await flushMicrotasks();
 
     assert.ok(ui1.storageData.sl_sesion, 'Debe guardar sl_sesion al entrar');
     const sesionGuardada = JSON.parse(ui1.storageData.sl_sesion);
     assert.deepStrictEqual(sesionGuardada, { sesion: 'ses-ficticia-001', nombre: 'Elena', rol: 'ENCARGADO' });
-    // Verificar que el PIN 4829 no está en ningún valor de localStorage
     for (const [k, v] of Object.entries(ui1.storageData)) {
-      assert.ok(!String(v).includes('4829'), `El PIN no debe guardarse en localStorage (${k})`);
+      assert.ok(!String(v).includes('ClavePrueba2026!'), `La contraseña no debe guardarse en localStorage (${k})`);
     }
     assert.strictEqual(ui1.elementos.app.style.display, 'flex');
 
@@ -637,11 +644,9 @@ async function main() {
     assert.ok(ui1.llamadasBridge.some(c => c.fnName === 'apiSalir'), 'Salir debe llamar a apiSalir');
     assert.strictEqual(ui1.storageData.sl_sesion, undefined, 'Salir debe borrar sl_sesion');
 
-    // 6.2 Al recargar con sl_sesion válida -> llama a apiComprobarSesion y entra directo sin PIN
+    // 6.2 Al recargar con sl_sesion válida -> llama a apiComprobarSesion y entra directo sin pedir contraseña
     const ui2 = montarInterfazEntrada({
       localStorage: {
-        sl_token: 'tok-ficticio-1',
-        'sl_pin_tok-ficticio-1': '1',
         sl_sesion: JSON.stringify({ sesion: 'ses-ficticia-002', nombre: 'Elena', rol: 'ENCARGADO' })
       },
       onApi(fnName, args, resolve) {
@@ -657,48 +662,35 @@ async function main() {
     assert.strictEqual(ui2.elementos.app.style.display, 'flex');
     assert.strictEqual(ui2.elementos.pantallaEntrada.style.display, 'none');
 
-    // 6.3 Con ENLACE_NO_VALIDO borra sl_token, pasa a sin-token y muestra el mensaje exacto
-    const ui3 = montarInterfazEntrada({
-      localStorage: { sl_token: 'tok-caducado-9', 'sl_pin_tok-caducado-9': '1' },
-      onApi(fnName, args, resolve) {
-        if (fnName === 'apiEntrar') {
-          resolve({ success: false, errorCode: 'ENLACE_NO_VALIDO' });
-          return;
-        }
-        resolve({ ok: false });
-      }
-    });
-    ui3.teclearPin('1234');
-    ui3.elementos.btnEntradaConfirmar.click();
-    await flushMicrotasks();
-    assert.strictEqual(ui3.storageData.sl_token, undefined, 'ENLACE_NO_VALIDO debe borrar sl_token');
-    assert.strictEqual(ui3.storageData['sl_pin_tok-caducado-9'], undefined, 'ENLACE_NO_VALIDO debe borrar sl_pin_<token>');
-    assert.strictEqual(ui3.elementos.entradaError.textContent, 'Este enlace ya no vale. Pide uno nuevo al responsable.');
-    assert.strictEqual(ui3.elementos.entradaTitulo.textContent, 'Acceso con enlace');
-
-    // 6.4 Mensajes de PIN_INCORRECTO, BLOQUEADO y ERROR_SERVIDOR
-    let respuestaActual = { success: false, errorCode: 'PIN_INCORRECTO', intentos_restantes: 3 };
+    // 6.3 Mensajes de CREDENCIALES_INVALIDAS, BLOQUEADO, CLAVE_CADUCADA, CLAVE_DEBIL y ERROR_SERVIDOR
+    let respuestaActual = { success: false, errorCode: 'CREDENCIALES_INVALIDAS' };
     const ui4 = montarInterfazEntrada({
-      localStorage: { sl_token: 'tok-ficticio-4', 'sl_pin_tok-ficticio-4': '1' },
       onApi(fnName, args, resolve) {
         resolve(respuestaActual);
       }
     });
 
-    ui4.teclearPin('1111');
-    ui4.elementos.btnEntradaConfirmar.click();
+    ui4.enviarCredenciales('elena.demo', 'MalaClave123');
     await flushMicrotasks();
-    assert.strictEqual(ui4.elementos.entradaError.textContent, 'PIN incorrecto. Te quedan 3 intentos.');
+    assert.strictEqual(ui4.elementos.entradaError.textContent, 'Usuario o contraseña incorrectos.');
 
     respuestaActual = { success: false, errorCode: 'BLOQUEADO', hasta: '14:35' };
-    ui4.teclearPin('1111');
-    ui4.elementos.btnEntradaConfirmar.click();
+    ui4.enviarCredenciales('elena.demo', 'MalaClave123');
     await flushMicrotasks();
     assert.strictEqual(ui4.elementos.entradaError.textContent, 'Demasiados intentos. Prueba otra vez a las 14:35.');
 
+    respuestaActual = { success: false, errorCode: 'CLAVE_CADUCADA' };
+    ui4.enviarCredenciales('elena.demo', 'MalaClave123');
+    await flushMicrotasks();
+    assert.strictEqual(ui4.elementos.entradaError.textContent, 'Esa contraseña provisional ha caducado. Pide otra al responsable.');
+
+    respuestaActual = { success: false, errorCode: 'CLAVE_DEBIL' };
+    ui4.enviarCredenciales('elena.demo', 'MalaClave123');
+    await flushMicrotasks();
+    assert.strictEqual(ui4.elementos.entradaError.textContent, 'Esa contraseña es fácil de adivinar. Prueba con otra más larga.');
+
     respuestaActual = { success: false, errorCode: 'ERROR_SERVIDOR' };
-    ui4.teclearPin('1111');
-    ui4.elementos.btnEntradaConfirmar.click();
+    ui4.enviarCredenciales('elena.demo', 'MalaClave123');
     await flushMicrotasks();
     assert.strictEqual(ui4.elementos.entradaError.textContent, 'No se pudo conectar. Inténtalo en un momento.');
   });

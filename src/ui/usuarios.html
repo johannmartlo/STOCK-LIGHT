@@ -1,0 +1,564 @@
+<!-- VISTA: CONFIGURACIÓN · USUARIOS (T-087, solo ADMIN) -->
+<section id="viewUsuarios" class="sl3-view sl-hidden" aria-label="Usuarios" data-solo-admin="1">
+  <div class="sl3-shell sl3-task-page">
+    <header class="sl3-head-bar">
+      <button type="button" id="btnVolverUsuarios" class="sl3-icon-btn" aria-label="Volver a inicio">←</button>
+      <span class="sl3-muted">Configuración</span>
+    </header>
+
+    <div class="sl-usr-head">
+      <h1 class="sl3-page-title">Usuarios</h1>
+      <button type="button" id="btnNuevoUsuario" class="sl-usr-btn-primary">Nuevo usuario</button>
+    </div>
+
+    <div id="usrError" class="sl3-banner is-red sl-hidden" role="alert"></div>
+    <div id="usrOk" class="sl3-banner is-green sl-hidden" role="status"></div>
+
+    <!-- Caja de contraseña provisional (se enseña una sola vez) -->
+    <div id="usrClaveBox" class="sl-usr-secret-box sl-hidden" role="region" aria-label="Contraseña provisional">
+      <div class="sl-usr-secret-title" id="usrClaveTitulo">Contraseña provisional (se muestra una sola vez)</div>
+      <p class="sl-usr-secret-desc">Envía estos datos por privado. Caduca en 72 horas y pedirá elegir una nueva al entrar.</p>
+      <div class="sl-usr-secret-grid">
+        <div><span class="sl-usr-secret-lbl">Enlace</span><div id="usrClaveUrl" class="sl-usr-secret-val"></div></div>
+        <div><span class="sl-usr-secret-lbl">Usuario</span><div id="usrClaveUsuario" class="sl-usr-secret-val"></div></div>
+        <div><span class="sl-usr-secret-lbl">Contraseña provisional</span><div id="usrClaveValor" class="sl-usr-secret-code"></div></div>
+      </div>
+      <div class="sl-usr-secret-actions">
+        <button type="button" id="btnCopiarClaveProvisional" class="sl-usr-btn-primary">Copiar</button>
+        <button type="button" id="btnCerrarClaveProvisional" class="sl-usr-btn-sec">Cerrar</button>
+      </div>
+    </div>
+
+    <!-- Formulario: Nuevo usuario -->
+    <form id="usrFormNuevo" class="sl-usr-form sl-hidden" novalidate>
+      <h2 class="sl-usr-form-title">Nuevo usuario</h2>
+      <div class="sl-usr-field">
+        <label for="usrNuevoNombre">Nombre</label>
+        <input id="usrNuevoNombre" type="text" autocomplete="off" placeholder="Ej. Ana García" required>
+      </div>
+      <div class="sl-usr-field">
+        <label for="usrNuevoUsuario">Usuario</label>
+        <input id="usrNuevoUsuario" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Ej. ana.garcia" required>
+      </div>
+      <div class="sl-usr-field">
+        <label for="usrNuevoRol">Permiso</label>
+        <select id="usrNuevoRol">
+          <option value="CONSULTA">Consulta (solo ver)</option>
+          <option value="ENCARGADO" selected>Encargado (operaciones diarias)</option>
+          <option value="ADMIN">Administrador (todo y usuarios)</option>
+        </select>
+      </div>
+      <div class="sl-usr-form-actions">
+        <button type="button" id="btnCancelarNuevoUsuario" class="sl-usr-btn-sec">Cancelar</button>
+        <button type="submit" id="btnGuardarNuevoUsuario" class="sl-usr-btn-primary">Crear usuario</button>
+      </div>
+    </form>
+
+    <!-- Confirmación en pantalla -->
+    <div id="usrConfirmBox" class="sl-usr-confirm sl-hidden" role="alertdialog" aria-modal="false" aria-labelledby="usrConfirmTexto">
+      <p id="usrConfirmTexto" class="sl-usr-confirm-text"></p>
+      <div class="sl-usr-form-actions">
+        <button type="button" id="btnUsrConfirmCancelar" class="sl-usr-btn-sec">Cancelar</button>
+        <button type="button" id="btnUsrConfirmAceptar" class="sl-usr-btn-primary">Confirmar</button>
+      </div>
+    </div>
+
+    <div id="usrCargando" class="sl3-skel-block sl-hidden" aria-busy="true">
+      <span class="sl2-skeleton sl2-skeleton-line"></span>
+      <span class="sl2-skeleton sl2-skeleton-row"></span>
+    </div>
+
+    <div id="usrLista" class="sl-usr-list"></div>
+  </div>
+</section>
+
+<!-- MODAL: CAMBIAR MI CONTRASEÑA (T-087, todos los roles) -->
+<div id="modalCambiarClaveBackdrop" class="sl2-sheet-backdrop sl-hidden" aria-hidden="true"></div>
+<section id="modalCambiarClave" class="sl-clave-modal sl-hidden" role="dialog" aria-modal="true" aria-labelledby="modalCambiarClaveTitulo">
+  <div class="sl-clave-modal-head">
+    <h2 id="modalCambiarClaveTitulo">Cambiar mi contraseña</h2>
+    <button type="button" id="btnCerrarModalClave" class="sl2-icon-button" aria-label="Cerrar">✕</button>
+  </div>
+  <form id="formCambiarMiClave" class="sl-usr-form" novalidate>
+    <p class="sl-usr-secret-desc">Mínimo 8 caracteres. Al cambiarla se cerrarán tus otras sesiones y dispositivos.</p>
+    <div class="sl-usr-field">
+      <label for="miClaveActual">Contraseña actual</label>
+      <div class="entrada-pass-wrap">
+        <input id="miClaveActual" class="entrada-input" type="password" autocomplete="current-password" required>
+        <button type="button" class="entrada-ver-btn" data-toggle-pass="miClaveActual">Ver</button>
+      </div>
+    </div>
+    <div class="sl-usr-field">
+      <label for="miClaveNueva">Contraseña nueva</label>
+      <div class="entrada-pass-wrap">
+        <input id="miClaveNueva" class="entrada-input" type="password" autocomplete="new-password" required>
+        <button type="button" class="entrada-ver-btn" data-toggle-pass="miClaveNueva">Ver</button>
+      </div>
+    </div>
+    <div class="sl-usr-field">
+      <label for="miClaveRepite">Repite la contraseña nueva</label>
+      <div class="entrada-pass-wrap">
+        <input id="miClaveRepite" class="entrada-input" type="password" autocomplete="new-password" required>
+        <button type="button" class="entrada-ver-btn" data-toggle-pass="miClaveRepite">Ver</button>
+      </div>
+    </div>
+    <p id="miClaveError" class="entrada-error" role="alert" aria-live="assertive"></p>
+    <div class="sl-usr-form-actions">
+      <button type="button" id="btnCancelarMiClave" class="sl-usr-btn-sec">Cancelar</button>
+      <button type="submit" id="btnGuardarMiClave" class="sl-usr-btn-primary">Guardar contraseña</button>
+    </div>
+  </form>
+</section>
+
+<script>
+  (function () {
+    const estado = {
+      usuarios: [],
+      cargando: false,
+      confirmFn: null,
+      usuarioManual: false,
+      ultimoSecretoTexto: ''
+    };
+
+    function esc(s) {
+      return String(s === null || s === undefined ? '' : s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function sugerirUsuario(nombre) {
+      return String(nombre || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim()
+        .replace(/\s+/g, '.')
+        .replace(/[^a-z0-9._-]/g, '')
+        .replace(/\.{2,}/g, '.')
+        .replace(/^\.+|\.+$/g, '')
+        .slice(0, 30);
+    }
+
+    function fmtAcceso(iso) {
+      const txt = String(iso || '').trim();
+      if (!txt) return 'Nunca';
+      const d = new Date(txt);
+      if (isNaN(d.getTime())) return txt;
+      const dd = String(d.getDate()).padStart(2, '0');
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mi = String(d.getMinutes()).padStart(2, '0');
+      return dd + '/' + mm + ' ' + hh + ':' + mi;
+    }
+
+    function rolLegible(rol) {
+      const r = String(rol || '').toUpperCase();
+      if (r === 'ADMIN') return 'Administrador';
+      if (r === 'ENCARGADO') return 'Encargado';
+      return 'Consulta';
+    }
+
+    function setVis(id, visible) {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle('sl-hidden', !visible);
+    }
+
+    function mostrarMensaje(tipo, texto) {
+      const errEl = document.getElementById('usrError');
+      const okEl = document.getElementById('usrOk');
+      if (errEl) {
+        errEl.textContent = tipo === 'error' ? (texto || '') : '';
+        errEl.classList.toggle('sl-hidden', tipo !== 'error' || !texto);
+      }
+      if (okEl) {
+        okEl.textContent = tipo === 'ok' ? (texto || '') : '';
+        okEl.classList.toggle('sl-hidden', tipo !== 'ok' || !texto);
+      }
+    }
+
+    function mostrarClaveProvisional(res, titulo) {
+      const box = document.getElementById('usrClaveBox');
+      if (!box || !res) return;
+      const tit = document.getElementById('usrClaveTitulo');
+      const urlEl = document.getElementById('usrClaveUrl');
+      const usrEl = document.getElementById('usrClaveUsuario');
+      const valEl = document.getElementById('usrClaveValor');
+      const url = String(res.url || (window.location ? window.location.origin + window.location.pathname : '')).trim();
+      const usr = String(res.usuario || '');
+      const clave = String(res.clave_temporal || '');
+      if (tit) tit.textContent = titulo || 'Contraseña provisional (se muestra una sola vez)';
+      if (urlEl) urlEl.textContent = url || '(URL de la app)';
+      if (usrEl) usrEl.textContent = usr;
+      if (valEl) valEl.textContent = clave;
+      estado.ultimoSecretoTexto =
+        'Acceso a Stock Light\n' +
+        (url ? ('Enlace: ' + url + '\n') : '') +
+        'Usuario: ' + usr + '\n' +
+        'Contraseña provisional: ' + clave + '\n' +
+        'Al entrar te pedirá elegir tu propia contraseña.';
+      box.classList.remove('sl-hidden');
+    }
+
+    function pedirConfirmacion(texto, onAceptar) {
+      const box = document.getElementById('usrConfirmBox');
+      const txt = document.getElementById('usrConfirmTexto');
+      if (!box || !txt) return;
+      txt.textContent = texto;
+      estado.confirmFn = onAceptar;
+      box.classList.remove('sl-hidden');
+    }
+
+    function cerrarConfirmacion() {
+      estado.confirmFn = null;
+      setVis('usrConfirmBox', false);
+    }
+
+    function renderLista() {
+      const cont = document.getElementById('usrLista');
+      if (!cont) return;
+      if (!estado.usuarios.length) {
+        cont.innerHTML = '<p class="sl3-muted">No hay usuarios registrados.</p>';
+        return;
+      }
+      const actual = window.SLAlmacen && typeof window.SLAlmacen.usuarioActual === 'function'
+        ? window.SLAlmacen.usuarioActual()
+        : null;
+      const nombreActual = actual && actual.nombre ? String(actual.nombre).trim().toLowerCase() : '';
+      const adminsActivos = estado.usuarios.filter(function (u) {
+        return u && u.activo && String(u.rol || '').toUpperCase() === 'ADMIN';
+      }).length;
+
+      cont.innerHTML = estado.usuarios.map(function (u) {
+        const esMismo = nombreActual && String(u.nombre || '').trim().toLowerCase() === nombreActual;
+        const esUltimoAdmin = u.activo && String(u.rol || '').toUpperCase() === 'ADMIN' && adminsActivos <= 1;
+        const numDisp = Number(u.dispositivos || 0);
+        const dispTxt = numDisp === 1 ? '1 dispositivo' : (numDisp + ' dispositivos');
+        const estadoBadge = u.activo
+          ? '<span class="sl-usr-badge is-ok">Activo</span>'
+          : '<span class="sl-usr-badge is-off">Desactivado</span>';
+        const tempBadge = u.activo && u.clave_temporal
+          ? '<span class="sl-usr-badge is-amber">Provisional</span>'
+          : '';
+        const acciones = u.activo ? (
+          '<div class="sl-usr-actions">' +
+            '<button type="button" class="sl-usr-btn-sec" data-usr-accion="restablecer" data-usr-id="' + esc(u.id_usuario) + '">Poner contraseña nueva</button>' +
+            '<button type="button" class="sl-usr-btn-sec" data-usr-accion="cerrar" data-usr-id="' + esc(u.id_usuario) + '">Cerrar sus sesiones</button>' +
+            '<button type="button" class="sl-usr-btn-danger" data-usr-accion="desactivar" data-usr-id="' + esc(u.id_usuario) + '"' +
+              ((esMismo || esUltimoAdmin) ? ' disabled title="No puedes desactivarte a ti mismo ni dejar la app sin administrador"' : '') +
+            '>Desactivar</button>' +
+          '</div>'
+        ) : '';
+
+        return (
+          '<article class="sl-usr-card' + (u.activo ? '' : ' is-inactive') + '">' +
+            '<div class="sl-usr-card-top">' +
+              '<div>' +
+                '<div class="sl-usr-name">' + esc(u.nombre) + '</div>' +
+                '<div class="sl-usr-sub">' + (u.usuario ? esc(u.usuario) : 'Sin usuario') + ' · ' + esc(rolLegible(u.rol)) + '</div>' +
+              '</div>' +
+              '<div class="sl-usr-badges">' + estadoBadge + tempBadge + '</div>' +
+            '</div>' +
+            '<div class="sl-usr-meta">' +
+              '<span>Último acceso: ' + esc(fmtAcceso(u.ultimo_acceso)) + '</span>' +
+              '<span>' + esc(dispTxt) + '</span>' +
+            '</div>' +
+            acciones +
+          '</article>'
+        );
+      }).join('');
+    }
+
+    function cargarUsuarios() {
+      if (!window.SLBridge || typeof window.SLBridge.call !== 'function') return;
+      estado.cargando = true;
+      mostrarMensaje('', '');
+      setVis('usrCargando', true);
+      window.SLBridge.call('apiListarUsuarios')
+        .then(function (lista) {
+          estado.usuarios = Array.isArray(lista) ? lista : [];
+          renderLista();
+        })
+        .catch(function (err) {
+          mostrarMensaje('error', err && err.message ? err.message : 'No se pudieron cargar los usuarios.');
+        })
+        .finally(function () {
+          estado.cargando = false;
+          setVis('usrCargando', false);
+        });
+    }
+
+    function ejecutarAccionLista(accion, idUsuario) {
+      const u = estado.usuarios.find(function (x) { return String(x.id_usuario) === String(idUsuario); });
+      if (!u) return;
+
+      if (accion === 'restablecer') {
+        pedirConfirmacion(
+          '¿Poner una contraseña provisional nueva a ' + u.nombre + '? Se cerrarán sus sesiones y dispositivos.',
+          function () {
+            window.SLBridge.call('apiRestablecerClave', u.id_usuario)
+              .then(function (res) {
+                mostrarClaveProvisional(res, 'Contraseña provisional para ' + u.nombre + ' (una sola vez)');
+                mostrarMensaje('ok', 'Contraseña nueva generada para ' + u.nombre + '.');
+                cargarUsuarios();
+              })
+              .catch(function (err) {
+                mostrarMensaje('error', err && err.message ? err.message : 'No se pudo poner la contraseña nueva.');
+              });
+          }
+        );
+      } else if (accion === 'cerrar') {
+        pedirConfirmacion(
+          '¿Cerrar todas las sesiones y dispositivos recordados de ' + u.nombre + '?',
+          function () {
+            window.SLBridge.call('apiCerrarSesionesUsuario', u.id_usuario)
+              .then(function () {
+                mostrarMensaje('ok', 'Sesiones cerradas para ' + u.nombre + '.');
+                cargarUsuarios();
+              })
+              .catch(function (err) {
+                mostrarMensaje('error', err && err.message ? err.message : 'No se pudieron cerrar sus sesiones.');
+              });
+          }
+        );
+      } else if (accion === 'desactivar') {
+        pedirConfirmacion(
+          '¿Desactivar a ' + u.nombre + '? Dejará de poder entrar inmediatamente.',
+          function () {
+            window.SLBridge.call('apiDesactivarUsuario', u.id_usuario)
+              .then(function () {
+                mostrarMensaje('ok', u.nombre + ' ha sido desactivado.');
+                cargarUsuarios();
+              })
+              .catch(function (err) {
+                mostrarMensaje('error', err && err.message ? err.message : 'No se pudo desactivar al usuario.');
+              });
+          }
+        );
+      }
+    }
+
+    function abrirCambiarMiClave() {
+      const form = document.getElementById('formCambiarMiClave');
+      const err = document.getElementById('miClaveError');
+      if (form && typeof form.reset === 'function') form.reset();
+      if (err) err.textContent = '';
+      setVis('modalCambiarClaveBackdrop', true);
+      setVis('modalCambiarClave', true);
+      const inp = document.getElementById('miClaveActual');
+      if (inp && typeof inp.focus === 'function') inp.focus();
+    }
+
+    function cerrarCambiarMiClave() {
+      setVis('modalCambiarClaveBackdrop', false);
+      setVis('modalCambiarClave', false);
+    }
+
+    function traducirErrorClave(res) {
+      const c = res && res.errorCode ? String(res.errorCode) : '';
+      if (c === 'CREDENCIALES_INVALIDAS') return 'La contraseña actual no es correcta.';
+      if (c === 'BLOQUEADO') return 'Demasiados intentos. Prueba otra vez en unos minutos.';
+      if (c === 'CLAVE_DEBIL') return 'Esa contraseña es fácil de adivinar. Prueba con otra más larga.';
+      return 'No se pudo cambiar la contraseña. Inténtalo en un momento.';
+    }
+
+    function enlazar() {
+      const btnVolver = document.getElementById('btnVolverUsuarios');
+      if (btnVolver) {
+        btnVolver.addEventListener('click', function () {
+          if (window.SLApp && typeof window.SLApp.volverAExistencias === 'function') {
+            window.SLApp.volverAExistencias();
+          }
+        });
+      }
+
+      const btnNuevo = document.getElementById('btnNuevoUsuario');
+      const formNuevo = document.getElementById('usrFormNuevo');
+      const inpNombre = document.getElementById('usrNuevoNombre');
+      const inpUsuario = document.getElementById('usrNuevoUsuario');
+      const btnCancelarNuevo = document.getElementById('btnCancelarNuevoUsuario');
+
+      if (btnNuevo && formNuevo) {
+        btnNuevo.addEventListener('click', function () {
+          estado.usuarioManual = false;
+          if (typeof formNuevo.reset === 'function') formNuevo.reset();
+          setVis('usrClaveBox', false);
+          formNuevo.classList.toggle('sl-hidden');
+          if (!formNuevo.classList.contains('sl-hidden') && inpNombre) inpNombre.focus();
+        });
+      }
+      if (btnCancelarNuevo && formNuevo) {
+        btnCancelarNuevo.addEventListener('click', function () {
+          formNuevo.classList.add('sl-hidden');
+        });
+      }
+      if (inpNombre && inpUsuario) {
+        inpNombre.addEventListener('input', function () {
+          if (!estado.usuarioManual) {
+            inpUsuario.value = sugerirUsuario(inpNombre.value);
+          }
+        });
+        inpUsuario.addEventListener('input', function () {
+          estado.usuarioManual = inpUsuario.value.trim().length > 0;
+        });
+      }
+      if (formNuevo) {
+        formNuevo.addEventListener('submit', function (e) {
+          e.preventDefault();
+          const nombre = inpNombre ? inpNombre.value.trim() : '';
+          const usuario = inpUsuario ? inpUsuario.value.trim() : '';
+          const rolEl = document.getElementById('usrNuevoRol');
+          const rol = rolEl ? rolEl.value : 'ENCARGADO';
+          if (!nombre || !usuario) {
+            mostrarMensaje('error', 'Escribe el nombre y el usuario.');
+            return;
+          }
+          pedirConfirmacion(
+            '¿Crear el usuario ' + nombre + ' (' + usuario + ') con permiso ' + rolLegible(rol) + '?',
+            function () {
+              window.SLBridge.call('apiCrearUsuarioConClave', nombre, usuario, rol)
+                .then(function (res) {
+                  formNuevo.classList.add('sl-hidden');
+                  mostrarClaveProvisional(res, 'Usuario creado: ' + res.nombre + ' (se muestra una sola vez)');
+                  mostrarMensaje('ok', 'Usuario ' + res.usuario + ' creado.');
+                  cargarUsuarios();
+                })
+                .catch(function (err) {
+                  mostrarMensaje('error', err && err.message ? err.message : 'No se pudo crear el usuario.');
+                });
+            }
+          );
+        });
+      }
+
+      const btnConfCancelar = document.getElementById('btnUsrConfirmCancelar');
+      const btnConfAceptar = document.getElementById('btnUsrConfirmAceptar');
+      if (btnConfCancelar) btnConfCancelar.addEventListener('click', cerrarConfirmacion);
+      if (btnConfAceptar) {
+        btnConfAceptar.addEventListener('click', function () {
+          const fn = estado.confirmFn;
+          cerrarConfirmacion();
+          if (typeof fn === 'function') fn();
+        });
+      }
+
+      const btnCopiar = document.getElementById('btnCopiarClaveProvisional');
+      const btnCerrarClave = document.getElementById('btnCerrarClaveProvisional');
+      if (btnCopiar) {
+        btnCopiar.addEventListener('click', function () {
+          const txt = estado.ultimoSecretoTexto;
+          if (!txt) return;
+          if (navigator && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(txt).then(function () {
+              mostrarMensaje('ok', 'Datos copiados.');
+            }).catch(function () {});
+          }
+        });
+      }
+      if (btnCerrarClave) {
+        btnCerrarClave.addEventListener('click', function () {
+          estado.ultimoSecretoTexto = '';
+          setVis('usrClaveBox', false);
+        });
+      }
+
+      const lista = document.getElementById('usrLista');
+      if (lista) {
+        lista.addEventListener('click', function (e) {
+          const btn = e.target && e.target.closest ? e.target.closest('[data-usr-accion]') : null;
+          if (!btn || btn.disabled) return;
+          ejecutarAccionLista(btn.getAttribute('data-usr-accion'), btn.getAttribute('data-usr-id'));
+        });
+      }
+
+      // Modal cambiar mi contraseña
+      const backdrop = document.getElementById('modalCambiarClaveBackdrop');
+      const btnCerrar = document.getElementById('btnCerrarModalClave');
+      const btnCancelar = document.getElementById('btnCancelarMiClave');
+      if (backdrop) backdrop.addEventListener('click', cerrarCambiarMiClave);
+      if (btnCerrar) btnCerrar.addEventListener('click', cerrarCambiarMiClave);
+      if (btnCancelar) btnCancelar.addEventListener('click', cerrarCambiarMiClave);
+
+      document.querySelectorAll('#modalCambiarClave [data-toggle-pass]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const id = btn.getAttribute('data-toggle-pass');
+          const inp = document.getElementById(id);
+          if (!inp) return;
+          const mostrar = inp.type === 'password';
+          inp.type = mostrar ? 'text' : 'password';
+          btn.textContent = mostrar ? 'Ocultar' : 'Ver';
+        });
+      });
+
+      const formMiClave = document.getElementById('formCambiarMiClave');
+      if (formMiClave) {
+        formMiClave.addEventListener('submit', function (e) {
+          e.preventDefault();
+          const actual = (document.getElementById('miClaveActual') || {}).value || '';
+          const nueva = (document.getElementById('miClaveNueva') || {}).value || '';
+          const repite = (document.getElementById('miClaveRepite') || {}).value || '';
+          const errEl = document.getElementById('miClaveError');
+          const btn = document.getElementById('btnGuardarMiClave');
+
+          if (!actual) {
+            if (errEl) errEl.textContent = 'Escribe tu contraseña actual.';
+            return;
+          }
+          if (nueva.length < 8) {
+            if (errEl) errEl.textContent = 'La nueva contraseña debe tener al menos 8 caracteres.';
+            return;
+          }
+          if (nueva !== repite) {
+            if (errEl) errEl.textContent = 'Las dos contraseñas nuevas no coinciden.';
+            return;
+          }
+
+          if (errEl) errEl.textContent = '';
+          if (btn) { btn.disabled = true; btn.textContent = 'Guardando…'; }
+
+          window.SLBridge.call('apiCambiarMiClave', actual, nueva)
+            .then(function (res) {
+              if (res && res.success && res.sesion) {
+                if (window.SLAlmacen && typeof window.SLAlmacen.actualizarSesion === 'function') {
+                  window.SLAlmacen.actualizarSesion(res);
+                }
+                cerrarCambiarMiClave();
+                if (window.SLApp && typeof window.SLApp.mostrarToast === 'function') {
+                  window.SLApp.mostrarToast('Contraseña cambiada.');
+                }
+                return;
+              }
+              if (errEl) errEl.textContent = traducirErrorClave(res);
+            })
+            .catch(function () {
+              if (errEl) errEl.textContent = 'No se pudo conectar. Inténtalo en un momento.';
+            })
+            .finally(function () {
+              if (btn) { btn.disabled = false; btn.textContent = 'Guardar contraseña'; }
+            });
+        });
+      }
+    }
+
+    window.SLUsuarios = {
+      setVisible: function (visible) {
+        setVis('viewUsuarios', visible);
+      },
+      abrir: function () {
+        setVis('usrClaveBox', false);
+        setVis('usrFormNuevo', false);
+        cerrarConfirmacion();
+        cargarUsuarios();
+      },
+      abrirCambiarMiClave: abrirCambiarMiClave,
+      cerrarCambiarMiClave: cerrarCambiarMiClave
+    };
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', enlazar);
+    } else {
+      enlazar();
+    }
+  })();
+</script>

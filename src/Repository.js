@@ -452,6 +452,17 @@ const SCHEMA_DEFINITIONS = {
     'duracion_ms',
     'json'
   ],
+  DISPOSITIVOS: [
+    'id_dispositivo',
+    'id_usuario',
+    'token_hash',
+    'descripcion',
+    'version_credenciales',
+    'creado_en',
+    'ultimo_uso',
+    'expira_en',
+    'revocado'
+  ],
   USUARIOS: [
     'id_usuario',
     'nombre',
@@ -464,7 +475,11 @@ const SCHEMA_DEFINITIONS = {
     'bloqueado_hasta',
     'version_credenciales',
     'fecha_alta',
-    'ultimo_acceso'
+    'ultimo_acceso',
+    'usuario',
+    'clave_hash',
+    'clave_temporal',
+    'clave_caduca'
   ]
 };
 
@@ -2286,6 +2301,32 @@ class SheetsRepository {
    */
   saveUsuarios(usuarios = []) {
     return this.replaceTable('USUARIOS', usuarios);
+  }
+
+  /**
+   * Lee la tabla de dispositivos recordados (T-087).
+   * Si la hoja aún no existe, devuelve [].
+   *
+   * @returns {Array<Object>}
+   */
+  getDispositivos() {
+    const ss = this.getSpreadsheet();
+    if (!ss.getSheetByName('DISPOSITIVOS')) return [];
+    return this.readTable('DISPOSITIVOS');
+  }
+
+  /**
+   * Reemplaza en bloque la tabla DISPOSITIVOS (T-087). Crea la hoja si no existe.
+   *
+   * @param {Array<Object>} dispositivos
+   * @returns {number}
+   */
+  saveDispositivos(dispositivos = []) {
+    const ss = this.getSpreadsheet();
+    if (!ss.getSheetByName('DISPOSITIVOS')) {
+      this.provisionDatabase();
+    }
+    return this.replaceTable('DISPOSITIVOS', dispositivos);
   }
 
   /**

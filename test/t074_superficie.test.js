@@ -36,6 +36,9 @@ const ENTRY_ALLOWLIST = new Set([
   'apiLlamar',
   'apiEntrar',
   'apiEstablecerPin',
+  'apiEntrarConClave',
+  'apiEstrenarClave',
+  'apiEntrarConDispositivo',
   'apiComprobarSesion',
   'apiSalir'
 ]);

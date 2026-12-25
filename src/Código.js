@@ -146,8 +146,10 @@ if (typeof require !== 'undefined') {
   global.StockQueryService = queryMod.StockQueryService;
   global.exigirPropietario_ = segMod.exigirPropietario_;
   global.usuarioActual_ = segMod.usuarioActual_;
+  global.idUsuarioActual_ = segMod.idUsuarioActual_;
   global.rolActual_ = segMod.rolActual_;
   global.exigirSesionApi_ = segMod.exigirSesionApi_;
+  global._opcionesEntrada_ = segMod._opcionesEntrada_;
   global.ejecutarConContexto_ = segMod.ejecutarConContexto_;
   global.conContextoDePrueba_ = segMod.conContextoDePrueba_;
   global.crearServicioAcceso_ = segMod.crearServicioAcceso_;
@@ -2516,7 +2518,7 @@ function apiLlamar(sesion, nombreApi, args) {
         res.meta = { ms, lecturas, version_datos: versionPost };
       }
       return res;
-    }));
+    }, usuario.id_usuario));
   } finally {
     _repoPeticionActual_ = repoPrevio;
     if (ejecutoApi) {
@@ -2563,6 +2565,18 @@ function _respuestaErrorEntrada_(err, contexto) {
   if (codigo === 'CREDENCIALES_INVALIDAS') {
     return { success: false, errorCode: 'CREDENCIALES_INVALIDAS' };
   }
+  if (codigo === 'CAMBIAR_CLAVE') {
+    return { success: false, errorCode: 'CAMBIAR_CLAVE' };
+  }
+  if (codigo === 'CLAVE_CADUCADA') {
+    return { success: false, errorCode: 'CLAVE_CADUCADA' };
+  }
+  if (codigo === 'CLAVE_DEBIL') {
+    return { success: false, errorCode: 'CLAVE_DEBIL' };
+  }
+  if (codigo === 'DISPOSITIVO_NO_VALIDO') {
+    return { success: false, errorCode: 'DISPOSITIVO_NO_VALIDO' };
+  }
   const detalle = err && err.stack ? String(err.stack) : String(err && err.message ? err.message : err);
   try {
     if (typeof Logger !== 'undefined' && Logger && typeof Logger.log === 'function') {
@@ -2585,7 +2599,7 @@ function _respuestaErrorEntrada_(err, contexto) {
  */
 function apiEntrar(token, pin, options = {}) {
   try {
-    const servicio = crearServicioAcceso_(options);
+    const servicio = crearServicioAcceso_(_opcionesEntrada_(options));
     return servicio.entrar(token, pin);
   } catch (e) {
     return _respuestaErrorEntrada_(e, 'apiEntrar');
@@ -2603,10 +2617,65 @@ function apiEntrar(token, pin, options = {}) {
  */
 function apiEstablecerPin(token, pin, options = {}) {
   try {
-    const servicio = crearServicioAcceso_(options);
+    const servicio = crearServicioAcceso_(_opcionesEntrada_(options));
     return servicio.establecerPin(token, pin);
   } catch (e) {
     return _respuestaErrorEntrada_(e, 'apiEstablecerPin');
+  }
+}
+
+/**
+ * Abre sesión con usuario y contraseña (T-087).
+ *
+ * @param {string} usuario
+ * @param {string} clave
+ * @param {boolean} [recordar]
+ * @param {string} [descripcion]
+ * @param {Object} [options]
+ * @returns {Object}
+ */
+function apiEntrarConClave(usuario, clave, recordar, descripcion, options = {}) {
+  try {
+    const servicio = crearServicioAcceso_(_opcionesEntrada_(options));
+    return servicio.entrarConClave(usuario, clave, Boolean(recordar), descripcion);
+  } catch (e) {
+    return _respuestaErrorEntrada_(e, 'apiEntrarConClave');
+  }
+}
+
+/**
+ * Comprueba la contraseña provisional, guarda la nueva y abre sesión (T-087).
+ *
+ * @param {string} usuario
+ * @param {string} claveTemporal
+ * @param {string} claveNueva
+ * @param {boolean} [recordar]
+ * @param {string} [descripcion]
+ * @param {Object} [options]
+ * @returns {Object}
+ */
+function apiEstrenarClave(usuario, claveTemporal, claveNueva, recordar, descripcion, options = {}) {
+  try {
+    const servicio = crearServicioAcceso_(_opcionesEntrada_(options));
+    return servicio.estrenarClave(usuario, claveTemporal, claveNueva, Boolean(recordar), descripcion);
+  } catch (e) {
+    return _respuestaErrorEntrada_(e, 'apiEstrenarClave');
+  }
+}
+
+/**
+ * Abre sesión con un token de dispositivo recordado (T-087).
+ *
+ * @param {string} token
+ * @param {Object} [options]
+ * @returns {Object}
+ */
+function apiEntrarConDispositivo(token, options = {}) {
+  try {
+    const servicio = crearServicioAcceso_(_opcionesEntrada_(options));
+    return servicio.entrarConDispositivo(token);
+  } catch (e) {
+    return _respuestaErrorEntrada_(e, 'apiEntrarConDispositivo');
   }
 }
 
@@ -2620,7 +2689,7 @@ function apiEstablecerPin(token, pin, options = {}) {
  */
 function apiComprobarSesion(sesion, options = {}) {
   try {
-    const servicio = crearServicioAcceso_(options);
+    const servicio = crearServicioAcceso_(_opcionesEntrada_(options));
     return servicio.comprobarSesion(sesion);
   } catch (e) {
     return { ok: false };
@@ -2628,17 +2697,25 @@ function apiComprobarSesion(sesion, options = {}) {
 }
 
 /**
- * Cierra la sesión indicada (T-020). Es una función de ENTRADA: no exige
- * contexto, solo borra la sesión del almacenamiento.
+ * Cierra la sesión indicada y revoca el dispositivo si se indica (T-020, T-087).
+ * Es una función de ENTRADA: no exige contexto, solo borra la sesión y revoca el dispositivo.
  *
  * @param {string} sesion
- * @param {Object} [options]
+ * @param {string|Object} [tokenDispositivoOrOptions]
+ * @param {Object} [maybeOptions]
  * @returns {{ success: boolean }}
  */
-function apiSalir(sesion, options = {}) {
+function apiSalir(sesion, tokenDispositivoOrOptions, maybeOptions) {
   try {
-    const servicio = crearServicioAcceso_(options);
-    return { success: servicio.salir(sesion) };
+    let tokenDispositivo = '';
+    let rawOpts = maybeOptions;
+    if (typeof tokenDispositivoOrOptions === 'string') {
+      tokenDispositivo = tokenDispositivoOrOptions;
+    } else if (tokenDispositivoOrOptions && typeof tokenDispositivoOrOptions === 'object') {
+      rawOpts = tokenDispositivoOrOptions;
+    }
+    const servicio = crearServicioAcceso_(_opcionesEntrada_(rawOpts));
+    return { success: servicio.salir(sesion, tokenDispositivo) };
   } catch (e) {
     return { success: false };
   }
@@ -2751,7 +2828,7 @@ function apiRegenerarEnlace(idUsuario, options = {}) {
 }
 
 /**
- * Versión para la app de desactivarUsuario (T-020). Rol mínimo ADMIN.
+ * Versión para la app de desactivarUsuario (T-020, T-087). Rol mínimo ADMIN.
  *
  * @param {string} idUsuario
  * @param {Object} [options]
@@ -2760,33 +2837,132 @@ function apiRegenerarEnlace(idUsuario, options = {}) {
 function apiDesactivarUsuario(idUsuario, options = {}) {
   exigirSesionApi_();
   const servicio = crearServicioAcceso_(options);
-  return servicio.desactivarUsuario(idUsuario);
+  return servicio.desactivarUsuario(idUsuario, idUsuarioActual_());
 }
 
 /**
- * Punto de entrada HTTP oficial para Google Apps Script HtmlService (Fase 7.0).
- * Sirve la interfaz web responsive de STOCK-LIGHT y pasa el token del enlace
- * personal (e.parameter.k) a la plantilla (T-020).
- * 
+ * Crea un usuario con nombre de acceso y contraseña provisional (T-087). Rol mínimo ADMIN.
+ *
+ * @param {string} nombre
+ * @param {string} usuario
+ * @param {string} rol
+ * @param {Object} [options]
+ * @returns {Object}
+ */
+function apiCrearUsuarioConClave(nombre, usuario, rol, options = {}) {
+  exigirSesionApi_();
+  const servicio = crearServicioAcceso_(options);
+  return servicio.crearUsuarioConClave(nombre, usuario, rol);
+}
+
+/**
+ * Genera una contraseña provisional nueva para un usuario y cierra sus sesiones (T-087). Rol ADMIN.
+ *
+ * @param {string} idUsuario
+ * @param {Object} [options]
+ * @returns {Object}
+ */
+function apiRestablecerClave(idUsuario, options = {}) {
+  exigirSesionApi_();
+  const servicio = crearServicioAcceso_(options);
+  return servicio.restablecerClave(idUsuario);
+}
+
+/**
+ * Cierra todas las sesiones y dispositivos de un usuario (T-087). Rol ADMIN.
+ *
+ * @param {string} idUsuario
+ * @param {Object} [options]
+ * @returns {{ success: boolean, id_usuario: string }}
+ */
+function apiCerrarSesionesUsuario(idUsuario, options = {}) {
+  exigirSesionApi_();
+  const servicio = crearServicioAcceso_(options);
+  return servicio.cerrarSesionesUsuario(idUsuario);
+}
+
+/**
+ * Cambia la contraseña del usuario de la sesión actual (T-087). Rol CONSULTA.
+ * Identifica siempre a la persona por el id_usuario de la sesión del servidor.
+ *
+ * @param {string} claveActual
+ * @param {string} claveNueva
+ * @param {Object} [options]
+ * @returns {Object}
+ */
+function apiCambiarMiClave(claveActual, claveNueva, options = {}) {
+  exigirSesionApi_();
+  try {
+    const servicio = crearServicioAcceso_(options);
+    return servicio.cambiarMiClave(idUsuarioActual_(), claveActual, claveNueva);
+  } catch (e) {
+    return _respuestaErrorEntrada_(e, 'apiCambiarMiClave');
+  }
+}
+
+/**
+ * Prepara usuario y contraseña provisional para cada usuario activo que aún no
+ * tenga contraseña (T-087, G.3). Reservada al propietario desde el editor.
+ *
+ * @param {Object} [options]
+ * @returns {Object}
+ */
+function adminPrepararAccesos(options = {}) {
+  exigirPropietario_(options && options.session);
+  const servicio = crearServicioAcceso_(options);
+  const res = servicio.prepararAccesos();
+  try {
+    if (typeof Logger !== 'undefined' && Logger && typeof Logger.log === 'function') {
+      Logger.log('=== ACCESOS PREPARADOS (T-087) ===');
+      Logger.log('URL de la app: ' + (res.url || '(sin URL_APP configurada)'));
+      for (let i = 0; i < res.preparados.length; i++) {
+        const p = res.preparados[i];
+        Logger.log(' - ' + p.nombre + ' | usuario: ' + p.usuario + ' | provisional: ' + p.clave_temporal + ' (caduca: ' + p.caduca_en + ')');
+      }
+      if (res.preparados.length === 0) {
+        Logger.log('Todos los usuarios activos ya tenían contraseña (' + res.ya_tenian + ').');
+      }
+    }
+  } catch (e) {}
+  return res;
+}
+
+/**
+ * Genera una contraseña provisional nueva para el ADMIN activo más antiguo (T-087, G.3).
+ * Reservada al propietario desde el editor.
+ *
+ * @param {Object} [options]
+ * @returns {Object}
+ */
+function adminRecuperarAcceso(options = {}) {
+  exigirPropietario_(options && options.session);
+  const servicio = crearServicioAcceso_(options);
+  const res = servicio.recuperarAcceso();
+  try {
+    if (typeof Logger !== 'undefined' && Logger && typeof Logger.log === 'function') {
+      Logger.log('=== RECUPERAR ACCESO ADMIN (T-087) ===');
+      Logger.log('URL de la app: ' + (res.url || '(sin URL_APP configurada)'));
+      Logger.log('Usuario: ' + res.usuario + ' (' + res.nombre + ') | provisional: ' + res.clave_temporal + ' (caduca: ' + res.caduca_en + ')');
+    }
+  } catch (e) {}
+  return res;
+}
+
+/**
+ * Punto de entrada HTTP oficial para Google Apps Script HtmlService (T-087).
+ * Sirve la interfaz web responsive de STOCK-LIGHT sin consultar USUARIOS.
+ *
  * @param {Object} [e] Parámetros de petición HTTP
  * @returns {HtmlOutput}
  */
 function doGet(e) {
   const parametros = (e && e.parameter) || {};
-  const token = parametros.k !== undefined && parametros.k !== null ? String(parametros.k) : '';
+  const enlaceAntiguo = Boolean(
+    parametros.k !== undefined && parametros.k !== null && String(parametros.k).trim() !== ''
+  );
 
   const template = HtmlService.createTemplateFromFile('Index');
-  template.k = token;
-
-  let tienePin = false;
-  if (token) {
-    try {
-      tienePin = crearServicioAcceso_().tienePinEstablecido(token);
-    } catch (err) {
-      tienePin = false;
-    }
-  }
-  template.tienePin = tienePin;
+  template.enlaceAntiguo = enlaceAntiguo;
 
   return template.evaluate()
     .setTitle('STOCK-LIGHT — Control de Existencias Hortofrutícola')
@@ -5045,9 +5221,14 @@ if (typeof module !== 'undefined' && module.exports) {
     _sinClavesPrivadas_,
     apiEntrar,
     apiEstablecerPin,
+    apiEntrarConClave,
+    apiEstrenarClave,
+    apiEntrarConDispositivo,
     apiComprobarSesion,
     apiSalir,
     adminConfigurarUrlApp,
+    adminPrepararAccesos,
+    adminRecuperarAcceso,
     adminMedirVelocidad,
     adminConfigurarLecturaEnBloque,
     adminCompararLecturas,
@@ -5057,6 +5238,10 @@ if (typeof module !== 'undefined' && module.exports) {
     listarUsuarios,
     apiListarUsuarios,
     apiCrearUsuario,
+    apiCrearUsuarioConClave,
+    apiRestablecerClave,
+    apiCerrarSesionesUsuario,
+    apiCambiarMiClave,
     apiRegenerarEnlace,
     apiDesactivarUsuario,
     adminCrearCopiaManual,

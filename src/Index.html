@@ -10,14 +10,14 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" media="print" onload="this.media='all'">
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap"></noscript>
   <style>
-    /* Garantía mínima en armazón para área táctil del teclado PIN (T-020 7.5) */
-    .entrada-tecla { min-height: 56px; }
+    /* Garantía mínima en armazón para accesibilidad táctil y evitar zoom en iOS (T-087 F.1) */
+    .entrada-input, .entrada-confirmar, .entrada-ver-btn { min-height: 48px; font-size: 16px; }
   </style>
   <?!= include_('ui/estilos') ?>
 </head>
 <body>
-  <!-- PANTALLA DE ENTRADA (T-020): enlace personal + PIN -->
-  <div id="pantallaEntrada" class="pantalla-entrada" data-token="<?= k ?>" data-tiene-pin="<?= tienePin ? '1' : '0' ?>">
+  <!-- PANTALLA DE ENTRADA (T-087): usuario y contraseña desde cualquier dispositivo -->
+  <div id="pantallaEntrada" class="pantalla-entrada" data-enlace-antiguo="<?= enlaceAntiguo ? '1' : '0' ?>">
     <div class="entrada-card">
       <div class="entrada-logo sl-float" aria-hidden="true">
         <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -26,31 +26,63 @@
           <path d="M8.6 7c1.1-1.1 2.3-1.2 3.4-.4 1.1-.8 2.3-.7 3.4.4"></path>
         </svg>
       </div>
-      <h1 id="entradaTitulo" class="entrada-marca sl-up">Hola de nuevo</h1>
-      <p id="entradaTexto" class="entrada-texto sl-up" style="animation-delay:60ms">Abre tu enlace personal</p>
-      <div id="entradaPin" class="entrada-pin sl-up" role="status" aria-live="polite" style="animation-delay:120ms"></div>
-      <div id="entradaTeclado" class="entrada-teclado entrada-oculta sl-up" style="animation-delay:160ms">
-        <button type="button" class="entrada-tecla" data-digito="1" aria-label="Número 1">1</button>
-        <button type="button" class="entrada-tecla" data-digito="2" aria-label="Número 2">2</button>
-        <button type="button" class="entrada-tecla" data-digito="3" aria-label="Número 3">3</button>
-        <button type="button" class="entrada-tecla" data-digito="4" aria-label="Número 4">4</button>
-        <button type="button" class="entrada-tecla" data-digito="5" aria-label="Número 5">5</button>
-        <button type="button" class="entrada-tecla" data-digito="6" aria-label="Número 6">6</button>
-        <button type="button" class="entrada-tecla" data-digito="7" aria-label="Número 7">7</button>
-        <button type="button" class="entrada-tecla" data-digito="8" aria-label="Número 8">8</button>
-        <button type="button" class="entrada-tecla" data-digito="9" aria-label="Número 9">9</button>
-        <span class="entrada-tecla espacio" aria-hidden="true"></span>
-        <button type="button" class="entrada-tecla" data-digito="0" aria-label="Número 0">0</button>
-        <button type="button" class="entrada-tecla accion" data-accion="borrar" aria-label="Borrar última cifra">
-          <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"></path><path d="M18 9l-6 6M12 9l6 6"></path></svg>
-        </button>
-      </div>
-      <button type="button" class="entrada-confirmar entrada-oculta" id="btnEntradaConfirmar" data-accion="confirmar" disabled>Entrar</button>
+      <h1 id="entradaTitulo" class="entrada-marca sl-up">Stock Light</h1>
+      <p id="entradaTexto" class="entrada-texto sl-up" style="animation-delay:60ms">Entra con tu usuario y contraseña</p>
+
+      <p id="entradaAvisoEnlaceAntiguo" class="entrada-aviso-box entrada-oculta" role="status">Ahora se entra con usuario y contraseña. Si no los tienes, pídelos al responsable.</p>
+
+      <!-- Formulario de acceso -->
+      <form id="formEntrada" class="entrada-form sl-up" style="animation-delay:100ms" novalidate>
+        <div class="entrada-field">
+          <label for="entradaUsuario" class="entrada-label">Usuario</label>
+          <input id="entradaUsuario" name="username" type="text" class="entrada-input" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        </div>
+
+        <div class="entrada-field">
+          <label for="entradaClave" class="entrada-label">Contraseña</label>
+          <div class="entrada-pass-wrap">
+            <input id="entradaClave" name="password" type="password" class="entrada-input" autocomplete="current-password" required>
+            <button type="button" id="btnVerClave" class="entrada-ver-btn" aria-label="Mostrar contraseña">Ver</button>
+          </div>
+        </div>
+
+        <label class="entrada-check-row" for="entradaRecordar">
+          <input id="entradaRecordar" type="checkbox" class="entrada-check">
+          <span class="entrada-check-texts">
+            <span class="entrada-check-main">Recordar este dispositivo 30 días</span>
+            <span class="entrada-check-sub">No la marques en un ordenador compartido.</span>
+          </span>
+        </label>
+
+        <button type="submit" class="entrada-confirmar" id="btnEntradaConfirmar">Entrar</button>
+      </form>
+
+      <!-- Formulario para estrenar contraseña provisional -->
+      <form id="formEstrenar" class="entrada-form entrada-oculta" novalidate>
+        <p class="entrada-texto" style="margin-top:0;margin-bottom:14px">Mínimo 8 caracteres</p>
+        <div class="entrada-field">
+          <label for="estrenarClaveNueva" class="entrada-label">Contraseña nueva</label>
+          <div class="entrada-pass-wrap">
+            <input id="estrenarClaveNueva" name="new-password" type="password" class="entrada-input" autocomplete="new-password" required>
+            <button type="button" id="btnVerEstrenarNueva" class="entrada-ver-btn" aria-label="Mostrar contraseña nueva">Ver</button>
+          </div>
+        </div>
+
+        <div class="entrada-field">
+          <label for="estrenarClaveRepite" class="entrada-label">Repite la contraseña</label>
+          <div class="entrada-pass-wrap">
+            <input id="estrenarClaveRepite" name="confirm-password" type="password" class="entrada-input" autocomplete="new-password" required>
+            <button type="button" id="btnVerEstrenarRepite" class="entrada-ver-btn" aria-label="Mostrar repetición de contraseña">Ver</button>
+          </div>
+        </div>
+
+        <button type="submit" class="entrada-confirmar" id="btnEstrenarConfirmar">Guardar y entrar</button>
+        <button type="button" id="btnVolverEntrada" class="entrada-enlace">Volver</button>
+      </form>
+
       <p id="entradaError" class="entrada-error" role="alert" aria-live="assertive"></p>
       <p id="entradaAvisoAlmacen" class="entrada-pie entrada-oculta" role="status"></p>
-      <button type="button" id="btnCambiarModo" class="entrada-enlace entrada-oculta">Ya tengo PIN</button>
-      <div class="entrada-pie">Tu enlace personal te identifica. Si pierdes el móvil, pide uno nuevo.</div>
-      <div id="entradaAvisoEnlace" class="entrada-pie">Para entrar en otro dispositivo usa tu enlace personal (el del mensaje); copiar la dirección del navegador no sirve.</div>
+      <div class="entrada-pie">¿No te acuerdas? Pide al responsable que te ponga una nueva.</div>
     </div>
   </div>
 
@@ -94,6 +126,7 @@
           </div>
           <span id="lblUsuarioAvatar" class="sl-avatar">SL</span>
           <span id="lblUsuario" class="sl-user-name sl-hidden"></span>
+          <button type="button" id="btnCambiarMiClaveDesk" class="sl-btn-salir-pill" style="display: none;" title="Cambiar mi contraseña">Contraseña</button>
           <button type="button" id="btnSalir" class="sl-btn-salir-pill" style="display: none;" title="Cerrar sesión">Salir</button>
         </div>
       </div>
@@ -114,6 +147,7 @@
       <?!= include_('ui/cierre') ?>
       <?!= include_('ui/fiabilidad') ?>
       <?!= include_('ui/leer-hoja') ?>
+      <?!= include_('ui/usuarios') ?>
       <?!= include_('ui/cambiar') ?>
       <?!= include_('ui/destrio-ajuste') ?>
     </main>
@@ -195,7 +229,10 @@
           <span id="lblUsuarioAvatarMob" class="sl-avatar">SL</span>
           <span id="lblUsuarioMob" class="txt-corte">Sesión</span>
         </div>
-        <button type="button" id="btnSalirMob" class="sl-btn-salir-pill" style="display: none;" title="Cerrar sesión">Salir</button>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button type="button" id="btnCambiarMiClaveMob" class="sl-btn-salir-pill" style="display: none;" title="Cambiar mi contraseña">Mi contraseña</button>
+          <button type="button" id="btnSalirMob" class="sl-btn-salir-pill" style="display: none;" title="Cerrar sesión">Salir</button>
+        </div>
       </div>
     </section>
   </div>
@@ -204,53 +241,101 @@
 
   <script>
     (function () {
-      // --- ACCESO (T-020): token del enlace y estado del PIN, renderizados por doGet ---
+      // --- ACCESO (T-087): usuario y contraseña + dispositivo recordado ---
       const elementoEntrada = document.getElementById('pantallaEntrada');
-      const TOKEN_INICIAL = elementoEntrada ? String(elementoEntrada.getAttribute('data-token') || '') : '';
-      const PIN_YA_CONFIGURADO = !!elementoEntrada && elementoEntrada.getAttribute('data-tiene-pin') === '1';
-      const LS_TOKEN = 'sl_token';
-      const LS_PIN_PREFIX = 'sl_pin_';
+      const ENLACE_ANTIGUO = !!elementoEntrada && elementoEntrada.getAttribute('data-enlace-antiguo') === '1';
+      const LS_TOKEN_LEGADO = 'sl_token';
+      const LS_PIN_PREFIX_LEGADO = 'sl_pin_';
       const LS_SESION = 'sl_sesion';
+      const LS_DISPOSITIVO = 'sl_dispositivo';
       const LS_TEST_KEY = 'sl_storage_test';
       let almacenamientoDisponible = true;
+      let reintentoDispositivoEnCurso = null;
+
+      const state = {
+        sesion: null,
+        usuario: null
+      };
+
+      // Datos en memoria solo durante el paso «Estrenar contraseña» (nunca se guardan en localStorage)
+      let pendienteEstrenar = null;
+
+      function ejecutarLlamadaCruda(fnName, args) {
+        return new Promise(function (resolve, reject) {
+          if (typeof google !== 'undefined' && google.script && google.script.run) {
+            google.script.run
+              .withSuccessHandler(resolve)
+              .withFailureHandler(function (err) {
+                reject(new Error(err && err.message ? err.message : String(err)));
+              })
+              .apiLlamar(state.sesion, fnName, args);
+          } else if (window.localApiBridge) {
+            window.localApiBridge(fnName, args, resolve, reject);
+          } else {
+            reject(new Error('Backend no conectado (entorno estático).'));
+          }
+        });
+      }
+
+      function renovarSesionConDispositivo() {
+        const tokenDisp = leerAlmacen(LS_DISPOSITIVO);
+        if (!tokenDisp) return Promise.resolve(false);
+        if (reintentoDispositivoEnCurso) return reintentoDispositivoEnCurso;
+
+        reintentoDispositivoEnCurso = api.entrada('apiEntrarConDispositivo', tokenDisp)
+          .then(function (res) {
+            const datos = obtenerSesionDeRespuesta(res);
+            if (datos) {
+              state.sesion = datos.sesion;
+              state.usuario = { nombre: datos.nombre, rol: datos.rol };
+              guardarSesionGuardada(datos);
+              return true;
+            }
+            if (res && res.errorCode === 'DISPOSITIVO_NO_VALIDO') {
+              borrarAlmacen(LS_DISPOSITIVO);
+            }
+            return false;
+          })
+          .catch(function () {
+            return false;
+          })
+          .finally(function () {
+            reintentoDispositivoEnCurso = null;
+          });
+
+        return reintentoDispositivoEnCurso;
+      }
 
       // --- PUENTE SEGURO DE API (CLIENTE-SERVIDOR) ---
       const api = {
         call: function (fnName, ...args) {
-          return new Promise(function (resolve, reject) {
-            if (typeof google !== 'undefined' && google.script && google.script.run) {
-              google.script.run
-                .withSuccessHandler(function (res) {
-                  if (res && res.success === false && res.errorCode === 'SESION_INVALIDA') {
-                    cerrarSesionLocal('Tu sesión ha caducado. Vuelve a entrar.');
-                    reject(new Error('SESION_INVALIDA'));
-                    return;
+          function procesarRespuesta(res, yaReintento) {
+            if (res && res.success === false && res.errorCode === 'SESION_INVALIDA') {
+              if (!yaReintento && leerAlmacen(LS_DISPOSITIVO)) {
+                return renovarSesionConDispositivo().then(function (renovada) {
+                  if (renovada) {
+                    return ejecutarLlamadaCruda(fnName, args).then(function (res2) {
+                      return procesarRespuesta(res2, true);
+                    });
                   }
-                  if (res && typeof res === 'object' && res.success !== false
-                      && fnName !== 'apiArranque' && fnName !== 'apiObtenerFichaVariedad'
-                      && (res.inicio || res.cierre || (res.movimientos && !Array.isArray(res.movimientos)) || res.resumen_noche || res.productos_ajustes)
-                      && window.SLApp && typeof window.SLApp.aplicarRespuestaEscritura === 'function') {
-                    try { window.SLApp.aplicarRespuestaEscritura(fnName, res); } catch (e) {}
-                  }
-                  resolve(res);
-                })
-                .withFailureHandler(function (err) {
-                  reject(new Error(err && err.message ? err.message : String(err)));
-                })
-                .apiLlamar(state.sesion, fnName, args);
-            } else if (window.localApiBridge) {
-              window.localApiBridge(fnName, args, function (res) {
-                if (res && typeof res === 'object' && res.success !== false
-                    && fnName !== 'apiArranque' && fnName !== 'apiObtenerFichaVariedad'
-                    && (res.inicio || res.cierre || (res.movimientos && !Array.isArray(res.movimientos)) || res.resumen_noche || res.productos_ajustes)
-                    && window.SLApp && typeof window.SLApp.aplicarRespuestaEscritura === 'function') {
-                  try { window.SLApp.aplicarRespuestaEscritura(fnName, res); } catch (e) {}
-                }
-                resolve(res);
-              }, reject);
-            } else {
-              reject(new Error('Backend no conectado (entorno estático).'));
+                  cerrarSesionLocal('Tu sesión ha caducado. Vuelve a entrar.');
+                  return Promise.reject(new Error('SESION_INVALIDA'));
+                });
+              }
+              cerrarSesionLocal('Tu sesión ha caducado. Vuelve a entrar.');
+              return Promise.reject(new Error('SESION_INVALIDA'));
             }
+            if (res && typeof res === 'object' && res.success !== false
+                && fnName !== 'apiArranque' && fnName !== 'apiObtenerFichaVariedad'
+                && (res.inicio || res.cierre || (res.movimientos && !Array.isArray(res.movimientos)) || res.resumen_noche || res.productos_ajustes)
+                && window.SLApp && typeof window.SLApp.aplicarRespuestaEscritura === 'function') {
+              try { window.SLApp.aplicarRespuestaEscritura(fnName, res); } catch (e) {}
+            }
+            return res;
+          }
+
+          return ejecutarLlamadaCruda(fnName, args).then(function (res) {
+            return procesarRespuesta(res, false);
           });
         },
         // Las funciones de ENTRADA (sin sesión) se llaman directamente; no pasan por apiLlamar.
@@ -272,23 +357,13 @@
         }
       };
 
-      const state = {
-        sesion: null,
-        usuario: null
-      };
       window.SLBridge = api;
-
-      // --- ACCESO: ENLACE PERSONAL + PIN (T-020) ---
-      let tokenAcceso = '';
-      let modoEntrada = 'sin-token';
-      let pinBuffer = '';
-      let pinConfirmadoOk = false;
 
       function actualizarAvisoAlmacenamiento(mostrar) {
         const avisoEl = document.getElementById('entradaAvisoAlmacen');
         if (!avisoEl) return;
         if (mostrar) {
-          avisoEl.textContent = 'Este navegador no deja guardar la sesión: te pediremos el PIN al abrir';
+          avisoEl.textContent = 'Este navegador no deja recordar el dispositivo: te pediremos la contraseña al abrir.';
           avisoEl.classList.remove('entrada-oculta');
         } else {
           avisoEl.textContent = '';
@@ -344,13 +419,13 @@
         }
       }
 
-      function leerAlmacen(clave) {
-        try { return window.localStorage.getItem(clave) || ''; } catch (e) { return ''; }
+      function leerAlmacen(key) {
+        try { return window.localStorage.getItem(key) || ''; } catch (e) { return ''; }
       }
 
-      function guardarAlmacen(clave, valor) {
+      function guardarAlmacen(key, valor) {
         try {
-          window.localStorage.setItem(clave, valor);
+          window.localStorage.setItem(key, valor);
           return true;
         } catch (e) {
           if (almacenamientoDisponible) {
@@ -364,8 +439,28 @@
         }
       }
 
-      function borrarAlmacen(clave) {
-        try { window.localStorage.removeItem(clave); } catch (e) {}
+      function borrarAlmacen(key) {
+        try { window.localStorage.removeItem(key); } catch (e) {}
+      }
+
+      function limpiarClavesAntiguas() {
+        borrarAlmacen(LS_TOKEN_LEGADO);
+        try {
+          const ls = window.localStorage;
+          if (!ls) return;
+          const aBorrar = [];
+          if (typeof ls.length === 'number' && typeof ls.key === 'function') {
+            for (let i = 0; i < ls.length; i++) {
+              const k = ls.key(i);
+              if (k && String(k).indexOf(LS_PIN_PREFIX_LEGADO) === 0) aBorrar.push(k);
+            }
+          } else {
+            Object.keys(ls).forEach(function (k) {
+              if (String(k).indexOf(LS_PIN_PREFIX_LEGADO) === 0) aBorrar.push(k);
+            });
+          }
+          aBorrar.forEach(function (k) { borrarAlmacen(k); });
+        } catch (e) {}
       }
 
       window.SLAlmacen = {
@@ -375,7 +470,17 @@
         guardar: guardarAlmacen,
         borrar: borrarAlmacen,
         usuarioActual: function () { return state.usuario; },
-        sesionActual: function () { return state.sesion; }
+        sesionActual: function () { return state.sesion; },
+        actualizarSesion: function (datos) {
+          if (!datos || !datos.sesion) return;
+          state.sesion = String(datos.sesion);
+          state.usuario = {
+            nombre: String(datos.nombre || (state.usuario && state.usuario.nombre) || ''),
+            rol: String(datos.rol || (state.usuario && state.usuario.rol) || '')
+          };
+          guardarSesionGuardada({ sesion: state.sesion, nombre: state.usuario.nombre, rol: state.usuario.rol });
+          borrarAlmacen(LS_DISPOSITIVO);
+        }
       };
 
       function leerSesionGuardada() {
@@ -417,7 +522,6 @@
       }
 
       function quitarTokenDeUrl() {
-        // El token no debe quedarse en la barra de direcciones (T-020, regla 8).
         try {
           if (typeof google !== 'undefined' && google.script && google.script.history && google.script.history.replace) {
             google.script.history.replace(null, {}, '');
@@ -425,7 +529,7 @@
           }
         } catch (e) {}
         try {
-          if (window.history && window.history.replaceState) {
+          if (window.history && window.history.replaceState && window.location && window.location.href) {
             const url = new URL(window.location.href);
             url.searchParams.delete('k');
             window.history.replaceState({}, document.title, url.pathname + url.search + url.hash);
@@ -433,14 +537,15 @@
         } catch (e) {}
       }
 
-      function pinYaConfigurado(token) {
-        if (!token) return false;
-        if (PIN_YA_CONFIGURADO && token === TOKEN_INICIAL) return true;
-        return leerAlmacen(LS_PIN_PREFIX + token) === '1';
-      }
-
-      function marcarPinConfigurado(token) {
-        if (token) guardarAlmacen(LS_PIN_PREFIX + token, '1');
+      function descripcionDispositivo() {
+        try {
+          const ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? String(navigator.userAgent) : '';
+          if (/iPhone|iPad/i.test(ua)) return 'iPhone / iPad';
+          if (/Android/i.test(ua)) return 'Móvil Android';
+          if (/Windows/i.test(ua)) return 'Ordenador Windows';
+          if (/Mac/i.test(ua)) return 'Ordenador Mac';
+        } catch (e) {}
+        return 'Navegador';
       }
 
       function inicialesNombre(nombre) {
@@ -450,77 +555,38 @@
         return (parts[0][0] + parts[1][0]).toUpperCase();
       }
 
-      function actualizarPinDisplay() {
-        const pinEl = document.getElementById('entradaPin');
-        const boton = document.getElementById('btnEntradaConfirmar');
-        if (pinEl) {
-          const totalPuntos = Math.max(4, pinBuffer.length);
-          let html = '';
-          for (let i = 0; i < totalPuntos; i++) {
-            const cls = i < pinBuffer.length
-              ? ('entrada-pin-dot sl-dot ' + (pinConfirmadoOk ? 'ok' : 'filled'))
-              : 'entrada-pin-dot';
-            html += '<span class="' + cls + '"></span>';
-          }
-          pinEl.innerHTML = html;
-          pinEl.setAttribute('aria-label', pinBuffer.length + ' de 4 cifras');
-        }
-        if (boton) boton.disabled = pinBuffer.length < 4;
-      }
-
       function mostrarErrorEntrada(mensaje) {
         const errorEl = document.getElementById('entradaError');
         if (errorEl) errorEl.textContent = mensaje || '';
       }
 
-      function aplicarModoEntrada() {
+      function mostrarPasoEntrada(paso) {
         const titulo = document.getElementById('entradaTitulo');
         const texto = document.getElementById('entradaTexto');
-        const pinEl = document.getElementById('entradaPin');
-        const teclado = document.getElementById('entradaTeclado');
-        const boton = document.getElementById('btnEntradaConfirmar');
-        const cambiar = document.getElementById('btnCambiarModo');
+        const formEntrada = document.getElementById('formEntrada');
+        const formEstrenar = document.getElementById('formEstrenar');
 
-        pinBuffer = '';
-        pinConfirmadoOk = false;
-        mostrarErrorEntrada('');
-        actualizarPinDisplay();
-
-        if (modoEntrada === 'sin-token') {
-          if (titulo) titulo.textContent = 'Acceso con enlace';
-          if (texto) texto.textContent = 'Abre tu enlace personal. Pide a quien administra Stock Light que te envíe tu enlace.';
-          if (pinEl) pinEl.classList.add('entrada-oculta');
-          if (teclado) teclado.classList.add('entrada-oculta');
-          if (boton) boton.classList.add('entrada-oculta');
-          if (cambiar) cambiar.classList.add('entrada-oculta');
+        if (paso === 'comprobando') {
+          if (titulo) titulo.textContent = 'Stock Light';
+          if (texto) texto.textContent = 'Comprobando sesión…';
+          if (formEntrada) formEntrada.classList.add('entrada-oculta');
+          if (formEstrenar) formEstrenar.classList.add('entrada-oculta');
           return;
         }
-
-        if (pinEl) pinEl.classList.remove('entrada-oculta');
-        if (teclado) teclado.classList.remove('entrada-oculta');
-        if (boton) {
-          boton.classList.remove('entrada-oculta');
-          boton.textContent = modoEntrada === 'crear' ? 'Crear PIN' : 'Entrar';
+        if (paso === 'estrenar') {
+          if (titulo) titulo.textContent = 'Elige tu contraseña';
+          if (texto) texto.textContent = 'Esta contraseña provisional solo sirve para entrar la primera vez.';
+          if (formEntrada) formEntrada.classList.add('entrada-oculta');
+          if (formEstrenar) formEstrenar.classList.remove('entrada-oculta');
+          const inp = document.getElementById('estrenarClaveNueva');
+          if (inp && typeof inp.focus === 'function') inp.focus();
+          return;
         }
-
-        if (modoEntrada === 'crear') {
-          if (titulo) titulo.textContent = 'Elige tu PIN';
-          if (texto) texto.textContent = 'Escribe un PIN de 4 a 6 cifras para entrar desde este enlace.';
-          if (cambiar) {
-            cambiar.textContent = 'Ya tengo PIN';
-            cambiar.classList.remove('entrada-oculta');
-          }
-        } else {
-          if (titulo) titulo.textContent = 'Hola de nuevo';
-          if (texto) texto.textContent = 'Escribe tu PIN de 4 cifras';
-          if (cambiar) cambiar.classList.add('entrada-oculta');
-        }
-      }
-
-      function configurarModoEntrada() {
-        tokenAcceso = TOKEN_INICIAL || leerAlmacen(LS_TOKEN);
-        modoEntrada = !tokenAcceso ? 'sin-token' : (pinYaConfigurado(tokenAcceso) ? 'entrar' : 'crear');
-        aplicarModoEntrada();
+        pendienteEstrenar = null;
+        if (titulo) titulo.textContent = 'Stock Light';
+        if (texto) texto.textContent = 'Entra con tu usuario y contraseña';
+        if (formEntrada) formEntrada.classList.remove('entrada-oculta');
+        if (formEstrenar) formEstrenar.classList.add('entrada-oculta');
       }
 
       function obtenerSesionDeRespuesta(res) {
@@ -536,6 +602,7 @@
         state.sesion = datos.sesion;
         state.usuario = { nombre: datos.nombre, rol: datos.rol };
         guardarSesionGuardada(datos);
+        pendienteEstrenar = null;
 
         const pantalla = document.getElementById('pantallaEntrada');
         const appEl = document.getElementById('app');
@@ -544,6 +611,8 @@
         const lblAvatarMob = document.getElementById('lblUsuarioAvatarMob');
         const btnSalir = document.getElementById('btnSalir');
         const btnSalirMob = document.getElementById('btnSalirMob');
+        const btnClaveDesk = document.getElementById('btnCambiarMiClaveDesk');
+        const btnClaveMob = document.getElementById('btnCambiarMiClaveMob');
 
         if (pantalla) pantalla.style.display = 'none';
         if (appEl) appEl.style.display = 'flex';
@@ -557,9 +626,11 @@
         }
         if (btnSalir) btnSalir.style.display = 'inline-flex';
         if (btnSalirMob) btnSalirMob.style.display = 'inline-flex';
+        if (btnClaveDesk) btnClaveDesk.style.display = 'inline-flex';
+        if (btnClaveMob) btnClaveMob.style.display = 'inline-flex';
 
-        pinBuffer = '';
-        pinConfirmadoOk = false;
+        const inpClave = document.getElementById('entradaClave');
+        if (inpClave) inpClave.value = '';
         mostrarErrorEntrada('');
 
         if (window.SLApp && typeof window.SLApp.aplicarRol === 'function') {
@@ -592,52 +663,25 @@
         const lblUsuario = document.getElementById('lblUsuario');
         const btnSalir = document.getElementById('btnSalir');
         const btnSalirMob = document.getElementById('btnSalirMob');
+        const btnClaveDesk = document.getElementById('btnCambiarMiClaveDesk');
+        const btnClaveMob = document.getElementById('btnCambiarMiClaveMob');
 
         if (appEl) appEl.style.display = 'none';
         if (pantalla) pantalla.style.display = 'flex';
         if (lblUsuario) lblUsuario.style.display = 'none';
         if (btnSalir) btnSalir.style.display = 'none';
         if (btnSalirMob) btnSalirMob.style.display = 'none';
+        if (btnClaveDesk) btnClaveDesk.style.display = 'none';
+        if (btnClaveMob) btnClaveMob.style.display = 'none';
 
-        configurarModoEntrada();
+        mostrarPasoEntrada('entrar');
         if (mensaje) mostrarErrorEntrada(mensaje);
-      }
-
-      function pulsarDigito(digito) {
-        if (modoEntrada !== 'crear' && modoEntrada !== 'entrar') return;
-        const limpio = String(digito || '').replace(/\D/g, '');
-        if (!limpio || pinBuffer.length >= 6) return;
-        pinBuffer += limpio;
-        pinConfirmadoOk = false;
-        mostrarErrorEntrada('');
-        actualizarPinDisplay();
-      }
-
-      function borrarDigito() {
-        pinBuffer = pinBuffer.slice(0, -1);
-        pinConfirmadoOk = false;
-        actualizarPinDisplay();
       }
 
       function procesarErrorEntrada(res) {
         const codigo = res && res.errorCode ? String(res.errorCode) : '';
-        if (codigo === 'ENLACE_NO_VALIDO') {
-          if (tokenAcceso) borrarAlmacen(LS_PIN_PREFIX + tokenAcceso);
-          borrarAlmacen(LS_TOKEN);
-          borrarSesionGuardada();
-          tokenAcceso = '';
-          modoEntrada = 'sin-token';
-          aplicarModoEntrada();
-          mostrarErrorEntrada('Este enlace ya no vale. Pide uno nuevo al responsable.');
-          return;
-        }
-        if (codigo === 'PIN_INCORRECTO') {
-          const restantes = Number(res && res.intentos_restantes);
-          if (Number.isFinite(restantes) && restantes >= 0) {
-            mostrarErrorEntrada('PIN incorrecto. Te quedan ' + restantes + ' intentos.');
-          } else {
-            mostrarErrorEntrada('PIN incorrecto.');
-          }
+        if (codigo === 'CREDENCIALES_INVALIDAS') {
+          mostrarErrorEntrada('Usuario o contraseña incorrectos.');
           return;
         }
         if (codigo === 'BLOQUEADO') {
@@ -649,93 +693,203 @@
           );
           return;
         }
+        if (codigo === 'CLAVE_CADUCADA') {
+          mostrarErrorEntrada('Esa contraseña provisional ha caducado. Pide otra al responsable.');
+          return;
+        }
+        if (codigo === 'CLAVE_DEBIL') {
+          mostrarErrorEntrada('Esa contraseña es fácil de adivinar. Prueba con otra más larga.');
+          return;
+        }
         if (codigo === 'ERROR_SERVIDOR') {
           mostrarErrorEntrada('No se pudo conectar. Inténtalo en un momento.');
           return;
         }
-        mostrarErrorEntrada('No se pudo entrar. Comprueba el enlace y el PIN.');
+        mostrarErrorEntrada('No se pudo entrar. Inténtalo en un momento.');
       }
 
-      function confirmarPin() {
-        if (modoEntrada !== 'crear' && modoEntrada !== 'entrar') return;
-        if (pinBuffer.length < 4 || pinBuffer.length > 6) return;
-
-        const pin = pinBuffer;
+      function enviarEntrada(e) {
+        if (e && typeof e.preventDefault === 'function') e.preventDefault();
+        const inpUsuario = document.getElementById('entradaUsuario');
+        const inpClave = document.getElementById('entradaClave');
+        const chkRecordar = document.getElementById('entradaRecordar');
         const boton = document.getElementById('btnEntradaConfirmar');
-        if (boton) boton.disabled = true;
+
+        const usuario = inpUsuario ? String(inpUsuario.value || '').trim() : '';
+        const clave = inpClave ? String(inpClave.value || '') : '';
+        const recordar = Boolean(chkRecordar && chkRecordar.checked);
+
+        if (!usuario || !clave) {
+          mostrarErrorEntrada('Usuario o contraseña incorrectos.');
+          return;
+        }
+
+        if (boton) {
+          boton.disabled = true;
+          boton.textContent = 'Entrando…';
+        }
         mostrarErrorEntrada('');
 
-        const fnEntrada = modoEntrada === 'crear' ? 'apiEstablecerPin' : 'apiEntrar';
-
-        // Pedir permiso de almacenamiento con el gesto del usuario (T-045 regla 11)
         const permisoPromise = !almacenamientoDisponible
           ? solicitarPermisoAlmacenamiento()
           : Promise.resolve(true);
 
-        api.entrada(fnEntrada, tokenAcceso, pin)
+        api.entrada('apiEntrarConClave', usuario, clave, recordar, descripcionDispositivo())
           .then(function (res) {
+            if (res && res.success === false && res.errorCode === 'CAMBIAR_CLAVE') {
+              pendienteEstrenar = { usuario: usuario, claveTemporal: clave, recordar: recordar };
+              if (inpClave) inpClave.value = '';
+              mostrarPasoEntrada('estrenar');
+              return;
+            }
             const datos = obtenerSesionDeRespuesta(res);
             if (datos) {
-              pinConfirmadoOk = true;
-              actualizarPinDisplay();
               permisoPromise.then(function (okAlmacen) {
                 if (okAlmacen) {
-                  if (tokenAcceso) guardarAlmacen(LS_TOKEN, tokenAcceso);
-                  marcarPinConfigurado(tokenAcceso);
                   guardarSesionGuardada(datos);
+                  if (res.dispositivo) {
+                    guardarAlmacen(LS_DISPOSITIVO, String(res.dispositivo));
+                  }
                 }
               });
-              marcarPinConfigurado(tokenAcceso);
+              if (res.dispositivo) {
+                guardarAlmacen(LS_DISPOSITIVO, String(res.dispositivo));
+              }
               entrarEnApp(datos);
               return;
             }
-
-            pinBuffer = '';
-            pinConfirmadoOk = false;
-            actualizarPinDisplay();
             procesarErrorEntrada(res);
           })
           .catch(function () {
-            pinBuffer = '';
-            pinConfirmadoOk = false;
-            actualizarPinDisplay();
             mostrarErrorEntrada('No se pudo conectar. Inténtalo en un momento.');
           })
           .finally(function () {
-            if (boton) boton.disabled = false;
-            actualizarPinDisplay();
+            if (boton) {
+              boton.disabled = false;
+              boton.textContent = 'Entrar';
+            }
+          });
+      }
+
+      function enviarEstrenar(e) {
+        if (e && typeof e.preventDefault === 'function') e.preventDefault();
+        if (!pendienteEstrenar) {
+          mostrarPasoEntrada('entrar');
+          return;
+        }
+        const inpNueva = document.getElementById('estrenarClaveNueva');
+        const inpRepite = document.getElementById('estrenarClaveRepite');
+        const boton = document.getElementById('btnEstrenarConfirmar');
+        const nueva = inpNueva ? String(inpNueva.value || '') : '';
+        const repite = inpRepite ? String(inpRepite.value || '') : '';
+
+        if (nueva.length < 8) {
+          mostrarErrorEntrada('Mínimo 8 caracteres.');
+          return;
+        }
+        if (nueva !== repite) {
+          mostrarErrorEntrada('Las dos contraseñas no coinciden.');
+          return;
+        }
+
+        if (boton) {
+          boton.disabled = true;
+          boton.textContent = 'Guardando…';
+        }
+        mostrarErrorEntrada('');
+
+        api.entrada(
+          'apiEstrenarClave',
+          pendienteEstrenar.usuario,
+          pendienteEstrenar.claveTemporal,
+          nueva,
+          pendienteEstrenar.recordar,
+          descripcionDispositivo()
+        )
+          .then(function (res) {
+            const datos = obtenerSesionDeRespuesta(res);
+            if (datos) {
+              if (inpNueva) inpNueva.value = '';
+              if (inpRepite) inpRepite.value = '';
+              if (res.dispositivo) {
+                guardarAlmacen(LS_DISPOSITIVO, String(res.dispositivo));
+              }
+              entrarEnApp(datos);
+              return;
+            }
+            procesarErrorEntrada(res);
+          })
+          .catch(function () {
+            mostrarErrorEntrada('No se pudo conectar. Inténtalo en un momento.');
+          })
+          .finally(function () {
+            if (boton) {
+              boton.disabled = false;
+              boton.textContent = 'Guardar y entrar';
+            }
           });
       }
 
       function salir() {
+        const sesion = state.sesion;
+        const tokenDisp = leerAlmacen(LS_DISPOSITIVO);
         borrarSesionGuardada();
-        if (!state.sesion) {
+        borrarAlmacen(LS_DISPOSITIVO);
+        if (!sesion && !tokenDisp) {
           cerrarSesionLocal('');
           return;
         }
-        const sesion = state.sesion;
-        api.call('apiSalir', sesion).then(
+        api.entrada('apiSalir', sesion || '', tokenDisp || '').then(
           function () {
-            cerrarSesionLocal('Has salido. Vuelve a entrar con tu PIN.');
+            cerrarSesionLocal('Has salido. Vuelve a entrar con tu usuario y contraseña.');
           },
           function () {
-            cerrarSesionLocal('Has salido de este dispositivo. Vuelve a entrar con tu PIN.');
+            cerrarSesionLocal('Has salido de este dispositivo.');
           }
         );
+      }
+
+      function intentarEntrarConDispositivo() {
+        const tokenDisp = leerAlmacen(LS_DISPOSITIVO);
+        if (!tokenDisp) {
+          mostrarPasoEntrada('entrar');
+          return;
+        }
+        mostrarPasoEntrada('comprobando');
+        api.entrada('apiEntrarConDispositivo', tokenDisp)
+          .then(function (res) {
+            const datos = obtenerSesionDeRespuesta(res);
+            if (datos) {
+              entrarEnApp(datos);
+              return;
+            }
+            if (res && res.errorCode === 'DISPOSITIVO_NO_VALIDO') {
+              borrarAlmacen(LS_DISPOSITIVO);
+            }
+            mostrarPasoEntrada('entrar');
+          })
+          .catch(function () {
+            mostrarPasoEntrada('entrar');
+          });
       }
 
       function iniciarEntrada() {
         comprobarAlmacenamiento();
 
-        if (TOKEN_INICIAL) {
-          guardarAlmacen(LS_TOKEN, TOKEN_INICIAL);
-          if (PIN_YA_CONFIGURADO) {
-            marcarPinConfigurado(TOKEN_INICIAL);
-          } else {
-            borrarAlmacen(LS_PIN_PREFIX + TOKEN_INICIAL);
-            borrarSesionGuardada();
-          }
+        const tieneKEnUrl = (function () {
+          try {
+            if (window.location && window.location.search) {
+              return new URLSearchParams(window.location.search).has('k');
+            }
+          } catch (e) {}
+          return false;
+        })();
+
+        if (ENLACE_ANTIGUO || tieneKEnUrl) {
           quitarTokenDeUrl();
+          limpiarClavesAntiguas();
+          const avisoAnt = document.getElementById('entradaAvisoEnlaceAntiguo');
+          if (avisoAnt) avisoAnt.classList.remove('entrada-oculta');
         }
 
         const pantalla = document.getElementById('pantallaEntrada');
@@ -743,17 +897,14 @@
         if (pantalla) pantalla.style.display = 'flex';
         if (appEl) appEl.style.display = 'none';
 
-        const guardada = !window.__SL_PREVIEW_AUTO_LOGIN__ ? leerSesionGuardada() : null;
-        if (guardada && guardada.sesion) {
-          const texto = document.getElementById('entradaTexto');
-          const pinEl = document.getElementById('entradaPin');
-          const teclado = document.getElementById('entradaTeclado');
-          const boton = document.getElementById('btnEntradaConfirmar');
-          if (texto) texto.textContent = 'Comprobando sesión…';
-          if (pinEl) pinEl.classList.add('entrada-oculta');
-          if (teclado) teclado.classList.add('entrada-oculta');
-          if (boton) boton.classList.add('entrada-oculta');
+        if (window.__SL_PREVIEW_AUTO_LOGIN__) {
+          mostrarPasoEntrada('entrar');
+          return;
+        }
 
+        const guardada = leerSesionGuardada();
+        if (guardada && guardada.sesion) {
+          mostrarPasoEntrada('comprobando');
           api.entrada('apiComprobarSesion', guardada.sesion)
             .then(function (res) {
               if (res && res.ok) {
@@ -765,47 +916,69 @@
                 return;
               }
               borrarSesionGuardada();
-              configurarModoEntrada();
+              intentarEntrarConDispositivo();
             })
             .catch(function () {
               borrarSesionGuardada();
-              configurarModoEntrada();
+              intentarEntrarConDispositivo();
             });
           return;
         }
 
-        configurarModoEntrada();
+        intentarEntrarConDispositivo();
+      }
+
+      function enlazarToggleVer(btnId, inputId) {
+        const btn = document.getElementById(btnId);
+        const inp = document.getElementById(inputId);
+        if (!btn || !inp) return;
+        btn.addEventListener('click', function () {
+          const mostrar = inp.type === 'password';
+          inp.type = mostrar ? 'text' : 'password';
+          btn.textContent = mostrar ? 'Ocultar' : 'Ver';
+        });
       }
 
       function init() {
-        document.querySelectorAll('#entradaTeclado [data-digito]').forEach(btn => {
-          btn.addEventListener('click', () => pulsarDigito(btn.dataset.digito));
-        });
-        const btnBorrarPin = document.querySelector('#entradaTeclado [data-accion="borrar"]');
-        if (btnBorrarPin) btnBorrarPin.addEventListener('click', borrarDigito);
-        const btnConfirmarPin = document.getElementById('btnEntradaConfirmar');
-        if (btnConfirmarPin) btnConfirmarPin.addEventListener('click', confirmarPin);
-        const btnCambiarModo = document.getElementById('btnCambiarModo');
-        if (btnCambiarModo) {
-          btnCambiarModo.addEventListener('click', () => {
-            if (modoEntrada === 'crear') {
-              modoEntrada = 'entrar';
-              aplicarModoEntrada();
-            }
+        const formEntrada = document.getElementById('formEntrada');
+        if (formEntrada) formEntrada.addEventListener('submit', enviarEntrada);
+
+        const formEstrenar = document.getElementById('formEstrenar');
+        if (formEstrenar) formEstrenar.addEventListener('submit', enviarEstrenar);
+
+        const btnVolverEntrada = document.getElementById('btnVolverEntrada');
+        if (btnVolverEntrada) {
+          btnVolverEntrada.addEventListener('click', function () {
+            mostrarErrorEntrada('');
+            mostrarPasoEntrada('entrar');
           });
         }
+
+        enlazarToggleVer('btnVerClave', 'entradaClave');
+        enlazarToggleVer('btnVerEstrenarNueva', 'estrenarClaveNueva');
+        enlazarToggleVer('btnVerEstrenarRepite', 'estrenarClaveRepite');
+
         const btnSalir = document.getElementById('btnSalir');
         const btnSalirMob = document.getElementById('btnSalirMob');
         if (btnSalir) btnSalir.addEventListener('click', salir);
         if (btnSalirMob) btnSalirMob.addEventListener('click', salir);
 
-        document.addEventListener('keydown', function (e) {
-          const pantalla = document.getElementById('pantallaEntrada');
-          if (!pantalla || pantalla.style.display === 'none') return;
-          if (/^[0-9]$/.test(e.key)) pulsarDigito(e.key);
-          else if (e.key === 'Backspace') borrarDigito();
-          else if (e.key === 'Enter') confirmarPin();
-        });
+        const btnClaveDesk = document.getElementById('btnCambiarMiClaveDesk');
+        const btnClaveMob = document.getElementById('btnCambiarMiClaveMob');
+        if (btnClaveDesk) {
+          btnClaveDesk.addEventListener('click', function () {
+            if (window.SLUsuarios && typeof window.SLUsuarios.abrirCambiarMiClave === 'function') {
+              window.SLUsuarios.abrirCambiarMiClave();
+            }
+          });
+        }
+        if (btnClaveMob) {
+          btnClaveMob.addEventListener('click', function () {
+            if (window.SLUsuarios && typeof window.SLUsuarios.abrirCambiarMiClave === 'function') {
+              window.SLUsuarios.abrirCambiarMiClave();
+            }
+          });
+        }
 
         iniciarEntrada();
 

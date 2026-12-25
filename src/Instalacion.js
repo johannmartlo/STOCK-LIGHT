@@ -17,9 +17,11 @@ if (typeof require !== 'undefined') {
   const repoMod = require('./Repository');
   const semillaMod = require('./SemillaCatalogo');
   const backupMod = require('./BackupService');
+  const claveMod = require('./ClaveSegura');
 
   global.exigirPropietario_ = global.exigirPropietario_ || segMod.exigirPropietario_;
   global.crearServicioAcceso_ = global.crearServicioAcceso_ || segMod.crearServicioAcceso_;
+  global.generarUsuarioDesdeNombre_ = global.generarUsuarioDesdeNombre_ || claveMod.generarUsuarioDesdeNombre_;
   global.getSpreadsheetIdConfig_ = global.getSpreadsheetIdConfig_ || confMod.getSpreadsheetIdConfig_;
   global.getDriveFolderIdConfig_ = global.getDriveFolderIdConfig_ || confMod.getDriveFolderIdConfig_;
   global.setFuenteEntradasConfig_ = global.setFuenteEntradasConfig_ || confMod.setFuenteEntradasConfig_;
@@ -85,11 +87,14 @@ function adminInstalarStockLight(nombre = '', options = {}) {
   const hecho = [];
   const yaEstaba = [];
   const falta = [];
-  const informe = (enlace = '') => ({
+  const informe = (enlace = '', extra = {}) => ({
     hecho,
     yaEstaba,
     falta,
     enlace,
+    usuario: extra.usuario || '',
+    clave_temporal: extra.clave_temporal || '',
+    url: extra.url || '',
     sinCambios: hecho.length === 0
   });
 
@@ -209,6 +214,9 @@ function adminInstalarStockLight(nombre = '', options = {}) {
   }
 
   let enlace = '';
+  let usuarioCreado = '';
+  let claveTemporalCreada = '';
+  let urlApp = '';
   if (_hayAdminActivoInstalacion_(usuarios)) {
     yaEstaba.push('usuario_admin');
   } else {
@@ -217,8 +225,19 @@ function adminInstalarStockLight(nombre = '', options = {}) {
       falta.push("No hay ningún usuario ADMIN. Ejecuta adminInstalarStockLight('Nombre') para crear el primero.");
     } else {
       try {
-        const creado = crearServicioAcceso_(options).crearUsuario(nombreLimpio, 'ADMIN');
-        enlace = creado && creado.enlace ? creado.enlace : '';
+        const accesoSvc = crearServicioAcceso_(options);
+        const usuarioSugerido = generarUsuarioDesdeNombre_(
+          nombreLimpio,
+          usuarios.map(u => u && u.usuario).filter(Boolean)
+        );
+        const creado = accesoSvc.crearUsuarioConClave(nombreLimpio, usuarioSugerido, 'ADMIN');
+        usuarioCreado = creado && creado.usuario ? creado.usuario : '';
+        claveTemporalCreada = creado && creado.clave_temporal ? creado.clave_temporal : '';
+        urlApp = creado && creado.url ? creado.url : '';
+        if (urlApp) {
+          const sep = urlApp.indexOf('?') >= 0 ? '&' : '?';
+          enlace = urlApp + sep + 'k=' + encodeURIComponent(creado.id_usuario || 'INIT');
+        }
         hecho.push('usuario_admin_creado');
       } catch (err) {
         falta.push(`No se pudo crear el primer ADMIN: ${err.message}`);
@@ -226,7 +245,11 @@ function adminInstalarStockLight(nombre = '', options = {}) {
     }
   }
 
-  return informe(enlace);
+  return informe(enlace, {
+    usuario: usuarioCreado,
+    clave_temporal: claveTemporalCreada,
+    url: urlApp
+  });
 }
 
 if (typeof module !== 'undefined' && module.exports) {

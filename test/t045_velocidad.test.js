@@ -174,36 +174,45 @@ function crearElementoDom(id, attrs = {}) {
     getAttribute: (k) => (Object.prototype.hasOwnProperty.call(el._attrs, k) ? el._attrs[k] : null),
     setAttribute: (k, v) => { el._attrs[k] = String(v); },
     addEventListener: (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); },
-    click: () => { (listeners.click || []).forEach(fn => fn({ target: el })); }
+    click: () => { (listeners.click || []).forEach(fn => fn({ target: el, preventDefault: () => {} })); },
+    submit: () => { (listeners.submit || []).forEach(fn => fn({ target: el, preventDefault: () => {} })); }
   };
   return el;
 }
 
-function cargarIndexEnDom({ tokenInicial = 'tok-ficticio', tienePin = true, localStorageMock, requestStorageAccessMock = null, apiRespuestas = {} }) {
+function cargarIndexEnDom({ enlaceAntiguo = false, localStorageMock, requestStorageAccessMock = null, apiRespuestas = {} }) {
   const elementos = {
     pantallaEntrada: crearElementoDom('pantallaEntrada', {
-      attrs: { 'data-token': tokenInicial, 'data-tiene-pin': tienePin ? '1' : '0' }
+      attrs: { 'data-enlace-antiguo': enlaceAntiguo ? '1' : '0' }
     }),
     entradaTitulo: crearElementoDom('entradaTitulo'),
     entradaTexto: crearElementoDom('entradaTexto'),
-    entradaPin: crearElementoDom('entradaPin'),
-    entradaTeclado: crearElementoDom('entradaTeclado', { clases: ['entrada-oculta'] }),
-    btnEntradaConfirmar: crearElementoDom('btnEntradaConfirmar', { clases: ['entrada-oculta'] }),
+    entradaAvisoEnlaceAntiguo: crearElementoDom('entradaAvisoEnlaceAntiguo', { clases: ['entrada-oculta'] }),
+    formEntrada: crearElementoDom('formEntrada'),
+    entradaUsuario: crearElementoDom('entradaUsuario'),
+    entradaClave: crearElementoDom('entradaClave'),
+    btnVerClave: crearElementoDom('btnVerClave'),
+    entradaRecordar: crearElementoDom('entradaRecordar'),
+    btnEntradaConfirmar: crearElementoDom('btnEntradaConfirmar'),
+    formEstrenar: crearElementoDom('formEstrenar', { clases: ['entrada-oculta'] }),
+    estrenarClaveNueva: crearElementoDom('estrenarClaveNueva'),
+    estrenarClaveRepite: crearElementoDom('estrenarClaveRepite'),
+    btnVerEstrenarNueva: crearElementoDom('btnVerEstrenarNueva'),
+    btnVerEstrenarRepite: crearElementoDom('btnVerEstrenarRepite'),
+    btnEstrenarConfirmar: crearElementoDom('btnEstrenarConfirmar'),
+    btnVolverEntrada: crearElementoDom('btnVolverEntrada'),
     entradaError: crearElementoDom('entradaError'),
     entradaAvisoAlmacen: crearElementoDom('entradaAvisoAlmacen', { clases: ['entrada-oculta'] }),
-    btnCambiarModo: crearElementoDom('btnCambiarModo', { clases: ['entrada-oculta'] }),
     app: crearElementoDom('app'),
     lblUsuario: crearElementoDom('lblUsuario'),
     lblUsuarioAvatar: crearElementoDom('lblUsuarioAvatar'),
     lblUsuarioAvatarMob: crearElementoDom('lblUsuarioAvatarMob'),
     btnSalir: crearElementoDom('btnSalir'),
-    btnSalirMob: crearElementoDom('btnSalirMob')
+    btnSalirMob: crearElementoDom('btnSalirMob'),
+    btnCambiarMiClaveDesk: crearElementoDom('btnCambiarMiClaveDesk'),
+    btnCambiarMiClaveMob: crearElementoDom('btnCambiarMiClaveMob')
   };
 
-  const teclas = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].map(d =>
-    crearElementoDom('tecla-' + d, { dataset: { digito: d } })
-  );
-  const btnBorrar = crearElementoDom('btnBorrar');
   const warnings = [];
   let cargasInicio = 0;
 
@@ -212,8 +221,8 @@ function cargarIndexEnDom({ tokenInicial = 'tok-ficticio', tienePin = true, loca
     title: 'Stock Light',
     body: crearElementoDom('body'),
     getElementById: (id) => elementos[id] || null,
-    querySelectorAll: (sel) => (sel === '#entradaTeclado [data-digito]' ? teclas : []),
-    querySelector: (sel) => (sel === '#entradaTeclado [data-accion="borrar"]' ? btnBorrar : null),
+    querySelectorAll: () => [],
+    querySelector: () => null,
     addEventListener: () => {}
   };
   if (requestStorageAccessMock) {
@@ -223,7 +232,7 @@ function cargarIndexEnDom({ tokenInicial = 'tok-ficticio', tienePin = true, loca
 
   const win = {
     localStorage: localStorageMock,
-    location: { href: 'https://script.google.com/macros/s/TEST/exec?k=' + tokenInicial },
+    location: { href: 'https://script.google.com/macros/s/TEST/exec', search: '' },
     history: { replaceState: () => {} },
     SLApp: {
       aplicarRol: () => {},
@@ -243,7 +252,9 @@ function cargarIndexEnDom({ tokenInicial = 'tok-ficticio', tienePin = true, loca
   const sandbox = {
     window: win,
     document: doc,
+    navigator: { userAgent: 'Mozilla/5.0' },
     URL,
+    URLSearchParams,
     Promise,
     Date,
     console: {
@@ -257,7 +268,6 @@ function cargarIndexEnDom({ tokenInicial = 'tok-ficticio', tienePin = true, loca
 
   return {
     elementos,
-    teclas,
     win,
     warnings,
     getCargasInicio: () => cargasInicio
@@ -486,8 +496,8 @@ function cargarIndexEnDom({ tokenInicial = 'tok-ficticio', tienePin = true, loca
   });
 
   // 5. Interfaz: localStorage que lanza error vs almacenamiento normal
-  await runAsyncTest('5. Interfaz: con localStorage roto muestra aviso y permite entrar con PIN; normal guarda sesión como T-042', async () => {
-    // Caso A: localStorage lanza SecurityError (simula Chrome bloqueando almacenamiento de terceros)
+  await runAsyncTest('5. Interfaz: con localStorage roto muestra aviso y permite entrar con usuario/contraseña; normal guarda sesión', async () => {
+    // Caso A: localStorage lanza SecurityError (simula navegador bloqueando almacenamiento de terceros)
     const lsRoto = {
       getItem: () => { throw new Error('SecurityError: storage blocked'); },
       setItem: () => { throw new Error('SecurityError: storage blocked'); },
@@ -495,39 +505,35 @@ function cargarIndexEnDom({ tokenInicial = 'tok-ficticio', tienePin = true, loca
     };
     let pidioPermiso = 0;
     const domRoto = cargarIndexEnDom({
-      tokenInicial: 'tok-roto',
-      tienePin: true,
       localStorageMock: lsRoto,
       requestStorageAccessMock: () => {
         pidioPermiso++;
         return Promise.reject(new Error('Permission denied'));
       },
       apiRespuestas: {
-        apiEntrar: () => ({ sesion: 'SES-ROTO-1', nombre: 'Ana', rol: 'ENCARGADO' })
+        apiEntrarConClave: () => ({ sesion: 'SES-ROTO-1', nombre: 'Ana', rol: 'ENCARGADO' })
       }
     });
 
     assert.strictEqual(
       domRoto.elementos.entradaAvisoAlmacen.textContent,
-      'Este navegador no deja guardar la sesión: te pediremos el PIN al abrir',
-      'Debe mostrar el aviso discreto del punto 10'
+      'Este navegador no deja recordar el dispositivo: te pediremos la contraseña al abrir.',
+      'Debe mostrar el aviso discreto de T-087 E.8'
     );
     assert.ok(!domRoto.elementos.entradaAvisoAlmacen.classList.contains('entrada-oculta'), 'El aviso debe estar visible');
     assert.ok(domRoto.warnings.some(w => w.includes('localStorage no disponible')), 'Debe registrar el motivo en la consola');
 
-    // Introducir PIN 1234 y pulsar Entrar → funciona igual
-    domRoto.teclas[0].click(); // 1
-    domRoto.teclas[1].click(); // 2
-    domRoto.teclas[2].click(); // 3
-    domRoto.teclas[3].click(); // 4
-    domRoto.elementos.btnEntradaConfirmar.click();
+    // Introducir usuario/clave y enviar -> funciona igual
+    domRoto.elementos.entradaUsuario.value = 'ana.demo';
+    domRoto.elementos.entradaClave.value = 'ClavePrueba2026!';
+    domRoto.elementos.formEntrada.submit();
     await new Promise(r => setImmediate(r));
 
     assert.strictEqual(pidioPermiso, 1, 'Debe intentar requestStorageAccess al pulsar Entrar');
-    assert.strictEqual(domRoto.elementos.app.style.display, 'flex', 'La app debe abrir normalmente tras el PIN');
+    assert.strictEqual(domRoto.elementos.app.style.display, 'flex', 'La app debe abrir normalmente tras entrar');
     assert.strictEqual(domRoto.getCargasInicio(), 1, 'Debe cargar Inicio tras entrar');
 
-    // Caso B: localStorage normal → sin aviso y guarda sesión como en T-042
+    // Caso B: localStorage normal → sin aviso y guarda sesión
     const store = new Map();
     const lsNormal = {
       getItem: (k) => (store.has(k) ? store.get(k) : null),
@@ -535,24 +541,20 @@ function cargarIndexEnDom({ tokenInicial = 'tok-ficticio', tienePin = true, loca
       removeItem: (k) => { store.delete(k); }
     };
     const domNormal = cargarIndexEnDom({
-      tokenInicial: 'tok-ok',
-      tienePin: true,
       localStorageMock: lsNormal,
       apiRespuestas: {
-        apiEntrar: () => ({ sesion: 'SES-OK-1', nombre: 'Ana', rol: 'ENCARGADO' })
+        apiEntrarConClave: () => ({ sesion: 'SES-OK-1', nombre: 'Ana', rol: 'ENCARGADO' })
       }
     });
 
     assert.ok(domNormal.elementos.entradaAvisoAlmacen.classList.contains('entrada-oculta'), 'Con almacenamiento normal no debe mostrar aviso');
-    domNormal.teclas[0].click();
-    domNormal.teclas[1].click();
-    domNormal.teclas[2].click();
-    domNormal.teclas[3].click();
-    domNormal.elementos.btnEntradaConfirmar.click();
+    domNormal.elementos.entradaUsuario.value = 'ana.demo';
+    domNormal.elementos.entradaClave.value = 'ClavePrueba2026!';
+    domNormal.elementos.formEntrada.submit();
     await new Promise(r => setImmediate(r));
 
     const sesionGuardada = JSON.parse(store.get('sl_sesion'));
-    assert.strictEqual(sesionGuardada.sesion, 'SES-OK-1', 'Debe guardar la sesión en localStorage como T-042');
+    assert.strictEqual(sesionGuardada.sesion, 'SES-OK-1', 'Debe guardar la sesión en localStorage');
     assert.strictEqual(sesionGuardada.nombre, 'Ana');
   });
 

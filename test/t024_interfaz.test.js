@@ -133,10 +133,12 @@ runTest('5. No hay librerías ni recursos externos salvo Google Fonts (y enlace 
   assert.ok(!/<script[^>]+src=/i.test(htmlCombinado), 'Prohibidos scripts externos');
 });
 
-runTest('6. Existen todos los id de las pantallas nuevas (PIN, Existencias, panel, hoja, Partida y 4 estados)', () => {
+runTest('6. Existen todos los id de las pantallas nuevas (Entrada, Existencias, panel, hoja, Partida y 4 estados)', () => {
   const idsRequeridos = [
     'pantallaEntrada',
-    'entradaTeclado',
+    'formEntrada',
+    'entradaUsuario',
+    'entradaClave',
     'viewExistencias',
     'estadoCargando',
     'estadoVacio',
