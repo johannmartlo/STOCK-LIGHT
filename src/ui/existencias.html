@@ -50,26 +50,33 @@
     </div>
   </div>
 
-  <!-- Contenido principal: Inicio (T-069) -->
+  <!-- Contenido principal: Inicio (T-069 / T-094 móvil) -->
   <div id="contenidoExistencias" class="sli-page sl-hidden">
     <div class="sli-top-grid">
       <section class="sli-hero" aria-label="Stock total y cuenta del día">
-        <div class="sli-hero-top">
-          <div class="sli-hero-kicker-wrap">
-            <span id="inicioSaludo" class="sli-kicker" aria-live="polite">Hoy</span>
-            <button type="button" id="btnBuscarInicioMob" class="sl3-icon-btn sl3-mob-only" aria-label="Buscar">
-              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
-            </button>
+        <div class="sli-hero-head">
+          <div class="sli-hero-top">
+            <div class="sli-hero-kicker-wrap">
+              <span id="inicioSaludo" class="sli-kicker" aria-live="polite">Hoy</span>
+              <button type="button" id="btnBuscarInicioMob" class="sl3-icon-btn sl3-mob-only" aria-label="Buscar">
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+              </button>
+            </div>
+            <span id="inicioFresh" class="sli-fresh"></span>
           </div>
-          <span id="inicioFresh" class="sli-fresh"></span>
+
+          <div class="sli-hero-main">
+            <span id="deskTotalNum" class="sli-total">0</span>
+            <span class="sli-unit">cajas</span>
+          </div>
         </div>
 
-        <div class="sli-hero-main">
-          <span id="deskTotalNum" class="sli-total">0</span>
-          <span class="sli-unit">cajas</span>
-        </div>
+        <button type="button" id="btnToggleMovDia" class="sli-mob-acc-btn sli-mob-mov-btn sl-hidden" aria-expanded="false" aria-controls="inicioDeltaWrap inicioLedger inicioChartSec">
+          <span class="sli-mob-acc-title">Cuenta del día y gráfico</span>
+          <span class="sli-mob-acc-chev" aria-hidden="true">▾</span>
+        </button>
 
-        <div class="sli-delta-wrap">
+        <div id="inicioDeltaWrap" class="sli-delta-wrap">
           <span id="deskTotalDelta" class="sli-delta"></span>
           <span id="inicioDeltaHoy" class="sli-delta-sub"></span>
           <button type="button" id="btnVolverHoy" class="sli-reset sl-hidden">Volver a hoy</button>
@@ -78,7 +85,7 @@
         <div id="inicioLedger" class="sli-ledger" aria-label="Cuenta del día"></div>
       </section>
 
-      <section class="sli-chart-sec" aria-label="Evolución de campaña">
+      <section id="inicioChartSec" class="sli-chart-sec" aria-label="Evolución de campaña">
         <div class="sli-chart-head">
           <span id="inicioChartTitle" class="sli-chart-title">Cajas al cierre de cada día</span>
           <span class="sli-mirror-legend" aria-hidden="true">
@@ -113,20 +120,34 @@
       </section>
 
       <aside class="sli-rail" aria-label="Prioridades y por decidir">
-        <section class="sli-rail-block" aria-labelledby="lblSacarPrimero">
+        <section id="secSacarPrimero" class="sli-rail-block sli-rail-sp" aria-labelledby="lblSacarPrimero">
           <div class="sli-rail-head">
             <h2 id="lblSacarPrimero" class="sli-rail-title">Sacar primero</h2>
             <span class="sli-rail-sub">Partidas más antiguas</span>
           </div>
-          <div id="inicioSacarPrimero" class="sli-sp-list"></div>
-          <button type="button" id="btnVerPorAntiguedad" class="sli-rail-foot-btn">Ver variedades por antigüedad →</button>
+          <button type="button" id="btnToggleSacarPrimero" class="sli-mob-acc-btn sl-hidden" aria-expanded="false" aria-controls="panelSacarPrimero">
+            <span class="sli-mob-acc-title">Sacar primero</span>
+            <span id="metaSacarPrimeroMob" class="sli-mob-acc-meta is-muted">Nada antiguo</span>
+            <span class="sli-mob-acc-chev" aria-hidden="true">▾</span>
+          </button>
+          <div id="panelSacarPrimero" class="sli-mob-panel">
+            <div id="inicioSacarPrimero" class="sli-sp-list"></div>
+            <button type="button" id="btnVerPorAntiguedad" class="sli-rail-foot-btn">Ver variedades por antigüedad →</button>
+          </div>
         </section>
 
-        <section class="sli-rail-block sli-rail-pend" aria-labelledby="lblPendienteInicio">
+        <section id="secPorDecidir" class="sli-rail-block sli-rail-pend" aria-labelledby="lblPendienteInicio">
           <div class="sli-rail-head">
             <h2 id="lblPendienteInicio" class="sli-rail-title">Por decidir</h2>
           </div>
-          <div id="inicioPendienteList" class="sli-pend-list"></div>
+          <button type="button" id="btnTogglePorDecidir" class="sli-mob-acc-btn sl-hidden" aria-expanded="false" aria-controls="panelPorDecidir">
+            <span class="sli-mob-acc-title">Por decidir</span>
+            <span id="metaPorDecidirMob" class="sli-mob-acc-meta is-muted">Todo al día</span>
+            <span class="sli-mob-acc-chev" aria-hidden="true">▾</span>
+          </button>
+          <div id="panelPorDecidir" class="sli-mob-panel">
+            <div id="inicioPendienteList" class="sli-pend-list"></div>
+          </div>
         </section>
       </aside>
     </div>

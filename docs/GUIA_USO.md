@@ -101,7 +101,7 @@ En **Por decidir** hay cuatro bloques:
 ## 8. Comerciales (móvil)
 
 1. Abre el enlace de Stock Light y entra con tu usuario y contraseña.
-2. En **Existencias** ves el total y las variedades. La fila muestra los calibres y una barra de antigüedad; el aviso **Sale primero** usa el umbral configurado.
+2. En **Inicio** (móvil) ves arriba el día, la hora de los datos y el total, y justo debajo las variedades con sus cajas y barra de color. Pulsa una variedad para ver su reparto por tipo, antigüedad y partidas, o pulsa **Abrir la ficha** para ver el detalle completo. Debajo de las variedades quedan plegados **Sacar primero**, **Por decidir** (que sube arriba y se abre solo si hay un aviso importante) y **Cuenta del día y gráfico**.
 3. Pulsa una variedad para abrir su ficha. El total, el reparto por calibre, el cuadro de días y la línea de partidas explican cuánto hay y de cuándo es. Pulsa una partida para abrir su detalle.
 4. En el móvil, **Cambiar** y **Destrío** abren las operaciones para esa variedad. **Compartir** prepara una imagen y un texto breve.
 5. Para buscar, escribe en el campo de Inicio o usa la búsqueda. Los resultados separan variedades, calibres, partidas y albaranes; en el ordenador, `/` abre la búsqueda y las flechas, Intro y Esc permiten recorrerla.

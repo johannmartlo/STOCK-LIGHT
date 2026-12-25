@@ -9,6 +9,7 @@
       ordenFamilias: 'excel',
       desplegadas: {},
       acordeonAbierto: '',
+      inicioBloquesMob: { sacarPrimero: false, porDecidir: false, movDia: false },
       resumenNoche: null,
       seleccionadaGrupo: '',
       ultimaListaFamilias: [],
@@ -3919,7 +3920,79 @@
       }
       setPos(SL.diaEvoIdx !== null && SL.diaEvoIdx !== undefined ? SL.diaEvoIdx : n - 1);
     }
+    function contarPartidasAntiguasInicio(data) {
+      const vars = (data && Array.isArray(data.variedades)) ? data.variedades : [];
+      let total = 0;
+      for (let i = 0; i < vars.length; i++) {
+        const v = vars[i];
+        if (!v || Number(v.cajas || 0) <= 0) continue;
+        const umbral = Number(v.dias_aviso || v.umbral_dias || 4);
+        const partidas = Array.isArray(v.partidas) ? v.partidas : [];
+        for (let j = 0; j < partidas.length; j++) {
+          const p = partidas[j];
+          if (!p) continue;
+          const dP = Math.max(0, Math.round(Number(p.dias || 0)));
+          if (p.fecha && dP >= umbral) total++;
+        }
+      }
+      return total;
+    }
+    function aplicarEstadoBloquesInicioMob(esCritico) {
+      const st = SL.inicioBloquesMob || (SL.inicioBloquesMob = { sacarPrimero: false, porDecidir: false, movDia: false });
+      const secSp = $id('secSacarPrimero'), btnSp = $id('btnToggleSacarPrimero');
+      if (secSp && secSp.classList) secSp.classList.toggle('is-mob-open', Boolean(st.sacarPrimero));
+      if (btnSp) btnSp.setAttribute('aria-expanded', st.sacarPrimero ? 'true' : 'false');
+
+      const secPd = $id('secPorDecidir'), btnPd = $id('btnTogglePorDecidir');
+      if (esCritico !== undefined && secPd && secPd.classList) {
+        secPd.classList.toggle('is-critico', Boolean(esCritico));
+      }
+      const critico = Boolean(esCritico !== undefined ? esCritico : (secPd && secPd.classList && secPd.classList.contains('is-critico')));
+      if (critico) st.porDecidir = true;
+      if (secPd && secPd.classList) secPd.classList.toggle('is-mob-open', Boolean(st.porDecidir));
+      if (btnPd) btnPd.setAttribute('aria-expanded', st.porDecidir ? 'true' : 'false');
+
+      const cont = $id('contenidoExistencias'), btnMov = $id('btnToggleMovDia');
+      if (cont && cont.classList) cont.classList.toggle('is-mov-open', Boolean(st.movDia));
+      if (btnMov) btnMov.setAttribute('aria-expanded', st.movDia ? 'true' : 'false');
+    }
+    function toggleBloqueInicioMob(clave) {
+      const st = SL.inicioBloquesMob || (SL.inicioBloquesMob = { sacarPrimero: false, porDecidir: false, movDia: false });
+      if (clave === 'sacarPrimero') {
+        st.sacarPrimero = !st.sacarPrimero;
+        aplicarEstadoBloquesInicioMob();
+        return st.sacarPrimero;
+      }
+      if (clave === 'porDecidir') {
+        const secPd = $id('secPorDecidir');
+        const critico = Boolean(secPd && secPd.classList && secPd.classList.contains('is-critico'));
+        st.porDecidir = critico ? true : !st.porDecidir;
+        aplicarEstadoBloquesInicioMob();
+        return st.porDecidir;
+      }
+      if (clave === 'movDia') {
+        st.movDia = !st.movDia;
+        aplicarEstadoBloquesInicioMob();
+        if (st.movDia) {
+          if (SL.inicio) renderGraficoCampanaInicio(SL.inicio);
+        } else {
+          SL.diaEvoIdx = null;
+          if (SL.inicio) {
+            renderGraficoCampanaInicio(SL.inicio);
+            renderHeroYLedgerInicio(SL.inicio, null, 0);
+          }
+        }
+        return st.movDia;
+      }
+      return false;
+    }
     function renderSacarPrimeroInicio(data) {
+      const metaSp = $id('metaSacarPrimeroMob');
+      if (metaSp) {
+        const nAnt = contarPartidasAntiguasInicio(data);
+        metaSp.textContent = nAnt > 0 ? pluraliza(nAnt, 'partida', 'partidas') : 'Nada antiguo';
+        metaSp.className = 'sli-mob-acc-meta ' + (nAnt > 0 ? 'is-amber' : 'is-muted');
+      }
       const box = $id('inicioSacarPrimero');
       if (!box) return;
       const lista = (data && Array.isArray(data.sacar_primero)) ? data.sacar_primero.slice(0, 4) : [];
@@ -3940,9 +4013,9 @@
     }
     function renderPendienteInicio(data) {
       const box = $id('inicioPendienteList');
-      if (!box) return;
       const items = [], rn = SL.resumenNoche, esCons = String(SL.rol || '').toUpperCase() === 'CONSULTA';
-      if (data && data.ultima_auditoria && String(data.ultima_auditoria.estado || '').toUpperCase() === 'ROJO') {
+      const esAudRoja = Boolean(data && data.ultima_auditoria && String(data.ultima_auditoria.estado || '').toUpperCase() === 'ROJO');
+      if (esAudRoja) {
         items.push({ t: 'Aviso importante', s: 'Revisa el Resumen de la noche', err: true, a: 'Resumen', tp: 'cierre' });
       }
       if (rn && typeof rn === 'object') {
@@ -3954,10 +4027,18 @@
       }
       const np = Number((data && data.pendientes && data.pendientes.total) || 0);
       if (np > 0) items.push({ t: pluraliza(np, 'albarán cambiado en Hispatec', 'albaranes cambiados en Hispatec'), s: 'Hay que revisarlos antes de pasar los informes', amb: true, a: 'Pasar informes', tp: 'pendientes' });
+      const avisosSinCierre = items.length;
+      const metaPd = $id('metaPorDecidirMob');
+      if (metaPd) {
+        metaPd.textContent = avisosSinCierre > 0 ? pluraliza(avisosSinCierre, 'aviso', 'avisos') : 'Todo al día';
+        metaPd.className = 'sli-mob-acc-meta ' + (esAudRoja ? 'is-err' : (avisosSinCierre > 0 ? 'is-amber' : 'is-muted'));
+      }
+      aplicarEstadoBloquesInicioMob(esAudRoja);
       if (!esCons) {
         const h = Number((data && data.cierre && data.cierre.hechos) || 0), tp = Number((data && data.cierre && data.cierre.total_pasos) || 3);
         items.push({ t: 'Cierre de hoy', s: h >= tp ? 'Completado' : h + ' de ' + tp + ' pasos', amb: false, a: h >= tp ? 'Ver' : 'Empezar', tp: 'cierre' });
       }
+      if (!box) return;
       if (!items.length) { box.innerHTML = '<div class="slp-rn-empty">Todo al día.</div>'; return; }
       box.innerHTML = items.map(it => '<button type="button" class="sli-pend-row" data-pend-act="' + esc(it.tp) + '"><span><div class="sli-pend-title' + (it.err ? ' is-err' : '') + '">' + esc(it.t) + '</div><div class="sli-pend-sub' + (it.amb ? ' is-amber' : '') + '">' + esc(it.s) + '</div></span><span class="sli-pend-act">' + esc(it.a) + ' →</span></button>').join('');
       if (box.querySelectorAll) box.querySelectorAll('[data-pend-act]').forEach(b => b.addEventListener('click', () => (b.getAttribute('data-pend-act') === 'pendientes' ? abrirPendientes() : abrirCierre())));
@@ -4860,6 +4941,7 @@
       renderSacarPrimeroInicio(data);
       renderIndicadores();
       renderVariedades();
+      aplicarEstadoBloquesInicioMob();
 
       const cont = document.getElementById('contenidoExistencias');
       if (cont && cont.classList) {
@@ -5322,6 +5404,13 @@
           }
         });
       }
+      const btnToggleSp = document.getElementById('btnToggleSacarPrimero');
+      if (btnToggleSp) btnToggleSp.addEventListener('click', function () { toggleBloqueInicioMob('sacarPrimero'); });
+      const btnTogglePd = document.getElementById('btnTogglePorDecidir');
+      if (btnTogglePd) btnTogglePd.addEventListener('click', function () { toggleBloqueInicioMob('porDecidir'); });
+      const btnToggleMov = document.getElementById('btnToggleMovDia');
+      if (btnToggleMov) btnToggleMov.addEventListener('click', function () { toggleBloqueInicioMob('movDia'); });
+
       const btnVerPorAnt = document.getElementById('btnVerPorAntiguedad');
       if (btnVerPorAnt) {
         btnVerPorAnt.addEventListener('click', function () {
@@ -5725,6 +5814,8 @@
       cerrarHojaMas,
       renderFilaSacarPrimero,
       renderVariedades,
+      contarPartidasAntiguasInicio,
+      toggleBloqueInicioMob,
       renderUltimosDias,
       renderLoUltimoImportado,
       seleccionarFamiliaAncha,
