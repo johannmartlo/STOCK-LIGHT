@@ -2726,6 +2726,236 @@ runTest('31. Ronda 2 (P5): filas añadidas a mano piden y guardan todos los camp
 });
 
 // ============================================================================
+// RONDA DE CORRECCIÓN 3 (PUNTOS 1 Y 2 — ENTRANDO POR leerImageData Y leerArchivos)
+// ============================================================================
+
+// 32. Ronda 3 P1: btnLhGuardarHoja.disabled en leerImageData y leerArchivos (sin dudas, con dudas, sin_ia, varias hojas, avisos y error)
+runTest('32. Ronda 3 (P1): btnLhGuardarHoja se enciende tras leerImageData/leerArchivos en sin dudas, sin_ia, 2ª hoja, avisos y error', async () => {
+  const PLANTILLAS = cargarPlantillasRealesLector();
+  const cabRecortes = [
+    { id: 'cab0', tipo: 'digito', campo: 'fecha', posicion: 0, r: [0, 0, 1, 1] },
+    { id: 'cab1', tipo: 'digito', campo: 'fecha', posicion: 1, r: [0, 0, 1, 1] },
+    { id: 'cab2', tipo: 'digito', campo: 'fecha', posicion: 2, r: [0, 0, 1, 1] },
+    { id: 'cab3', tipo: 'digito', campo: 'fecha', posicion: 3, r: [0, 0, 1, 1] },
+    { id: 'cab4', tipo: 'digito', campo: 'fecha', posicion: 4, r: [0, 0, 1, 1] },
+    { id: 'cab5', tipo: 'digito', campo: 'fecha', posicion: 5, r: [0, 0, 1, 1] },
+    { id: 'cab6', tipo: 'digito', campo: 'agricultor', posicion: 0, r: [0, 0, 1, 1] },
+    { id: 'cab7', tipo: 'digito', campo: 'agricultor', posicion: 1, r: [0, 0, 1, 1] },
+    { id: 'cab8', tipo: 'digito', campo: 'agricultor', posicion: 2, r: [0, 0, 1, 1] },
+    { id: 'cab9', tipo: 'digito', campo: 'hoja', posicion: 0, r: [0, 0, 1, 1] }
+  ];
+  const camposSinDudas = {
+    cab0: { a: '2', b: '2', p: '2', d: false }, cab1: { a: '5', b: '5', p: '5', d: false },
+    cab2: { a: '1', b: '1', p: '1', d: false }, cab3: { a: '2', b: '2', p: '2', d: false },
+    cab4: { a: '2', b: '2', p: '2', d: false }, cab5: { a: '6', b: '6', p: '6', d: false },
+    cab6: { a: '0', b: '0', p: '0', d: false }, cab7: { a: '4', b: '4', p: '4', d: false },
+    cab8: { a: '2', b: '2', p: '2', d: false }, cab9: { a: '1', b: '1', p: '1', d: false },
+    f1c1: { a: '20', b: '20', p: '20', d: false }
+  };
+
+  function prepararDomR3(handlers) {
+    let archivoActual = '';
+    const dom = crearDomLeerHoja({
+      createImageBitmap: (file) => { archivoActual = file.name; return Promise.resolve({ width: 100, height: 100, close: () => {} }); },
+      getImageData: () => ({ width: 100, height: 100, data: new Uint8ClampedArray(100 * 100 * 4), _archivo: archivoActual }),
+      SLBridge: { call: handlers }
+    });
+    dom.sandbox.window.PLANTILLAS_HOJAS = PLANTILLAS;
+    dom.sandbox.window.jsQR = () => null;
+    dom.sandbox.window.LectorHojas = {
+      VERSION: 3, K: 3,
+      leer(im) {
+        return {
+          ok: true, codigo: 'HTORO-v9',
+          filas: [{ fila: 1, producto: 'Rojo GGG', pale: 'EURO', x: [] }],
+          recortes: cabRecortes.concat([{ id: 'f1c1', tipo: 'cajas', fila: 1, columna: 'CAJAS MADERA TDA', r: [0, 0, 1, 1] }]),
+          avisos: [], hoja: { width: 100, height: 100, data: new Uint8ClampedArray(16) },
+          _archivo: im._archivo
+        };
+      },
+      componerLaminas: () => [{ ancho: 1500, alto: 400, celdas: [] }]
+    };
+    return dom;
+  }
+
+  // a) Hoja sin dudas vía leerImageData -> btnLhGuardarHoja encendido nada más leerla
+  const domSinDudas = prepararDomR3((fn) => {
+    if (fn === 'apiLeerHoja') {
+      return Promise.resolve({
+        ok: true, id_lectura: 'LEC-SD', codigo: 'HTORO-v9', campos: camposSinDudas,
+        cabecera: { fecha: '2026-12-25', agricultor: '42', numero_hoja: '1', sigue: 'NO' },
+        filas_tachadas: [], avisos: [], agricultores: {}, sin_ia: false
+      });
+    }
+    return Promise.resolve({ ok: true, id_hoja: 'H-SD' });
+  });
+  await domSinDudas.SLLeerHoja.leerImageData({ width: 100, height: 100, data: new Uint8ClampedArray(16) });
+  const btnSD = domSinDudas.document.getElementById('btnLhGuardarHoja');
+  assert.strictEqual(btnSD.disabled, false, 'Hoja sin dudas debe dejar Guardar hoja encendido nada más leerla');
+  assert.strictEqual(btnSD.textContent, 'Guardar hoja');
+
+  // b) Hoja con dudas vía leerImageData -> apagado, y encendido al revisar la última duda
+  const camposConDuda = Object.assign({}, camposSinDudas, { f1c1: { a: '20', b: '25', p: '20', d: true } });
+  const domConDuda = prepararDomR3((fn) => {
+    if (fn === 'apiLeerHoja') {
+      return Promise.resolve({
+        ok: true, id_lectura: 'LEC-CD', codigo: 'HTORO-v9', campos: camposConDuda,
+        cabecera: { fecha: '2026-12-25', agricultor: '42', numero_hoja: '1', sigue: 'NO' },
+        filas_tachadas: [], avisos: [], agricultores: {}, sin_ia: false
+      });
+    }
+    return Promise.resolve({ ok: true });
+  });
+  await domConDuda.SLLeerHoja.leerImageData({ width: 100, height: 100, data: new Uint8ClampedArray(16) });
+  const btnCD = domConDuda.document.getElementById('btnLhGuardarHoja');
+  assert.strictEqual(btnCD.disabled, true, 'Hoja con dudas debe mantener Guardar hoja apagado');
+  const inpD = domConDuda.document.getElementById('lhRevDudas').findAll(n => n.getAttribute && n.getAttribute('data-duda-id') === 'f1c1')[0];
+  inpD.value = '25'; inpD.dispatchEvent('input');
+  assert.strictEqual(btnCD.disabled, false, 'Al revisar la última duda Guardar hoja debe encenderse');
+
+  // c) sin_ia vía leerImageData -> encendido nada más leerla
+  const domSinIa = prepararDomR3((fn) => {
+    if (fn === 'apiLeerHoja') {
+      return Promise.resolve({
+        ok: true, id_lectura: 'LEC-SIA', codigo: 'HTORO-v9',
+        campos: { f1c1: { a: '', b: '', p: '', d: true } },
+        cabecera: { fecha: '', agricultor: '', numero_hoja: '1', sigue: 'NO' },
+        filas_tachadas: [], avisos: ['IA apagada'], agricultores: {}, sin_ia: true
+      });
+    }
+    return Promise.resolve({ ok: true });
+  });
+  await domSinIa.SLLeerHoja.leerImageData({ width: 100, height: 100, data: new Uint8ClampedArray(16) });
+  assert.strictEqual(domSinIa.document.getElementById('btnLhGuardarHoja').disabled, false, 'En modo sin_ia Guardar hoja debe quedar encendido');
+
+  // d) Varias hojas vía leerArchivos -> encendido en la 1ª y también en la 2ª tras guardar la 1ª
+  let seqL = 0;
+  const domVarias = prepararDomR3((fn) => {
+    if (fn === 'apiLeerHoja') {
+      seqL++;
+      return Promise.resolve({
+        ok: true, id_lectura: 'LEC-V-' + seqL, codigo: 'HTORO-v9', campos: camposSinDudas,
+        cabecera: { fecha: '2026-12-25', agricultor: '42', numero_hoja: String(seqL), sigue: 'NO' },
+        filas_tachadas: [], avisos: [], agricultores: {}, sin_ia: false
+      });
+    }
+    if (fn === 'apiConfirmarHoja') return Promise.resolve({ ok: true, id_hoja: 'H-V' });
+    return Promise.resolve([]);
+  });
+  await domVarias.SLLeerHoja.leerArchivos([
+    { name: 'h1.jpg', type: 'image/jpeg', size: 100, lastModified: 1 },
+    { name: 'h2.jpg', type: 'image/jpeg', size: 200, lastModified: 2 }
+  ]);
+  const btnV = domVarias.document.getElementById('btnLhGuardarHoja');
+  assert.strictEqual(btnV.disabled, false, 'En lote de varias hojas, Guardar hoja debe estar encendido en la 1ª');
+  await domVarias.SLLeerHoja.confirmarHojaActual(true);
+  assert.strictEqual(btnV.disabled, false, 'Tras guardar la 1ª hoja, Guardar hoja debe estar encendido también en la 2ª');
+
+  // e) Guardado con avisos (HOJA_CON_AVISOS) y guardado con error -> vuelve a encenderse
+  let modoGuardar = 'avisos';
+  const domErr = prepararDomR3((fn) => {
+    if (fn === 'apiLeerHoja') {
+      return Promise.resolve({
+        ok: true, id_lectura: 'LEC-ERR', codigo: 'HTORO-v9', campos: camposSinDudas,
+        cabecera: { fecha: '2026-12-25', agricultor: '42', numero_hoja: '1', sigue: 'NO' },
+        filas_tachadas: [], avisos: [], agricultores: {}, sin_ia: false
+      });
+    }
+    if (fn === 'apiConfirmarHoja') {
+      if (modoGuardar === 'avisos') return Promise.resolve({ success: false, errorCode: 'HOJA_CON_AVISOS', avisos: ['Aviso de prueba'] });
+      return Promise.reject(new Error('Fallo de red temporal'));
+    }
+    return Promise.resolve([]);
+  });
+  await domErr.SLLeerHoja.leerImageData({ width: 100, height: 100, data: new Uint8ClampedArray(16) });
+  const btnE = domErr.document.getElementById('btnLhGuardarHoja');
+  assert.strictEqual(btnE.disabled, false);
+  await domErr.SLLeerHoja.confirmarHojaActual(false);
+  assert.strictEqual(btnE.disabled, false, 'Tras HOJA_CON_AVISOS el botón debe volver a encenderse');
+  modoGuardar = 'error';
+  await domErr.SLLeerHoja.confirmarHojaActual(true);
+  assert.strictEqual(btnE.disabled, false, 'Tras error al guardar el botón debe volver a encenderse');
+});
+
+// 33. Ronda 3 P2: Báscula no vista en la hoja de carga (fila leída y fila añadida a mano)
+runTest('33. Ronda 3 (P2): en CARGA-H-v8 BÁSCULA KG (acumulada) aparece siempre con su id f<fila>c47 y se guarda', async () => {
+  const PLANTILLAS = cargarPlantillasRealesLector();
+  const { env, svc } = crearServicioPrueba({
+    urlFetchApp: {
+      fetchAll: () => {
+        const camposIa = [
+          { id: 'cab0', valor: '2', seguro: true, tachado: false }, { id: 'cab1', valor: '5', seguro: true, tachado: false },
+          { id: 'cab2', valor: '1', seguro: true, tachado: false }, { id: 'cab3', valor: '2', seguro: true, tachado: false },
+          { id: 'cab4', valor: '1', seguro: true, tachado: false }, { id: 'f1c3', valor: '24', seguro: true, tachado: false },
+          { id: 'f1c4', valor: '42', seguro: true, tachado: false }, { id: 'f1c5', valor: '22/12', seguro: true, tachado: false }
+        ];
+        return [crearRespAnthropic(camposIa), crearRespAnthropic(camposIa)];
+      }
+    },
+    agricultores: [{ numero: '42', nombre: 'Finca 42', activo: true }]
+  });
+
+  const dom = crearDomLeerHoja({
+    SLBridge: {
+      call(fn, a, b, c) {
+        if (fn === 'apiLeerHoja') return Promise.resolve(conContextoDePrueba_('EncR3P2', 'ENCARGADO', () => svc.leerHoja(a)));
+        if (fn === 'apiConfirmarHoja') return Promise.resolve(conContextoDePrueba_('EncR3P2', 'ENCARGADO', () => svc.confirmarHoja(a, b, c)));
+        return Promise.resolve([]);
+      }
+    }
+  });
+  dom.sandbox.window.PLANTILLAS_HOJAS = PLANTILLAS;
+  dom.sandbox.window.jsQR = () => null;
+  dom.sandbox.window.LectorHojas = {
+    VERSION: 3, K: 3,
+    leer() {
+      return {
+        ok: true, codigo: 'CARGA-H-v8',
+        filas: [{ fila: 1, producto: '1', pale: '', x: ['EURO', 'ROSA'] }],
+        recortes: [
+          { id: 'cab0', tipo: 'digito', campo: 'fecha', posicion: 0, r: [0, 0, 1, 1] },
+          { id: 'cab1', tipo: 'digito', campo: 'fecha', posicion: 1, r: [0, 0, 1, 1] },
+          { id: 'cab2', tipo: 'digito', campo: 'fecha', posicion: 2, r: [0, 0, 1, 1] },
+          { id: 'cab3', tipo: 'digito', campo: 'fecha', posicion: 3, r: [0, 0, 1, 1] },
+          { id: 'cab4', tipo: 'digito', campo: 'hoja', posicion: 0, r: [0, 0, 1, 1] },
+          { id: 'f1c3', tipo: 'cajas', fila: 1, columna: 'CAJAS', r: [0, 0, 1, 1] },
+          { id: 'f1c4', tipo: 'agricultor', fila: 1, columna: 'AGRI- CULTOR Nº', r: [0, 0, 1, 1] },
+          { id: 'f1c5', tipo: 'fecha', fila: 1, columna: 'FECHA ENTRADA DÍA/MES', r: [0, 0, 1, 1] }
+        ],
+        avisos: [], hoja: { width: 100, height: 100, data: new Uint8ClampedArray(16) }
+      };
+    },
+    componerLaminas: () => [{ ancho: 1500, alto: 400, celdas: [] }]
+  };
+
+  await dom.SLLeerHoja.leerImageData({ width: 100, height: 100, data: new Uint8ClampedArray(16) });
+  assert.strictEqual(dom.document.getElementById('btnLhGuardarHoja').disabled, false);
+
+  // Báscula no vista por el lector aparece con su id real f1c47 y se escribe
+  const inpBascula = dom.document.getElementById('lhResFilas').findAll(n => n.getAttribute && n.getAttribute('data-campo-id') === 'f1c47')[0];
+  assert.ok(inpBascula, 'Debe mostrarse BÁSCULA KG (acumulada) con id f1c47 aunque el lector no viera tinta');
+  inpBascula.value = '840';
+  inpBascula.dispatchEvent('input');
+
+  // También en fila añadida a mano de CARGA-H-v8 aparece #lhAnadirKilos y se guarda
+  assert.strictEqual(dom.document.getElementById('lhAnadirKilos').classList.contains('sl-hidden'), false);
+  dom.document.getElementById('lhAnadirProd').value = '2';
+  dom.document.getElementById('lhAnadirCol').value = 'CAJAS';
+  dom.document.getElementById('lhAnadirCajas').value = '12';
+  dom.document.getElementById('lhAnadirKilos').value = '510';
+  dom.document.getElementById('lhAnadirAgricultor').value = '42';
+  dom.document.getElementById('lhAnadirFechaEntrada').value = '22/12';
+  dom.document.getElementById('btnLhConfirmarAnadir').click();
+
+  const rSave = await dom.SLLeerHoja.confirmarHojaActual(true);
+  assert.strictEqual(rSave.ok, true);
+  const lineas = env.repo.getHojasLineas();
+  assert.strictEqual(lineas.length, 2);
+  assert.strictEqual(lineas[0].kilos, 840, 'Báscula escrita en fila leída debe guardarse en HOJAS_LINEAS.kilos');
+  assert.strictEqual(lineas[1].kilos, 510, 'Báscula escrita en fila manual debe guardarse en HOJAS_LINEAS.kilos');
+});
+
+// ============================================================================
 // Runner
 // ============================================================================
 (async function main() {

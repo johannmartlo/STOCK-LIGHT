@@ -404,3 +404,40 @@ RESULTADOS SUITE T-089: 31 SUPERADAS | 0 FALLIDAS
 1. **En `VOLLEY-v1` (Corazón y Aventador), `columnasCajasFilaPlantilla` omite la columna de cajas gris:** en esas filas la columna `CAJAS 40X30` viene marcada `gris: true` en `PLANTILLAS_HOJAS['VOLLEY-v1']`, por lo que no se muestra vacía en esas filas (sí se muestran todas las columnas de cajas válidas de cada fila).
 2. **En `CAMBIOS`, las filas añadidas a mano incluyen también `Agricultor nº`:** además de día de entrada, hechas y destrío, se ofrece agricultor para mantener paridad con las filas leídas de `CAMBIOS-v5`.
 3. **Actualización del test 19 del propio `test/t089_claude_lee_hoja.test.js`:** al activar `completarCabeceraFaltanteHoja_` en `HojasService.leerHoja`, se añadieron `cab0..cab9` al escenario de entrada del propio test 19 de T-089 (antes omitía los `cab*`) para medir las 2 faltas de filas sin ruido de cabecera vacía; las aserciones de `errores_sin_aviso === 2` y `pct_bien < 100` se mantienen intactas y ninguna prueba de otros tickets se ha modificado.
+
+
+---
+
+## Ronda 3 (corrección sobre `b79b851`)
+
+### Qué se ha cambiado
+1. **Botón «Guardar hoja» en `src/ui/leer-hoja.html` (P1):**
+   - `setBotonesActivos` actualiza ahora `actualizarBotonGuardar(estado.hojaActual)` cuando hay hoja en revisión, de modo que al terminar `leerImageData` o `leerArchivos` (`estado.ocupado = false`) el botón «Guardar hoja» queda encendido inmediatamente en hojas sin dudas y en modo `sin_ia`, y apagado si quedan dudas sin tocar.
+   - `confirmarHojaActual` marca `estado.ocupado = true` durante el guardado y en `.finally` lo devuelve a `false` llamando siempre a `actualizarBotonGuardar(estado.hojaActual)`, asegurando que el botón se apaga mientras guarda y vuelve a encenderse tras avanzar a la siguiente hoja del lote, tras `HOJA_CON_AVISOS` / `HOJA_BLOQUEADA` o tras un error de red/servidor.
+2. **Báscula siempre visible en `CARGA` (`src/ui/leer-hoja.html` — P2):**
+   - `derivarFilasVista` completa `fv.kilosMeta` también para `CARGA` (`metaCampoFilaPlantilla(hoja.codigo, n, 'kilos')`, id `f<fila>c47` en `CARGA-H-v8`, `f<fila>c44` en `CARGA-H-v5`) y `renderHojaEnRevision` muestra siempre el campo `BÁSCULA KG (acumulada)` en cada fila de `CARGA`, aunque el lector no viera tinta.
+   - También aparece y se guarda en las filas añadidas a mano de `CARGA` (`#lhAnadirKilos` visible con placeholder «Báscula kg» y tarjeta manual con `BÁSCULA KG (acumulada)`).
+
+### Demostración antes (`b79b851`) y después (Ronda 3)
+
+Sobre el código exacto de `b79b851`:
+```text
+=== REPRODUCCIÓN RONDA 3 EN b79b851 ===
+  [FALLA EN b79b851] P1 (hoja sin dudas): btnLhGuardarHoja.disabled=true (texto="Guardar hoja")
+  [FALLA EN b79b851] P2 (CARGA sin tinta en báscula): no existe input f1c47 (BÁSCULA KG)
+```
+
+Tras Ronda 3 (`test/t089_claude_lee_hoja.test.js`, tests 32 y 33, entrando por `leerImageData` y `leerArchivos` y mirando `btnLhGuardarHoja.disabled` antes de guardar):
+```text
+  ✅ [PASS] 32. Ronda 3 (P1): btnLhGuardarHoja se enciende tras leerImageData/leerArchivos en sin dudas, sin_ia, 2ª hoja, avisos y error
+  ✅ [PASS] 33. Ronda 3 (P2): en CARGA-H-v8 BÁSCULA KG (acumulada) aparece siempre con su id f<fila>c47 y se guarda
+
+RESULTADOS SUITE T-089: 33 SUPERADAS | 0 FALLIDAS
+```
+
+### Pruebas completas tras Ronda 3
+- `node test/run_all.js`: **88/88 suites, 864 pruebas superadas, 0 fallos** (`logs/T-089/tests.txt`).
+- `node test/run_all_fechas.js`: **+1d, +7d, +30d: TODO EN VERDE (0 fallos)** (`logs/T-089/tests_fechas.txt`).
+
+### Dudas (Ronda 3)
+Ninguna: solo se han aplicado los dos puntos descritos en `docs/tickets/T-089-ronda-3.md` (y se añadió `BÁSCULA KG (acumulada)` al respaldo `COLS_DEFECTO_PLANTILLA['CARGA-H']` para consistencia cuando `PLANTILLAS_HOJAS` no está cargado).

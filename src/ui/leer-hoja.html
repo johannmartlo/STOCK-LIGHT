@@ -270,6 +270,9 @@
       var inpGal = el('lhInputGaleria');
       if (inpCam) inpCam.disabled = !habilitado;
       if (inpGal) inpGal.disabled = !habilitado;
+      if (estado.hojaActual) {
+        actualizarBotonGuardar(estado.hojaActual);
+      }
     }
 
     function mostrarEstadoPantalla(modo) {
@@ -1031,7 +1034,7 @@
       'AZUL': ['PRODUCTO', 'CAJAS MADERA TDA', 'CAJAS MADERA BLANCA', 'CAJAS CARTÓN TDA', 'CAJAS CARTÓN MADERA', 'KG BRUTOS', 'PALÉ (RODEAR)'],
       'MORESCO': ['PRODUCTO', 'CAJAS MORESCO', 'CAJAS CARTÓN MADERA', 'KG BRUTOS', 'PALÉ (RODEAR)'],
       'ENTRADA-OTROS': ['PRODUCTO', 'AGRICULTOR Nº', 'CAJAS', 'KG BRUTOS', 'PALÉ (RODEAR)'],
-      'CARGA-H': ['Nº', 'E U R O', 'G R A N D E', 'CAJAS', 'AGRI- CULTOR Nº', 'FECHA ENTRADA DÍA/MES'],
+      'CARGA-H': ['Nº', 'E U R O', 'G R A N D E', 'CAJAS', 'AGRI- CULTOR Nº', 'FECHA ENTRADA DÍA/MES', 'BÁSCULA KG (acumulada)'],
       'CAMBIOS': ['DE (LO QUE HABÍA)', 'A (LO QUE QUEDA)', 'CAJAS USADAS', 'CAJAS HECHAS', 'DESTRÍO CAJAS', '¿DE QUIÉN ERA? Nº DE LA CHULETA', '¿QUÉ DÍA ENTRÓ? DÍA / MES']
     };
 
@@ -1642,7 +1645,7 @@
           fv.cajasCols = merged;
         }
 
-        if (!fv.kilosMeta && tipo === 'ENTRADA') fv.kilosMeta = metaCampoFilaPlantilla(hoja.codigo, n, 'kilos');
+        if (!fv.kilosMeta && (tipo === 'ENTRADA' || tipo === 'CARGA')) fv.kilosMeta = metaCampoFilaPlantilla(hoja.codigo, n, 'kilos');
         if (!fv.agricultorMeta && (tipo === 'CARGA' || tipo === 'CAMBIOS' || esEntradaOtrosCodigo(hoja.codigo))) {
           fv.agricultorMeta = metaCampoFilaPlantilla(hoja.codigo, n, 'agricultor');
         }
@@ -2186,9 +2189,7 @@
               }
               crearCampoBound(inputsRow, 'Agricultor nº', fv.agricultorMeta, num, 'agricultor', 'numeric', true);
               crearCampoBound(inputsRow, 'Fecha entrada (DD/MM)', fv.fechaMeta, num, 'fecha_entrada', 'text', false);
-              if (fv.kilosMeta) {
-                crearCampoBound(inputsRow, fv.kilosMeta.columna || 'Báscula kg', fv.kilosMeta, num, 'kilos', 'decimal', false);
-              }
+              crearCampoBound(inputsRow, (fv.kilosMeta && fv.kilosMeta.columna) || 'BÁSCULA KG (acumulada)', fv.kilosMeta, num, 'kilos', 'decimal', false);
             } else {
               // ENTRADA (y ENTRADA-OTROS): todas las columnas de cajas (R1 P3), kilos, agricultor por fila si aplica y palé editable (R1 P10)
               if (fv.cajasCols.length > 0) {
@@ -2321,6 +2322,7 @@
             } else if (tipo === 'CARGA') {
               addManualInp('Agricultor nº', 'agricultor', 'numeric');
               addManualInp('Fecha entrada (DD/MM)', 'fecha_entrada', 'text');
+              addManualInp('BÁSCULA KG (acumulada)', 'kilos', 'decimal');
             } else if (tipo === 'CAMBIOS') {
               addManualInp('CAJAS HECHAS', 'cajas_hechas', 'numeric');
               addManualInp('DESTRÍO CAJAS', 'destrio', 'numeric');
@@ -2392,7 +2394,10 @@
       var elFec = el('lhAnadirFechaEntrada');
       var elHec = el('lhAnadirHechas');
       var elDes = el('lhAnadirDestrio');
-      if (elKg) elKg.classList.toggle('sl-hidden', tipo !== 'ENTRADA');
+      if (elKg) {
+        elKg.classList.toggle('sl-hidden', !(tipo === 'ENTRADA' || tipo === 'CARGA'));
+        elKg.setAttribute('placeholder', tipo === 'CARGA' ? 'Báscula kg' : 'Kilos');
+      }
       if (elPal) elPal.classList.toggle('sl-hidden', tipo !== 'ENTRADA');
       if (elAg) elAg.classList.toggle('sl-hidden', !(esOtros || tipo === 'CARGA' || tipo === 'CAMBIOS'));
       if (elFec) elFec.classList.toggle('sl-hidden', !(tipo === 'CARGA' || tipo === 'CAMBIOS'));
@@ -2402,8 +2407,9 @@
 
     function confirmarHojaActual(aceptarAvisos) {
       var hoja = estado.hojaActual;
-      if (!hoja || !window.SLBridge || typeof window.SLBridge.call !== 'function') return Promise.resolve(null);
+      if (!hoja || estado.ocupado || !window.SLBridge || typeof window.SLBridge.call !== 'function') return Promise.resolve(null);
       asegurarModeloHoja(hoja);
+      estado.ocupado = true;
       var btn = el('btnLhGuardarHoja');
       if (btn) { btn.disabled = true; btn.textContent = 'Guardando…'; }
 
@@ -2482,7 +2488,13 @@
             avBox.textContent = err && err.message ? err.message : 'No se pudo guardar la hoja.';
             avBox.classList.remove('sl-hidden');
           }
-          actualizarBotonGuardar(hoja);
+          return null;
+        })
+        .finally(function () {
+          estado.ocupado = false;
+          if (estado.hojaActual) {
+            actualizarBotonGuardar(estado.hojaActual);
+          }
         });
     }
 
@@ -2955,7 +2967,7 @@
             producto: p ? p.value : 'Producto',
             columna: c ? c.value : 'CAJAS',
             cajas: cj ? cj.value.trim() : '',
-            kilos: (tipo === 'ENTRADA' && kg) ? kg.value.trim() : '',
+            kilos: ((tipo === 'ENTRADA' || tipo === 'CARGA') && kg) ? kg.value.trim() : '',
             agricultor: (esOtros || tipo === 'CARGA' || tipo === 'CAMBIOS')
               ? (ag ? ag.value.trim() : '')
               : (cab.agricultor || ''),
