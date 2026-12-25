@@ -684,7 +684,8 @@ class ServicioAcceso {
     let adquirido = false;
     try {
       if (typeof lock.waitLock === 'function') {
-        lock.waitLock(30000);
+        const resLock = lock.waitLock(30000);
+        if (resLock === false) throw new Error('No se pudo obtener el bloqueo de usuarios.');
         adquirido = true;
       } else if (typeof lock.tryLock === 'function') {
         adquirido = lock.tryLock(30000);
@@ -903,6 +904,9 @@ class ServicioAcceso {
     const rolLimpio = String(rol === null || rol === undefined ? '' : rol).trim().toUpperCase();
 
     if (!nombreLimpio) throw new Error('El nombre del usuario es obligatorio.');
+    if (/^[=+\-@]/.test(nombreLimpio)) {
+      throw new Error('El nombre del usuario no puede empezar por =, +, - ni @.');
+    }
     if (!ROLES_USUARIO[rolLimpio]) {
       throw new Error("El rol debe ser CONSULTA, ENCARGADO o ADMIN.");
     }
@@ -1213,9 +1217,7 @@ class ServicioAcceso {
     const token = _aleatorioHex_(this.random, 2);
     const ahoraMs = ahora.getTime();
     const expiraEn = new Date(ahoraMs + 30 * 24 * 60 * 60 * 1000).toISOString();
-    const descLimpia = String(descripcion === null || descripcion === undefined ? '' : descripcion)
-      .trim()
-      .slice(0, 100) || 'Navegador';
+    const descLimpia = _sanearDescripcionDispositivo_(descripcion);
     const idUsuario = String(usuario.id_usuario);
     const ver = Number(usuario.version_credenciales || 1);
 
@@ -1271,6 +1273,9 @@ class ServicioAcceso {
     const usuarioNorm = normalizarUsuario_(usuarioEntrada);
 
     if (!nombreLimpio) throw new Error('El nombre del usuario es obligatorio.');
+    if (/^[=+\-@]/.test(nombreLimpio)) {
+      throw new Error('El nombre del usuario no puede empezar por =, +, - ni @.');
+    }
     if (!esUsuarioValido_(usuarioNorm)) {
       throw new Error('El usuario debe tener entre 3 y 30 caracteres (letras, números, punto, guion o guion bajo).');
     }
@@ -1423,69 +1428,108 @@ class ServicioAcceso {
     });
   }
 
+  _leerUsuariosFresco_() {
+    if (this.repository && typeof this.repository.invalidateSheet === 'function') {
+      try { this.repository.invalidateSheet('USUARIOS'); } catch (e) {}
+    }
+    return this._leerUsuarios_();
+  }
+
   /**
-   * Cambia la contraseña del usuario de la sesión actual (G.1).
-   * Fallar la contraseña actual cuenta para el bloqueo. Cierra el resto de sesiones
-   * y dispositivos y devuelve una sesión nueva para quien la cambia.
-   *
-   * @param {string} idUsuario
-   * @param {string} claveActual
-   * @param {string} claveNueva
-   * @returns {Object}
+   * Fase 1 de cambiarMiClave (FUERA del bloqueo): valida contraseñas y calcula hashes.
    */
-  cambiarMiClave(idUsuario, claveActual, claveNueva) {
+  _fase1CambiarMiClave_(idUsuario, claveActual, claveNueva) {
     const id = String(idUsuario || '').trim();
     if (!id) throw new Error('Acceso no autorizado');
 
     const usuariosPrev = this._leerUsuarios_();
     const uPrev = usuariosPrev.find(u => String(u.id_usuario || '') === id) || null;
-    if (!uPrev || !_usuarioEstaActivo_(uPrev) || !String(uPrev.clave_hash || '').trim()) {
-      throw _errorAcceso_('CREDENCIALES_INVALIDAS');
-    }
-
     const secretoApp = this._obtenerSecretoApp_(false, usuariosPrev);
-    const actualOk = verificarClaveHash_(claveActual, uPrev.clave_hash, secretoApp);
+    const activoPrev = Boolean(uPrev && _usuarioEstaActivo_(uPrev));
+    const hashPrev = uPrev ? String(uPrev.clave_hash || '') : '';
+    const versionPrev = uPrev ? Number(uPrev.version_credenciales || 1) : 0;
+    const tieneClavePrev = Boolean(activoPrev && hashPrev.trim());
+
+    const actualStr = typeof claveActual === 'string'
+      ? claveActual
+      : String(claveActual === null || claveActual === undefined ? '' : claveActual);
+    const actualLongOk = actualStr.length <= 64;
+
+    let actualOk = false;
+    if (tieneClavePrev && actualLongOk) {
+      actualOk = verificarClaveHash_(actualStr, hashPrev, secretoApp);
+    } else {
+      calcularHashSimulado_(actualLongOk ? actualStr : 'clave-invalida-longitud', secretoApp);
+    }
     if (this.onHashCalculado) this.onHashCalculado();
 
-    const ahora = this._ahora_();
-    const estado = this._leerEstadoFallos_(id, uPrev.usuario);
-    const bloqueadoHasta = _fechaBloqueo_(estado.hasta);
-    if (bloqueadoHasta && bloqueadoHasta.getTime() > ahora.getTime()) {
-      throw _errorAcceso_('BLOQUEADO', { hasta: bloqueadoHasta.toISOString() });
-    }
-    if (bloqueadoHasta && bloqueadoHasta.getTime() <= ahora.getTime()) {
-      estado.n = 0;
-      estado.hasta = '';
-    }
-
-    if (!actualOk) {
-      estado.n = Number(estado.n || 0) + 1;
-      if (estado.n >= this.intentosMaximos) {
-        estado.hasta = new Date(ahora.getTime() + this.bloqueoMinutos * 60 * 1000).toISOString();
-        this._guardarEstadoFallos_(id, uPrev.usuario, estado);
-        this._logSeguridad_('ACCESO_BLOQUEO', uPrev.nombre, id, 'Bloqueo al cambiar contraseña');
-        throw _errorAcceso_('BLOQUEADO', { hasta: estado.hasta });
+    let nuevaValida = false;
+    let nuevoHash = '';
+    if (actualOk && uPrev) {
+      nuevaValida = claveNueva !== actualStr && validarContrasena_(claveNueva, uPrev.usuario).ok;
+      if (nuevaValida) {
+        const sal = this._nuevoSalt_();
+        nuevoHash = derivarClaveHash_(claveNueva, secretoApp, sal, CLAVE_PBKDF2_ITERACIONES_);
       }
-      this._guardarEstadoFallos_(id, uPrev.usuario, estado);
-      throw _errorAcceso_('CREDENCIALES_INVALIDAS');
     }
 
-    if (claveNueva === claveActual || !validarContrasena_(claveNueva, uPrev.usuario).ok) {
-      throw _errorAcceso_('CLAVE_DEBIL');
-    }
+    return {
+      id,
+      usuarioNorm: uPrev ? normalizarUsuario_(uPrev.usuario) : '',
+      hashPrev,
+      versionPrev,
+      tieneClavePrev,
+      actualOk,
+      nuevaValida,
+      nuevoHash
+    };
+  }
 
-    // Calcular el nuevo hash ANTES del bloqueo del script (D)
-    const sal = this._nuevoSalt_();
-    const nuevoHash = derivarClaveHash_(claveNueva, secretoApp, sal, CLAVE_PBKDF2_ITERACIONES_);
-
+  /**
+   * Fase 2 de cambiarMiClave (DENTRO de un único bloqueo): relee estado, decide y escribe.
+   */
+  _fase2CambiarMiClave_(prep) {
     return this._conBloqueo_(() => {
-      const usuarios = this._leerUsuarios_();
-      const indice = usuarios.findIndex(u => String(u.id_usuario || '') === id);
-      if (indice < 0 || !_usuarioEstaActivo_(usuarios[indice])) {
+      const ahora = this._ahora_();
+      const usuarios = this._leerUsuariosFresco_();
+      const indice = usuarios.findIndex(u => String(u.id_usuario || '') === prep.id);
+      const u = indice >= 0 ? usuarios[indice] : null;
+      const uNorm = u ? normalizarUsuario_(u.usuario) : prep.usuarioNorm;
+
+      const estado = this._leerEstadoFallos_(u ? prep.id : '', uNorm);
+      const bloqueadoHasta = _fechaBloqueo_(estado.hasta);
+      if (bloqueadoHasta && bloqueadoHasta.getTime() > ahora.getTime()) {
+        throw _errorAcceso_('BLOQUEADO', { hasta: bloqueadoHasta.toISOString() });
+      }
+      if (bloqueadoHasta && bloqueadoHasta.getTime() <= ahora.getTime()) {
+        estado.n = 0;
+        estado.hasta = '';
+      }
+
+      if (!u || !_usuarioEstaActivo_(u) || !prep.tieneClavePrev) {
         throw _errorAcceso_('CREDENCIALES_INVALIDAS');
       }
-      const u = usuarios[indice];
-      u.clave_hash = nuevoHash;
+      if (String(u.clave_hash || '') !== prep.hashPrev || Number(u.version_credenciales || 1) !== prep.versionPrev) {
+        throw _errorAcceso_('CREDENCIALES_INVALIDAS');
+      }
+
+      if (!prep.actualOk) {
+        estado.n = Number(estado.n || 0) + 1;
+        if (estado.n >= this.intentosMaximos) {
+          estado.hasta = new Date(ahora.getTime() + this.bloqueoMinutos * 60 * 1000).toISOString();
+          this._guardarEstadoFallos_(u.id_usuario, uNorm, estado);
+          this._logSeguridad_('ACCESO_BLOQUEO', u.nombre, u.id_usuario, 'Bloqueo al cambiar contraseña');
+          throw _errorAcceso_('BLOQUEADO', { hasta: estado.hasta });
+        }
+        this._guardarEstadoFallos_(u.id_usuario, uNorm, estado);
+        throw _errorAcceso_('CREDENCIALES_INVALIDAS');
+      }
+
+      if (!prep.nuevaValida || !prep.nuevoHash) {
+        throw _errorAcceso_('CLAVE_DEBIL');
+      }
+
+      u.clave_hash = prep.nuevoHash;
       u.clave_temporal = 'NO';
       u.clave_caduca = '';
       u.version_credenciales = Number(u.version_credenciales || 1) + 1;
@@ -1493,7 +1537,7 @@ class ServicioAcceso {
 
       this._invalidarUsuarioEnCache_(u.id_usuario);
       this._revocarDispositivosUsuario_(u.id_usuario);
-      this._limpiarEstadoFallos_(u.id_usuario, u.usuario);
+      this._limpiarEstadoFallos_(u.id_usuario, uNorm);
       this._guardarUsuarios_(usuarios);
 
       const nuevaSesion = this._crearSesion_(u);
@@ -1509,82 +1553,122 @@ class ServicioAcceso {
   }
 
   /**
-   * Entra con usuario y contraseña (D.1).
-   * Calcula el hash antes de adquirir LockService y nunca escribe en USUARIOS en un fallo.
+   * Cambia la contraseña del usuario de la sesión actual (G.1).
+   * Fallar la contraseña actual cuenta para el bloqueo. Cierra el resto de sesiones
+   * y dispositivos y devuelve una sesión nueva para quien la cambia.
    *
-   * @param {string} usuarioEntrada
-   * @param {string} clave
-   * @param {boolean} [recordar]
-   * @param {string} [descripcion]
+   * @param {string} idUsuario
+   * @param {string} claveActual
+   * @param {string} claveNueva
    * @returns {Object}
    */
-  entrarConClave(usuarioEntrada, clave, recordar, descripcion) {
+  cambiarMiClave(idUsuario, claveActual, claveNueva) {
+    const prep = this._fase1CambiarMiClave_(idUsuario, claveActual, claveNueva);
+    return this._fase2CambiarMiClave_(prep);
+  }
+
+  /**
+   * Fase 1 de entrarConClave (FUERA del bloqueo): busca candidato y calcula hash.
+   */
+  _fase1EntrarConClave_(usuarioEntrada, clave) {
     const usuarioNorm = normalizarUsuario_(usuarioEntrada);
+    const usuarioValido = esUsuarioValido_(usuarioNorm);
     const usuariosPrev = this._leerUsuarios_();
     const secretoApp = this._obtenerSecretoApp_(false, usuariosPrev);
-    const uPrev = usuarioNorm
+    const uPrev = usuarioValido
       ? (usuariosPrev.find(u => normalizarUsuario_(u.usuario) === usuarioNorm) || null)
       : null;
 
-    const activo = Boolean(uPrev && _usuarioEstaActivo_(uPrev));
-    const tieneClave = Boolean(activo && String(uPrev.clave_hash || '').trim());
+    const idPrev = uPrev ? String(uPrev.id_usuario) : '';
+    const hashPrev = uPrev ? String(uPrev.clave_hash || '') : '';
+    const versionPrev = uPrev ? Number(uPrev.version_credenciales || 1) : 0;
+    const activoPrev = Boolean(uPrev && _usuarioEstaActivo_(uPrev));
+    const tieneClavePrev = Boolean(activoPrev && hashPrev.trim());
+
+    const claveStr = typeof clave === 'string'
+      ? clave
+      : String(clave === null || clave === undefined ? '' : clave);
+    const longitudOk = claveStr.length <= 64;
 
     let claveOk = false;
-    if (tieneClave) {
-      claveOk = verificarClaveHash_(clave, uPrev.clave_hash, secretoApp);
+    if (tieneClavePrev && longitudOk) {
+      claveOk = verificarClaveHash_(claveStr, hashPrev, secretoApp);
     } else {
-      calcularHashSimulado_(clave, secretoApp);
+      calcularHashSimulado_(longitudOk ? claveStr : 'clave-invalida-longitud', secretoApp);
     }
     if (this.onHashCalculado) this.onHashCalculado();
 
-    const idParaFallo = uPrev ? String(uPrev.id_usuario) : '';
-    const ahora = this._ahora_();
-    const estado = this._leerEstadoFallos_(idParaFallo, usuarioNorm);
-    const bloqueadoHasta = _fechaBloqueo_(estado.hasta);
+    return {
+      usuarioNorm,
+      idPrev,
+      hashPrev,
+      versionPrev,
+      claveOk
+    };
+  }
 
-    if (bloqueadoHasta && bloqueadoHasta.getTime() > ahora.getTime()) {
-      throw _errorAcceso_('BLOQUEADO', { hasta: bloqueadoHasta.toISOString() });
-    }
-    if (bloqueadoHasta && bloqueadoHasta.getTime() <= ahora.getTime()) {
-      estado.n = 0;
-      estado.hasta = '';
-    }
-
-    if (!claveOk) {
-      estado.n = Number(estado.n || 0) + 1;
-      if (estado.n >= this.intentosMaximos) {
-        estado.hasta = new Date(ahora.getTime() + this.bloqueoMinutos * 60 * 1000).toISOString();
-        this._guardarEstadoFallos_(idParaFallo, usuarioNorm, estado);
-        this._logSeguridad_(
-          'ACCESO_BLOQUEO',
-          uPrev ? uPrev.nombre : (usuarioNorm || 'DESCONOCIDO'),
-          idParaFallo || usuarioNorm,
-          'Bloqueo tras ' + estado.n + ' intentos fallidos'
-        );
-        throw _errorAcceso_('BLOQUEADO', { hasta: estado.hasta });
-      }
-      this._guardarEstadoFallos_(idParaFallo, usuarioNorm, estado);
-      throw _errorAcceso_('CREDENCIALES_INVALIDAS');
-    }
-
-    // La contraseña coincide: comprobar si es provisional
-    if (_claveEsTemporal_(uPrev)) {
-      const caduca = _fechaBloqueo_(uPrev.clave_caduca);
-      if (caduca && caduca.getTime() <= ahora.getTime()) {
-        throw _errorAcceso_('CLAVE_CADUCADA');
-      }
-      throw _errorAcceso_('CAMBIAR_CLAVE');
-    }
-
-    this._limpiarEstadoFallos_(idParaFallo, usuarioNorm);
-
+  /**
+   * Fase 2 de entrarConClave (DENTRO de un único bloqueo): relee contador/usuario, decide y escribe.
+   */
+  _fase2EntrarConClave_(prep, recordar, descripcion) {
     return this._conBloqueo_(() => {
-      const usuarios = this._leerUsuarios_();
-      const indice = usuarios.findIndex(u => String(u.id_usuario || '') === String(uPrev.id_usuario));
-      if (indice < 0 || !_usuarioEstaActivo_(usuarios[indice])) {
+      const ahora = this._ahora_();
+      let usuarios = null;
+      let indice = -1;
+      let u = null;
+      if (prep.idPrev) {
+        usuarios = this._leerUsuariosFresco_();
+        indice = usuarios.findIndex(x => String(x.id_usuario || '') === prep.idPrev);
+        u = indice >= 0 ? usuarios[indice] : null;
+      }
+
+      const idParaFallo = u ? String(u.id_usuario) : '';
+      const estado = this._leerEstadoFallos_(idParaFallo, prep.usuarioNorm);
+      const bloqueadoHasta = _fechaBloqueo_(estado.hasta);
+
+      if (bloqueadoHasta && bloqueadoHasta.getTime() > ahora.getTime()) {
+        throw _errorAcceso_('BLOQUEADO', { hasta: bloqueadoHasta.toISOString() });
+      }
+      if (bloqueadoHasta && bloqueadoHasta.getTime() <= ahora.getTime()) {
+        estado.n = 0;
+        estado.hasta = '';
+      }
+
+      // Si las credenciales del usuario cambiaron desde que se calculó el hash -> CREDENCIALES_INVALIDAS
+      if (u && (String(u.clave_hash || '') !== prep.hashPrev || Number(u.version_credenciales || 1) !== prep.versionPrev)) {
         throw _errorAcceso_('CREDENCIALES_INVALIDAS');
       }
-      const u = usuarios[indice];
+
+      const valido = Boolean(prep.claveOk && u && _usuarioEstaActivo_(u));
+      if (!valido) {
+        estado.n = Number(estado.n || 0) + 1;
+        if (estado.n >= this.intentosMaximos) {
+          estado.hasta = new Date(ahora.getTime() + this.bloqueoMinutos * 60 * 1000).toISOString();
+          this._guardarEstadoFallos_(idParaFallo, prep.usuarioNorm, estado);
+          if (idParaFallo && u) {
+            this._logSeguridad_(
+              'ACCESO_BLOQUEO',
+              u.nombre,
+              u.id_usuario,
+              'Bloqueo tras ' + estado.n + ' intentos fallidos'
+            );
+          }
+          throw _errorAcceso_('BLOQUEADO', { hasta: estado.hasta });
+        }
+        this._guardarEstadoFallos_(idParaFallo, prep.usuarioNorm, estado);
+        throw _errorAcceso_('CREDENCIALES_INVALIDAS');
+      }
+
+      // La contraseña coincide: comprobar si es provisional
+      if (_claveEsTemporal_(u)) {
+        const caduca = _fechaBloqueo_(u.clave_caduca);
+        if (caduca && caduca.getTime() <= ahora.getTime()) {
+          throw _errorAcceso_('CLAVE_CADUCADA');
+        }
+        throw _errorAcceso_('CAMBIAR_CLAVE');
+      }
+
+      this._limpiarEstadoFallos_(idParaFallo, prep.usuarioNorm);
       u.ultimo_acceso = ahora.toISOString();
       usuarios[indice] = u;
       this._guardarUsuarios_(usuarios);
@@ -1604,87 +1688,134 @@ class ServicioAcceso {
   }
 
   /**
-   * Comprueba la contraseña provisional, guarda la definitiva y abre sesión (D.2).
+   * Entra con usuario y contraseña (D.1).
+   * Calcula el hash antes de adquirir LockService y nunca escribe en USUARIOS en un fallo.
    *
    * @param {string} usuarioEntrada
-   * @param {string} claveTemporal
-   * @param {string} claveNueva
+   * @param {string} clave
    * @param {boolean} [recordar]
    * @param {string} [descripcion]
    * @returns {Object}
    */
-  estrenarClave(usuarioEntrada, claveTemporal, claveNueva, recordar, descripcion) {
+  entrarConClave(usuarioEntrada, clave, recordar, descripcion) {
+    const prep = this._fase1EntrarConClave_(usuarioEntrada, clave);
+    return this._fase2EntrarConClave_(prep, recordar, descripcion);
+  }
+
+  /**
+   * Fase 1 de estrenarClave (FUERA del bloqueo): comprueba provisional y precalcula nuevo hash.
+   */
+  _fase1EstrenarClave_(usuarioEntrada, claveTemporal, claveNueva) {
     const usuarioNorm = normalizarUsuario_(usuarioEntrada);
+    const usuarioValido = esUsuarioValido_(usuarioNorm);
     const usuariosPrev = this._leerUsuarios_();
     const secretoApp = this._obtenerSecretoApp_(false, usuariosPrev);
-    const uPrev = usuarioNorm
+    const uPrev = usuarioValido
       ? (usuariosPrev.find(u => normalizarUsuario_(u.usuario) === usuarioNorm) || null)
       : null;
 
-    const activo = Boolean(uPrev && _usuarioEstaActivo_(uPrev));
-    const tieneClave = Boolean(activo && String(uPrev.clave_hash || '').trim());
+    const idPrev = uPrev ? String(uPrev.id_usuario) : '';
+    const hashPrev = uPrev ? String(uPrev.clave_hash || '') : '';
+    const versionPrev = uPrev ? Number(uPrev.version_credenciales || 1) : 0;
+    const activoPrev = Boolean(uPrev && _usuarioEstaActivo_(uPrev));
+    const tieneClavePrev = Boolean(activoPrev && hashPrev.trim());
+
+    const tempStr = typeof claveTemporal === 'string'
+      ? claveTemporal
+      : String(claveTemporal === null || claveTemporal === undefined ? '' : claveTemporal);
+    const longitudOk = tempStr.length <= 64;
 
     let temporalOk = false;
-    if (tieneClave) {
-      temporalOk = verificarClaveHash_(claveTemporal, uPrev.clave_hash, secretoApp);
+    if (tieneClavePrev && longitudOk) {
+      temporalOk = verificarClaveHash_(tempStr, hashPrev, secretoApp);
     } else {
-      calcularHashSimulado_(claveTemporal, secretoApp);
+      calcularHashSimulado_(longitudOk ? tempStr : 'clave-invalida-longitud', secretoApp);
     }
     if (this.onHashCalculado) this.onHashCalculado();
 
-    const idParaFallo = uPrev ? String(uPrev.id_usuario) : '';
-    const ahora = this._ahora_();
-    const estado = this._leerEstadoFallos_(idParaFallo, usuarioNorm);
-    const bloqueadoHasta = _fechaBloqueo_(estado.hasta);
-
-    if (bloqueadoHasta && bloqueadoHasta.getTime() > ahora.getTime()) {
-      throw _errorAcceso_('BLOQUEADO', { hasta: bloqueadoHasta.toISOString() });
-    }
-    if (bloqueadoHasta && bloqueadoHasta.getTime() <= ahora.getTime()) {
-      estado.n = 0;
-      estado.hasta = '';
-    }
-
-    if (!temporalOk || !_claveEsTemporal_(uPrev)) {
-      estado.n = Number(estado.n || 0) + 1;
-      if (estado.n >= this.intentosMaximos) {
-        estado.hasta = new Date(ahora.getTime() + this.bloqueoMinutos * 60 * 1000).toISOString();
-        this._guardarEstadoFallos_(idParaFallo, usuarioNorm, estado);
-        this._logSeguridad_(
-          'ACCESO_BLOQUEO',
-          uPrev ? uPrev.nombre : (usuarioNorm || 'DESCONOCIDO'),
-          idParaFallo || usuarioNorm,
-          'Bloqueo al estrenar contraseña'
-        );
-        throw _errorAcceso_('BLOQUEADO', { hasta: estado.hasta });
+    let nuevaValida = false;
+    let nuevoHash = '';
+    if (temporalOk && uPrev && _claveEsTemporal_(uPrev)) {
+      nuevaValida = claveNueva !== tempStr && validarContrasena_(claveNueva, usuarioNorm).ok;
+      if (nuevaValida) {
+        const sal = this._nuevoSalt_();
+        nuevoHash = derivarClaveHash_(claveNueva, secretoApp, sal, CLAVE_PBKDF2_ITERACIONES_);
       }
-      this._guardarEstadoFallos_(idParaFallo, usuarioNorm, estado);
-      throw _errorAcceso_('CREDENCIALES_INVALIDAS');
     }
 
-    const caduca = _fechaBloqueo_(uPrev.clave_caduca);
-    if (caduca && caduca.getTime() <= ahora.getTime()) {
-      throw _errorAcceso_('CLAVE_CADUCADA');
-    }
+    return {
+      usuarioNorm,
+      idPrev,
+      hashPrev,
+      versionPrev,
+      temporalOk,
+      nuevaValida,
+      nuevoHash
+    };
+  }
 
-    if (claveNueva === claveTemporal || !validarContrasena_(claveNueva, usuarioNorm).ok) {
-      throw _errorAcceso_('CLAVE_DEBIL');
-    }
-
-    // Calcular hash nuevo antes del bloqueo del script (D)
-    const sal = this._nuevoSalt_();
-    const nuevoHash = derivarClaveHash_(claveNueva, secretoApp, sal, CLAVE_PBKDF2_ITERACIONES_);
-    this._limpiarEstadoFallos_(idParaFallo, usuarioNorm);
-
+  /**
+   * Fase 2 de estrenarClave (DENTRO de un único bloqueo): relee contador/usuario, decide y escribe.
+   */
+  _fase2EstrenarClave_(prep, recordar, descripcion) {
     return this._conBloqueo_(() => {
-      const usuarios = this._leerUsuarios_();
-      const indice = usuarios.findIndex(u => String(u.id_usuario || '') === String(uPrev.id_usuario));
-      if (indice < 0 || !_usuarioEstaActivo_(usuarios[indice]) || !_claveEsTemporal_(usuarios[indice])) {
+      const ahora = this._ahora_();
+      let usuarios = null;
+      let indice = -1;
+      let u = null;
+      if (prep.idPrev) {
+        usuarios = this._leerUsuariosFresco_();
+        indice = usuarios.findIndex(x => String(x.id_usuario || '') === prep.idPrev);
+        u = indice >= 0 ? usuarios[indice] : null;
+      }
+
+      const idParaFallo = u ? String(u.id_usuario) : '';
+      const estado = this._leerEstadoFallos_(idParaFallo, prep.usuarioNorm);
+      const bloqueadoHasta = _fechaBloqueo_(estado.hasta);
+
+      if (bloqueadoHasta && bloqueadoHasta.getTime() > ahora.getTime()) {
+        throw _errorAcceso_('BLOQUEADO', { hasta: bloqueadoHasta.toISOString() });
+      }
+      if (bloqueadoHasta && bloqueadoHasta.getTime() <= ahora.getTime()) {
+        estado.n = 0;
+        estado.hasta = '';
+      }
+
+      if (u && (String(u.clave_hash || '') !== prep.hashPrev || Number(u.version_credenciales || 1) !== prep.versionPrev)) {
         throw _errorAcceso_('CREDENCIALES_INVALIDAS');
       }
 
-      const u = usuarios[indice];
-      u.clave_hash = nuevoHash;
+      const valido = Boolean(prep.temporalOk && u && _usuarioEstaActivo_(u) && _claveEsTemporal_(u));
+      if (!valido) {
+        estado.n = Number(estado.n || 0) + 1;
+        if (estado.n >= this.intentosMaximos) {
+          estado.hasta = new Date(ahora.getTime() + this.bloqueoMinutos * 60 * 1000).toISOString();
+          this._guardarEstadoFallos_(idParaFallo, prep.usuarioNorm, estado);
+          if (idParaFallo && u) {
+            this._logSeguridad_(
+              'ACCESO_BLOQUEO',
+              u.nombre,
+              u.id_usuario,
+              'Bloqueo al estrenar contraseña'
+            );
+          }
+          throw _errorAcceso_('BLOQUEADO', { hasta: estado.hasta });
+        }
+        this._guardarEstadoFallos_(idParaFallo, prep.usuarioNorm, estado);
+        throw _errorAcceso_('CREDENCIALES_INVALIDAS');
+      }
+
+      const caduca = _fechaBloqueo_(u.clave_caduca);
+      if (caduca && caduca.getTime() <= ahora.getTime()) {
+        throw _errorAcceso_('CLAVE_CADUCADA');
+      }
+
+      if (!prep.nuevaValida || !prep.nuevoHash) {
+        throw _errorAcceso_('CLAVE_DEBIL');
+      }
+
+      this._limpiarEstadoFallos_(idParaFallo, prep.usuarioNorm);
+      u.clave_hash = prep.nuevoHash;
       u.clave_temporal = 'NO';
       u.clave_caduca = '';
       u.version_credenciales = Number(u.version_credenciales || 1) + 1;
@@ -1707,6 +1838,21 @@ class ServicioAcceso {
       );
       return res;
     });
+  }
+
+  /**
+   * Comprueba la contraseña provisional, guarda la definitiva y abre sesión (D.2).
+   *
+   * @param {string} usuarioEntrada
+   * @param {string} claveTemporal
+   * @param {string} claveNueva
+   * @param {boolean} [recordar]
+   * @param {string} [descripcion]
+   * @returns {Object}
+   */
+  estrenarClave(usuarioEntrada, claveTemporal, claveNueva, recordar, descripcion) {
+    const prep = this._fase1EstrenarClave_(usuarioEntrada, claveTemporal, claveNueva);
+    return this._fase2EstrenarClave_(prep, recordar, descripcion);
   }
 
   /**
@@ -2133,6 +2279,7 @@ class ServicioAcceso {
   /**
    * Borra una sesión, invalida la caché de validación al instante (T-066)
    * y revoca el dispositivo si se indicó su token (T-087).
+   * Solo sube SESIONES_VERSION si la sesión realmente existía en caché.
    *
    * @param {string} sesion
    * @param {string} [tokenDispositivo]
@@ -2144,10 +2291,14 @@ class ServicioAcceso {
     let ok = false;
     if (idSesion && this.cache) {
       try {
-        const sesVer = this._leerSesionesVersion_();
-        this.cache.remove(this.prefijoCache + idSesion);
-        this.cache.remove(this._claveCacheValidacion_(idSesion, sesVer));
-        this._subirSesionesVersion_();
+        const claveSesion = this.prefijoCache + idSesion;
+        const existia = Boolean(this.cache.get(claveSesion));
+        if (existia) {
+          const sesVer = this._leerSesionesVersion_();
+          this.cache.remove(claveSesion);
+          this.cache.remove(this._claveCacheValidacion_(idSesion, sesVer));
+          this._subirSesionesVersion_();
+        }
         ok = true;
       } catch (e) {
         ok = false;
@@ -2156,18 +2307,41 @@ class ServicioAcceso {
     if (tokDisp) {
       try {
         const hash = _sha256Hex_(tokDisp);
-        this._conBloqueo_(() => {
-          const dispositivos = this._leerDispositivos_();
-          const idx = dispositivos.findIndex(d => _hashesIguales_(d.token_hash, hash));
-          if (idx >= 0 && !_dispositivoEstaRevocado_(dispositivos[idx])) {
-            dispositivos[idx].revocado = true;
-            this._guardarDispositivos_(dispositivos);
-          }
-        });
+        const previos = this._leerDispositivos_();
+        const existeActivo = previos.some(d => _hashesIguales_(d.token_hash, hash) && !_dispositivoEstaRevocado_(d));
+        if (existeActivo) {
+          this._conBloqueo_(() => {
+            const dispositivos = this._leerDispositivos_();
+            const idx = dispositivos.findIndex(d => _hashesIguales_(d.token_hash, hash));
+            if (idx >= 0 && !_dispositivoEstaRevocado_(dispositivos[idx])) {
+              dispositivos[idx].revocado = true;
+              this._guardarDispositivos_(dispositivos);
+            }
+          });
+        }
       } catch (e) {}
     }
     return ok;
   }
+}
+
+/**
+ * Sanea la descripción de un dispositivo antes de guardarla en DISPOSITIVOS (T-087 R1):
+ * solo letras, números, espacios y . , - _ ( ) /; quita del principio todo lo que no sea
+ * letra o número; máximo 100 caracteres; si queda vacía, 'Navegador'.
+ *
+ * @param {*} raw
+ * @returns {string}
+ */
+function _sanearDescripcionDispositivo_(raw) {
+  const texto = String(raw === null || raw === undefined ? '' : raw);
+  const limpio = texto
+    .replace(/[^\p{L}\p{N} .,\-_()/]/gu, '')
+    .replace(/^[^\p{L}\p{N}]+/u, '')
+    .trim()
+    .slice(0, 100)
+    .trim();
+  return limpio || 'Navegador';
 }
 
 function _claveEsTemporal_(usuario) {

@@ -2796,7 +2796,7 @@ function listarUsuarios(options = {}) {
  */
 function apiListarUsuarios(options = {}) {
   exigirSesionApi_();
-  const servicio = crearServicioAcceso_(options);
+  const servicio = crearServicioAcceso_(_opcionesEntrada_(options));
   return servicio.listarUsuarios();
 }
 
@@ -2810,7 +2810,7 @@ function apiListarUsuarios(options = {}) {
  */
 function apiCrearUsuario(nombre, rol, options = {}) {
   exigirSesionApi_();
-  const servicio = crearServicioAcceso_(options);
+  const servicio = crearServicioAcceso_(_opcionesEntrada_(options));
   return servicio.crearUsuario(nombre, rol);
 }
 
@@ -2823,7 +2823,7 @@ function apiCrearUsuario(nombre, rol, options = {}) {
  */
 function apiRegenerarEnlace(idUsuario, options = {}) {
   exigirSesionApi_();
-  const servicio = crearServicioAcceso_(options);
+  const servicio = crearServicioAcceso_(_opcionesEntrada_(options));
   return servicio.regenerarEnlace(idUsuario);
 }
 
@@ -2836,7 +2836,7 @@ function apiRegenerarEnlace(idUsuario, options = {}) {
  */
 function apiDesactivarUsuario(idUsuario, options = {}) {
   exigirSesionApi_();
-  const servicio = crearServicioAcceso_(options);
+  const servicio = crearServicioAcceso_(_opcionesEntrada_(options));
   return servicio.desactivarUsuario(idUsuario, idUsuarioActual_());
 }
 
@@ -2851,7 +2851,7 @@ function apiDesactivarUsuario(idUsuario, options = {}) {
  */
 function apiCrearUsuarioConClave(nombre, usuario, rol, options = {}) {
   exigirSesionApi_();
-  const servicio = crearServicioAcceso_(options);
+  const servicio = crearServicioAcceso_(_opcionesEntrada_(options));
   return servicio.crearUsuarioConClave(nombre, usuario, rol);
 }
 
@@ -2864,7 +2864,7 @@ function apiCrearUsuarioConClave(nombre, usuario, rol, options = {}) {
  */
 function apiRestablecerClave(idUsuario, options = {}) {
   exigirSesionApi_();
-  const servicio = crearServicioAcceso_(options);
+  const servicio = crearServicioAcceso_(_opcionesEntrada_(options));
   return servicio.restablecerClave(idUsuario);
 }
 
@@ -2877,7 +2877,7 @@ function apiRestablecerClave(idUsuario, options = {}) {
  */
 function apiCerrarSesionesUsuario(idUsuario, options = {}) {
   exigirSesionApi_();
-  const servicio = crearServicioAcceso_(options);
+  const servicio = crearServicioAcceso_(_opcionesEntrada_(options));
   return servicio.cerrarSesionesUsuario(idUsuario);
 }
 
@@ -2893,7 +2893,7 @@ function apiCerrarSesionesUsuario(idUsuario, options = {}) {
 function apiCambiarMiClave(claveActual, claveNueva, options = {}) {
   exigirSesionApi_();
   try {
-    const servicio = crearServicioAcceso_(options);
+    const servicio = crearServicioAcceso_(_opcionesEntrada_(options));
     return servicio.cambiarMiClave(idUsuarioActual_(), claveActual, claveNueva);
   } catch (e) {
     return _respuestaErrorEntrada_(e, 'apiCambiarMiClave');
