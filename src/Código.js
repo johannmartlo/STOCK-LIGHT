@@ -802,6 +802,8 @@ function apiObtenerDetallePartidas(codigoArticulo, codigoEnvase, options = {}) {
  */
 function apiRegistrarAjustePositivo(params, usuario) {
   exigirSesionApi_();
+  const blq = _comprobarNoAplicandoRecuento_();
+  if (blq) return blq;
   const service = _resolveMovementService_();
   const user = usuarioActual_();
   const res = service.registrarAjustePositivo(params, user);
@@ -815,6 +817,8 @@ function apiRegistrarAjustePositivo(params, usuario) {
  */
 function apiRegistrarAjusteNegativo(params, usuario) {
   exigirSesionApi_();
+  const blq = _comprobarNoAplicandoRecuento_();
+  if (blq) return blq;
   const service = _resolveMovementService_();
   const user = usuarioActual_();
   const res = service.registrarAjusteNegativo(params, user);
@@ -831,6 +835,8 @@ function apiRegistrarAjusteNegativo(params, usuario) {
  */
 function apiRegistrarAjustePartida(params, options = {}) {
   exigirSesionApi_();
+  const blq = _comprobarNoAplicandoRecuento_(options);
+  if (blq) return blq;
   const p = params && typeof params === 'object' ? params : {};
   const idCapa = String(p.id_capa || p.idCapa || '').trim();
   if (!idCapa) {
@@ -1483,6 +1489,8 @@ function apiPrevisualizarImportacionCsv(textoCsv, options = {}) {
  */
 function apiConfirmarImportacionCsv(textoCsv, hash, options = {}) {
   exigirSesionApi_();
+  const blq = _comprobarNoAplicandoRecuento_(options);
+  if (blq) return blq;
   const user = usuarioActual_(options && options.session);
   const SvcClass = (typeof ImportacionService !== 'undefined')
     ? ImportacionService
@@ -1543,6 +1551,8 @@ function apiPrevisualizarLote(textos, options = {}) {
  */
 function apiConfirmarLote(textos, hashLote, options = {}) {
   exigirSesionApi_();
+  const blq = _comprobarNoAplicandoRecuento_(options);
+  if (blq) return blq;
   const user = usuarioActual_(options && options.session);
   const ServiceClass = typeof ImportacionLoteService !== 'undefined'
     ? ImportacionLoteService
@@ -1711,6 +1721,10 @@ function apiListarPendientes(filtros = {}, options = {}) {
  */
 function apiReintentarPendientes(options = {}) {
   exigirSesionApi_();
+  const blq = _comprobarNoAplicandoRecuento_(options);
+  if (blq) return blq;
+  const cub = _comprobarPendientesNoCubiertos_(options);
+  if (cub) return cub;
   const user = usuarioActual_(options && options.session);
   const service = _resolvePendientesService_(options);
   const res = service.reintentarPendientes(user, options);
@@ -1743,6 +1757,8 @@ function apiMarcarPendienteResuelto(idPendiente, nota = '', options = {}) {
  */
 function apiAnularEntradaDesaparecida(idPendiente, nota = '', options = {}) {
   exigirSesionApi_();
+  const cub = _comprobarPendienteIdNoCubierto_(idPendiente, options);
+  if (cub) return cub;
   const user = usuarioActual_(options && options.session);
   const pendSvc = _resolvePendientesService_(options);
   const safetySvc = _resolveOperationalSafetyService_(options);
@@ -1816,6 +1832,8 @@ function apiEjecutarCorreccionHistorica(correccionPayload, usuario, options = {}
  */
 function apiAnularEntrada(params, usuario, options = {}) {
   exigirSesionApi_();
+  const cub = _comprobarMovParamsNoCubierto_(params, options);
+  if (cub) return cub;
   const user = usuarioActual_(options && options.session);
   const service = _resolveOperationalSafetyService_(options);
   const res = service.anularEntrada(params, user);
@@ -1827,6 +1845,8 @@ function apiAnularEntrada(params, usuario, options = {}) {
  */
 function apiAnularSalida(params, usuario, options = {}) {
   exigirSesionApi_();
+  const cub = _comprobarMovParamsNoCubierto_(params, options);
+  if (cub) return cub;
   const user = usuarioActual_(options && options.session);
   const service = _resolveOperationalSafetyService_(options);
   const res = service.anularSalida(params, user);
@@ -1838,6 +1858,8 @@ function apiAnularSalida(params, usuario, options = {}) {
  */
 function apiCorregirEntrada(params, usuario, options = {}) {
   exigirSesionApi_();
+  const cub = _comprobarMovParamsNoCubierto_(params, options);
+  if (cub) return cub;
   const user = usuarioActual_(options && options.session);
   const service = _resolveOperationalSafetyService_(options);
   const res = service.corregirEntrada(params, user);
@@ -1849,6 +1871,8 @@ function apiCorregirEntrada(params, usuario, options = {}) {
  */
 function apiCorregirSalida(params, usuario, options = {}) {
   exigirSesionApi_();
+  const cub = _comprobarMovParamsNoCubierto_(params, options);
+  if (cub) return cub;
   const user = usuarioActual_(options && options.session);
   const service = _resolveOperationalSafetyService_(options);
   const res = service.corregirSalida(params, user);
@@ -1889,6 +1913,8 @@ function _resolveMovementService_(options = {}) {
  */
 function apiRegistrarReproceso(params, options = {}) {
   exigirSesionApi_();
+  const blq = _comprobarNoAplicandoRecuento_(options);
+  if (blq) return blq;
   const user = usuarioActual_(options && options.session);
   const service = _resolveMovementService_(options);
   const res = service.registrarReproceso(params, user);
@@ -1905,6 +1931,8 @@ function apiRegistrarReproceso(params, options = {}) {
  */
 function apiAnularReproceso(id, options = {}) {
   exigirSesionApi_();
+  const cub = _comprobarReprocesoNoCubierto_(id, options);
+  if (cub) return cub;
   const user = usuarioActual_(options && options.session);
   const service = _resolveMovementService_(options);
   const res = service.anularReproceso(id, user);
@@ -2101,6 +2129,8 @@ function apiPrevisualizarVersion(idPendiente, options = {}) {
  */
 function apiAplicarVersion(idPendiente, motivo, options = {}) {
   exigirSesionApi_();
+  const cub = _comprobarPendienteIdNoCubierto_(idPendiente, options);
+  if (cub) return cub;
   const user = usuarioActual_(options && options.session);
   const res = _resolveCorreccionService_(options).aplicarVersion(idPendiente, motivo, user);
   return _adjuntarRespuestaEscritura_(res, options, { inicio: true, cierre: true, resumen_noche: true });
@@ -2128,6 +2158,8 @@ function apiPrevisualizarAnularAjuste(idMovimiento, options = {}) {
  */
 function apiAnularAjuste(idMovimiento, motivo, options = {}) {
   exigirSesionApi_();
+  const cub = _comprobarMovParamsNoCubierto_({ idMovimiento }, options);
+  if (cub) return cub;
   const user = usuarioActual_(options && options.session);
   const res = _resolveCorreccionService_(options).anularAjuste(idMovimiento, motivo, user);
   return _adjuntarRespuestaEscritura_(res, options, { inicio: true, movimientos: true });
@@ -4232,6 +4264,8 @@ function apiConfirmarTodasConfecciones(fechaOpciones, opciones, options = {}) {
  */
 function apiDeshacerDescuadre(idConfirmacion, options = {}) {
   exigirSesionApi_();
+  const cub = _comprobarDescuadreNoCubierto_(idConfirmacion, options);
+  if (cub) return cub;
   const user = usuarioActual_(options && options.session);
   const res = _resolveDescuadreService_(options).deshacerConfirmacion(idConfirmacion, user);
   return _adjuntarRespuestaEscritura_(res, options, { inicio: true, cierre: true });
@@ -4602,6 +4636,8 @@ function apiListarConfeccionesPendientes(fechaOpciones, options = {}) {
  */
 function apiResolverConfeccion(id, origenes, options = {}) {
   exigirSesionApi_();
+  const cub = _comprobarConfeccionNoCubierta_(id, options);
+  if (cub) return cub;
   const user = usuarioActual_(options && options.session);
   const res = _resolveRecetasService_(options).resolverConfeccion(id, origenes, user);
   return _adjuntarRespuestaEscritura_(res, options, { inicio: true, cierre: true, resumen_noche: true });
@@ -5233,6 +5269,346 @@ function adminImportarConfiguracion(idArchivo, huella, options = {}) {
   return _resolveConfiguracionService_(options).importar(idArchivo, huella, options);
 }
 
+// ===========================================================================
+// T-095 — Recuento general y por variedad + guardas de cobertura
+// ===========================================================================
+
+function _resolveRecuentoService_(options = {}) {
+  if (options && options.recuentoService) return options.recuentoService;
+  const SvcClass = (typeof RecuentoService !== 'undefined')
+    ? RecuentoService
+    : (typeof require !== 'undefined' ? require('./RecuentoService').RecuentoService : null);
+  if (!SvcClass) throw new Error('RecuentoService no está disponible en este entorno.');
+  const repo = _obtenerRepoPeticion_(options);
+  return new SvcClass({
+    repository: repo,
+    lockService: options && options.lockService,
+    propertiesService: options && options.propertiesService,
+    clock: options && options.clock,
+    crearCopiaSeguridad: options && options.crearCopiaSeguridad,
+    backupOptions: options && options.backupOptions,
+    movementService: options && options.movementService,
+    cuadreService: options && options.cuadreService,
+    nuevoId: options && options.nuevoId
+  });
+}
+
+function _respuestaCubiertoRecuento_(chk) {
+  return {
+    success: false,
+    errorCode: 'CUBIERTO_POR_RECUENTO',
+    error: chk.mensaje,
+    id_recuento: chk.id_recuento,
+    fecha_recuento: chk.fecha
+  };
+}
+
+function _comprobarNoAplicandoRecuento_(options = {}) {
+  try {
+    const repo = _obtenerRepoPeticion_(options);
+    if (!repo || typeof repo.getRecuentos !== 'function') return null;
+    const svc = _resolveRecuentoService_(Object.assign({}, options, { repository: repo }));
+    const act = svc.hayRecuentoAplicando();
+    if (!act) return null;
+    return {
+      success: false,
+      errorCode: 'RECUENTO_APLICANDO',
+      error: 'El recuento está a medias. Terminar.',
+      id_recuento: act.id_recuento
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+function _comprobarMovParamsNoCubierto_(params, options = {}) {
+  try {
+    const repo = _obtenerRepoPeticion_(options);
+    if (!repo || typeof repo.getRecuentos !== 'function') return null;
+    const recuentos = repo.getRecuentos();
+    if (!recuentos || recuentos.length === 0) return null;
+    const p = params && typeof params === 'object' ? params : {};
+    const idMov = String(p.idMovimiento || p.id_movimiento || '').trim();
+    const movs = (typeof repo.getMovimientos === 'function') ? repo.getMovimientos() : [];
+    const capas = (typeof repo.getCapasFifo === 'function') ? repo.getCapasFifo() : [];
+    const mov = idMov ? movs.find(m => m && String(m.id_movimiento || '') === idMov) : null;
+    if (!mov) return null;
+    const capa = capas.find(c => c && (
+      String(c.id_movimiento_entrada || '') === idMov ||
+      (mov.id_capa_objetivo && String(c.id_capa || '') === String(mov.id_capa_objetivo)) ||
+      (mov.id_capa_creada && String(c.id_capa || '') === String(mov.id_capa_creada))
+    ));
+    const svc = _resolveRecuentoService_(Object.assign({}, options, { repository: repo }));
+    const chk = svc.comprobarCubiertoPorRecuento({
+      codigo_articulo: mov.codigo_articulo,
+      codigo_envase: mov.codigo_envase,
+      fecha_negocio: mov.fecha_negocio,
+      fecha_hora: mov.fecha_hora,
+      id_documento_ref: mov.id_documento_ref,
+      proveedor: capa ? capa.proveedor : mov.entidad_nombre,
+      fecha_capa: capa ? capa.fecha_capa : ''
+    });
+    return chk && chk.cubierto ? _respuestaCubiertoRecuento_(chk) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function _comprobarReprocesoNoCubierto_(idReproceso, options = {}) {
+  try {
+    const repo = _obtenerRepoPeticion_(options);
+    if (!repo || typeof repo.getRecuentos !== 'function') return null;
+    const recuentos = repo.getRecuentos();
+    if (!recuentos || recuentos.length === 0) return null;
+    const idR = String(idReproceso || '').trim();
+    const reps = typeof repo.getReprocesos === 'function' ? repo.getReprocesos() : [];
+    const rep = reps.find(r => r && String(r.id_reproceso || '') === idR);
+    const lineas = typeof repo.getReprocesoLineas === 'function'
+      ? repo.getReprocesoLineas().filter(l => l && String(l.id_reproceso || '') === idR)
+      : [];
+    const svc = _resolveRecuentoService_(Object.assign({}, options, { repository: repo }));
+    for (const l of lineas) {
+      const chk = svc.comprobarCubiertoPorRecuento({
+        codigo_articulo: l.codigo_articulo,
+        codigo_envase: l.codigo_envase,
+        fecha_negocio: rep ? rep.fecha : l.fecha_capa,
+        fecha_hora: rep ? rep.fecha_hora : '',
+        proveedor: l.proveedor,
+        fecha_capa: l.fecha_capa
+      });
+      if (chk && chk.cubierto) return _respuestaCubiertoRecuento_(chk);
+    }
+    return null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function _comprobarPendienteIdNoCubierto_(idPendiente, options = {}) {
+  try {
+    const repo = _obtenerRepoPeticion_(options);
+    if (!repo || typeof repo.getRecuentos !== 'function') return null;
+    const recuentos = repo.getRecuentos();
+    if (!recuentos || recuentos.length === 0) return null;
+    const idP = String(idPendiente || '').trim();
+    const pends = typeof repo.getPendientes === 'function' ? repo.getPendientes() : [];
+    const pend = pends.find(p => p && String(p.id_pendiente || '') === idP);
+    if (!pend) return null;
+    const svc = _resolveRecuentoService_(Object.assign({}, options, { repository: repo }));
+    if (pend.articulo && pend.envase) {
+      const chk = svc.comprobarCubiertoPorRecuento({
+        codigo_articulo: pend.articulo,
+        codigo_envase: pend.envase,
+        fecha_negocio: pend.fecha_negocio || pend.fecha_alta,
+        fecha_hora: pend.fecha_alta,
+        proveedor: pend.entidad
+      });
+      if (chk && chk.cubierto) return _respuestaCubiertoRecuento_(chk);
+    } else if (typeof repo.getVersionesDocumento === 'function') {
+      const ver = repo.getVersionesDocumento().find(v => v && String(v.id_pendiente || '') === idP);
+      if (ver && ver.lineas_json) {
+        let lns = [];
+        try { lns = JSON.parse(ver.lineas_json); } catch (e) {}
+        for (const l of (Array.isArray(lns) ? lns : [])) {
+          const chk = svc.comprobarCubiertoPorRecuento({
+            codigo_articulo: l.codigo_articulo || l.articulo,
+            codigo_envase: l.codigo_envase || l.envase,
+            fecha_negocio: pend.fecha_negocio || ver.fecha_alta,
+            fecha_hora: ver.fecha_alta
+          });
+          if (chk && chk.cubierto) return _respuestaCubiertoRecuento_(chk);
+        }
+      }
+    }
+    return null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function _comprobarPendientesNoCubiertos_(options = {}) {
+  try {
+    const repo = _obtenerRepoPeticion_(options);
+    if (!repo || typeof repo.getRecuentos !== 'function') return null;
+    const recuentos = repo.getRecuentos();
+    if (!recuentos || recuentos.length === 0) return null;
+    const pends = typeof repo.getPendientes === 'function' ? repo.getPendientes() : [];
+    const abiertos = pends.filter(p => p && ['PENDIENTE', 'ABIERTA', 'ABIERTO'].indexOf(String(p.estado || '').toUpperCase()) !== -1);
+    const svc = _resolveRecuentoService_(Object.assign({}, options, { repository: repo }));
+    for (const p of abiertos) {
+      if (!p.articulo || !p.envase) continue;
+      const chk = svc.comprobarCubiertoPorRecuento({
+        codigo_articulo: p.articulo,
+        codigo_envase: p.envase,
+        fecha_negocio: p.fecha_negocio || p.fecha_alta,
+        fecha_hora: p.fecha_alta,
+        proveedor: p.entidad
+      });
+      if (chk && chk.cubierto) return _respuestaCubiertoRecuento_(chk);
+    }
+    return null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function _comprobarConfeccionNoCubierta_(idConfeccion, options = {}) {
+  try {
+    const repo = _obtenerRepoPeticion_(options);
+    if (!repo || typeof repo.getRecuentos !== 'function') return null;
+    const recuentos = repo.getRecuentos();
+    if (!recuentos || recuentos.length === 0) return null;
+    const idC = String(idConfeccion || '').trim();
+    const confs = typeof repo.getConfeccionesPendientes === 'function' ? repo.getConfeccionesPendientes() : [];
+    const conf = confs.find(c => c && String(c.id || '') === idC);
+    if (!conf) return null;
+    const svc = _resolveRecuentoService_(Object.assign({}, options, { repository: repo }));
+    const dests = Array.isArray(conf.destinos) ? conf.destinos : (() => { try { return JSON.parse(conf.destinos_json || '[]'); } catch (e) { return []; } })();
+    const lista = dests.length > 0
+      ? dests
+      : [{
+          articulo: conf.destino_articulo || conf.articulo || conf.codigo_articulo,
+          envase: conf.destino_envase || conf.envase || conf.codigo_envase
+        }];
+    for (const d of lista) {
+      const chk = svc.comprobarCubiertoPorRecuento({
+        codigo_articulo: d.destino_articulo || d.articulo || d.codigo_articulo,
+        codigo_envase: d.destino_envase || d.envase || d.codigo_envase,
+        fecha_negocio: conf.fecha || conf.fecha_negocio || conf.creada_en,
+        fecha_hora: conf.creada_en
+      });
+      if (chk && chk.cubierto) return _respuestaCubiertoRecuento_(chk);
+    }
+    return null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function _comprobarDescuadreNoCubierto_(idConfirmacion, options = {}) {
+  try {
+    const repo = _obtenerRepoPeticion_(options);
+    if (!repo || typeof repo.getRecuentos !== 'function') return null;
+    const recuentos = repo.getRecuentos();
+    if (!recuentos || recuentos.length === 0) return null;
+    const idC = String(idConfirmacion || '').trim();
+    const lineas = typeof repo.getCuadreLineas === 'function'
+      ? repo.getCuadreLineas().filter(l => l && String(l.id_confirmacion || '') === idC)
+      : [];
+    const svc = _resolveRecuentoService_(Object.assign({}, options, { repository: repo }));
+    for (const l of lineas) {
+      const chk = svc.comprobarCubiertoPorRecuento({
+        codigo_articulo: l.articulo,
+        codigo_envase: l.envase,
+        fecha_negocio: l.fecha,
+        fecha_hora: l.fecha_hora
+      });
+      if (chk && chk.cubierto) return _respuestaCubiertoRecuento_(chk);
+    }
+    return null;
+  } catch (e) {
+    return null;
+  }
+}
+
+/**
+ * Estado del recuento general/por variedad, lista de recuentos y «Se están acabando» (T-095).
+ * LECTURA, rol ENCARGADO.
+ */
+function apiObtenerEstadoRecuento(options = {}) {
+  exigirSesionApi_();
+  return _resolveRecuentoService_(options).obtenerEstadoRecuento();
+}
+
+/**
+ * Abre o reutiliza un borrador de recuento general o de variedad (T-095).
+ * ESCRITURA, rol ENCARGADO.
+ */
+function apiAbrirRecuento(params, options = {}) {
+  exigirSesionApi_();
+  const user = usuarioActual_(options && options.session);
+  const res = _resolveRecuentoService_(options).abrirRecuento(params, user);
+  return _adjuntarRespuestaEscritura_(res, options, { inicio: true });
+}
+
+/**
+ * Devuelve las partidas de una variedad sin revelar la cifra de la app hasta contarla (T-095 B.2).
+ * LECTURA, rol ENCARGADO.
+ */
+function apiObtenerHojaRecuento(idRecuento, variedad, options = {}) {
+  exigirSesionApi_();
+  return _resolveRecuentoService_(options).obtenerHojaRecuento(idRecuento, variedad);
+}
+
+/**
+ * Guarda el borrador de una variedad con control de conflicto entre usuarios (T-095 B.7).
+ * ESCRITURA, rol ENCARGADO.
+ */
+function apiGuardarVariedadRecuento(idRecuento, variedad, lineas, options = {}) {
+  exigirSesionApi_();
+  const user = usuarioActual_(options && options.session);
+  const opts = options && typeof options === 'object' ? options : {};
+  return _resolveRecuentoService_(opts).guardarVariedadRecuento(idRecuento, variedad, lineas, user, {
+    versionVista: opts.versionVista,
+    sobrescribir: opts.sobrescribir === true
+  });
+}
+
+/**
+ * Aplica al instante un recuento de alcance PARTIDA para «Se están acabando» (T-095 B.10).
+ * ESCRITURA, rol ENCARGADO.
+ */
+function apiAplicarSeEstanAcabando(partida, respuesta, options = {}) {
+  exigirSesionApi_();
+  const user = usuarioActual_(options && options.session);
+  const res = _resolveRecuentoService_(options).aplicarSeEstanAcabando(partida, respuesta, user);
+  return _adjuntarRespuestaEscritura_(res, options, { inicio: true, cierre: true, movimientos: true });
+}
+
+/**
+ * Previsualiza el recuento, calcula huella previa y documentos posteriores al corte (T-095 D).
+ * LECTURA, rol ENCARGADO (nunca escribe).
+ */
+function apiPrevisualizarRecuento(idRecuento, opciones, options = {}) {
+  exigirSesionApi_();
+  return _resolveRecuentoService_(options).previsualizarRecuento(idRecuento, opciones);
+}
+
+/**
+ * Aplica el recuento en un solo _persistir (T-095 E).
+ * GENERAL exige ADMIN; VARIEDAD exige ENCARGADO.
+ */
+function apiAplicarRecuento(idRecuento, huellaPrevia, corte, options = {}) {
+  exigirSesionApi_();
+  const svc = _resolveRecuentoService_(options);
+  const recuentos = svc.repo && typeof svc.repo.getRecuentos === 'function' ? svc.repo.getRecuentos() : [];
+  const rec = recuentos.find(r => r && String(r.id_recuento || '') === String(idRecuento || '').trim());
+  if (rec && String(rec.tipo || '').toUpperCase() === 'GENERAL') {
+    const rol = typeof rolActual_ === 'function' ? rolActual_() : 'ADMIN';
+    if (!rolAlcanza_(rol, 'ADMIN')) {
+      return { success: false, errorCode: 'PERMISO_DENEGADO', error: 'Solo el administrador puede aplicar el recuento general.' };
+    }
+  }
+  const user = usuarioActual_(options && options.session);
+  const res = svc.aplicarRecuento(idRecuento, huellaPrevia, corte, user, options);
+  return _adjuntarRespuestaEscritura_(res, options, { inicio: true, cierre: true, movimientos: true, resumen_noche: true });
+}
+
+/**
+ * Deshace el último recuento si no hubo movimientos posteriores en sus artículos (T-095 G).
+ * ESCRITURA, rol ADMIN.
+ */
+function apiDeshacerRecuento(idRecuento, motivo, options = {}) {
+  exigirSesionApi_();
+  const rol = typeof rolActual_ === 'function' ? rolActual_() : 'ADMIN';
+  if (!rolAlcanza_(rol, 'ADMIN')) {
+    return { success: false, errorCode: 'PERMISO_DENEGADO', error: 'Solo el administrador puede deshacer un recuento.' };
+  }
+  const user = usuarioActual_(options && options.session);
+  const res = _resolveRecuentoService_(options).deshacerRecuento(idRecuento, motivo, user);
+  return _adjuntarRespuestaEscritura_(res, options, { inicio: true, cierre: true, movimientos: true, resumen_noche: true });
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     initDatabase,
@@ -5377,6 +5753,14 @@ if (typeof module !== 'undefined' && module.exports) {
     apiObtenerParte,
     apiObtenerCuadre,
     apiConfirmarCuadreFamilia,
+    apiObtenerEstadoRecuento,
+    apiAbrirRecuento,
+    apiObtenerHojaRecuento,
+    apiGuardarVariedadRecuento,
+    apiAplicarSeEstanAcabando,
+    apiPrevisualizarRecuento,
+    apiAplicarRecuento,
+    apiDeshacerRecuento,
     adminConfigurarBajoPedido,
     adminConfigurarRecetas,
     apiListarRecetas,

@@ -709,3 +709,13 @@ Si se detectara alguna discrepancia física o técnica:
 3. Se recalcula el saldo a partir de la suma de `cajas_restantes` de las capas en estado `ACTIVA` en `CAPAS_FIFO` o reejecutando `rebuildStockFromMovements`.
 4. Se actualizan en lote todas las filas de `STOCK_ACTUAL`.
 5. Se libera el bloqueo.
+
+## Hojas de recuento general y por variedad (T-095)
+
+Las fechas (`fecha`, `corte`, `corte_anterior`, `fecha_entrada`) se guardan con formato de texto (`'@'`), **antes** de `setValues`, y se normalizan a `YYYY-MM-DD` al leer. `RECUENTOS` y `RECUENTO_LINEAS` no se exportan con la configuración.
+
+### `RECUENTOS`
+`id_recuento`, `tipo` (`GENERAL` | `VARIEDAD`), `estado` (`BORRADOR` | `APLICANDO` | `APLICADO` | `DESHECHO`), `fecha`, `corte`, `corte_anterior`, `creado_por`, `aplicado_por`, `fecha_hora`, `cajas_app`, `cajas_contadas`, `cajas_faltan`, `cajas_sobran`, `cerrados` (JSON con `alcance`, `deudas`, `pendientes`, `versiones` y `punto_partida`).
+
+### `RECUENTO_LINEAS`
+`id_linea`, `id_recuento`, `variedad`, `articulo`, `envase`, `agricultor`, `fecha_entrada`, `cajas_app`, `cajas_contadas` (vacío = sin contar, `0` = No queda, `NO_LLEGO` = No llego solo en `VARIEDAD`), `solo_total` (`SI` | `NO`), `contado_por`, `fecha_hora`.

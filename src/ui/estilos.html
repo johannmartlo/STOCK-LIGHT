@@ -8044,7 +8044,7 @@
     #inicioSaludo {
       grid-column: 1;
       grid-row: 1;
-      font-size: 14px;
+      font-size: 13.5px;
       line-height: 1.25;
       white-space: nowrap;
       overflow: hidden;
@@ -8065,27 +8065,27 @@
       grid-column: 2;
       grid-row: 1 / 3;
       margin-top: 0;
-      gap: 5px;
+      gap: 4px;
       justify-content: flex-end;
       flex-wrap: nowrap;
     }
 
     .sli-total {
-      font-size: 34px;
+      font-size: 32px;
       line-height: 1;
       letter-spacing: -0.04em;
     }
 
     .sli-unit {
-      font-size: 13px;
+      font-size: 12px;
     }
 
     #btnBuscarInicioMob {
       grid-column: 3;
       grid-row: 1 / 3;
-      width: 40px;
-      height: 40px;
-      min-width: 40px;
+      width: 36px;
+      height: 36px;
+      min-width: 36px;
       padding: 0;
     }
 
@@ -9931,5 +9931,280 @@
   }
   .sl3-lh-ag-hint {
     font-size: var(--sl-fs-12);
+  }
+  /* T-095 — Pantalla Contar (Todo el almacén / Una variedad / Se están acabando) */
+  .slr-wrap {
+    max-width: 960px;
+    padding-bottom: 88px;
+  }
+
+  .slr-h1 {
+    margin: 8px 0 4px;
+    font-size: 24px;
+    font-weight: 650;
+    color: var(--sl-text);
+  }
+
+  .slr-h2 {
+    margin: 0 0 8px;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--sl-text);
+  }
+
+  .slr-sec {
+    margin-top: 24px;
+    padding-top: 16px;
+    border-top: 1px solid var(--sl-border);
+  }
+
+  .slr-modos {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 16px;
+  }
+
+  .slr-modo-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 14px 16px;
+    min-height: 56px;
+    border: 1px solid var(--sl-border-strong);
+    border-radius: var(--sl-radius-surface);
+    background: var(--sl-surface);
+    color: var(--sl-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .slr-modo-btn[aria-pressed="true"] {
+    border-color: var(--sl-text);
+  }
+
+  .slr-modo-tit {
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .slr-modo-sub {
+    font-size: 13px;
+    color: var(--sl-text-secondary);
+  }
+
+  .slr-btn-min {
+    min-height: 48px;
+    font-size: 14px;
+  }
+
+  .slr-btn-sm-48 {
+    min-height: 48px;
+    padding: 0 12px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .slr-list {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .slr-row-btn,
+  .slr-hist-row,
+  .slr-acab-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    padding: 12px 4px;
+    border: 0;
+    border-bottom: 1px solid var(--sl-border);
+    background: transparent;
+    color: var(--sl-text);
+    font: inherit;
+    text-align: left;
+    flex-wrap: wrap;
+  }
+
+  .slr-row-btn {
+    cursor: pointer;
+  }
+
+  .slr-row-left {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .slr-row-title {
+    font-size: 15px;
+    font-weight: 550;
+    color: var(--sl-text);
+  }
+
+  .slr-row-sub {
+    font-size: 13px;
+    color: var(--sl-text-secondary);
+  }
+
+  .slr-row-right {
+    font-size: 13px;
+    color: var(--sl-text-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .slr-var-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+
+  .slr-part-card {
+    padding: 12px 0;
+    border-bottom: 1px solid var(--sl-border-strong);
+  }
+
+  .slr-part-head {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--sl-text);
+    margin-bottom: 8px;
+  }
+
+  .slr-cel-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 92px auto auto;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 0;
+  }
+
+  .slr-cel-lbl {
+    font-size: 14px;
+    color: var(--sl-text);
+    min-width: 0;
+  }
+
+  .slr-num-inp,
+  .slr-input,
+  .slr-mini-input {
+    min-height: 48px;
+    padding: 8px 10px;
+    border: 1px solid var(--sl-border-strong);
+    border-radius: 8px;
+    background: var(--sl-surface);
+    color: var(--sl-text);
+    font: inherit;
+    font-size: 16px;
+    font-variant-numeric: tabular-nums;
+    box-sizing: border-box;
+    width: 100%;
+  }
+
+  .slr-mini-input {
+    width: 96px;
+  }
+
+  .slr-cel-app {
+    grid-column: 1 / -1;
+    font-size: 13px;
+    color: var(--sl-text-secondary);
+  }
+
+  .slr-form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-top: 14px;
+  }
+
+  .slr-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .slr-lbl {
+    font-size: 13px;
+    color: var(--sl-text-secondary);
+  }
+
+  .slr-inline-btns {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .slr-acciones-var {
+    margin: 16px 0;
+  }
+
+  .slr-foot-bar {
+    display: flex;
+    gap: 10px;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid var(--sl-border);
+  }
+
+  .slr-check-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 48px;
+    font-size: 15px;
+    cursor: pointer;
+  }
+
+  .slr-big-sub {
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--sl-text);
+    margin: 0 0 6px;
+  }
+
+  .slr-print-tbl {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 12px;
+  }
+
+  .slr-print-tbl th,
+  .slr-print-tbl td {
+    border: 1px solid var(--sl-border-strong);
+    padding: 8px;
+    text-align: left;
+    font-size: 13px;
+  }
+
+  .slr-empty-cell {
+    height: 30px;
+  }
+
+  @media (max-width: 760px) {
+    .slr-modos {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .slr-cel-row {
+      grid-template-columns: minmax(0, 1fr) 88px;
+    }
+  }
+
+  @media print {
+    .slr-no-print {
+      display: none !important;
+    }
   }
 </style>

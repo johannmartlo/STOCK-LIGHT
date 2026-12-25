@@ -526,7 +526,7 @@ function calcularNochesFiabilidadPuro_(datos, opciones = {}) {
  * @param {Object} [umbrales]
  * @returns {{ noches_seguidas: number, objetivo: number, ultima_fecha: string, listo_para_dejar_excel: boolean }}
  */
-function calcularRachaFiabilidadPuro_(noches, documentos, umbrales) {
+function calcularRachaFiabilidadPuro_(noches, documentos, umbrales, recuentos) {
   const umb = parsearUmbralesFiabilidad_(umbrales);
   const lista = Array.isArray(noches) ? noches.slice().sort((a, b) => b.fecha.localeCompare(a.fecha)) : [];
   if (lista.length === 0) {
@@ -536,6 +536,18 @@ function calcularRachaFiabilidadPuro_(noches, documentos, umbrales) {
       ultima_fecha: '',
       listo_para_dejar_excel: false
     };
+  }
+
+  // T-095 H.5: fechas de recuento general marcados como «punto de partida» (no entran en la racha ni penalizan días sin datos previos).
+  const fechasPuntoPartida = new Set();
+  for (const r of (Array.isArray(recuentos) ? recuentos : [])) {
+    if (!r || String(r.tipo || '').toUpperCase() !== 'GENERAL' || String(r.estado || '').toUpperCase() !== 'APLICADO') continue;
+    let cerr = {};
+    try { cerr = typeof r.cerrados === 'object' ? r.cerrados : JSON.parse(String(r.cerrados || '{}')); } catch (e) {}
+    if (cerr && cerr.punto_partida === true) {
+      const fr = _fiabFechaNorm_(r.fecha);
+      if (fr) fechasPuntoPartida.add(fr);
+    }
   }
 
   const nochePorFecha = new Map();
@@ -557,6 +569,9 @@ function calcularRachaFiabilidadPuro_(noches, documentos, umbrales) {
 
   while (cursor && cursor >= primeraFecha && guardia < 400) {
     guardia++;
+    if (fechasPuntoPartida.has(cursor)) {
+      break;
+    }
     if (nochePorFecha.has(cursor)) {
       if (nochePorFecha.get(cursor).cumple === true) {
         seguidas++;
@@ -687,7 +702,8 @@ class FiabilidadService {
       cuadres: this._leerSoloLectura_('CUADRES')
     }, { umbrales });
     const docs = this._leerSoloLectura_('DOCUMENTOS');
-    return calcularRachaFiabilidadPuro_(noches, docs, umbrales);
+    const recuentos = this._leerSoloLectura_('RECUENTOS');
+    return calcularRachaFiabilidadPuro_(noches, docs, umbrales, recuentos);
   }
 
   /**
@@ -709,7 +725,8 @@ class FiabilidadService {
       cuadres: this._leerSoloLectura_('CUADRES')
     }, { umbrales });
     const docs = this._leerSoloLectura_('DOCUMENTOS');
-    const rachaInfo = calcularRachaFiabilidadPuro_(todasNoches, docs, umbrales);
+    const recuentos = this._leerSoloLectura_('RECUENTOS');
+    const rachaInfo = calcularRachaFiabilidadPuro_(todasNoches, docs, umbrales, recuentos);
     const noches = todasNoches.slice(0, dias);
 
     return {

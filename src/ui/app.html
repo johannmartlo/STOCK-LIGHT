@@ -4023,6 +4023,10 @@
       const box = $id('inicioPendienteList');
       const items = [], rn = SL.resumenNoche, esCons = String(SL.rol || '').toUpperCase() === 'CONSULTA';
       const esAudRoja = Boolean(data && data.ultima_auditoria && String(data.ultima_auditoria.estado || '').toUpperCase() === 'ROJO');
+      const hayRecAplicando = Boolean(data && data.recuento_aplicando);
+      if (hayRecAplicando) {
+        items.push({ t: 'El conteo está a medias. Terminar.', s: 'No se pueden pasar informes ni guardar cambios hasta terminarlo', err: true, a: 'Terminar', tp: 'cuadre' });
+      }
       if (esAudRoja) {
         items.push({ t: 'Aviso importante', s: 'Revisa el Resumen de la noche', err: true, a: 'Resumen', tp: 'cierre' });
       }
@@ -4039,9 +4043,9 @@
       const metaPd = $id('metaPorDecidirMob');
       if (metaPd) {
         metaPd.textContent = avisosSinCierre > 0 ? pluraliza(avisosSinCierre, 'aviso', 'avisos') : 'Todo al día';
-        metaPd.className = 'sli-mob-acc-meta ' + (esAudRoja ? 'is-err' : (avisosSinCierre > 0 ? 'is-amber' : 'is-muted'));
+        metaPd.className = 'sli-mob-acc-meta ' + ((esAudRoja || hayRecAplicando) ? 'is-err' : (avisosSinCierre > 0 ? 'is-amber' : 'is-muted'));
       }
-      aplicarEstadoBloquesInicioMob(esAudRoja);
+      aplicarEstadoBloquesInicioMob(esAudRoja || hayRecAplicando);
       if (!esCons) {
         const h = Number((data && data.cierre && data.cierre.hechos) || 0), tp = Number((data && data.cierre && data.cierre.total_pasos) || 3);
         items.push({ t: 'Cierre de hoy', s: h >= tp ? 'Completado' : h + ' de ' + tp + ' pasos', amb: false, a: h >= tp ? 'Ver' : 'Empezar', tp: 'cierre' });
@@ -4049,7 +4053,12 @@
       if (!box) return;
       if (!items.length) { box.innerHTML = '<div class="slp-rn-empty">Todo al día.</div>'; return; }
       box.innerHTML = items.map(it => '<button type="button" class="sli-pend-row" data-pend-act="' + esc(it.tp) + '"><span><div class="sli-pend-title' + (it.err ? ' is-err' : '') + '">' + esc(it.t) + '</div><div class="sli-pend-sub' + (it.amb ? ' is-amber' : '') + '">' + esc(it.s) + '</div></span><span class="sli-pend-act">' + esc(it.a) + ' →</span></button>').join('');
-      if (box.querySelectorAll) box.querySelectorAll('[data-pend-act]').forEach(b => b.addEventListener('click', () => (b.getAttribute('data-pend-act') === 'pendientes' ? abrirPendientes() : abrirCierre())));
+      if (box.querySelectorAll) box.querySelectorAll('[data-pend-act]').forEach(b => b.addEventListener('click', () => {
+        const tp = b.getAttribute('data-pend-act');
+        if (tp === 'pendientes') abrirPendientes();
+        else if (tp === 'cuadre') abrirCuadre();
+        else abrirCierre();
+      }));
     }
     function renderResumenLineaInicio() {}
     function renderRepartoStrip() {}

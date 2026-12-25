@@ -236,3 +236,13 @@ No son errores del programa, pero avisan de posibles diferencias con el almacén
 - **Albaranes cambiados en Hispatec**: albaranes **por decidir** desde hace más de 2 días; ábrelos en **Pasar informes → Por decidir**.
 - **Capacidad de la hoja**: la hoja supera el 60 % del límite de 10.000.000 de celdas; avisa al responsable para archivar histórico antiguo.
 - **Sin pasar ventas**: en día laborable, han pasado más de 30 horas sin pasar ningún informe de ventas; comprueba si falta el informe de Hispatec.
+
+## 11. Contar (todo el almacén o una variedad)
+
+En **Contar** puedes elegir:
+
+1. **Todo el almacén** (solo el administrador lo aplica): empieza de lo contado, actualiza el corte y cierra deudas, avisos y versiones anteriores al corte sin mover stock.
+2. **Una variedad**: para contar 2 o 3 al día. Si no llegas a una partida, pulsa **No llego** (no la cambia ni la bloquea).
+3. **Se están acabando**: hasta 8 partidas con 10 cajas o menos (más antigua primero) para confirmar en un toque.
+4. La cifra de la app no se enseña hasta escribir la contada. **Imprimir hoja** genera una hoja sin cifras con filas vacías.
+5. Antes de aplicar se enseñan los totales, lo que falta y lo que sobra por separado, y los albaranes posteriores al corte ya aplicados.

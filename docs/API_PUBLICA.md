@@ -114,6 +114,14 @@ no las expone.
 | `apiObtenerInicio` | `src/Código.js` | LECTURA | Devuelve existencias, serie de 30 días, variedades, pendientes, destrío, importado hasta, últimos movimientos, hora del último movimiento y, si está en caché, el resumen mínimo del cierre (la pantalla pide `apiObtenerCierre` después); rol CONSULTA (T-024, T-043, T-045). |
 | `apiObtenerParte` | `src/Código.js` | LECTURA | Devuelve el parte móvil `{ fecha, hora, total, familias: [{ nombre, total, lineas: [{ etiqueta, formato, cajas }] }], sacar_primero, avisos, texto_corto, texto_largo, texto, html, datos }` (estructura VISTA MÓVIL, T-047); rol CONSULTA (T-029). |
 | `apiObtenerCuadre` | `src/Código.js` | LECTURA | Devuelve `{ generado_en, id_cuadre, familias }` del cuadre de la noche, con las cajas que debería haber y el último cuadre de cada familia; rol ENCARGADO (T-040). |
+| `apiObtenerEstadoRecuento` | `src/Código.js` | LECTURA | Estado del recuento general/por variedad, lista de recuentos y «Se están acabando»; rol ENCARGADO (T-095). |
+| `apiAbrirRecuento` | `src/Código.js` | ESCRITURA | Crea o reutiliza un borrador de recuento general o de variedad; rol ENCARGADO (T-095). |
+| `apiObtenerHojaRecuento` | `src/Código.js` | LECTURA | Devuelve las partidas de una variedad sin revelar la cifra de la app hasta contarla; rol ENCARGADO (T-095). |
+| `apiGuardarVariedadRecuento` | `src/Código.js` | ESCRITURA | Guarda el borrador de una variedad con control de conflicto entre usuarios; rol ENCARGADO (T-095). |
+| `apiAplicarSeEstanAcabando` | `src/Código.js` | ESCRITURA | Aplica un recuento puntual sobre una sola partida de «Se están acabando»; rol ENCARGADO (T-095). |
+| `apiPrevisualizarRecuento` | `src/Código.js` | LECTURA | Simula el recuento, calcula huella previa y documentos posteriores al corte sin escribir; rol ENCARGADO (T-095). |
+| `apiAplicarRecuento` | `src/Código.js` | ESCRITURA | Aplica el recuento en un solo `_persistir`, cierra deudas antiguas y actualiza el corte; GENERAL solo ADMIN, VARIEDAD ENCARGADO (T-095). |
+| `apiDeshacerRecuento` | `src/Código.js` | ESCRITURA | Deshace el último recuento si no hubo movimientos posteriores en sus artículos; rol ADMIN (T-095). |
 | `apiConfirmarCuadreFamilia` | `src/Código.js` | ESCRITURA | Confirma el recuento de una familia, guarda las líneas contadas en `CUADRE_LINEAS` y la fila de `CUADRES`, y crea o difiere los ajustes `RECUENTO` según el flujo de revisión de descuadres; usuario del servidor; rol ENCARGADO (T-040, T-046). |
 | `adminConfigurarBajoPedido` | `src/Código.js` | ADMIN | Configura artículos confeccionados bajo pedido (`CONFECCION = BAJO_PEDIDO`) y sus orígenes de granel en `REGLAS_CLASIFICACION`, y reintenta pendientes en espera; editor de Apps Script (T-046). |
 | `adminConfigurarRecetas` | `src/Código.js` | ADMIN | Carga recetas de confección y envases equivalentes en bloque en la hoja `RECETAS` de forma idempotente; editor de Apps Script (T-055). |

@@ -1494,6 +1494,23 @@ class InicioService {
       ultimaAuditoria = null;
     }
 
+    // T-095 E.6: avisar si hay un recuento general o por variedad a medias (APLICANDO)
+    let recuentoAplicando = null;
+    try {
+      const filasRec = _leerTablaSeguraInicio_(() => (typeof this.repo.getRecuentos === 'function' ? this.repo.getRecuentos() : []));
+      const act = filasRec.find(r => r && String(r.estado || '').trim().toUpperCase() === 'APLICANDO');
+      if (act) {
+        recuentoAplicando = {
+          id_recuento: String(act.id_recuento || ''),
+          tipo: String(act.tipo || 'GENERAL'),
+          fecha: _normFechaInicio_(act.fecha),
+          mensaje: 'El recuento está a medias. Terminar.'
+        };
+      }
+    } catch (e) {
+      recuentoAplicando = null;
+    }
+
     const resultado = {
       fecha_referencia: fechaFin,
       fecha_inicio_datos: fechaInicioDatos,
@@ -1513,7 +1530,8 @@ class InicioService {
       ultimos,
       ultimo_movimiento_hora: ultimoMovimientoHora,
       cierre,
-      ultima_auditoria: ultimaAuditoria
+      ultima_auditoria: ultimaAuditoria,
+      recuento_aplicando: recuentoAplicando
     };
 
     if (!opts.sinCache && cache) {

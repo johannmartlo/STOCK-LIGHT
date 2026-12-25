@@ -346,6 +346,38 @@ const SCHEMA_DEFINITIONS = {
     'causa',
     'nota_causa'
   ],
+  // Recuentos generales y por variedad (T-095).
+  RECUENTOS: [
+    'id_recuento',
+    'tipo',
+    'estado',
+    'fecha',
+    'corte',
+    'corte_anterior',
+    'creado_por',
+    'aplicado_por',
+    'fecha_hora',
+    'cajas_app',
+    'cajas_contadas',
+    'cajas_faltan',
+    'cajas_sobran',
+    'cerrados'
+  ],
+  // Líneas por partida de los recuentos (T-095).
+  RECUENTO_LINEAS: [
+    'id_linea',
+    'id_recuento',
+    'variedad',
+    'articulo',
+    'envase',
+    'agricultor',
+    'fecha_entrada',
+    'cajas_app',
+    'cajas_contadas',
+    'solo_total',
+    'contado_por',
+    'fecha_hora'
+  ],
   // Marcas manuales del cierre del día (T-043). Solo añadir.
   CIERRE_DIA: [
     'fecha',
@@ -2563,6 +2595,126 @@ class SheetsRepository {
       this.provisionDatabase();
     }
     return this.appendRecords('AUDITORIA', lista);
+  }
+
+  /**
+   * Reemplaza una tabla aplicando formato '@' ANTES de setValues en las columnas indicadas,
+   * evitando que Google Sheets convierta fechas yyyy-MM-dd o códigos numéricos (T-095 H.3).
+   */
+  _replaceTablaConTexto_(sheetName, records = [], columnasTexto = []) {
+    const ss = this.getSpreadsheet();
+    let sheet = ss.getSheetByName(sheetName);
+    if (!sheet) {
+      this.provisionDatabase();
+      sheet = ss.getSheetByName(sheetName);
+    }
+    if (!sheet) throw new Error(`La hoja '${sheetName}' no existe.`);
+    const headers = this._asegurarCabeceraEsquema_(sheet, sheetName);
+    const setTexto = new Set(columnasTexto || []);
+
+    const lastRow = sheet.getLastRow();
+    const lastCol = Math.max(sheet.getLastColumn(), headers.length);
+    if (lastRow > 1) {
+      sheet.getRange(2, 1, lastRow - 1, lastCol).clearContent();
+    }
+
+    const lista = Array.isArray(records) ? records : [];
+    if (lista.length === 0) {
+      this._marcarEscritura_(sheetName);
+      return 0;
+    }
+
+    const matrix = lista.map(rec => headers.map(h => {
+      const v = rec && rec[h] !== undefined && rec[h] !== null ? rec[h] : '';
+      return setTexto.has(h) ? String(v) : v;
+    }));
+
+    // CRÍTICO: aplicar formato '@' ANTES de setValues para que Sheets no convierta fechas en Date.
+    for (let j = 0; j < headers.length; j++) {
+      if (setTexto.has(headers[j])) {
+        const colRange = sheet.getRange(2, j + 1, matrix.length, 1);
+        if (typeof colRange.setNumberFormat === 'function') {
+          colRange.setNumberFormat('@');
+        }
+      }
+    }
+    sheet.getRange(2, 1, matrix.length, headers.length).setValues(matrix);
+    this._marcarEscritura_(sheetName);
+    return matrix.length;
+  }
+
+  /**
+   * Lee RECUENTOS (T-095). Normaliza fecha, corte y corte_anterior a yyyy-MM-dd.
+   * @returns {Array<Object>}
+   */
+  getRecuentos() {
+    const ss = this.getSpreadsheet();
+    if (!ss.getSheetByName('RECUENTOS')) return [];
+    const filas = this.readTable('RECUENTOS');
+    return filas.map(f => Object.assign({}, f, {
+      id_recuento: f.id_recuento === undefined || f.id_recuento === null ? '' : String(f.id_recuento).trim(),
+      tipo: f.tipo === undefined || f.tipo === null ? '' : String(f.tipo).trim().toUpperCase(),
+      estado: f.estado === undefined || f.estado === null ? '' : String(f.estado).trim().toUpperCase(),
+      fecha: this._normFechaHojaIso_(f.fecha),
+      corte: this._normFechaHojaIso_(f.corte),
+      corte_anterior: this._normFechaHojaIso_(f.corte_anterior),
+      cerrados: f.cerrados === undefined || f.cerrados === null ? '' : String(f.cerrados)
+    }));
+  }
+
+  /**
+   * Reemplaza RECUENTOS guardando fecha, corte y corte_anterior como texto '@' (T-095 H.3).
+   * @param {Array<Object>} registros
+   * @returns {number}
+   */
+  saveRecuentos(registros = []) {
+    return this._replaceTablaConTexto_('RECUENTOS', registros, ['fecha', 'corte', 'corte_anterior']);
+  }
+
+  /**
+   * Lee RECUENTO_LINEAS (T-095). Normaliza fecha_entrada a yyyy-MM-dd y agricultor a texto.
+   * Preserva vacío ('') en cajas_contadas (sin contar) distinto de 0 (No queda).
+   * @returns {Array<Object>}
+   */
+  getRecuentoLineas() {
+    const ss = this.getSpreadsheet();
+    if (!ss.getSheetByName('RECUENTO_LINEAS')) return [];
+    const filas = this.readTable('RECUENTO_LINEAS');
+    return filas.map(f => {
+      let cont = f.cajas_contadas;
+      if (cont === undefined || cont === null) cont = '';
+      else if (typeof cont === 'string') cont = cont.trim();
+      return Object.assign({}, f, {
+        id_linea: f.id_linea === undefined || f.id_linea === null ? '' : String(f.id_linea).trim(),
+        id_recuento: f.id_recuento === undefined || f.id_recuento === null ? '' : String(f.id_recuento).trim(),
+        variedad: f.variedad === undefined || f.variedad === null ? '' : String(f.variedad).trim(),
+        articulo: f.articulo === undefined || f.articulo === null ? '' : String(f.articulo).trim(),
+        envase: f.envase === undefined || f.envase === null ? '' : String(f.envase).trim(),
+        agricultor: f.agricultor === undefined || f.agricultor === null ? '' : String(f.agricultor).trim(),
+        fecha_entrada: this._normFechaHojaIso_(f.fecha_entrada),
+        cajas_contadas: cont,
+        solo_total: f.solo_total === undefined || f.solo_total === null ? '' : String(f.solo_total).trim().toUpperCase()
+      });
+    });
+  }
+
+  /**
+   * Reemplaza RECUENTO_LINEAS guardando fecha_entrada, agricultor y cajas_contadas como texto '@' (T-095 H.3).
+   * @param {Array<Object>} registros
+   * @returns {number}
+   */
+  saveRecuentoLineas(registros = []) {
+    return this._replaceTablaConTexto_('RECUENTO_LINEAS', registros, ['fecha_entrada', 'agricultor', 'cajas_contadas']);
+  }
+
+  /**
+   * Lee HOJAS_CASILLAS si existe en la hoja (opcional, para sugerencias en T-095 B.4).
+   * @returns {Array<Object>}
+   */
+  getHojasCasillas() {
+    const ss = this.getSpreadsheet();
+    if (!ss.getSheetByName('HOJAS_CASILLAS')) return [];
+    return this.readTable('HOJAS_CASILLAS');
   }
 }
 
