@@ -34,6 +34,184 @@ const HOJAS_MAX_CAMPOS_ = 400;
 const HOJAS_MAX_LAMINAS_ = 4;
 const HOJAS_MAX_BYTES_IMAGEN_ = 4 * 1024 * 1024;
 
+/**
+ * Productos cuya casilla de KG BRUTOS es gris (no se pesan en almacén), por plantilla (T-089 R1 P11).
+ */
+const HOJAS_SIN_KILOS_POR_PLANTILLA_ = Object.freeze({
+  'ROSA': Object.freeze([
+    'ROSA 500 CAJA EPS 106',
+    'ROSA 500'
+  ]),
+  'JAPI': Object.freeze([
+    'JAPI 500 G CAJA DE 500 G',
+    'JAPI 500',
+    'JAPI 650 G CAJA DE 650 G',
+    'JAPI 650',
+    'JAPI 750 G CAJA DE 750 G',
+    'JAPI 750'
+  ]),
+  'ENTRADA-OTROS': Object.freeze([
+    'PRIMAGUSTO IFCO',
+    'PRIMAGUSTO',
+    'COCKTAIL 10X300'
+  ])
+});
+
+/**
+ * Nombres legibles de las plantillas de hojas del muelle (T-089 R1 P12).
+ */
+const HOJAS_NOMBRES_PLANTILLA_ = Object.freeze({
+  'HTORO': 'Huevo de Toro',
+  'ROSASABOR': 'Rosa Sabor',
+  'ROSA': 'Tomate Rosa',
+  'JAPONES': 'Tomate Japonés',
+  'JAPI': 'Tomate Japi',
+  'VOLLEY': 'Volley · Corazón · Aventador',
+  'AZUL': 'Tomate Azul',
+  'MORESCO': 'Tomate Moresco',
+  'ENTRADA-OTROS': 'Entrada otros productos',
+  'CARGA-H': 'Hoja de carga',
+  'CAMBIOS': 'Hoja de cambios'
+});
+
+function _basePlantillaHoja_(codigo) {
+  return String(codigo || '').trim().toUpperCase().replace(/-V\d+$/i, '');
+}
+
+function _normTextoCompHoja_(txt) {
+  return String(txt === null || txt === undefined ? '' : txt)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Devuelve el nombre legible de una plantilla a partir de su código QR (T-089 R1 P12).
+ *
+ * @param {string} codigo
+ * @returns {string}
+ */
+function nombreLegiblePlantillaHoja_(codigo) {
+  const base = _basePlantillaHoja_(codigo);
+  return HOJAS_NOMBRES_PLANTILLA_[base] || String(codigo || '').trim() || 'Hoja del muelle';
+}
+
+/**
+ * Indica si un producto de una plantilla tiene la casilla de kilos en gris y no se pesa (T-089 R1 P11).
+ *
+ * @param {string} codigo
+ * @param {string} producto
+ * @returns {boolean}
+ */
+function esProductoSinKilosHoja_(codigo, producto) {
+  const base = _basePlantillaHoja_(codigo);
+  const lista = HOJAS_SIN_KILOS_POR_PLANTILLA_[base];
+  if (!lista || lista.length === 0) return false;
+  const prodNorm = _normTextoCompHoja_(producto);
+  if (!prodNorm) return false;
+  for (let i = 0; i < lista.length; i++) {
+    const patron = _normTextoCompHoja_(lista[i]);
+    if (prodNorm === patron || prodNorm.indexOf(patron) === 0) return true;
+  }
+  return false;
+}
+
+/**
+ * Formatea una fecha/hora (Date o ISO) en zona horaria Europe/Madrid (T-089 R1 P8/P9).
+ *
+ * @param {Date|string|number} valor
+ * @returns {{ iso: string, ddmm: string, hhmm: string, hhmmArchivo: string }}
+ */
+function formatearFechaHoraMadridHoja_(valor) {
+  const d = valor instanceof Date ? valor : new Date(String(valor || ''));
+  if (isNaN(d.getTime())) {
+    return { iso: '', ddmm: '', hhmm: '00:00', hhmmArchivo: '0000' };
+  }
+  if (typeof Utilities !== 'undefined' && Utilities && typeof Utilities.formatDate === 'function') {
+    const iso = Utilities.formatDate(d, 'Europe/Madrid', 'yyyy-MM-dd');
+    const ddmm = Utilities.formatDate(d, 'Europe/Madrid', 'dd/MM');
+    const hhmm = Utilities.formatDate(d, 'Europe/Madrid', 'HH:mm');
+    const hhmmArchivo = Utilities.formatDate(d, 'Europe/Madrid', 'HHmm');
+    return { iso, ddmm, hhmm, hhmmArchivo };
+  }
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/Madrid',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false
+  }).formatToParts(d);
+  const map = {};
+  for (let i = 0; i < parts.length; i++) map[parts[i].type] = parts[i].value;
+  const hh = map.hour === '24' ? '00' : (map.hour || '00');
+  const mi = map.minute || '00';
+  const dd = map.day || '01';
+  const mo = map.month || '01';
+  const yyyy = map.year || '1970';
+  return {
+    iso: `${yyyy}-${mo}-${dd}`,
+    ddmm: `${dd}/${mo}`,
+    hhmm: `${hh}:${mi}`,
+    hhmmArchivo: `${hh}${mi}`
+  };
+}
+
+/**
+ * Normaliza un valor de columna `fecha` (Date de Sheets, ISO, YYYY-MM-DD o DD/MM/YYYY) a `yyyy-MM-dd` (T-089 R1 P8).
+ *
+ * @param {*} valor
+ * @returns {string}
+ */
+function normalizarFechaIsoHoja_(valor) {
+  if (valor === null || valor === undefined || valor === '') return '';
+  if (valor instanceof Date) {
+    if (isNaN(valor.getTime())) return '';
+    return formatearFechaHoraMadridHoja_(valor).iso;
+  }
+  const s = String(valor).trim();
+  if (!s) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const mIso = s.match(/^(\d{4}-\d{2}-\d{2})T/);
+  if (mIso) {
+    const f = formatearFechaHoraMadridHoja_(s).iso;
+    return f || mIso[1];
+  }
+  const mEs = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (mEs) {
+    return `${mEs[3]}-${String(Number(mEs[2])).padStart(2, '0')}-${String(Number(mEs[1])).padStart(2, '0')}`;
+  }
+  return s;
+}
+
+/**
+ * Normaliza un valor de columna `fecha_entrada` (Date de Sheets, DD/MM o YYYY-MM-DD) a `DD/MM` (T-089 R1 P8).
+ *
+ * @param {*} valor
+ * @returns {string}
+ */
+function normalizarFechaDdMmHoja_(valor) {
+  if (valor === null || valor === undefined || valor === '') return '';
+  if (valor instanceof Date) {
+    if (isNaN(valor.getTime())) return '';
+    return formatearFechaHoraMadridHoja_(valor).ddmm;
+  }
+  const s = String(valor).trim();
+  if (!s) return '';
+  const mDm = s.match(/^(\d{1,2})\/(\d{1,2})(?:\/\d{2,4})?$/);
+  if (mDm) {
+    return `${String(Number(mDm[1])).padStart(2, '0')}/${String(Number(mDm[2])).padStart(2, '0')}`;
+  }
+  const mIso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (mIso) {
+    return `${mIso[3]}/${mIso[2]}`;
+  }
+  return s;
+}
+
 const HOJAS_ESQUEMA_RESPUESTA_ = Object.freeze({
   type: 'object',
   additionalProperties: false,
@@ -494,7 +672,11 @@ function juntarLecturasHoja_(camposPedidos, resA, resB) {
     const tachadoB = Boolean(itemB && itemB.tachado);
 
     const coinciden = okA && okB && Boolean(itemA) && Boolean(itemB) && a === b;
-    const esSeguro = Boolean(coinciden && seguroA && seguroB && validoA);
+    // T-089 R1 P6: en campos f<n>c<n> el lector solo recorta si vio tinta, así que "" es SIEMPRE dudoso.
+    // En la cabecera, vacío solo es seguro en «hoja nº» (campo='hoja') y en «sigue»; en fecha y agricultor es dudoso.
+    const vacioPermitidoSeguro = (id === 'sigue') || (String(c.campo || '').toLowerCase() === 'hoja');
+    const esVacioInseguro = (a === '' && b === '' && !vacioPermitidoSeguro);
+    const esSeguro = Boolean(coinciden && !esVacioInseguro && seguroA && seguroB && validoA);
     const dudoso = !esSeguro;
     if (dudoso) dudas += 1;
 
@@ -687,16 +869,23 @@ function _fmtDecimalEs_(n) {
 }
 
 function _ddMmDesdeIso_(iso) {
-  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (iso instanceof Date) return formatearFechaHoraMadridHoja_(iso).ddmm;
+  const s = String(iso || '').trim();
+  if (s.includes('T')) {
+    const f = formatearFechaHoraMadridHoja_(s).ddmm;
+    if (f) return f;
+  }
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
   return m ? `${m[3]}/${m[2]}` : '';
 }
 
 function _hhMmDesdeIso_(iso) {
-  const d = new Date(String(iso || ''));
-  if (isNaN(d.getTime())) return '00:00';
-  const hh = String(d.getUTCHours()).padStart(2, '0');
-  const mm = String(d.getUTCMinutes()).padStart(2, '0');
-  return `${hh}:${mm}`;
+  return formatearFechaHoraMadridHoja_(iso).hhmm;
+}
+
+function _etiquetaFilaHoja_(numFila, producto) {
+  const p = String(producto || '').trim();
+  return p ? `Fila ${numFila} (${p})` : `Fila ${numFila}`;
 }
 
 function _diffDiasIso_(isoMayor, isoMenor) {
@@ -718,13 +907,14 @@ function comprobarHojaConfirmacion_(datos, contexto) {
   const ctx = contexto || {};
   const codigo = String(d.codigo || '').trim();
   const tipoHoja = tipoHojaPorCodigo_(codigo);
-  const fecha = String(d.fecha || '').trim();
-  const agricultor = String(d.agricultor || '').trim();
-  const numeroHoja = String(d.numero_hoja || '1').trim() || '1';
+  const esEntradaOtros = _basePlantillaHoja_(codigo) === 'ENTRADA-OTROS';
+  const fecha = normalizarFechaIsoHoja_(d.fecha);
+  const agricultor = String(d.agricultor === undefined || d.agricultor === null ? '' : d.agricultor).trim();
+  const numeroHoja = String(d.numero_hoja === undefined || d.numero_hoja === null || String(d.numero_hoja).trim() === '' ? '1' : d.numero_hoja).trim();
   const sigue = String(d.sigue || 'NO').trim().toUpperCase() === 'SI' ? 'SI' : 'NO';
   const lineas = Array.isArray(d.lineas) ? d.lineas : [];
   const avisosLector = Array.isArray(d.avisos_lector) ? d.avisos_lector : [];
-  const hoyIso = String(ctx.hoyIso || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  const hoyIso = normalizarFechaIsoHoja_(ctx.hoyIso) || new Date().toISOString().slice(0, 10);
 
   const bloqueantes = [];
   const avisos = [];
@@ -747,16 +937,17 @@ function comprobarHojaConfirmacion_(datos, contexto) {
     const act = a.activo === undefined || a.activo === null || a.activo === '' ? true
       : (a.activo !== false && String(a.activo).trim().toUpperCase() !== 'NO' && String(a.activo).trim().toUpperCase() !== 'FALSE' && String(a.activo).trim() !== '0');
     if (act && a.numero !== undefined && a.numero !== null && String(a.numero).trim() !== '') {
-      agActivos.add(String(Number(a.numero)));
-      agActivos.add(String(a.numero).trim());
+      const sNum = String(a.numero).trim();
+      agActivos.add(sNum);
+      if (/^\d+$/.test(sNum)) agActivos.add(String(Number(sNum)));
     }
   });
 
-  // 4. Agricultor vacío o que no está en AGRICULTORES
-  if (tipoHoja === 'ENTRADA') {
+  // 4. Agricultor vacío o que no está en AGRICULTORES (cabecera en entradas estándar)
+  if (tipoHoja === 'ENTRADA' && !esEntradaOtros) {
     if (!agricultor) {
       avisos.push('El agricultor está vacío y no está en la chuleta.');
-    } else if (!agActivos.has(agricultor) && !agActivos.has(String(Number(agricultor)))) {
+    } else if (!agActivos.has(agricultor) && !(/^\d+$/.test(agricultor) && agActivos.has(String(Number(agricultor))))) {
       avisos.push(`El agricultor ${agricultor} no está en la chuleta.`);
     }
   }
@@ -774,11 +965,28 @@ function comprobarHojaConfirmacion_(datos, contexto) {
     }
   });
 
-  // Comprobar líneas
+  // Comprobar líneas (agrupando por fila para cajas en 2 columnas y palé/kilos por fila)
   const colsPorFila = {};
+  const infoFila = {};
+  const avisosAgFila = new Set();
+
   for (let i = 0; i < lineas.length; i++) {
     const l = lineas[i] || {};
     const numFila = Number(l.fila || (i + 1));
+    const prod = String(l.producto || '').trim();
+    const etqFila = _etiquetaFilaHoja_(numFila, prod);
+
+    if (!infoFila[numFila]) {
+      infoFila[numFila] = {
+        producto: prod,
+        tieneCajasRaw: false,
+        tieneCajasValidas: false,
+        tienePale: false,
+        tieneKilos: false,
+        sinKilos: false
+      };
+    }
+    if (prod && !infoFila[numFila].producto) infoFila[numFila].producto = prod;
 
     // 2. Cajas que no son un entero de 1 a 999 (BLOQUEA esa fila)
     const rawCajas = l.cajas_raw !== undefined ? l.cajas_raw : l.cajas;
@@ -786,8 +994,12 @@ function comprobarHojaConfirmacion_(datos, contexto) {
     const numCajas = tieneCajasRaw ? Number(String(rawCajas).replace(',', '.')) : 0;
     const cajasValidas = tieneCajasRaw && Number.isInteger(numCajas) && numCajas >= 1 && numCajas <= 999;
 
+    if (tieneCajasRaw) infoFila[numFila].tieneCajasRaw = true;
+    if (cajasValidas) infoFila[numFila].tieneCajasValidas = true;
+
     if (tieneCajasRaw && !cajasValidas) {
-      bloqueantes.push(`Las cajas de la fila ${numFila} no son un número válido.`);
+      const prodSuf = prod ? ` (${prod})` : '';
+      bloqueantes.push(`Las cajas de la fila ${numFila}${prodSuf} no son un número válido.`);
     }
 
     // 5. Cajas escritas en dos columnas de la misma fila
@@ -796,27 +1008,25 @@ function comprobarHojaConfirmacion_(datos, contexto) {
       colsPorFila[numFila].add(String(l.columna).trim());
     }
 
-    // Agricultor en línea (CARGA / CAMBIOS)
-    if (tipoHoja !== 'ENTRADA' && l.agricultor) {
-      const agLin = String(l.agricultor).trim();
-      if (agLin && !agActivos.has(agLin) && !agActivos.has(String(Number(agLin)))) {
-        avisos.push(`El agricultor ${agLin} no está en la chuleta.`);
+    // Agricultor en línea (ENTRADA-OTROS / CARGA / CAMBIOS)
+    if (tipoHoja !== 'ENTRADA' || esEntradaOtros) {
+      const agLin = String(l.agricultor === undefined || l.agricultor === null ? '' : l.agricultor).trim();
+      if (esEntradaOtros && !agLin && cajasValidas) {
+        const msg = `${etqFila}: falta el agricultor.`;
+        if (!avisosAgFila.has(msg)) { avisosAgFila.add(msg); avisos.push(msg); }
+      } else if (agLin && !agActivos.has(agLin) && !(/^\d+$/.test(agLin) && agActivos.has(String(Number(agLin))))) {
+        const msg = `El agricultor ${agLin} no está en la chuleta.`;
+        if (!avisosAgFila.has(msg)) { avisosAgFila.add(msg); avisos.push(msg); }
       }
     }
 
-    // 6. Cajas sin palé, palé sin cajas o cajas sin kilos (en entradas)
+    // Acumular palé / kilos / sinKilos por fila (T-089 R1 P3 y P11)
     const pale = String(l.pale || '').trim();
     const kilos = Number(String(l.kilos === undefined || l.kilos === null ? '' : l.kilos).replace(',', '.')) || 0;
-    if (tipoHoja === 'ENTRADA') {
-      if (cajasValidas && !pale) {
-        avisos.push(`Fila ${numFila}: falta el palé.`);
-      }
-      if (!tieneCajasRaw && pale) {
-        avisos.push(`Fila ${numFila}: faltan las cajas.`);
-      }
-      if (cajasValidas && kilos <= 0 && !l.sin_kilos_gris) {
-        avisos.push(`Fila ${numFila}: faltan los kilos.`);
-      }
+    if (pale) infoFila[numFila].tienePale = true;
+    if (kilos > 0) infoFila[numFila].tieneKilos = true;
+    if (Boolean(l.sin_kilos_gris) || esProductoSinKilosHoja_(codigo, prod)) {
+      infoFila[numFila].sinKilos = true;
     }
 
     // 7. Kilos por caja a más de un 35% de la mediana con >= 5 confirmadas
@@ -827,20 +1037,39 @@ function comprobarHojaConfirmacion_(datos, contexto) {
         const med = _medianaNumeros_(hist);
         const ratio = kilos / numCajas;
         if (med > 0 && Math.abs(ratio - med) / med > 0.35) {
-          avisos.push(`Fila ${numFila}: salen ${_fmtDecimalEs_(ratio)} kg por caja; lo normal es ${_fmtDecimalEs_(med)}.`);
+          avisos.push(`${etqFila}: salen ${_fmtDecimalEs_(ratio)} kg por caja; lo normal es ${_fmtDecimalEs_(med)}.`);
         }
+      }
+    }
+  }
+
+  // 6. Cajas sin palé, palé sin cajas o cajas sin kilos (una comprobación por fila en entradas)
+  if (tipoHoja === 'ENTRADA') {
+    for (const numFila of Object.keys(infoFila)) {
+      const fi = infoFila[numFila];
+      const etq = _etiquetaFilaHoja_(numFila, fi.producto);
+      if (fi.tieneCajasValidas && !fi.tienePale) {
+        avisos.push(`${etq}: falta el palé.`);
+      }
+      if (!fi.tieneCajasRaw && fi.tienePale) {
+        avisos.push(`${etq}: faltan las cajas.`);
+      }
+      if (fi.tieneCajasValidas && !fi.tieneKilos && !fi.sinKilos) {
+        avisos.push(`${etq}: faltan los kilos.`);
       }
     }
   }
 
   for (const numFila of Object.keys(colsPorFila)) {
     if (colsPorFila[numFila].size >= 2) {
-      avisos.push(`Fila ${numFila}: hay cajas en dos columnas.`);
+      const prod = infoFila[numFila] ? infoFila[numFila].producto : '';
+      avisos.push(`${_etiquetaFilaHoja_(numFila, prod)}: hay cajas en dos columnas.`);
     }
   }
   if (Array.isArray(d.filas_doble_columna)) {
     d.filas_doble_columna.forEach(nf => {
-      const txt = `Fila ${nf}: hay cajas en dos columnas.`;
+      const prod = infoFila[nf] ? infoFila[nf].producto : '';
+      const txt = `${_etiquetaFilaHoja_(nf, prod)}: hay cajas en dos columnas.`;
       if (!avisos.includes(txt)) avisos.push(txt);
     });
   }
@@ -857,20 +1086,22 @@ function comprobarHojaConfirmacion_(datos, contexto) {
     avisos.push(`Esta hoja ya está guardada el ${fDup} a las ${hDup}.`);
   }
 
-  // 9. Hoja nº 2 sin la 1, o «SÍ sigue» sin la siguiente
+  // 9. Hoja nº 2 sin la 1, o «SÍ sigue» sin la siguiente (comparando fecha, agricultor y nº hoja como texto, T-089 R1 P8)
   const numH = Number(numeroHoja) || 1;
-  const mismoGrupo = h => String(h.codigo || '') === codigo
-    && String(h.fecha || '') === fecha
-    && String(h.agricultor || '') === agricultor;
+  const mismoGrupo = h => String(h.codigo || '').trim() === codigo
+    && normalizarFechaIsoHoja_(h.fecha) === fecha
+    && String(h.agricultor === undefined || h.agricultor === null ? '' : h.agricultor).trim() === agricultor;
 
   if (numH > 1) {
-    const existePrev = confirmadas.some(h => mismoGrupo(h) && (Number(h.numero_hoja) || 1) === (numH - 1));
+    const prevTxt = String(numH - 1);
+    const existePrev = confirmadas.some(h => mismoGrupo(h) && String(h.numero_hoja === undefined || h.numero_hoja === null || String(h.numero_hoja).trim() === '' ? '1' : h.numero_hoja).trim() === prevTxt);
     if (!existePrev) {
       avisos.push(`Falta la hoja ${numH - 1}.`);
     }
   }
   if (sigue === 'SI') {
-    const existeSig = confirmadas.some(h => mismoGrupo(h) && (Number(h.numero_hoja) || 1) === (numH + 1));
+    const sigTxt = String(numH + 1);
+    const existeSig = confirmadas.some(h => mismoGrupo(h) && String(h.numero_hoja === undefined || h.numero_hoja === null || String(h.numero_hoja).trim() === '' ? '1' : h.numero_hoja).trim() === sigTxt);
     if (!existeSig) {
       avisos.push('Falta la hoja siguiente.');
     }
@@ -932,7 +1163,7 @@ function resumenLecturasHojas_(lecturas, muelle, opts) {
   const ultimas = ultimosEstadosHojasMuelle_(muelle)
     .filter(h => String(h.estado || '').toUpperCase() === 'CONFIRMADA')
     .filter(h => {
-      const fh = String(h.fecha_hora || h.fecha || '').slice(0, 10);
+      const fh = normalizarFechaIsoHoja_(h.fecha_hora || h.fecha);
       if (!esFechaCalendarioIso_(fh)) return true;
       const diff = _diffDiasIso_(hoyIso, fh);
       return diff >= 0 && diff <= dias;
@@ -967,11 +1198,28 @@ function resumenLecturasHojas_(lecturas, muelle, opts) {
     try { camposLec = lec && lec.campos ? JSON.parse(String(lec.campos)) : {}; } catch (e) {}
     try { valoresConf = h.valores ? JSON.parse(String(h.valores)) : {}; } catch (e) {}
 
+    // T-089 R1 P7: filas marcadas «No contar» no cuentan campo a campo, salvo si se propuso contarlas con todo seguro (1 error sin aviso)
+    const filasNoContadas = new Set(
+      (Array.isArray(valoresConf._filas_no_contadas) ? valoresConf._filas_no_contadas : [])
+        .map(n => Number(n))
+        .filter(n => Number.isInteger(n) && n > 0)
+    );
+    const camposPorFilaDescartada = {};
+
     const ids = Object.keys(camposLec);
     for (let j = 0; j < ids.length; j++) {
       const id = ids[j];
       const info = camposLec[id];
       if (!info || typeof info !== 'object') continue;
+
+      const mFila = id.match(/^f(\d+)c\d+$/);
+      if (mFila && filasNoContadas.has(Number(mFila[1]))) {
+        const nf = Number(mFila[1]);
+        if (!camposPorFilaDescartada[nf]) camposPorFilaDescartada[nf] = [];
+        camposPorFilaDescartada[nf].push(info);
+        continue;
+      }
+
       if (!Object.prototype.hasOwnProperty.call(valoresConf, id)) continue;
 
       const propuesto = String(info.p === null || info.p === undefined ? '' : info.p).trim();
@@ -984,6 +1232,16 @@ function resumenLecturasHojas_(lecturas, muelle, opts) {
         camposBien += 1;
         porModelo[modelo].bien += 1;
       } else if (eraSeguro) {
+        erroresSinAviso += 1;
+        porModelo[modelo].errores_sin_aviso += 1;
+      }
+    }
+
+    for (const nf of Object.keys(camposPorFilaDescartada)) {
+      const listaCamposFila = camposPorFilaDescartada[nf];
+      if (listaCamposFila.length > 0 && listaCamposFila.every(info => info && !info.d)) {
+        camposTotales += 1;
+        porModelo[modelo].campos += 1;
         erroresSinAviso += 1;
         porModelo[modelo].errores_sin_aviso += 1;
       }
@@ -1027,6 +1285,13 @@ if (typeof module !== 'undefined' && module.exports) {
     HOJAS_MAX_CAMPOS_,
     HOJAS_MAX_LAMINAS_,
     HOJAS_MAX_BYTES_IMAGEN_,
+    HOJAS_SIN_KILOS_POR_PLANTILLA_,
+    HOJAS_NOMBRES_PLANTILLA_,
+    nombreLegiblePlantillaHoja_,
+    esProductoSinKilosHoja_,
+    formatearFechaHoraMadridHoja_,
+    normalizarFechaIsoHoja_,
+    normalizarFechaDdMmHoja_,
     sanearCeldaHoja_,
     sanearEstructuraHoja_,
     tipoHojaPorCodigo_,

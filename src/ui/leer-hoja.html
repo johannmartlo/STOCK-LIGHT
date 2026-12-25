@@ -71,7 +71,10 @@
 
       <div class="sl3-lh-res-head">
         <div class="sl3-lh-res-meta">
-          <h2 id="lhResCodigo" class="sl3-lh-codigo"></h2>
+          <div class="sl3-lh-cod-row">
+            <h2 id="lhResCodigo" class="sl3-lh-codigo"></h2>
+            <span id="lhResCodigoPeq" class="sl3-muted sl3-lh-cod-peq"></span>
+          </div>
           <p id="lhResCuenta" class="sl3-muted sl3-lh-cuenta"></p>
         </div>
         <button type="button" id="btnLhLeerOtra" class="sl3-btn sl3-btn-ghost sl3-lh-touch">Leer otra hoja</button>
@@ -939,8 +942,259 @@
     }
 
     // -------------------------------------------------------------------------
-    // Revisión con IA (T-089 G.3 - G.7)
+    // Revisión con IA (T-089 G.3 - G.7 + Ronda 1: hoja.valores como única verdad)
     // -------------------------------------------------------------------------
+
+    var NOMBRES_PLANTILLA = {
+      'HTORO': 'Huevo de Toro',
+      'ROSASABOR': 'Rosa Sabor',
+      'ROSA': 'Tomate Rosa',
+      'JAPONES': 'Tomate Japonés',
+      'JAPI': 'Tomate Japi',
+      'VOLLEY': 'Volley · Corazón · Aventador',
+      'AZUL': 'Tomate Azul',
+      'MORESCO': 'Tomate Moresco',
+      'ENTRADA-OTROS': 'Entrada otros productos',
+      'CARGA-H': 'Hoja de carga',
+      'CAMBIOS': 'Hoja de cambios'
+    };
+
+    function baseCodigo(codigo) {
+      return String(codigo || '').trim().toUpperCase().replace(/-V\d+$/i, '');
+    }
+
+    function nombrePlantilla(codigo) {
+      var b = baseCodigo(codigo);
+      return NOMBRES_PLANTILLA[b] || String(codigo || '').trim() || 'Hoja leída';
+    }
+
+    function esEntradaOtrosCodigo(codigo) {
+      return baseCodigo(codigo) === 'ENTRADA-OTROS';
+    }
+
+    function esColumnaDeCajas(colNombre) {
+      var up = String(colNombre || '').trim().toUpperCase();
+      if (!up) return false;
+      if (up.indexOf('HECHAS') >= 0 || up.indexOf('DESTR') >= 0) return false;
+      return up === 'CAJAS' || up.indexOf('CAJAS ') === 0;
+    }
+
+    function rolCampoEnFila(meta) {
+      if (!meta) return 'texto';
+      var t = String(meta.tipo || '').toLowerCase();
+      var colUp = String(meta.columna || '').toUpperCase();
+      if (t === 'kilos') return 'kilos';
+      if (t === 'agricultor') return 'agricultor';
+      if (t === 'fecha') return 'fecha_entrada';
+      if (t === 'cajas') {
+        if (colUp.indexOf('HECHAS') >= 0) return 'cajas_hechas';
+        if (colUp.indexOf('DESTR') >= 0) return 'destrio';
+        return 'cajas';
+      }
+      return 'texto';
+    }
+
+    function metasCabecera(hoja) {
+      var res = { fecha: [], agricultor: [], hoja: [], sigue: null };
+      var metas = Array.isArray(hoja && hoja.camposMeta) ? hoja.camposMeta : [];
+      for (var i = 0; i < metas.length; i++) {
+        var m = metas[i];
+        if (!m || !m.id) continue;
+        if (m.id === 'sigue') { res.sigue = m; continue; }
+        if (/^cab\d+$/.test(m.id)) {
+          var g = String(m.campo || '').toLowerCase();
+          if (res[g]) res[g].push(m);
+        }
+      }
+      ['fecha', 'agricultor', 'hoja'].forEach(function (k) {
+        res[k].sort(function (a, b) { return (Number(a.posicion) || 0) - (Number(b.posicion) || 0); });
+      });
+      return res;
+    }
+
+    function esFechaCalIso(iso) {
+      var m = String(iso || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!m) return false;
+      var y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+      var dt = new Date(Date.UTC(y, mo - 1, d));
+      return dt.getUTCFullYear() === y && dt.getUTCMonth() + 1 === mo && dt.getUTCDate() === d;
+    }
+
+    function asegurarModeloHoja(hoja) {
+      if (!hoja) return;
+      if (!hoja.valores || typeof hoja.valores !== 'object') hoja.valores = {};
+      if (!hoja.tocados || typeof hoja.tocados !== 'object') hoja.tocados = {};
+      if (!hoja.extrasFila || typeof hoja.extrasFila !== 'object') hoja.extrasFila = {};
+      if (!Array.isArray(hoja.filasManuales)) hoja.filasManuales = [];
+      if (!hoja.pales || typeof hoja.pales !== 'object') {
+        hoja.pales = {};
+        var fl = Array.isArray(hoja.filasLector) ? hoja.filasLector : [];
+        for (var i = 0; i < fl.length; i++) {
+          var nf = Number(fl[i] && fl[i].fila) || (i + 1);
+          hoja.pales[nf] = String((fl[i] && fl[i].pale) || '').trim();
+        }
+      }
+      if (!hoja.noContar || typeof hoja.noContar !== 'object') {
+        hoja.noContar = {};
+        var tach = Array.isArray(hoja.filas_tachadas) ? hoja.filas_tachadas : [];
+        for (var t = 0; t < tach.length; t++) {
+          hoja.noContar[Number(tach[t])] = true;
+        }
+      }
+      if (!hoja.cabeceraFallback || typeof hoja.cabeceraFallback !== 'object') {
+        var c0 = hoja.cabecera || {};
+        hoja.cabeceraFallback = {
+          fecha: String(c0.fecha || ''),
+          agricultor: String(c0.agricultor || ''),
+          numero_hoja: String(c0.numero_hoja || '1'),
+          sigue: String(c0.sigue || 'NO').toUpperCase() === 'SI' ? 'SI' : 'NO'
+        };
+      }
+      if (!hoja.anioFecha) {
+        var fInit = String((hoja.cabecera && hoja.cabecera.fecha) || '');
+        hoja.anioFecha = /^\d{4}/.test(fInit) ? Number(fInit.slice(0, 4)) : new Date().getFullYear();
+      }
+      if (!hoja._domRefs) hoja._domRefs = { dudas: {}, campos: {}, cab: {}, agHints: {} };
+    }
+
+    /**
+     * Deriva la cabecera SIEMPRE desde hoja.valores[id] (única verdad, R1 P2/P4).
+     */
+    function derivarCabecera(hoja) {
+      asegurarModeloHoja(hoja);
+      var cabM = metasCabecera(hoja);
+      var vals = hoja.valores;
+      var fb = hoja.cabeceraFallback;
+
+      var fechaIso = '';
+      if (cabM.fecha.length >= 4) {
+        var digs = cabM.fecha.map(function (c) { return String(vals[c.id] === undefined ? '' : vals[c.id]).trim(); });
+        if (digs.every(function (d) { return /^\d$/.test(d); })) {
+          var dd = digs[0] + digs[1];
+          var mm = digs[2] + digs[3];
+          var yy = digs.length >= 6 ? (2000 + Number(digs[4] + digs[5])) : Number(hoja.anioFecha || new Date().getFullYear());
+          var cand = yy + '-' + mm + '-' + dd;
+          if (esFechaCalIso(cand)) fechaIso = cand;
+        }
+      } else {
+        fechaIso = fb.fecha || '';
+      }
+
+      var agricultor = '';
+      if (cabM.agricultor.length > 0) {
+        var rawAg = cabM.agricultor.map(function (c) { return String(vals[c.id] === undefined ? '' : vals[c.id]).trim(); }).join('').replace(/\s+/g, '');
+        agricultor = /^\d+$/.test(rawAg) ? String(Number(rawAg)) : rawAg;
+      } else {
+        agricultor = fb.agricultor || '';
+      }
+
+      var numeroHoja = '1';
+      if (cabM.hoja.length > 0) {
+        var rawH = cabM.hoja.map(function (c) { return String(vals[c.id] === undefined ? '' : vals[c.id]).trim(); }).join('').replace(/\s+/g, '');
+        numeroHoja = (/^\d+$/.test(rawH) && Number(rawH) >= 1) ? String(Number(rawH)) : '1';
+      } else {
+        numeroHoja = String(fb.numero_hoja || '1').trim() || '1';
+      }
+
+      var sigue = 'NO';
+      if (cabM.sigue) {
+        var sRaw = String(vals[cabM.sigue.id] === undefined ? '' : vals[cabM.sigue.id]).trim().toUpperCase().replace('Í', 'I');
+        sigue = sRaw === 'SI' ? 'SI' : 'NO';
+      } else {
+        sigue = String(fb.sigue || 'NO').toUpperCase() === 'SI' ? 'SI' : 'NO';
+      }
+
+      return { fecha: fechaIso, agricultor: agricultor, numero_hoja: numeroHoja, sigue: sigue };
+    }
+
+    /**
+     * Aplica una edición hecha en un control compuesto de la cabecera hacia hoja.valores[cabId] (R1 P2).
+     */
+    function aplicarEdicionCabecera(hoja, campo, valorNuevo) {
+      asegurarModeloHoja(hoja);
+      var cabM = metasCabecera(hoja);
+      var refsDudas = (hoja._domRefs && hoja._domRefs.dudas) || {};
+
+      if (campo === 'fecha') {
+        var vF = String(valorNuevo || '').trim();
+        hoja.cabeceraFallback.fecha = vF;
+        if (cabM.fecha.length >= 4) {
+          var mIso = vF.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+          if (mIso) {
+            hoja.anioFecha = Number(mIso[1]);
+            var seq = cabM.fecha.length >= 6
+              ? (mIso[3] + mIso[2] + mIso[1].slice(2))
+              : (mIso[3] + mIso[2]);
+            for (var i = 0; i < cabM.fecha.length; i++) {
+              var idF = cabM.fecha[i].id;
+              hoja.valores[idF] = seq[i] || '';
+              hoja.tocados[idF] = true;
+              if (refsDudas[idF]) refsDudas[idF].value = hoja.valores[idF];
+            }
+          } else {
+            for (var i2 = 0; i2 < cabM.fecha.length; i2++) {
+              var idF2 = cabM.fecha[i2].id;
+              hoja.valores[idF2] = '';
+              hoja.tocados[idF2] = true;
+              if (refsDudas[idF2]) refsDudas[idF2].value = '';
+            }
+          }
+        }
+      } else if (campo === 'agricultor') {
+        var vAg = String(valorNuevo || '').trim();
+        hoja.cabeceraFallback.agricultor = vAg;
+        if (cabM.agricultor.length > 0) {
+          var digsAg = vAg.replace(/\D/g, '').slice(-cabM.agricultor.length);
+          var pad = cabM.agricultor.length - digsAg.length;
+          for (var a = 0; a < cabM.agricultor.length; a++) {
+            var idA = cabM.agricultor[a].id;
+            var ch = a < pad ? '' : digsAg[a - pad];
+            hoja.valores[idA] = ch;
+            hoja.tocados[idA] = true;
+            if (refsDudas[idA]) refsDudas[idA].value = ch;
+          }
+        }
+      } else if (campo === 'hoja') {
+        var vH = String(valorNuevo || '').trim();
+        hoja.cabeceraFallback.numero_hoja = vH || '1';
+        if (cabM.hoja.length > 0) {
+          var digsH = vH.replace(/\D/g, '').slice(-cabM.hoja.length);
+          var padH = cabM.hoja.length - digsH.length;
+          for (var h = 0; h < cabM.hoja.length; h++) {
+            var idH = cabM.hoja[h].id;
+            var chH = h < padH ? '' : digsH[h - padH];
+            hoja.valores[idH] = chH;
+            hoja.tocados[idH] = true;
+            if (refsDudas[idH]) refsDudas[idH].value = chH;
+          }
+        }
+      } else if (campo === 'sigue') {
+        var vS = String(valorNuevo || 'NO').trim().toUpperCase() === 'SI' ? 'SI' : 'NO';
+        hoja.cabeceraFallback.sigue = vS;
+        if (cabM.sigue) {
+          hoja.valores[cabM.sigue.id] = vS;
+          hoja.tocados[cabM.sigue.id] = true;
+          if (refsDudas[cabM.sigue.id]) refsDudas[cabM.sigue.id].value = vS;
+        }
+      }
+
+      refrescarDomCabecera(hoja, campo);
+      actualizarBotonGuardar(hoja);
+    }
+
+    function refrescarDomCabecera(hoja, omitirCampo) {
+      var cab = derivarCabecera(hoja);
+      var refs = (hoja._domRefs && hoja._domRefs.cab) || {};
+      if (omitirCampo !== 'fecha' && refs.fecha) refs.fecha.value = cab.fecha || '';
+      if (omitirCampo !== 'agricultor' && refs.agricultor) refs.agricultor.value = cab.agricultor || '';
+      if (refs.agricultorNombre) {
+        var nom = cab.agricultor && hoja.agricultores && hoja.agricultores[cab.agricultor]
+          ? (' (' + hoja.agricultores[cab.agricultor] + ')') : '';
+        refs.agricultorNombre.textContent = nom;
+      }
+      if (omitirCampo !== 'hoja' && refs.hoja) refs.hoja.value = cab.numero_hoja || '1';
+      if (omitirCampo !== 'sigue' && refs.sigue) refs.sigue.value = cab.sigue || 'NO';
+    }
 
     function actualizarBotonGuardar(hoja) {
       var btn = el('btnLhGuardarHoja');
@@ -965,25 +1219,212 @@
         : 'Guardar hoja';
     }
 
-    function marcarTocadosPorCampoCabecera(hoja, campoNombre) {
+    function marcarTocadosDeFilaDescartada(hoja, numFila) {
       var metas = Array.isArray(hoja && hoja.camposMeta) ? hoja.camposMeta : [];
       for (var i = 0; i < metas.length; i++) {
-        if (metas[i] && metas[i].campo === campoNombre) {
+        if (metas[i] && Number(metas[i].fila) === Number(numFila)) {
           hoja.tocados[metas[i].id] = true;
         }
       }
       actualizarBotonGuardar(hoja);
     }
 
-    function marcarTocadosPorFila(hoja, numFila, tipoOpcional) {
-      var metas = Array.isArray(hoja && hoja.camposMeta) ? hoja.camposMeta : [];
-      for (var i = 0; i < metas.length; i++) {
-        var m = metas[i];
-        if (m && Number(m.fila) === Number(numFila) && (!tipoOpcional || m.tipo === tipoOpcional)) {
-          hoja.tocados[m.id] = true;
+    /**
+     * Deriva la estructura de filas de pantalla directamente desde hoja.filasLector + hoja.camposMeta + hoja.valores (R1 P1, P3, P4, P10).
+     */
+    function derivarFilasVista(hoja) {
+      asegurarModeloHoja(hoja);
+      var filasBase = Array.isArray(hoja.filasLector) ? hoja.filasLector : [];
+      var camposMeta = Array.isArray(hoja.camposMeta) ? hoja.camposMeta : [];
+      var porNum = {};
+      var ordenNums = [];
+
+      for (var i = 0; i < filasBase.length; i++) {
+        var f = filasBase[i] || {};
+        var num = Number(f.fila || (i + 1));
+        if (!porNum[num]) {
+          porNum[num] = {
+            fila: num,
+            producto: String(f.producto || ''),
+            marcas: Array.isArray(f.x) ? f.x.slice() : [],
+            cajasCols: [],
+            kilosMeta: null,
+            agricultorMeta: null,
+            fechaMeta: null,
+            hechasMeta: null,
+            destrioMeta: null,
+            textoMetas: []
+          };
+          ordenNums.push(num);
         }
       }
-      actualizarBotonGuardar(hoja);
+
+      for (var j = 0; j < camposMeta.length; j++) {
+        var cm = camposMeta[j];
+        if (!cm || !cm.fila) continue;
+        var nf = Number(cm.fila);
+        if (!porNum[nf]) {
+          porNum[nf] = {
+            fila: nf,
+            producto: '',
+            marcas: [],
+            cajasCols: [],
+            kilosMeta: null,
+            agricultorMeta: null,
+            fechaMeta: null,
+            hechasMeta: null,
+            destrioMeta: null,
+            textoMetas: []
+          };
+          ordenNums.push(nf);
+        }
+        var rol = rolCampoEnFila(cm);
+        if (rol === 'cajas') porNum[nf].cajasCols.push(cm);
+        else if (rol === 'kilos') porNum[nf].kilosMeta = cm;
+        else if (rol === 'agricultor') porNum[nf].agricultorMeta = cm;
+        else if (rol === 'fecha_entrada') porNum[nf].fechaMeta = cm;
+        else if (rol === 'cajas_hechas') porNum[nf].hechasMeta = cm;
+        else if (rol === 'destrio') porNum[nf].destrioMeta = cm;
+        else porNum[nf].textoMetas.push(cm);
+      }
+
+      ordenNums.sort(function (a, b) { return a - b; });
+      return ordenNums.map(function (n) { return porNum[n]; });
+    }
+
+    function leerValorFila(hoja, numFila, meta, campoExtra) {
+      if (meta && meta.id) {
+        return hoja.valores[meta.id] !== undefined ? String(hoja.valores[meta.id]) : '';
+      }
+      var ex = hoja.extrasFila[numFila];
+      return ex && ex[campoExtra] !== undefined ? String(ex[campoExtra]) : '';
+    }
+
+    function escribirValorExtraFila(hoja, numFila, campoExtra, valor) {
+      if (!hoja.extrasFila[numFila]) hoja.extrasFila[numFila] = {};
+      hoja.extrasFila[numFila][campoExtra] = String(valor === undefined || valor === null ? '' : valor);
+    }
+
+    /**
+     * Construye las líneas que se envían a apiConfirmarHoja directamente desde hoja.valores + hoja.pales + hoja.filasManuales (R1 P1, P3, P4).
+     */
+    function construirLineasParaEnviar(hoja) {
+      asegurarModeloHoja(hoja);
+      var tipo = tipoPorCodigo(hoja.codigo);
+      var cab = derivarCabecera(hoja);
+      var filasV = derivarFilasVista(hoja);
+      var out = [];
+
+      for (var i = 0; i < filasV.length; i++) {
+        var fv = filasV[i];
+        var num = fv.fila;
+        if (hoja.noContar[num]) continue;
+
+        var kilosVal = leerValorFila(hoja, num, fv.kilosMeta, 'kilos');
+        var agVal = fv.agricultorMeta
+          ? leerValorFila(hoja, num, fv.agricultorMeta, 'agricultor')
+          : (hoja.extrasFila[num] && hoja.extrasFila[num].agricultor !== undefined && hoja.extrasFila[num].agricultor !== ''
+            ? hoja.extrasFila[num].agricultor
+            : (esEntradaOtrosCodigo(hoja.codigo) ? '' : cab.agricultor));
+        var fechaEntVal = leerValorFila(hoja, num, fv.fechaMeta, 'fecha_entrada');
+        var paleVal = hoja.pales[num] !== undefined ? String(hoja.pales[num]) : '';
+
+        if (tipo === 'CAMBIOS') {
+          var usadasMeta = fv.cajasCols[0] || null;
+          var usadasVal = leerValorFila(hoja, num, usadasMeta, 'cajas');
+          var hechasVal = leerValorFila(hoja, num, fv.hechasMeta, 'cajas_hechas');
+          var destrioVal = leerValorFila(hoja, num, fv.destrioMeta, 'destrio');
+          out.push({
+            fila: num,
+            producto: fv.producto,
+            columna: (usadasMeta && usadasMeta.columna) || 'CAJAS USADAS',
+            agricultor: agVal,
+            cajas: usadasVal,
+            cajas_raw: usadasVal,
+            kilos: '',
+            pale: '',
+            marcas: [],
+            fecha_entrada: fechaEntVal,
+            cajas_hechas: hechasVal,
+            destrio: destrioVal
+          });
+          continue;
+        }
+
+        // ENTRADA o CARGA: una línea por cada columna de cajas con valor (R1 P3),
+        // dejando kilos y palé solo en la primera línea de la fila para no contarlos dos veces.
+        var colsConValor = [];
+        for (var c = 0; c < fv.cajasCols.length; c++) {
+          var cm = fv.cajasCols[c];
+          var valCj = leerValorFila(hoja, num, cm, 'cajas').trim();
+          if (valCj !== '') {
+            colsConValor.push({ columna: cm.columna || 'CAJAS', valor: valCj });
+          }
+        }
+        if (fv.cajasCols.length === 0) {
+          var exCj = leerValorFila(hoja, num, null, 'cajas').trim();
+          if (exCj !== '') {
+            colsConValor.push({ columna: 'CAJAS', valor: exCj });
+          }
+        }
+
+        if (colsConValor.length > 0) {
+          for (var k = 0; k < colsConValor.length; k++) {
+            out.push({
+              fila: num,
+              producto: fv.producto,
+              columna: colsConValor[k].columna,
+              agricultor: agVal,
+              cajas: colsConValor[k].valor,
+              cajas_raw: colsConValor[k].valor,
+              kilos: k === 0 ? kilosVal : '',
+              pale: k === 0 ? paleVal : '',
+              marcas: k === 0 ? fv.marcas.slice() : [],
+              fecha_entrada: fechaEntVal,
+              cajas_hechas: '',
+              destrio: ''
+            });
+          }
+        } else if (paleVal || kilosVal || fv.marcas.length > 0) {
+          // Fila con palé/kilos/marcas pero sin cajas -> enviar para que el servidor avise «faltan las cajas»
+          out.push({
+            fila: num,
+            producto: fv.producto,
+            columna: (fv.cajasCols[0] && fv.cajasCols[0].columna) || 'CAJAS',
+            agricultor: agVal,
+            cajas: '',
+            cajas_raw: '',
+            kilos: kilosVal,
+            pale: paleVal,
+            marcas: fv.marcas.slice(),
+            fecha_entrada: fechaEntVal,
+            cajas_hechas: '',
+            destrio: ''
+          });
+        }
+      }
+
+      // Añadir filas añadidas a mano (separadas de hoja.valores, R1 P4)
+      for (var m = 0; m < hoja.filasManuales.length; m++) {
+        var fm = hoja.filasManuales[m];
+        if (!fm || fm.no_contar) continue;
+        out.push({
+          fila: fm.fila,
+          producto: fm.producto,
+          columna: fm.columna,
+          agricultor: fm.agricultor || (esEntradaOtrosCodigo(hoja.codigo) ? '' : cab.agricultor),
+          cajas: fm.cajas,
+          cajas_raw: fm.cajas,
+          kilos: fm.kilos || '',
+          pale: fm.pale || '',
+          marcas: [],
+          fecha_entrada: fm.fecha_entrada || '',
+          cajas_hechas: fm.cajas_hechas || '',
+          destrio: fm.destrio || ''
+        });
+      }
+
+      return out;
     }
 
     function actualizarSumas(hoja) {
@@ -992,10 +1433,9 @@
       box.textContent = '';
       var sumas = {};
       var total = 0;
-      var filas = hoja.filas || [];
-      for (var i = 0; i < filas.length; i++) {
-        var f = filas[i];
-        if (f.no_contar) continue;
+      var lineas = construirLineasParaEnviar(hoja);
+      for (var i = 0; i < lineas.length; i++) {
+        var f = lineas[i];
         var cj = Number(String(f.cajas || '').replace(',', '.')) || 0;
         if (cj <= 0) continue;
         var clave = (f.producto || 'Fila ' + f.fila) + (f.columna ? (' · ' + f.columna) : '');
@@ -1023,71 +1463,53 @@
       box.classList.remove('sl-hidden');
     }
 
-    function construirFilasEditables(hoja) {
-      var filasBase = Array.isArray(hoja.filasLector) ? hoja.filasLector : [];
-      var camposMeta = Array.isArray(hoja.camposMeta) ? hoja.camposMeta : [];
-      var vals = hoja.valores || {};
-      var tachadas = hoja.filas_tachadas || [];
-      var out = [];
+    /**
+     * Aplica la edición de un campo id concreto (única fuente: hoja.valores[id])
+     * y sincroniza su par en el DOM (duda <-> fila o duda <-> cabecera) sin tocar ningún otro campo (R1 P1, P2, P4, P5).
+     */
+    function actualizarValorCampoId(hoja, meta, valorNuevo, origen) {
+      asegurarModeloHoja(hoja);
+      var id = meta.id;
+      hoja.valores[id] = String(valorNuevo === undefined || valorNuevo === null ? '' : valorNuevo);
+      hoja.tocados[id] = true; // SOLO se marca esta casilla (R1 P5)
 
-      for (var i = 0; i < filasBase.length; i++) {
-        var f = filasBase[i];
-        var num = Number(f.fila || (i + 1));
-        var camposFila = camposMeta.filter(function (c) { return Number(c.fila) === num; });
-        var cajasVal = '';
-        var colCajas = '';
-        var kilosVal = '';
-        var agVal = '';
-        var fechaEntVal = '';
-        var hechasVal = '';
-        var destrioVal = '';
-
-        for (var j = 0; j < camposFila.length; j++) {
-          var cf = camposFila[j];
-          var v = vals[cf.id] !== undefined ? String(vals[cf.id]) : '';
-          var colUp = String(cf.columna || '').toUpperCase();
-          if (cf.tipo === 'cajas') {
-            if (colUp.indexOf('HECHAS') >= 0) hechasVal = v;
-            else if (colUp.indexOf('DESTR') >= 0) destrioVal = v;
-            else if (!cajasVal || v) { cajasVal = v; colCajas = cf.columna || ''; }
-          } else if (cf.tipo === 'kilos') {
-            kilosVal = v;
-          } else if (cf.tipo === 'agricultor') {
-            agVal = v;
-          } else if (cf.tipo === 'fecha') {
-            fechaEntVal = v;
-          }
-        }
-
-        out.push({
-          fila: num,
-          producto: String(f.producto || ''),
-          columna: colCajas || (Array.isArray(f.leer) && f.leer[0] ? String(f.leer[0]) : ''),
-          cajas: cajasVal,
-          kilos: kilosVal,
-          agricultor: agVal,
-          pale: String(f.pale || ''),
-          marcas: Array.isArray(f.x) ? f.x.slice() : [],
-          fecha_entrada: fechaEntVal,
-          cajas_hechas: hechasVal,
-          destrio: destrioVal,
-          no_contar: tachadas.indexOf(num) >= 0,
-          campos_ids: camposFila.map(function (c) { return c.id; })
-        });
+      var refs = hoja._domRefs || { dudas: {}, campos: {}, cab: {}, agHints: {} };
+      if (origen !== 'duda' && refs.dudas && refs.dudas[id]) {
+        refs.dudas[id].value = hoja.valores[id];
       }
-      return out;
+      if (origen !== 'fila' && refs.campos && refs.campos[id]) {
+        refs.campos[id].value = hoja.valores[id];
+      }
+      if (/^cab\d+$/.test(id) || id === 'sigue') {
+        refrescarDomCabecera(hoja, null);
+      }
+      if (refs.agHints && refs.agHints[id]) {
+        var vAg = hoja.valores[id].trim();
+        refs.agHints[id].textContent = (vAg && hoja.agricultores && hoja.agricultores[vAg])
+          ? (' (' + hoja.agricultores[vAg] + ')') : '';
+      }
+      actualizarSumas(hoja);
+      actualizarBotonGuardar(hoja);
     }
 
     function renderHojaEnRevision(hoja) {
+      asegurarModeloHoja(hoja);
       estado.hojaActual = hoja;
-      if (!hoja.filas) hoja.filas = construirFilasEditables(hoja);
+      hoja._domRefs = { dudas: {}, campos: {}, cab: {}, agHints: {} };
+
+      var cab = derivarCabecera(hoja);
+      var filasV = derivarFilasVista(hoja);
+      var tipo = tipoPorCodigo(hoja.codigo);
+      var nomPlant = nombrePlantilla(hoja.codigo);
+      var esOtros = esEntradaOtrosCodigo(hoja.codigo);
+      var cabM = metasCabecera(hoja);
 
       var barraCola = el('lhBarraCola');
       if (barraCola) {
         if (estado.cola.length > 1) {
           var pos = estado.indiceCola + 1;
-          var nomTipo = etiquetaTipo(tipoPorCodigo(hoja.codigo));
-          barraCola.textContent = 'Revisa ' + pos + ' de ' + estado.cola.length + ' · ' + nomTipo + ' · ' + hoja.codigo + ' · ' + fmtDdMm(hoja.cabecera && hoja.cabecera.fecha);
+          var nomTipo = etiquetaTipo(tipo);
+          barraCola.textContent = 'Revisa ' + pos + ' de ' + estado.cola.length + ' · ' + nomTipo + ' · ' + nomPlant + ' · ' + fmtDdMm(cab.fecha);
           barraCola.classList.remove('sl-hidden');
         } else {
           barraCola.classList.add('sl-hidden');
@@ -1095,13 +1517,16 @@
       }
 
       var cabTop = el('lhEstadoCabecera');
-      if (cabTop) cabTop.textContent = hoja.codigo || '';
+      if (cabTop) cabTop.textContent = nomPlant;
       var elCod = el('lhResCodigo');
-      if (elCod) elCod.textContent = hoja.codigo || 'Hoja leída';
+      if (elCod) elCod.textContent = nomPlant;
+      var elCodPeq = el('lhResCodigoPeq');
+      if (elCodPeq) elCodPeq.textContent = hoja.codigo || '';
       var elCuenta = el('lhResCuenta');
       if (elCuenta) {
         var dudasCount = Object.keys(hoja.campos || {}).filter(function (id) { return hoja.campos[id] && hoja.campos[id].d; }).length;
-        elCuenta.textContent = hoja.filas.length + ' filas · ' + dudasCount + (dudasCount === 1 ? ' duda' : ' dudas');
+        var totalFilasVista = filasV.length + hoja.filasManuales.length;
+        elCuenta.textContent = totalFilasVista + (totalFilasVista === 1 ? ' fila' : ' filas') + ' · ' + dudasCount + (dudasCount === 1 ? ' duda' : ' dudas');
       }
 
       // Avisos superiores
@@ -1130,7 +1555,7 @@
       var revPanel = el('lhRevisionPanel');
       if (revPanel) revPanel.classList.remove('sl-hidden');
 
-      // Cabecera editable
+      // Cabecera editable conectada bidireccionalmente a hoja.valores (R1 P2, P4)
       var revCab = el('lhRevCabecera');
       if (revCab) {
         revCab.textContent = '';
@@ -1142,7 +1567,7 @@
         var gridCab = document.createElement('div');
         gridCab.className = 'sl3-lh-cab-inputs';
 
-        function campoCab(labelTxt, val, tipoInput, onChange) {
+        function campoCab(clave, labelTxt, val, tipoInput) {
           var wrap = document.createElement('label');
           wrap.className = 'sl3-lh-field';
           var sp = document.createElement('span');
@@ -1151,39 +1576,60 @@
           inp.type = tipoInput || 'text';
           if (tipoInput === 'numeric') { inp.type = 'text'; inp.setAttribute('inputmode', 'numeric'); }
           inp.className = 'sl3-control sl3-lh-input';
+          inp.setAttribute('data-cab-campo', clave);
           inp.value = val || '';
-          inp.addEventListener('input', function () { onChange(inp.value); });
+          inp.addEventListener('input', function () {
+            aplicarEdicionCabecera(hoja, clave, inp.value);
+          });
+          hoja._domRefs.cab[clave] = inp;
           wrap.appendChild(sp);
           wrap.appendChild(inp);
           return wrap;
         }
 
-        gridCab.appendChild(campoCab('Fecha', hoja.cabecera.fecha || '', 'date', function (v) {
-          hoja.cabecera.fecha = v;
-          marcarTocadosPorCampoCabecera(hoja, 'fecha');
-        }));
-        var agNombre = hoja.cabecera.agricultor && hoja.agricultores && hoja.agricultores[hoja.cabecera.agricultor]
-          ? (' (' + hoja.agricultores[hoja.cabecera.agricultor] + ')') : '';
-        var agLbl = document.createElement('span');
-        agLbl.className = 'sl3-muted';
-        agLbl.textContent = agNombre;
-        var wrapAg = campoCab('Agricultor nº', hoja.cabecera.agricultor || '', 'numeric', function (v) {
-          hoja.cabecera.agricultor = v.trim();
-          var nom = hoja.agricultores && hoja.agricultores[hoja.cabecera.agricultor] ? (' (' + hoja.agricultores[hoja.cabecera.agricultor] + ')') : '';
-          agLbl.textContent = nom;
-          marcarTocadosPorCampoCabecera(hoja, 'agricultor');
-        });
-        wrapAg.appendChild(agLbl);
-        gridCab.appendChild(wrapAg);
+        gridCab.appendChild(campoCab('fecha', 'Fecha', cab.fecha, 'date'));
 
-        gridCab.appendChild(campoCab('Hoja nº', hoja.cabecera.numero_hoja || '1', 'numeric', function (v) {
-          hoja.cabecera.numero_hoja = v.trim() || '1';
-          marcarTocadosPorCampoCabecera(hoja, 'hoja');
-        }));
+        if ((tipo === 'ENTRADA' && !esOtros) || cabM.agricultor.length > 0) {
+          var wrapAg = campoCab('agricultor', 'Agricultor nº', cab.agricultor, 'numeric');
+          var agLbl = document.createElement('span');
+          agLbl.className = 'sl3-muted sl3-lh-ag-hint';
+          agLbl.textContent = cab.agricultor && hoja.agricultores && hoja.agricultores[cab.agricultor]
+            ? (' (' + hoja.agricultores[cab.agricultor] + ')') : '';
+          hoja._domRefs.cab.agricultorNombre = agLbl;
+          wrapAg.appendChild(agLbl);
+          gridCab.appendChild(wrapAg);
+        }
+
+        gridCab.appendChild(campoCab('hoja', 'Hoja nº', cab.numero_hoja, 'numeric'));
+
+        if (cabM.sigue || tipo === 'ENTRADA') {
+          var wrapSig = document.createElement('label');
+          wrapSig.className = 'sl3-lh-field';
+          var spS = document.createElement('span');
+          spS.textContent = '¿Sigue en otra hoja?';
+          var selS = document.createElement('select');
+          selS.className = 'sl3-control sl3-lh-input';
+          selS.setAttribute('data-cab-campo', 'sigue');
+          ['NO', 'SI'].forEach(function (opv) {
+            var o = document.createElement('option');
+            o.value = opv;
+            o.textContent = opv === 'SI' ? 'SÍ' : 'NO';
+            selS.appendChild(o);
+          });
+          selS.value = cab.sigue || 'NO';
+          selS.addEventListener('change', function () {
+            aplicarEdicionCabecera(hoja, 'sigue', selS.value);
+          });
+          hoja._domRefs.cab.sigue = selS;
+          wrapSig.appendChild(spS);
+          wrapSig.appendChild(selS);
+          gridCab.appendChild(wrapSig);
+        }
+
         revCab.appendChild(gridCab);
       }
 
-      // Dudas primero y en ámbar (G.3)
+      // Dudas primero y en ámbar (G.3 + R1 P1, P2, P5)
       var revDudas = el('lhRevDudas');
       if (revDudas) {
         revDudas.textContent = '';
@@ -1196,6 +1642,9 @@
           hDud.textContent = 'Para revisar (' + dudosos.length + ')';
           revDudas.appendChild(hDud);
 
+          var prodPorFila = {};
+          for (var pf = 0; pf < filasV.length; pf++) prodPorFila[filasV[pf].fila] = filasV[pf].producto;
+
           for (var dIdx = 0; dIdx < dudosos.length; dIdx++) {
             (function (meta) {
               var info = hoja.campos[meta.id] || { a: '', b: '', p: '', d: true };
@@ -1205,9 +1654,17 @@
               var top = document.createElement('div');
               top.className = 'sl3-lh-duda-top';
               var lbl = document.createElement('strong');
-              lbl.textContent = meta.columna
-                ? ('Fila ' + (meta.fila || '?') + ' · ' + meta.columna)
-                : (meta.campo ? ('Cabecera · ' + meta.campo) : meta.id);
+              if (meta.fila) {
+                var pNom = prodPorFila[Number(meta.fila)] ? (' (' + prodPorFila[Number(meta.fila)] + ')') : '';
+                lbl.textContent = 'Fila ' + meta.fila + pNom + ' · ' + (meta.columna || meta.id);
+              } else if (meta.id === 'sigue') {
+                lbl.textContent = 'Cabecera · ¿Sigue en otra hoja?';
+              } else if (meta.campo) {
+                var posTxt = meta.posicion !== undefined ? (' cifra ' + (Number(meta.posicion) + 1)) : '';
+                lbl.textContent = 'Cabecera · ' + meta.campo + posTxt;
+              } else {
+                lbl.textContent = meta.id;
+              }
               top.appendChild(lbl);
               card.appendChild(top);
 
@@ -1223,19 +1680,16 @@
               var inp = document.createElement('input');
               inp.type = 'text';
               inp.className = 'sl3-control sl3-lh-input';
-              inp.setAttribute('inputmode', meta.tipo === 'kilos' ? 'decimal' : 'numeric');
+              inp.setAttribute('data-duda-id', meta.id);
+              inp.setAttribute('inputmode', meta.tipo === 'kilos' ? 'decimal' : (meta.tipo === 'rodeado' || meta.tipo === 'texto' ? 'text' : 'numeric'));
               inp.value = hoja.valores[meta.id] !== undefined ? String(hoja.valores[meta.id]) : String(info.p || '');
               inp.addEventListener('input', function () {
-                hoja.valores[meta.id] = inp.value;
-                hoja.tocados[meta.id] = true;
-                sincronizarCampoEnFilas(hoja, meta, inp.value);
-                actualizarBotonGuardar(hoja);
-                actualizarSumas(hoja);
+                actualizarValorCampoId(hoja, meta, inp.value, 'duda');
               });
               inp.addEventListener('change', function () {
-                hoja.tocados[meta.id] = true;
-                actualizarBotonGuardar(hoja);
+                actualizarValorCampoId(hoja, meta, inp.value, 'duda');
               });
+              hoja._domRefs.dudas[meta.id] = inp;
               row.appendChild(inp);
               card.appendChild(row);
 
@@ -1249,11 +1703,7 @@
                 b.textContent = etq + ': ' + (val || '(vacío)');
                 b.addEventListener('click', function () {
                   inp.value = val || '';
-                  hoja.valores[meta.id] = inp.value;
-                  hoja.tocados[meta.id] = true;
-                  sincronizarCampoEnFilas(hoja, meta, inp.value);
-                  actualizarBotonGuardar(hoja);
-                  actualizarSumas(hoja);
+                  actualizarValorCampoId(hoja, meta, inp.value, 'duda');
                 });
                 ops.appendChild(b);
               }
@@ -1273,31 +1723,77 @@
         }
       }
 
-      // Filas editables (G.3, G.4)
+      // Filas editables desde hoja.valores (G.3, G.4 + R1 P1, P3, P4, P5, P10)
       var contFilas = el('lhResFilas');
       if (contFilas) {
         contFilas.textContent = '';
-        for (var fIdx = 0; fIdx < hoja.filas.length; fIdx++) {
-          (function (filaObj) {
+
+        function crearCampoBound(inputsRow, labelTxt, meta, numFila, campoExtra, mode, esAgricultor) {
+          var w = document.createElement('label');
+          w.className = 'sl3-lh-field';
+          var s = document.createElement('span');
+          s.textContent = labelTxt;
+          var i = document.createElement('input');
+          i.type = 'text';
+          i.className = 'sl3-control sl3-lh-input';
+          i.setAttribute('inputmode', mode);
+          if (meta && meta.id) i.setAttribute('data-campo-id', meta.id);
+          else i.setAttribute('data-extra-campo', numFila + ':' + campoExtra);
+          var valActual = leerValorFila(hoja, numFila, meta, campoExtra);
+          i.value = valActual;
+
+          var agSpan = null;
+          if (esAgricultor) {
+            agSpan = document.createElement('span');
+            agSpan.className = 'sl3-muted sl3-lh-ag-hint';
+            agSpan.textContent = (valActual && hoja.agricultores && hoja.agricultores[valActual.trim()])
+              ? (' (' + hoja.agricultores[valActual.trim()] + ')') : '';
+            if (meta && meta.id) hoja._domRefs.agHints[meta.id] = agSpan;
+          }
+
+          i.addEventListener('input', function () {
+            if (meta && meta.id) {
+              actualizarValorCampoId(hoja, meta, i.value, 'fila');
+            } else {
+              escribirValorExtraFila(hoja, numFila, campoExtra, i.value);
+              if (agSpan) {
+                var vT = i.value.trim();
+                agSpan.textContent = (vT && hoja.agricultores && hoja.agricultores[vT]) ? (' (' + hoja.agricultores[vT] + ')') : '';
+              }
+              actualizarSumas(hoja);
+            }
+          });
+          if (meta && meta.id) hoja._domRefs.campos[meta.id] = i;
+          w.appendChild(s);
+          w.appendChild(i);
+          if (agSpan) w.appendChild(agSpan);
+          inputsRow.appendChild(w);
+        }
+
+        for (var fIdx = 0; fIdx < filasV.length; fIdx++) {
+          (function (fv) {
+            var num = fv.fila;
+            var descartada = Boolean(hoja.noContar[num]);
             var card = document.createElement('article');
-            card.className = 'sl3-lh-fila-card' + (filaObj.no_contar ? ' is-descartada' : '');
+            card.className = 'sl3-lh-fila-card' + (descartada ? ' is-descartada' : '');
 
             var head = document.createElement('div');
             head.className = 'sl3-lh-fila-head';
             var tit = document.createElement('h3');
             tit.className = 'sl3-lh-fila-titulo';
-            tit.textContent = filaObj.producto ? ('Fila ' + filaObj.fila + ' · ' + filaObj.producto) : ('Fila ' + filaObj.fila);
+            tit.textContent = fv.producto ? ('Fila ' + num + ' · ' + fv.producto) : ('Fila ' + num);
             head.appendChild(tit);
 
             var btnQuitar = document.createElement('button');
             btnQuitar.type = 'button';
             btnQuitar.className = 'sl3-btn sl3-btn-ghost sl3-lh-chip-btn';
-            btnQuitar.textContent = filaObj.no_contar ? 'Contar esta fila' : 'No contar esta fila';
+            btnQuitar.textContent = descartada ? 'Contar esta fila' : 'No contar esta fila';
             btnQuitar.addEventListener('click', function () {
-              filaObj.no_contar = !filaObj.no_contar;
-              card.classList.toggle('is-descartada', filaObj.no_contar);
-              btnQuitar.textContent = filaObj.no_contar ? 'Contar esta fila' : 'No contar esta fila';
-              if (filaObj.no_contar) marcarTocadosPorFila(hoja, filaObj.fila);
+              hoja.noContar[num] = !hoja.noContar[num];
+              var off = Boolean(hoja.noContar[num]);
+              card.classList.toggle('is-descartada', off);
+              btnQuitar.textContent = off ? 'Contar esta fila' : 'No contar esta fila';
+              if (off) marcarTocadosDeFilaDescartada(hoja, num);
               actualizarSumas(hoja);
             });
             head.appendChild(btnQuitar);
@@ -1306,7 +1802,122 @@
             var inputsRow = document.createElement('div');
             inputsRow.className = 'sl3-lh-fila-inputs';
 
-            function addNumField(lblTxt, val, mode, onVal) {
+            if (tipo === 'CAMBIOS') {
+              // CAMBIOS: usadas, hechas, destrío, agricultor y fecha de entrada (todos editables e independientes, R1 P1/P10)
+              var usadasM = fv.cajasCols[0] || null;
+              crearCampoBound(inputsRow, (usadasM && usadasM.columna) || 'CAJAS USADAS', usadasM, num, 'cajas', 'numeric', false);
+              crearCampoBound(inputsRow, (fv.hechasMeta && fv.hechasMeta.columna) || 'CAJAS HECHAS', fv.hechasMeta, num, 'cajas_hechas', 'numeric', false);
+              crearCampoBound(inputsRow, (fv.destrioMeta && fv.destrioMeta.columna) || 'DESTRÍO CAJAS', fv.destrioMeta, num, 'destrio', 'numeric', false);
+              crearCampoBound(inputsRow, 'Agricultor nº', fv.agricultorMeta, num, 'agricultor', 'numeric', true);
+              crearCampoBound(inputsRow, 'Fecha entrada (DD/MM)', fv.fechaMeta, num, 'fecha_entrada', 'text', false);
+            } else if (tipo === 'CARGA') {
+              // CARGA: cajas, agricultor, fecha de entrada y báscula si existe + marcas X visibles (R1 P10)
+              if (fv.cajasCols.length > 0) {
+                for (var cc = 0; cc < fv.cajasCols.length; cc++) {
+                  crearCampoBound(inputsRow, fv.cajasCols[cc].columna || 'CAJAS', fv.cajasCols[cc], num, 'cajas', 'numeric', false);
+                }
+              } else {
+                crearCampoBound(inputsRow, 'CAJAS', null, num, 'cajas', 'numeric', false);
+              }
+              crearCampoBound(inputsRow, 'Agricultor nº', fv.agricultorMeta, num, 'agricultor', 'numeric', true);
+              crearCampoBound(inputsRow, 'Fecha entrada (DD/MM)', fv.fechaMeta, num, 'fecha_entrada', 'text', false);
+              if (fv.kilosMeta) {
+                crearCampoBound(inputsRow, fv.kilosMeta.columna || 'Báscula kg', fv.kilosMeta, num, 'kilos', 'decimal', false);
+              }
+            } else {
+              // ENTRADA (y ENTRADA-OTROS): todas las columnas de cajas (R1 P3), kilos, agricultor por fila si aplica y palé editable (R1 P10)
+              if (fv.cajasCols.length > 0) {
+                for (var ce = 0; ce < fv.cajasCols.length; ce++) {
+                  crearCampoBound(inputsRow, fv.cajasCols[ce].columna || 'CAJAS', fv.cajasCols[ce], num, 'cajas', 'numeric', false);
+                }
+              } else {
+                crearCampoBound(inputsRow, 'CAJAS', null, num, 'cajas', 'numeric', false);
+              }
+              crearCampoBound(inputsRow, (fv.kilosMeta && fv.kilosMeta.columna) || 'KG BRUTOS', fv.kilosMeta, num, 'kilos', 'decimal', false);
+              if (esOtros || fv.agricultorMeta) {
+                crearCampoBound(inputsRow, 'Agricultor nº', fv.agricultorMeta, num, 'agricultor', 'numeric', true);
+              }
+              // Selector editable de palé en entradas (R1 P10)
+              var wPale = document.createElement('label');
+              wPale.className = 'sl3-lh-field';
+              var spPale = document.createElement('span');
+              spPale.textContent = 'Palé';
+              var selPale = document.createElement('select');
+              selPale.className = 'sl3-control sl3-lh-input';
+              selPale.setAttribute('data-pale-fila', String(num));
+              [
+                { v: '', t: 'Sin indicar' },
+                { v: 'EURO', t: 'EURO' },
+                { v: 'GRANDE', t: 'GRANDE' },
+                { v: 'SIN', t: 'SIN' }
+              ].forEach(function (op) {
+                var o = document.createElement('option');
+                o.value = op.v;
+                o.textContent = op.t;
+                selPale.appendChild(o);
+              });
+              selPale.value = hoja.pales[num] || '';
+              selPale.addEventListener('change', function () {
+                hoja.pales[num] = selPale.value;
+              });
+              wPale.appendChild(spPale);
+              wPale.appendChild(selPale);
+              inputsRow.appendChild(wPale);
+            }
+
+            // Campos texto libres si existieran
+            for (var tx = 0; tx < fv.textoMetas.length; tx++) {
+              crearCampoBound(inputsRow, fv.textoMetas[tx].columna || 'Texto', fv.textoMetas[tx], num, 'texto_' + tx, 'text', false);
+            }
+
+            card.appendChild(inputsRow);
+
+            // Marcas X visibles en hojas de carga (R1 P10)
+            if (fv.marcas && fv.marcas.length > 0) {
+              var divMarcas = document.createElement('div');
+              divMarcas.className = 'sl3-lh-marcas';
+              var lblM = document.createElement('span');
+              lblM.className = 'sl3-lh-marcas-lbl';
+              lblM.textContent = 'Marcas (X):';
+              divMarcas.appendChild(lblM);
+              for (var mi = 0; mi < fv.marcas.length; mi++) {
+                var chip = document.createElement('span');
+                chip.className = 'sl3-lh-marca-chip';
+                chip.textContent = String(fv.marcas[mi] || '');
+                divMarcas.appendChild(chip);
+              }
+              card.appendChild(divMarcas);
+            }
+
+            contFilas.appendChild(card);
+          })(filasV[fIdx]);
+        }
+
+        // Renderizar también filas añadidas a mano (R1 P4)
+        for (var mIdx = 0; mIdx < hoja.filasManuales.length; mIdx++) {
+          (function (fm, idxM) {
+            var cardM = document.createElement('article');
+            cardM.className = 'sl3-lh-fila-card' + (fm.no_contar ? ' is-descartada' : '');
+            var headM = document.createElement('div');
+            headM.className = 'sl3-lh-fila-head';
+            var titM = document.createElement('h3');
+            titM.className = 'sl3-lh-fila-titulo';
+            titM.textContent = 'Añadida · ' + (fm.producto || 'Fila ' + fm.fila);
+            headM.appendChild(titM);
+            var btnQuitM = document.createElement('button');
+            btnQuitM.type = 'button';
+            btnQuitM.className = 'sl3-btn sl3-btn-ghost sl3-lh-chip-btn';
+            btnQuitM.textContent = 'Quitar';
+            btnQuitM.addEventListener('click', function () {
+              hoja.filasManuales.splice(idxM, 1);
+              renderHojaEnRevision(hoja);
+            });
+            headM.appendChild(btnQuitM);
+            cardM.appendChild(headM);
+
+            var rowM = document.createElement('div');
+            rowM.className = 'sl3-lh-fila-inputs';
+            function addManualInp(lblTxt, prop, mode) {
               var w = document.createElement('label');
               w.className = 'sl3-lh-field';
               var s = document.createElement('span');
@@ -1315,46 +1926,17 @@
               i.type = 'text';
               i.className = 'sl3-control sl3-lh-input';
               i.setAttribute('inputmode', mode);
-              i.value = val || '';
-              i.addEventListener('input', function () {
-                onVal(i.value);
-                actualizarSumas(hoja);
-              });
+              i.value = fm[prop] || '';
+              i.addEventListener('input', function () { fm[prop] = i.value; actualizarSumas(hoja); });
               w.appendChild(s);
               w.appendChild(i);
-              inputsRow.appendChild(w);
+              rowM.appendChild(w);
             }
-
-            addNumField(filaObj.columna || 'Cajas', filaObj.cajas, 'numeric', function (v) {
-              filaObj.cajas = v;
-              marcarTocadosPorFila(hoja, filaObj.fila, 'cajas');
-            });
-            if (tipoPorCodigo(hoja.codigo) === 'ENTRADA') {
-              addNumField('Kilos', filaObj.kilos, 'decimal', function (v) {
-                filaObj.kilos = v;
-                marcarTocadosPorFila(hoja, filaObj.fila, 'kilos');
-              });
-            }
-            if (tipoPorCodigo(hoja.codigo) === 'CAMBIOS') {
-              addNumField('Hechas', filaObj.cajas_hechas, 'numeric', function (v) {
-                filaObj.cajas_hechas = v;
-                marcarTocadosPorFila(hoja, filaObj.fila, 'cajas');
-              });
-              addNumField('Destrío', filaObj.destrio, 'numeric', function (v) {
-                filaObj.destrio = v;
-                marcarTocadosPorFila(hoja, filaObj.fila, 'cajas');
-              });
-            }
-            card.appendChild(inputsRow);
-
-            if (filaObj.pale) {
-              var dp = document.createElement('div');
-              dp.className = 'sl3-lh-pale';
-              dp.textContent = 'Palé: ' + filaObj.pale;
-              card.appendChild(dp);
-            }
-            contFilas.appendChild(card);
-          })(hoja.filas[fIdx]);
+            addManualInp(fm.columna || 'CAJAS', 'cajas', 'numeric');
+            if (tipo === 'ENTRADA') addManualInp('KG BRUTOS', 'kilos', 'decimal');
+            cardM.appendChild(rowM);
+            contFilas.appendChild(cardM);
+          })(hoja.filasManuales[mIdx], mIdx);
         }
       }
 
@@ -1372,20 +1954,6 @@
       actualizarSumas(hoja);
       actualizarBotonGuardar(hoja);
       mostrarEstadoPantalla('resultado');
-    }
-
-    function sincronizarCampoEnFilas(hoja, meta, valor) {
-      if (!hoja || !meta) return;
-      if (meta.fila) {
-        for (var i = 0; i < (hoja.filas || []).length; i++) {
-          var f = hoja.filas[i];
-          if (Number(f.fila) !== Number(meta.fila)) continue;
-          if (meta.tipo === 'cajas') f.cajas = valor;
-          else if (meta.tipo === 'kilos') f.kilos = valor;
-          else if (meta.tipo === 'agricultor') f.agricultor = valor;
-          else if (meta.tipo === 'fecha') f.fecha_entrada = valor;
-        }
-      }
     }
 
     function poblarSelectoresAnadirFila(codigo) {
@@ -1409,11 +1977,14 @@
         opt.textContent = prods[p];
         selProd.appendChild(opt);
       }
-      var cols = (P && Array.isArray(P.cols)) ? P.cols.slice(1) : ['CAJAS'];
-      for (var c = 0; c < cols.length; c++) {
+      // Solo columnas de cajas (nunca KG BRUTOS, PALÉ, AGRICULTOR, FECHA ni MARCAS; R1 P12)
+      var colsRaw = (P && Array.isArray(P.cols)) ? P.cols.slice(1) : [];
+      var colsCajas = colsRaw.filter(esColumnaDeCajas);
+      if (colsCajas.length === 0) colsCajas = ['CAJAS'];
+      for (var c = 0; c < colsCajas.length; c++) {
         var optC = document.createElement('option');
-        optC.value = cols[c];
-        optC.textContent = cols[c];
+        optC.value = colsCajas[c];
+        optC.textContent = colsCajas[c];
         selCol.appendChild(optC);
       }
     }
@@ -1421,33 +1992,24 @@
     function confirmarHojaActual(aceptarAvisos) {
       var hoja = estado.hojaActual;
       if (!hoja || !window.SLBridge || typeof window.SLBridge.call !== 'function') return Promise.resolve(null);
+      asegurarModeloHoja(hoja);
       var btn = el('btnLhGuardarHoja');
       if (btn) { btn.disabled = true; btn.textContent = 'Guardando…'; }
 
-      var lineasEnviar = (hoja.filas || []).filter(function (f) { return !f.no_contar; }).map(function (f) {
-        return {
-          fila: f.fila,
-          producto: f.producto,
-          columna: f.columna,
-          agricultor: f.agricultor || hoja.cabecera.agricultor || '',
-          cajas: f.cajas,
-          cajas_raw: f.cajas,
-          kilos: f.kilos,
-          pale: f.pale,
-          marcas: f.marcas,
-          fecha_entrada: f.fecha_entrada,
-          cajas_hechas: f.cajas_hechas,
-          destrio: f.destrio
-        };
-      });
+      var cab = derivarCabecera(hoja);
+      var lineasEnviar = construirLineasParaEnviar(hoja);
+      var filasNoContadas = Object.keys(hoja.noContar)
+        .filter(function (k) { return hoja.noContar[k]; })
+        .map(function (k) { return Number(k); });
 
       var payload = {
         codigo: hoja.codigo,
-        fecha: hoja.cabecera.fecha || '',
-        agricultor: hoja.cabecera.agricultor || '',
-        numero_hoja: hoja.cabecera.numero_hoja || '1',
-        sigue: hoja.cabecera.sigue || 'NO',
-        campos: hoja.valores || {},
+        fecha: cab.fecha || '',
+        agricultor: cab.agricultor || '',
+        numero_hoja: cab.numero_hoja || '1',
+        sigue: cab.sigue || 'NO',
+        campos: Object.assign({}, hoja.valores),
+        filas_no_contadas: filasNoContadas,
         lineas: lineasEnviar,
         avisos_lector: hoja.avisosLector || []
       };
@@ -1774,7 +2336,8 @@
           var txt = document.createElement('div');
           txt.className = 'sl3-lh-hist-info';
           var ag = h.agricultor_nombre ? (h.agricultor + ' · ' + h.agricultor_nombre) : (h.agricultor || 'Sin agricultor');
-          txt.textContent = fmtDdMm(h.fecha) + ' · ' + h.codigo + ' · ' + ag + ' · ' + h.cajas + ' cajas' + (h.estado === 'ANULADA' ? ' (ANULADA)' : '');
+          var nomH = h.nombre_plantilla || nombrePlantilla(h.codigo);
+          txt.textContent = fmtDdMm(h.fecha) + ' · ' + nomH + ' (' + h.codigo + ') · ' + ag + ' · ' + h.cajas + ' cajas' + (h.estado === 'ANULADA' ? ' (ANULADA)' : '');
           row.appendChild(txt);
 
           if (h.estado !== 'ANULADA') {
@@ -1956,16 +2519,19 @@
       if (btnConfAnadir && formAnadir) {
         btnConfAnadir.addEventListener('click', function () {
           if (!estado.hojaActual) return;
+          asegurarModeloHoja(estado.hojaActual);
+          var cab = derivarCabecera(estado.hojaActual);
           var p = el('lhAnadirProd');
           var c = el('lhAnadirCol');
           var cj = el('lhAnadirCajas');
+          var numBase = derivarFilasVista(estado.hojaActual).length + estado.hojaActual.filasManuales.length + 1;
           var nuevaFila = {
-            fila: (estado.hojaActual.filas.length || 0) + 1,
+            fila: numBase,
             producto: p ? p.value : 'Producto',
             columna: c ? c.value : 'CAJAS',
             cajas: cj ? cj.value.trim() : '',
             kilos: '',
-            agricultor: estado.hojaActual.cabecera.agricultor || '',
+            agricultor: esEntradaOtrosCodigo(estado.hojaActual.codigo) ? '' : (cab.agricultor || ''),
             pale: '',
             marcas: [],
             fecha_entrada: '',
@@ -1973,7 +2539,7 @@
             destrio: '',
             no_contar: false
           };
-          estado.hojaActual.filas.push(nuevaFila);
+          estado.hojaActual.filasManuales.push(nuevaFila);
           if (cj) cj.value = '';
           formAnadir.classList.add('sl-hidden');
           renderHojaEnRevision(estado.hojaActual);
@@ -2018,6 +2584,9 @@
         renderResultado: renderResultado,
         renderHojaEnRevision: renderHojaEnRevision,
         confirmarHojaActual: confirmarHojaActual,
+        derivarCabecera: derivarCabecera,
+        construirLineasParaEnviar: construirLineasParaEnviar,
+        nombrePlantilla: nombrePlantilla,
         dibujarLaminasParaIa: dibujarLaminasParaIa,
         exportarHojaJpeg: exportarHojaJpeg,
         ordenarColaRevision: ordenarColaRevision,

@@ -239,6 +239,12 @@ function crearDomLeerHoja(opciones = {}) {
     addEventListener(e, fn) { (this.listeners[e] = this.listeners[e] || []).push(fn); }
     dispatchEvent(e) { (this.listeners[e] || []).forEach(fn => fn({ target: this })); }
     click() { this.dispatchEvent('click'); }
+    findAll(pred) {
+      const out = [];
+      const walk = (n) => { if (pred(n)) out.push(n); n.children.forEach(walk); };
+      walk(this);
+      return out;
+    }
     toDataURL(mime, calidad) {
       toDataUrlCalls.push({ canvas: this, mime, calidad, width: this.width, height: this.height });
       return 'data:image/jpeg;base64,' + JPEG_VALIDO;
@@ -269,7 +275,7 @@ function crearDomLeerHoja(opciones = {}) {
     'lhErrorLector', 'lhErrorLectorTexto', 'btnLhReintentarLector', 'lhAccionesInicio',
     'lhInputCamara', 'lhInputGaleria', 'btnLhHacerFoto', 'btnLhElegirFoto', 'lhLeyendo',
     'lhLeyendoTitulo', 'lhLeyendoSub', 'lhErrorResultado', 'lhErrorTexto', 'btnLhRepetirError',
-    'lhResultado', 'lhBarraCola', 'lhResCodigo', 'lhResCuenta', 'btnLhLeerOtra', 'lhResAvisosBox',
+    'lhResultado', 'lhBarraCola', 'lhResCodigo', 'lhResCodigoPeq', 'lhResCuenta', 'btnLhLeerOtra', 'lhResAvisosBox',
     'lhResGuardadaBox', 'lhRevisionPanel', 'lhRevCabecera', 'lhRevDudas', 'lhRevSumas',
     'lhResFilas', 'lhResCabecera', 'lhResSigue', 'lhResHojaCompleta', 'lhAnadirFilaWrap',
     'btnLhAnadirFila', 'lhFormAnadirFila', 'lhAnadirProd', 'lhAnadirCol', 'lhAnadirCajas',
@@ -643,12 +649,12 @@ runTest('5. Comprobaciones tabla E: las 10 comprobaciones con caso que avisa/blo
   const rE1b = nucleo.comprobarHojaConfirmacion_(Object.assign({}, hojaLimpia, { fecha: '2026-02-30' }), ctxBase);
   assert.ok(rE1b.bloqueantes.includes('Falta la fecha de la hoja.'));
 
-  // E.2 Cajas no entero 1..999 (bloquea) vs entero válido
+  // E.2 Cajas no entero 1..999 (bloquea) vs entero válido (con producto en el mensaje, R1 P12)
   for (const mala of ['0', '1000', '12.5', 'abc', '-5']) {
     const rE2 = nucleo.comprobarHojaConfirmacion_(Object.assign({}, hojaLimpia, {
       lineas: [{ fila: 3, producto: 'Tomate', columna: 'CAJAS', cajas: mala, kilos: 100, pale: 'EURO' }]
     }), ctxBase);
-    assert.ok(rE2.bloqueantes.includes('Las cajas de la fila 3 no son un número válido.'), `Debe bloquear cajas=${mala}`);
+    assert.ok(rE2.bloqueantes.includes('Las cajas de la fila 3 (Tomate) no son un número válido.'), `Debe bloquear cajas=${mala}`);
   }
 
   // E.3 Fecha futura o >3 días atrás vs hace 2 días
@@ -672,23 +678,23 @@ runTest('5. Comprobaciones tabla E: las 10 comprobaciones con caso que avisa/blo
       { fila: 2, producto: 'Tomate', columna: 'CAJAS PLASTICO', cajas: 5, kilos: 60, pale: 'EURO' }
     ]
   }), ctxBase);
-  assert.ok(rE5.avisos.includes('Fila 2: hay cajas en dos columnas.'));
+  assert.ok(rE5.avisos.includes('Fila 2 (Tomate): hay cajas en dos columnas.'));
 
   // E.6 Cajas sin palé, palé sin cajas, cajas sin kilos (y sin_kilos_gris NO avisa)
   const rE6Pale = nucleo.comprobarHojaConfirmacion_(Object.assign({}, hojaLimpia, {
     lineas: [{ fila: 1, producto: 'Tomate', columna: 'CAJAS', cajas: 10, kilos: 120, pale: '' }]
   }), ctxBase);
-  assert.ok(rE6Pale.avisos.includes('Fila 1: falta el palé.'));
+  assert.ok(rE6Pale.avisos.includes('Fila 1 (Tomate): falta el palé.'));
 
   const rE6Cajas = nucleo.comprobarHojaConfirmacion_(Object.assign({}, hojaLimpia, {
     lineas: [{ fila: 4, producto: 'Tomate', columna: 'CAJAS', cajas: '', kilos: 0, pale: 'EURO' }]
   }), ctxBase);
-  assert.ok(rE6Cajas.avisos.includes('Fila 4: faltan las cajas.'));
+  assert.ok(rE6Cajas.avisos.includes('Fila 4 (Tomate): faltan las cajas.'));
 
   const rE6Kilos = nucleo.comprobarHojaConfirmacion_(Object.assign({}, hojaLimpia, {
     lineas: [{ fila: 5, producto: 'Tomate', columna: 'CAJAS', cajas: 10, kilos: 0, pale: 'EURO', sin_kilos_gris: false }]
   }), ctxBase);
-  assert.ok(rE6Kilos.avisos.includes('Fila 5: faltan los kilos.'));
+  assert.ok(rE6Kilos.avisos.includes('Fila 5 (Tomate): faltan los kilos.'));
 
   const rE6Gris = nucleo.comprobarHojaConfirmacion_(Object.assign({}, hojaLimpia, {
     lineas: [{ fila: 5, producto: 'Tomate', columna: 'CAJAS', cajas: 10, kilos: 0, pale: 'EURO', sin_kilos_gris: true }]
@@ -700,7 +706,7 @@ runTest('5. Comprobaciones tabla E: las 10 comprobaciones con caso que avisa/blo
   const rE7Avisa = nucleo.comprobarHojaConfirmacion_(Object.assign({}, hojaLimpia, {
     lineas: [{ fila: 1, producto: 'Tomate Ficticio', columna: 'CAJAS MADERA', cajas: 10, kilos: 150, pale: 'EURO' }]
   }), Object.assign({}, ctxBase, { lineasConfirmadas: hist5 }));
-  assert.ok(rE7Avisa.avisos.includes('Fila 1: salen 15 kg por caja; lo normal es 10.'));
+  assert.ok(rE7Avisa.avisos.includes('Fila 1 (Tomate Ficticio): salen 15 kg por caja; lo normal es 10.'));
 
   const rE7Ok = nucleo.comprobarHojaConfirmacion_(Object.assign({}, hojaLimpia, {
     lineas: [{ fila: 1, producto: 'Tomate Ficticio', columna: 'CAJAS MADERA', cajas: 10, kilos: 120, pale: 'EURO' }]
@@ -712,11 +718,11 @@ runTest('5. Comprobaciones tabla E: las 10 comprobaciones con caso que avisa/blo
   }), Object.assign({}, ctxBase, { lineasConfirmadas: hist5.slice(0, 4) }));
   assert.strictEqual(rE7Pocas.avisos.length, 0, 'Con menos de 5 confirmadas no avisa mediana');
 
-  // E.8 Misma huella que otra confirmada
+  // E.8 Misma huella que otra confirmada (hora en Europe/Madrid: 09:15Z -> 10:15 en invierno, R1 P9)
   const rE8 = nucleo.comprobarHojaConfirmacion_(hojaLimpia, Object.assign({}, ctxBase, {
     hojasConfirmadas: [{ id_hoja: 'HOJA-1', estado: 'CONFIRMADA', fecha_hora: '2026-12-20T09:15:00Z', huella: rBase.huella }]
   }));
-  assert.ok(rE8.avisos.includes('Esta hoja ya está guardada el 20/12 a las 09:15.'));
+  assert.ok(rE8.avisos.includes('Esta hoja ya está guardada el 20/12 a las 10:15.'));
 
   // E.9 Hoja 2 sin la 1, y «SÍ sigue» sin la siguiente
   const rE9Sin1 = nucleo.comprobarHojaConfirmacion_(Object.assign({}, hojaLimpia, { numero_hoja: '2' }), ctxBase);
@@ -1303,6 +1309,858 @@ runTest('13. apiResumenLecturas cuenta bien errores sin aviso (seguro != confirm
   assert.strictEqual(resumen.por_modelo['claude-sonnet-5-5'].hojas, 1);
   assert.strictEqual(resumen.por_modelo['claude-sonnet-5-5'].errores_sin_aviso, 1);
   assert.strictEqual(env.repo.getHojasLecturas().length, 1);
+});
+
+// ============================================================================
+// RONDA DE CORRECCIÓN 1 (PUNTOS 1 A 12 + PRUEBA AL AZAR DE 200 HOJAS)
+// ============================================================================
+
+/**
+ * Envuelve las hojas del Spreadsheet mock para imitar la coerción real de Google Sheets:
+ * sin formato '@' ANTES de setValues, 'YYYY-MM-DD' y 'D/M' se convierten en Date y
+ * los dígitos puros ('42', '1') se convierten en Number.
+ */
+function envolverSpreadsheetComoSheetsReal(ss) {
+  function envolverHoja(sh) {
+    if (!sh || sh._sheetsCoercionWrapped) return sh;
+    sh._sheetsCoercionWrapped = true;
+    const formatos = new Map();
+    const origGetRange = sh.getRange.bind(sh);
+    sh.getRange = function (r, c, nr, nc) {
+      const rng = origGetRange(r, c, nr, nc);
+      const origSetFmt = rng.setNumberFormat ? rng.setNumberFormat.bind(rng) : null;
+      rng.setNumberFormat = function (fmt) {
+        for (let i = 0; i < (nr || 1); i++) {
+          for (let j = 0; j < (nc || 1); j++) {
+            formatos.set(`${r + i}:${c + j}`, fmt);
+          }
+        }
+        return origSetFmt ? origSetFmt(fmt) : rng;
+      };
+      const origSetVals = rng.setValues.bind(rng);
+      rng.setValues = function (vals) {
+        const coerced = vals.map((row, ri) => row.map((v, ci) => {
+          const fmt = formatos.get(`${r + ri}:${c + ci}`) || 'General';
+          if (fmt === '@' || typeof v !== 'string') return v;
+          if (/^\d{4}-\d{2}-\d{2}$/.test(v)) {
+            const [y, m, d] = v.split('-').map(Number);
+            return new Date(Date.UTC(y, m - 1, d, 0, 0, 0));
+          }
+          if (/^\d{1,2}\/\d{1,2}$/.test(v)) {
+            const [d, m] = v.split('/').map(Number);
+            return new Date(Date.UTC(2026, m - 1, d, 0, 0, 0));
+          }
+          if (/^\d+$/.test(v)) return Number(v);
+          return v;
+        }));
+        return origSetVals(coerced);
+      };
+      return rng;
+    };
+    return sh;
+  }
+  const origGet = ss.getSheetByName.bind(ss);
+  ss.getSheetByName = (n) => envolverHoja(origGet(n));
+  const origIns = ss.insertSheet.bind(ss);
+  ss.insertSheet = (n) => envolverHoja(origIns(n));
+  return ss;
+}
+
+// 14. Ronda 1 P1: Corregir CAJAS HECHAS o DESTRÍO CAJAS en CAMBIOS no pisa CAJAS USADAS
+runTest('14. Ronda 1 (P1): en CAMBIOS corregir CAJAS HECHAS o DESTRÍO desde duda o fila no pisa CAJAS USADAS', async () => {
+  let enviado = null;
+  const dom = crearDomLeerHoja({
+    SLBridge: {
+      call(fn, id, payload) {
+        if (fn === 'apiConfirmarHoja') { enviado = payload; return Promise.resolve({ ok: true, id_hoja: 'H1' }); }
+        return Promise.resolve([]);
+      }
+    }
+  });
+  const hoja = {
+    id_lectura: 'LEC-R1-P1', codigo: 'CAMBIOS-v5',
+    cabecera: { fecha: '2026-12-20', agricultor: '', numero_hoja: '1', sigue: 'NO' },
+    campos: {
+      f1c2: { a: '20', b: '20', p: '20', d: false },
+      f1c3: { a: '18', b: '19', p: '18', d: true },
+      f1c4: { a: '2', b: '1', p: '2', d: true },
+      f1c5: { a: '42', b: '42', p: '42', d: false },
+      f1c6: { a: '16/12', b: '16/12', p: '16/12', d: false }
+    },
+    camposMeta: [
+      { id: 'f1c2', tipo: 'cajas', fila: 1, columna: 'CAJAS USADAS' },
+      { id: 'f1c3', tipo: 'cajas', fila: 1, columna: 'CAJAS HECHAS' },
+      { id: 'f1c4', tipo: 'cajas', fila: 1, columna: 'DESTRÍO CAJAS' },
+      { id: 'f1c5', tipo: 'agricultor', fila: 1, columna: '¿DE QUIÉN ERA? Nº DE LA CHULETA' },
+      { id: 'f1c6', tipo: 'fecha', fila: 1, columna: '¿QUÉ DÍA ENTRÓ? DÍA / MES' }
+    ],
+    valores: { f1c2: '20', f1c3: '18', f1c4: '2', f1c5: '42', f1c6: '16/12' },
+    tocados: {},
+    filasLector: [{ fila: 1, producto: 'Moresco G', x: [], pale: '' }],
+    filas_tachadas: [], avisos: [], agricultores: { '42': 'Finca Demo 42' }
+  };
+  dom.SLLeerHoja.renderHojaEnRevision(hoja);
+
+  const inpDudaHechas = dom.document.getElementById('lhRevDudas').findAll(n => n.getAttribute && n.getAttribute('data-duda-id') === 'f1c3')[0];
+  const inpDudaDestrio = dom.document.getElementById('lhRevDudas').findAll(n => n.getAttribute && n.getAttribute('data-duda-id') === 'f1c4')[0];
+  inpDudaHechas.value = '19';
+  inpDudaHechas.dispatchEvent('input');
+  inpDudaDestrio.value = '1';
+  inpDudaDestrio.dispatchEvent('input');
+
+  // El input de la fila de hechas/destrío se actualizó y el de usadas sigue en '20'
+  const inpFilaUsadas = dom.document.getElementById('lhResFilas').findAll(n => n.getAttribute && n.getAttribute('data-campo-id') === 'f1c2')[0];
+  const inpFilaHechas = dom.document.getElementById('lhResFilas').findAll(n => n.getAttribute && n.getAttribute('data-campo-id') === 'f1c3')[0];
+  assert.strictEqual(inpFilaUsadas.value, '20');
+  assert.strictEqual(inpFilaHechas.value, '19');
+
+  await dom.SLLeerHoja.confirmarHojaActual(true);
+  assert.strictEqual(enviado.lineas[0].cajas, '20');
+  assert.strictEqual(enviado.lineas[0].cajas_hechas, '19');
+  assert.strictEqual(enviado.lineas[0].destrio, '1');
+  assert.strictEqual(enviado.lineas[0].agricultor, '42');
+  assert.strictEqual(enviado.lineas[0].fecha_entrada, '16/12');
+});
+
+// 15. Ronda 1 P2: Dudas de cabecera (fecha, agricultor, hoja nº, sigue) sincronizan en ambos sentidos y se guardan
+runTest('15. Ronda 1 (P2): corregir cab0..cabN y sigue recompone cabecera y se guarda; editar cabecera actualiza cifras', async () => {
+  let enviado = null;
+  const dom = crearDomLeerHoja({
+    SLBridge: {
+      call(fn, id, payload) {
+        if (fn === 'apiConfirmarHoja') { enviado = payload; return Promise.resolve({ ok: true, id_hoja: 'H2' }); }
+        return Promise.resolve([]);
+      }
+    }
+  });
+  const hoja = {
+    id_lectura: 'LEC-R1-P2', codigo: 'HTORO-v9',
+    cabecera: { fecha: '2026-12-20', agricultor: '245', numero_hoja: '1', sigue: 'NO' },
+    campos: {
+      cab0: { a: '2', b: '2', p: '2', d: false },
+      cab1: { a: '0', b: '1', p: '0', d: true },
+      cab2: { a: '1', b: '1', p: '1', d: false },
+      cab3: { a: '2', b: '2', p: '2', d: false },
+      cab4: { a: '2', b: '2', p: '2', d: false },
+      cab5: { a: '6', b: '6', p: '6', d: false },
+      cab6: { a: '2', b: '2', p: '2', d: false },
+      cab7: { a: '4', b: '4', p: '4', d: false },
+      cab8: { a: '5', b: '2', p: '5', d: true },
+      cab9: { a: '1', b: '2', p: '1', d: true },
+      sigue: { a: 'NO', b: 'SI', p: 'NO', d: true },
+      f1c1: { a: '30', b: '30', p: '30', d: false }
+    },
+    camposMeta: [
+      { id: 'cab0', tipo: 'digito', campo: 'fecha', posicion: 0 },
+      { id: 'cab1', tipo: 'digito', campo: 'fecha', posicion: 1 },
+      { id: 'cab2', tipo: 'digito', campo: 'fecha', posicion: 2 },
+      { id: 'cab3', tipo: 'digito', campo: 'fecha', posicion: 3 },
+      { id: 'cab4', tipo: 'digito', campo: 'fecha', posicion: 4 },
+      { id: 'cab5', tipo: 'digito', campo: 'fecha', posicion: 5 },
+      { id: 'cab6', tipo: 'digito', campo: 'agricultor', posicion: 0 },
+      { id: 'cab7', tipo: 'digito', campo: 'agricultor', posicion: 1 },
+      { id: 'cab8', tipo: 'digito', campo: 'agricultor', posicion: 2 },
+      { id: 'cab9', tipo: 'digito', campo: 'hoja', posicion: 0 },
+      { id: 'sigue', tipo: 'rodeado' },
+      { id: 'f1c1', tipo: 'cajas', fila: 1, columna: 'CAJAS MADERA TDA' }
+    ],
+    valores: { cab0: '2', cab1: '0', cab2: '1', cab3: '2', cab4: '2', cab5: '6', cab6: '2', cab7: '4', cab8: '5', cab9: '1', sigue: 'NO', f1c1: '30' },
+    tocados: {},
+    filasLector: [{ fila: 1, producto: 'Rojo GGG', x: [], pale: 'EURO' }],
+    filas_tachadas: [], avisos: [], agricultores: { '242': 'Finca Demo 242', '108': 'Finca Demo 108' }
+  };
+  dom.SLLeerHoja.renderHojaEnRevision(hoja);
+
+  // Corregir dudas en «Para revisar»: día 20->21, agricultor 245->242, hoja 1->2, sigue NO->SI
+  const getDuda = (id) => dom.document.getElementById('lhRevDudas').findAll(n => n.getAttribute && n.getAttribute('data-duda-id') === id)[0];
+  const getCab = (c) => dom.document.getElementById('lhRevCabecera').findAll(n => n.getAttribute && n.getAttribute('data-cab-campo') === c)[0];
+
+  getDuda('cab1').value = '1'; getDuda('cab1').dispatchEvent('input');
+  getDuda('cab8').value = '2'; getDuda('cab8').dispatchEvent('input');
+  getDuda('cab9').value = '2'; getDuda('cab9').dispatchEvent('input');
+  getDuda('sigue').value = 'SI'; getDuda('sigue').dispatchEvent('input');
+
+  assert.strictEqual(getCab('fecha').value, '2026-12-21');
+  assert.strictEqual(getCab('agricultor').value, '242');
+  assert.strictEqual(getCab('hoja').value, '2');
+  assert.strictEqual(getCab('sigue').value, 'SI');
+
+  await dom.SLLeerHoja.confirmarHojaActual(true);
+  assert.strictEqual(enviado.fecha, '2026-12-21');
+  assert.strictEqual(enviado.agricultor, '242');
+  assert.strictEqual(enviado.numero_hoja, '2');
+  assert.strictEqual(enviado.sigue, 'SI');
+
+  // Y al revés: editar en Cabecera actualiza hoja.valores y las cifras en «Para revisar»
+  getCab('agricultor').value = '108';
+  getCab('agricultor').dispatchEvent('input');
+  assert.strictEqual(hoja.valores.cab6, '1');
+  assert.strictEqual(hoja.valores.cab7, '0');
+  assert.strictEqual(hoja.valores.cab8, '8');
+  assert.strictEqual(getDuda('cab8').value, '8');
+
+  getCab('fecha').value = '2026-12-24';
+  getCab('fecha').dispatchEvent('input');
+  assert.strictEqual(hoja.valores.cab0, '2');
+  assert.strictEqual(hoja.valores.cab1, '4');
+  assert.strictEqual(getDuda('cab1').value, '4');
+});
+
+// 16. Ronda 1 P3 y P4: Cajas en dos columnas de la misma fila se ven, suman, envían y guardan ambas + aviso real
+runTest('16. Ronda 1 (P3 y P4): cajas en dos columnas (60 y 40) se ven, suman 100, envían 2 líneas (kilos/palé una vez) y salta aviso', async () => {
+  const { env, svc } = crearServicioPrueba({
+    propsInicial: { AGENTE_ACTIVO: 'NO' },
+    agricultores: [{ numero: '42', nombre: 'Finca Demo 42', activo: true }]
+  });
+  const lec = conContextoDePrueba_('EncP3', 'ENCARGADO', () => svc.leerHoja(crearDatosEntradaBasicos({
+    campos: [
+      { id: 'f1c1', tipo: 'cajas', fila: 1, columna: 'CAJAS MADERA TDA' },
+      { id: 'f1c2', tipo: 'cajas', fila: 1, columna: 'CAJAS MADERA BLANCA' },
+      { id: 'f1c3', tipo: 'kilos', fila: 1, columna: 'KG BRUTOS' }
+    ],
+    filas: [{ fila: 1, producto: 'Rojo GG', pale: 'EURO', x: [] }]
+  })));
+
+  let primerResp = null;
+  let enviado = null;
+  const dom = crearDomLeerHoja({
+    SLBridge: {
+      call(fn, id, payload, opts) {
+        if (fn === 'apiConfirmarHoja') {
+          enviado = payload;
+          const r = conContextoDePrueba_('EncP3', 'ENCARGADO', () => svc.confirmarHoja(id, payload, opts));
+          if (!primerResp) primerResp = r;
+          return Promise.resolve(r);
+        }
+        return Promise.resolve([]);
+      }
+    }
+  });
+
+  const hoja = {
+    id_lectura: lec.id_lectura, codigo: 'HTORO-v9',
+    cabecera: { fecha: '2026-12-20', agricultor: '42', numero_hoja: '1', sigue: 'NO' },
+    campos: {
+      f1c1: { a: '60', b: '60', p: '60', d: false },
+      f1c2: { a: '40', b: '40', p: '40', d: false },
+      f1c3: { a: '950', b: '950', p: '950', d: false }
+    },
+    camposMeta: [
+      { id: 'f1c1', tipo: 'cajas', fila: 1, columna: 'CAJAS MADERA TDA' },
+      { id: 'f1c2', tipo: 'cajas', fila: 1, columna: 'CAJAS MADERA BLANCA' },
+      { id: 'f1c3', tipo: 'kilos', fila: 1, columna: 'KG BRUTOS' }
+    ],
+    valores: { f1c1: '60', f1c2: '40', f1c3: '950' },
+    tocados: {},
+    filasLector: [{ fila: 1, producto: 'Rojo GG', pale: 'EURO', x: [] }],
+    filas_tachadas: [], avisos: [], agricultores: { '42': 'Finca Demo 42' }
+  };
+  dom.SLLeerHoja.renderHojaEnRevision(hoja);
+
+  // Ambas columnas visibles en la fila y sumadas en lhRevSumas (60 + 40 = 100)
+  const inputsFila = dom.document.getElementById('lhResFilas').findAll(n => n.getAttribute && n.getAttribute('data-campo-id'));
+  assert.strictEqual(inputsFila.map(i => i.getAttribute('data-campo-id')).includes('f1c1'), true);
+  assert.strictEqual(inputsFila.map(i => i.getAttribute('data-campo-id')).includes('f1c2'), true);
+  assert.ok(dom.document.getElementById('lhRevSumas').textContent.includes('Total: 100 cajas'));
+
+  // Primer intento sin aceptar avisos -> HOJA_CON_AVISOS con «hay cajas en dos columnas» y SIN falso «falta el palé» ni «faltan los kilos»
+  await dom.SLLeerHoja.confirmarHojaActual(false);
+  assert.strictEqual(enviado.lineas.length, 2);
+  assert.strictEqual(enviado.lineas[0].cajas, '60');
+  assert.strictEqual(enviado.lineas[0].kilos, '950');
+  assert.strictEqual(enviado.lineas[0].pale, 'EURO');
+  assert.strictEqual(enviado.lineas[1].cajas, '40');
+  assert.strictEqual(enviado.lineas[1].kilos, '');
+  assert.strictEqual(enviado.lineas[1].pale, '');
+  assert.strictEqual(primerResp.success, false);
+  assert.strictEqual(primerResp.errorCode, 'HOJA_CON_AVISOS');
+  assert.deepStrictEqual(primerResp.avisos, ['Fila 1 (Rojo GG): hay cajas en dos columnas.']);
+
+  // Guardar de todos modos -> se guardan ambas líneas en HOJAS_LINEAS con kilos y palé en una sola
+  await dom.SLLeerHoja.confirmarHojaActual(true);
+  const lineasGuardadas = env.repo.getHojasLineas();
+  assert.strictEqual(lineasGuardadas.length, 2);
+  assert.strictEqual(lineasGuardadas[0].cajas + lineasGuardadas[1].cajas, 100);
+  assert.strictEqual(lineasGuardadas[0].kilos + lineasGuardadas[1].kilos, 950);
+  assert.strictEqual(lineasGuardadas[0].pale, 'EURO');
+  assert.strictEqual(lineasGuardadas[1].pale, '');
+});
+
+// 17. Ronda 1 P5: Tocar una casilla de cajas en CAMBIOS NO da por vistas las demás dudas de la fila
+runTest('17. Ronda 1 (P5): tocar CAJAS USADAS en CAMBIOS no da por vistas CAJAS HECHAS ni DESTRÍO', () => {
+  const dom = crearDomLeerHoja();
+  const hoja = {
+    id_lectura: 'LEC-R1-P5', codigo: 'CAMBIOS-v5',
+    cabecera: { fecha: '2026-12-20', agricultor: '', numero_hoja: '1', sigue: 'NO' },
+    campos: {
+      f1c2: { a: '20', b: '21', p: '20', d: true },
+      f1c3: { a: '18', b: '19', p: '18', d: true },
+      f1c4: { a: '2', b: '1', p: '2', d: true }
+    },
+    camposMeta: [
+      { id: 'f1c2', tipo: 'cajas', fila: 1, columna: 'CAJAS USADAS' },
+      { id: 'f1c3', tipo: 'cajas', fila: 1, columna: 'CAJAS HECHAS' },
+      { id: 'f1c4', tipo: 'cajas', fila: 1, columna: 'DESTRÍO CAJAS' }
+    ],
+    valores: { f1c2: '20', f1c3: '18', f1c4: '2' },
+    tocados: {},
+    filasLector: [{ fila: 1, producto: 'Moresco G', x: [], pale: '' }],
+    filas_tachadas: [], avisos: [], agricultores: {}
+  };
+  dom.SLLeerHoja.renderHojaEnRevision(hoja);
+
+  const btn = dom.document.getElementById('btnLhGuardarHoja');
+  assert.strictEqual(btn.disabled, true);
+  assert.strictEqual(btn.textContent, 'Revisa 3 dudas para guardar');
+
+  const getFilaInp = (id) => dom.document.getElementById('lhResFilas').findAll(n => n.getAttribute && n.getAttribute('data-campo-id') === id)[0];
+  getFilaInp('f1c2').value = '21';
+  getFilaInp('f1c2').dispatchEvent('input');
+
+  assert.strictEqual(hoja.tocados.f1c2, true);
+  assert.strictEqual(hoja.tocados.f1c3, undefined, 'No debe marcar f1c3 al tocar f1c2');
+  assert.strictEqual(hoja.tocados.f1c4, undefined, 'No debe marcar f1c4 al tocar f1c2');
+  assert.strictEqual(btn.disabled, true);
+  assert.strictEqual(btn.textContent, 'Revisa 2 dudas para guardar');
+
+  getFilaInp('f1c3').value = '19'; getFilaInp('f1c3').dispatchEvent('input');
+  assert.strictEqual(btn.disabled, true);
+  assert.strictEqual(btn.textContent, 'Revisa 1 duda para guardar');
+
+  getFilaInp('f1c4').value = '1'; getFilaInp('f1c4').dispatchEvent('input');
+  assert.strictEqual(btn.disabled, false);
+  assert.strictEqual(btn.textContent, 'Guardar hoja');
+});
+
+// 18. Ronda 1 P6: Casilla con tinta y lectura vacía "" + seguro=true
+runTest('18. Ronda 1 (P6): vacío con seguro=true es dudoso en f<n>c<n>, fecha y agricultor; seguro solo en hoja nº y sigue', () => {
+  const metas = [
+    { id: 'f1c1', tipo: 'cajas', fila: 1, columna: 'CAJAS' },
+    { id: 'cab0', tipo: 'digito', campo: 'fecha', posicion: 0 },
+    { id: 'cab6', tipo: 'digito', campo: 'agricultor', posicion: 0 },
+    { id: 'cab9', tipo: 'digito', campo: 'hoja', posicion: 0 },
+    { id: 'sigue', tipo: 'rodeado' }
+  ];
+  const respVacia = {
+    ok: true,
+    mapa: Object.fromEntries(metas.map(m => [m.id, { id: m.id, valor: '', seguro: true, tachado: false }]))
+  };
+  const fusion = nucleo.juntarLecturasHoja_(metas, respVacia, respVacia);
+  assert.strictEqual(fusion.campos.f1c1.d, true, 'f<n>c<n> vacío debe ser siempre dudoso');
+  assert.strictEqual(fusion.campos.cab0.d, true, 'fecha vacía debe ser dudosa');
+  assert.strictEqual(fusion.campos.cab6.d, true, 'agricultor vacío debe ser dudoso');
+  assert.strictEqual(fusion.campos.cab9.d, false, 'hoja nº vacía puede ser segura');
+  assert.strictEqual(fusion.campos.sigue.d, false, 'sigue vacío puede ser seguro');
+});
+
+// 19. Ronda 1 P7: Corregir fila segura (60->66) y marcar «No contar» cuentan exactamente los errores sin aviso
+runTest('19. Ronda 1 (P7): corregir fila segura 60->66 cuenta 1 error sin aviso; «No contar» solo cuenta si se propuso toda segura', async () => {
+  const camposIa = [
+    { id: 'f1c1', valor: '60', seguro: true, tachado: false },
+    { id: 'f1c3', valor: '600', seguro: true, tachado: false },
+    { id: 'f2c1', valor: '15', seguro: true, tachado: false },
+    { id: 'f2c3', valor: '150', seguro: true, tachado: false },
+    { id: 'f3c1', valor: '10', seguro: false, tachado: false },
+    { id: 'f3c3', valor: '100', seguro: true, tachado: false }
+  ];
+  const { svc } = crearServicioPrueba({
+    urlFetchApp: { fetchAll: () => [crearRespAnthropic(camposIa), crearRespAnthropic(camposIa)] },
+    agricultores: [{ numero: '42', nombre: 'Finca Demo 42', activo: true }]
+  });
+  const metas = [
+    { id: 'f1c1', tipo: 'cajas', fila: 1, columna: 'CAJAS MADERA TDA' },
+    { id: 'f1c3', tipo: 'kilos', fila: 1, columna: 'KG BRUTOS' },
+    { id: 'f2c1', tipo: 'cajas', fila: 2, columna: 'CAJAS MADERA TDA' },
+    { id: 'f2c3', tipo: 'kilos', fila: 2, columna: 'KG BRUTOS' },
+    { id: 'f3c1', tipo: 'cajas', fila: 3, columna: 'CAJAS MADERA TDA' },
+    { id: 'f3c3', tipo: 'kilos', fila: 3, columna: 'KG BRUTOS' }
+  ];
+  const lec = conContextoDePrueba_('EncP7', 'ENCARGADO', () => svc.leerHoja(crearDatosEntradaBasicos({
+    campos: metas,
+    filas: [
+      { fila: 1, producto: 'Rojo GGG', pale: 'EURO', x: [] },
+      { fila: 2, producto: 'Rojo GG', pale: 'EURO', x: [] },
+      { fila: 3, producto: 'Rojo G', pale: 'EURO', x: [] }
+    ]
+  })));
+
+  const dom = crearDomLeerHoja({
+    SLBridge: {
+      call(fn, id, payload, opts) {
+        if (fn === 'apiConfirmarHoja') {
+          return Promise.resolve(conContextoDePrueba_('EncP7', 'ENCARGADO', () => svc.confirmarHoja(id, payload, opts)));
+        }
+        return Promise.resolve([]);
+      }
+    }
+  });
+  const valoresInit = {};
+  Object.keys(lec.campos).forEach(k => { valoresInit[k] = lec.campos[k].p; });
+  const hoja = {
+    id_lectura: lec.id_lectura, codigo: 'HTORO-v9',
+    cabecera: { fecha: '2026-12-20', agricultor: '42', numero_hoja: '1', sigue: 'NO' },
+    campos: lec.campos, camposMeta: metas, valores: valoresInit, tocados: {},
+    filasLector: [
+      { fila: 1, producto: 'Rojo GGG', pale: 'EURO', x: [] },
+      { fila: 2, producto: 'Rojo GG', pale: 'EURO', x: [] },
+      { fila: 3, producto: 'Rojo G', pale: 'EURO', x: [] }
+    ],
+    filas_tachadas: [], avisos: [], agricultores: { '42': 'Finca Demo 42' }
+  };
+  dom.SLLeerHoja.renderHojaEnRevision(hoja);
+
+  // 1) En fila 1 (segura), persona corrige cajas 60 -> 66 desde el input de la fila -> 1 error sin aviso
+  const inpF1 = dom.document.getElementById('lhResFilas').findAll(n => n.getAttribute && n.getAttribute('data-campo-id') === 'f1c1')[0];
+  inpF1.value = '66';
+  inpF1.dispatchEvent('input');
+
+  // 2) En fila 2 (toda segura), persona pulsa «No contar esta fila» -> +1 error sin aviso
+  // 3) En fila 3 (tenía f3c1 dudosa), persona pulsa «No contar esta fila» -> 0 errores ni aciertos
+  const btnsNoContar = dom.document.getElementById('lhResFilas').findAll(n => n.tagName === 'BUTTON' && n.textContent === 'No contar esta fila');
+  assert.strictEqual(btnsNoContar.length, 3);
+  btnsNoContar[1].click(); // fila 2
+  btnsNoContar[2].click(); // fila 3
+
+  await dom.SLLeerHoja.confirmarHojaActual(true);
+  const res = conContextoDePrueba_('EncP7', 'ENCARGADO', () => svc.resumenLecturas({ dias: 7 }));
+  // Fila 1: f1c1 falló (error sin aviso) + f1c3 acertó (1 bien). Fila 2 descartada toda segura: +1 error sin aviso. Fila 3 descartada con duda: no cuenta.
+  assert.strictEqual(res.errores_sin_aviso, 2, 'Debe contar 1 por 60->66 y 1 por descartar fila 2 propuesta toda segura');
+  assert.strictEqual(res.campos, 3);
+  assert.strictEqual(res.campos_bien, 1);
+  assert.ok(res.pct_bien < 100);
+});
+
+// 20. Ronda 1 P8: Fechas y números en Google Sheets (doble con coerción real + '@' ANTES de setValues)
+runTest('20. Ronda 1 (P8): formato @ ANTES de setValues y normalización al leer Date/Number en HOJAS_MUELLE y HOJAS_LINEAS', () => {
+  const env = crearEntorno();
+  envolverSpreadsheetComoSheetsReal(env.repo.getSpreadsheet());
+
+  const svc = crearHojasService_({
+    repository: env.repo,
+    lockService: env.lockService,
+    propertiesService: crearPropsMock({ AGENTE_ACTIVO: 'NO' }),
+    reloj: () => new Date('2026-12-25T10:00:00Z')
+  });
+  svc.prepararHojasMuelle();
+  env.repo.appendRecords('AGRICULTORES', [{ numero: '42', nombre: 'Finca Demo 42', activo: true }]);
+
+  const lec1 = conContextoDePrueba_('EncP8', 'ENCARGADO', () => svc.leerHoja(crearDatosEntradaBasicos()));
+  const conf1 = conContextoDePrueba_('EncP8', 'ENCARGADO', () => svc.confirmarHoja(lec1.id_lectura, {
+    codigo: 'HTORO-v9', fecha: '2026-12-25', agricultor: '42', numero_hoja: '1', sigue: 'NO',
+    campos: { f1c1: '20' },
+    lineas: [{ fila: 1, producto: 'Rojo GGG', columna: 'CAJAS MADERA TDA', cajas: 20, kilos: 200, pale: 'EURO' }]
+  }));
+  assert.strictEqual(conf1.ok, true);
+
+  // Comprobar directamente en la hoja cruda que fecha quedó como string '2026-12-25' (no Date) gracias a '@' ANTES de setValues
+  const shMuelle = env.repo.getSpreadsheet().getSheetByName('HOJAS_MUELLE');
+  const rawMuelle = shMuelle.getRange(2, 1, 1, shMuelle.getLastColumn()).getValues()[0];
+  const colFechaIdx = shMuelle.getRange(1, 1, 1, shMuelle.getLastColumn()).getValues()[0].indexOf('fecha');
+  assert.strictEqual(typeof rawMuelle[colFechaIdx], 'string', 'fecha en HOJAS_MUELLE debe guardarse como texto');
+  assert.strictEqual(rawMuelle[colFechaIdx], '2026-12-25');
+
+  // Guardar también una CARGA con fecha_entrada '16/12' y comprobar que queda como string '16/12'
+  const lecCarga = conContextoDePrueba_('EncP8', 'ENCARGADO', () => svc.leerHoja(crearDatosEntradaBasicos({ codigo: 'CARGA-H-v8' })));
+  const confCarga = conContextoDePrueba_('EncP8', 'ENCARGADO', () => svc.confirmarHoja(lecCarga.id_lectura, {
+    codigo: 'CARGA-H-v8', fecha: '2026-12-25', agricultor: '', numero_hoja: '1', sigue: 'NO',
+    campos: { f1c1: '10' },
+    lineas: [{ fila: 1, producto: '1', columna: 'CAJAS', agricultor: '42', cajas: 10, fecha_entrada: '16/12', marcas: ['EURO', 'ROSA'] }]
+  }));
+  assert.strictEqual(confCarga.ok, true);
+  const shLineas = env.repo.getSpreadsheet().getSheetByName('HOJAS_LINEAS');
+  const headLin = shLineas.getRange(1, 1, 1, shLineas.getLastColumn()).getValues()[0];
+  const rawLinCarga = shLineas.getRange(3, 1, 1, shLineas.getLastColumn()).getValues()[0];
+  assert.strictEqual(rawLinCarga[headLin.indexOf('fecha_entrada')], '16/12');
+
+  // Simular además una fila heredada donde Sheets SÍ tenía Date y Number en HOJAS_MUELLE y HOJAS_LINEAS
+  shMuelle.rows[1][colFechaIdx] = new Date(Date.UTC(2026, 11, 25, 0, 0, 0));
+  shMuelle.rows[1][shMuelle.rows[0].indexOf('agricultor')] = 42;
+  shMuelle.rows[1][shMuelle.rows[0].indexOf('numero_hoja')] = 1;
+  shLineas.rows[2][headLin.indexOf('fecha_entrada')] = new Date(Date.UTC(2026, 11, 16, 0, 0, 0));
+  env.repo.clearCache();
+
+  // apiListarHojas sigue mostrando las hojas y normaliza fecha a yyyy-MM-dd
+  const listadas = conContextoDePrueba_('EncP8', 'ENCARGADO', () => svc.listarHojas({ desde: '2026-12-18', hasta: '2026-12-25' }));
+  assert.strictEqual(listadas.length, 2, 'apiListarHojas debe mostrar las hojas aunque lleguen como Date');
+  assert.strictEqual(listadas.find(h => h.codigo === 'HTORO-v9').fecha, '2026-12-25');
+  assert.strictEqual(env.repo.getHojasLineas()[1].fecha_entrada, '16/12', 'fecha_entrada Date debe normalizarse a DD/MM');
+
+  // Confirmar hoja 2 del mismo día/agricultor: NO debe avisar «Falta la hoja 1.» aunque la 1 tuviera Date y números
+  const lec2 = conContextoDePrueba_('EncP8', 'ENCARGADO', () => svc.leerHoja(crearDatosEntradaBasicos()));
+  const conf2 = conContextoDePrueba_('EncP8', 'ENCARGADO', () => svc.confirmarHoja(lec2.id_lectura, {
+    codigo: 'HTORO-v9', fecha: '2026-12-25', agricultor: '42', numero_hoja: '2', sigue: 'NO',
+    campos: { f1c1: '15' },
+    lineas: [{ fila: 1, producto: 'Rojo GGG', columna: 'CAJAS MADERA TDA', cajas: 15, kilos: 150, pale: 'EURO' }]
+  }));
+  assert.strictEqual(conf2.ok, true, 'Hoja 2 debe encontrar la hoja 1 sin falso aviso «Falta la hoja 1.»');
+});
+
+// 21. Ronda 1 P9: Horas en Europe/Madrid (aviso duplicada y nombre de foto en Drive)
+runTest('21. Ronda 1 (P9): aviso de hoja repetida y nombre de foto usan hora de Europe/Madrid (invierno +1 y verano +2)', () => {
+  const driveInv = crearDriveMock();
+  const { svc: svcInv } = crearServicioPrueba({
+    propsInicial: { AGENTE_ACTIVO: 'NO' },
+    driveApp: driveInv,
+    hoy: '2026-12-25T10:00:00Z',
+    agricultores: [{ numero: '42', nombre: 'Finca 42', activo: true }]
+  });
+  const lecInv = conContextoDePrueba_('EncP9', 'ENCARGADO', () => svcInv.leerHoja(crearDatosEntradaBasicos()));
+  assert.match(driveInv._archivos[0].nombre, /^2026-12-25_1100_HTORO-v9_LEC-.*\.jpg$/, '10:00Z en invierno debe ser 1100 en Madrid');
+
+  const payload = {
+    codigo: 'HTORO-v9', fecha: '2026-12-25', agricultor: '42', numero_hoja: '1', sigue: 'NO',
+    campos: { f1c1: '20' },
+    lineas: [{ fila: 1, producto: 'Rojo GGG', columna: 'CAJAS MADERA TDA', cajas: 20, kilos: 200, pale: 'EURO' }]
+  };
+  conContextoDePrueba_('EncP9', 'ENCARGADO', () => svcInv.confirmarHoja(lecInv.id_lectura, payload));
+  const lecDup = conContextoDePrueba_('EncP9', 'ENCARGADO', () => svcInv.leerHoja(crearDatosEntradaBasicos()));
+  const rDup = conContextoDePrueba_('EncP9', 'ENCARGADO', () => svcInv.confirmarHoja(lecDup.id_lectura, payload, { aceptar_avisos: false }));
+  assert.strictEqual(rDup.errorCode, 'HOJA_CON_AVISOS');
+  assert.ok(rDup.avisos.includes('Esta hoja ya está guardada el 25/12 a las 11:00.'), `Recibido: ${JSON.stringify(rDup.avisos)}`);
+
+  // Verano (CEST = UTC+2): 2026-07-15T10:00:00Z -> 12:00 Madrid
+  const driveVer = crearDriveMock();
+  const { svc: svcVer } = crearServicioPrueba({
+    propsInicial: { AGENTE_ACTIVO: 'NO' },
+    driveApp: driveVer,
+    hoy: '2026-07-15T10:00:00Z'
+  });
+  conContextoDePrueba_('EncP9', 'ENCARGADO', () => svcVer.leerHoja(crearDatosEntradaBasicos()));
+  assert.match(driveVer._archivos[0].nombre, /^2026-07-15_1200_HTORO-v9_LEC-.*\.jpg$/, '10:00Z en verano debe ser 1200 en Madrid');
+});
+
+// 22. Ronda 1 P10: Lo seguro también se ve y se corrige (ENTRADA-OTROS, CARGA con X, CAMBIOS y Palé en entradas)
+runTest('22. Ronda 1 (P10): agricultor y fecha de entrada editables en ENTRADA-OTROS/CARGA/CAMBIOS, X visibles en CARGA y palé editable en entradas', async () => {
+  let enviado = null;
+  const dom = crearDomLeerHoja({
+    SLBridge: {
+      call(fn, id, payload) {
+        if (fn === 'apiConfirmarHoja') { enviado = payload; return Promise.resolve({ ok: true }); }
+        return Promise.resolve([]);
+      }
+    }
+  });
+
+  // a) ENTRADA-OTROS: agricultor por fila y palé editable
+  const hojaOtros = {
+    id_lectura: 'LEC-OTROS', codigo: 'ENTRADA-OTROS-v8',
+    cabecera: { fecha: '2026-12-20', agricultor: '', numero_hoja: '1', sigue: 'NO' },
+    campos: { f10c1: { a: '76', b: '76', p: '76', d: false }, f10c2: { a: '12', b: '12', p: '12', d: false } },
+    camposMeta: [
+      { id: 'f10c1', tipo: 'agricultor', fila: 10, columna: 'AGRICULTOR Nº' },
+      { id: 'f10c2', tipo: 'cajas', fila: 10, columna: 'CAJAS' }
+    ],
+    valores: { f10c1: '76', f10c2: '12' }, tocados: {},
+    filasLector: [{ fila: 10, producto: 'Primagusto IFCO', pale: 'EURO', x: [] }],
+    filas_tachadas: [], avisos: [], agricultores: { '76': 'Finca 76', '88': 'Finca 88' }
+  };
+  dom.SLLeerHoja.renderHojaEnRevision(hojaOtros);
+  const inpAgOtros = dom.document.getElementById('lhResFilas').findAll(n => n.getAttribute && n.getAttribute('data-campo-id') === 'f10c1')[0];
+  const selPaleOtros = dom.document.getElementById('lhResFilas').findAll(n => n.getAttribute && n.getAttribute('data-pale-fila') === '10')[0];
+  assert.ok(inpAgOtros && selPaleOtros);
+  inpAgOtros.value = '88'; inpAgOtros.dispatchEvent('input');
+  selPaleOtros.value = 'GRANDE'; selPaleOtros.dispatchEvent('change');
+  await dom.SLLeerHoja.confirmarHojaActual(true);
+  assert.strictEqual(enviado.lineas[0].agricultor, '88');
+  assert.strictEqual(enviado.lineas[0].pale, 'GRANDE');
+
+  // b) CARGA: agricultor, fecha_entrada editables y marcas X visibles
+  const hojaCarga = {
+    id_lectura: 'LEC-CARGA', codigo: 'CARGA-H-v8',
+    cabecera: { fecha: '2026-12-20', agricultor: '', numero_hoja: '1', sigue: 'NO' },
+    campos: {
+      f1c3: { a: '24', b: '24', p: '24', d: false },
+      f1c4: { a: '42', b: '42', p: '42', d: false },
+      f1c5: { a: '16/12', b: '16/12', p: '16/12', d: false }
+    },
+    camposMeta: [
+      { id: 'f1c3', tipo: 'cajas', fila: 1, columna: 'CAJAS' },
+      { id: 'f1c4', tipo: 'agricultor', fila: 1, columna: 'AGRI- CULTOR Nº' },
+      { id: 'f1c5', tipo: 'fecha', fila: 1, columna: 'FECHA ENTRADA DÍA/MES' }
+    ],
+    valores: { f1c3: '24', f1c4: '42', f1c5: '16/12' }, tocados: {},
+    filasLector: [{ fila: 1, producto: '1', pale: '', x: ['EURO', 'ROSA SABOR', 'GG', 'MADERA TDA'] }],
+    filas_tachadas: [], avisos: [], agricultores: { '42': 'Finca 42', '55': 'Finca 55' }
+  };
+  dom.SLLeerHoja.renderHojaEnRevision(hojaCarga);
+  const filasDom = dom.document.getElementById('lhResFilas');
+  assert.ok(filasDom.textContent.includes('ROSA SABOR') && filasDom.textContent.includes('MADERA TDA'), 'Marcas X deben verse en CARGA');
+  const inpAgC = filasDom.findAll(n => n.getAttribute && n.getAttribute('data-campo-id') === 'f1c4')[0];
+  const inpFecC = filasDom.findAll(n => n.getAttribute && n.getAttribute('data-campo-id') === 'f1c5')[0];
+  inpAgC.value = '55'; inpAgC.dispatchEvent('input');
+  inpFecC.value = '18/12'; inpFecC.dispatchEvent('input');
+  await dom.SLLeerHoja.confirmarHojaActual(true);
+  assert.strictEqual(enviado.lineas[0].agricultor, '55');
+  assert.strictEqual(enviado.lineas[0].fecha_entrada, '18/12');
+  assert.deepStrictEqual(enviado.lineas[0].marcas, ['EURO', 'ROSA SABOR', 'GG', 'MADERA TDA']);
+});
+
+// 23. Ronda 1 P11: Productos que no se pesan no avisan «faltan los kilos» aunque el cliente no envíe sin_kilos_gris
+runTest('23. Ronda 1 (P11): constante de servidor evita aviso «faltan los kilos» en Primagusto, Cocktail 10x300, Rosa 500 y Japi 500/650/750 g', () => {
+  const ctx = {
+    hoyIso: '2026-12-20',
+    agricultores: [{ numero: '42', nombre: 'Ag 42', activo: true }],
+    hojasConfirmadas: [],
+    lineasConfirmadas: []
+  };
+  const noPesan = [
+    { codigo: 'ENTRADA-OTROS-v8', producto: 'Primagusto IFCO' },
+    { codigo: 'ENTRADA-OTROS-v8', producto: 'Cocktail 10x300' },
+    { codigo: 'ROSA-v1', producto: 'Rosa 500 caja EPS 106' },
+    { codigo: 'JAPI-v1', producto: 'Japi 500 g caja de 500 g' },
+    { codigo: 'JAPI-v1', producto: 'Japi 650 g caja de 650 g' },
+    { codigo: 'JAPI-v1', producto: 'Japi 750 g caja de 750 g' }
+  ];
+  for (const caso of noPesan) {
+    const r = nucleo.comprobarHojaConfirmacion_({
+      codigo: caso.codigo, fecha: '2026-12-20', agricultor: '42', numero_hoja: '1', sigue: 'NO',
+      lineas: [{ fila: 10, producto: caso.producto, columna: 'CAJAS', agricultor: '42', cajas: 15, kilos: 0, pale: 'EURO' }]
+    }, ctx);
+    assert.strictEqual(r.avisos.some(a => /faltan los kilos/i.test(a)), false, `No debe avisar kilos en ${caso.codigo} / ${caso.producto}`);
+  }
+
+  // En los que SÍ se pesan, sigue avisando con el producto
+  const rPesa = nucleo.comprobarHojaConfirmacion_({
+    codigo: 'ROSA-v1', fecha: '2026-12-20', agricultor: '42', numero_hoja: '1', sigue: 'NO',
+    lineas: [{ fila: 1, producto: 'Rosa caja EPS 104', columna: 'CAJAS', cajas: 15, kilos: 0, pale: 'EURO' }]
+  }, ctx);
+  assert.ok(rPesa.avisos.includes('Fila 1 (Rosa caja EPS 104): faltan los kilos.'));
+});
+
+// 24. Ronda 1 P12: «Añadir fila» solo ofrece columnas de cajas, nombre legible de plantilla y avisos con producto
+runTest('24. Ronda 1 (P12): Añadir fila solo ofrece columnas de cajas, título legible «Huevo de Toro» y código en pequeño', () => {
+  const dom = crearDomLeerHoja();
+  dom.sandbox.window.PLANTILLAS_HOJAS = {
+    'HTORO-v9': {
+      cols: ['PRODUCTO', 'CAJAS MADERA TDA', 'CAJAS MADERA BLANCA', 'KG BRUTOS', 'PALÉ (RODEAR)'],
+      filas: [[{ t: 'Rojo GGG' }]]
+    },
+    'CAMBIOS-v5': {
+      cols: ['DE (LO QUE HABÍA)', 'A (LO QUE QUEDA)', 'CAJAS USADAS', 'CAJAS HECHAS', 'DESTRÍO CAJAS', '¿DE QUIÉN ERA? Nº DE LA CHULETA', '¿QUÉ DÍA ENTRÓ? DÍA / MES'],
+      filas: [[{ t: 'Moresco G' }]]
+    }
+  };
+  dom.SLLeerHoja.renderHojaEnRevision({
+    id_lectura: 'LEC-P12', codigo: 'HTORO-v9',
+    cabecera: { fecha: '2026-12-20', agricultor: '42', numero_hoja: '1', sigue: 'NO' },
+    campos: {}, camposMeta: [], valores: {}, tocados: {},
+    filasLector: [{ fila: 1, producto: 'Rojo GGG', pale: 'EURO', x: [] }],
+    filas_tachadas: [], avisos: [], agricultores: {}
+  });
+  assert.strictEqual(dom.document.getElementById('lhResCodigo').textContent, 'Huevo de Toro');
+  assert.strictEqual(dom.document.getElementById('lhResCodigoPeq').textContent, 'HTORO-v9');
+  const colsHtoro = dom.document.getElementById('lhAnadirCol').children.map(o => o.value);
+  assert.deepStrictEqual(colsHtoro, ['CAJAS MADERA TDA', 'CAJAS MADERA BLANCA']);
+
+  dom.SLLeerHoja.renderHojaEnRevision({
+    id_lectura: 'LEC-P12b', codigo: 'CAMBIOS-v5',
+    cabecera: { fecha: '2026-12-20', agricultor: '', numero_hoja: '1', sigue: 'NO' },
+    campos: {}, camposMeta: [], valores: {}, tocados: {},
+    filasLector: [{ fila: 1, producto: 'Moresco G', pale: '', x: [] }],
+    filas_tachadas: [], avisos: [], agricultores: {}
+  });
+  assert.strictEqual(dom.document.getElementById('lhResCodigo').textContent, 'Hoja de cambios');
+  const colsCambios = dom.document.getElementById('lhAnadirCol').children.map(o => o.value);
+  assert.deepStrictEqual(colsCambios, ['CAJAS USADAS']);
+});
+
+// 25. Ronda 1 Fuzz aleatorio: 200 hojas de los tres tipos; editar una casilla cualquiera desde duda o fila
+//     guarda exactamente lo que se ve sin alterar ningún otro dato
+runTest('25. Ronda 1 (Fuzz 200 hojas): corregir cualquier casilla desde duda o fila guarda lo exacto sin tocar nada más', async () => {
+  let seed = 20261225;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const rndInt = (a, b) => a + Math.floor(rnd() * (b - a + 1));
+
+  let enviado = null;
+  const dom = crearDomLeerHoja({
+    SLBridge: {
+      call(fn, id, payload) {
+        if (fn === 'apiConfirmarHoja') { enviado = payload; return Promise.resolve({ ok: true }); }
+        return Promise.resolve([]);
+      }
+    }
+  });
+
+  const tiposCiclo = ['ENTRADA', 'ENTRADA_2COL', 'ENTRADA_OTROS', 'CARGA', 'CAMBIOS'];
+
+  for (let i = 0; i < 200; i++) {
+    const modo = tiposCiclo[i % tiposCiclo.length];
+    const dia = String(rndInt(10, 26)).padStart(2, '0');
+    const mes = '12';
+    const agCab = String(rndInt(10, 99));
+    const hojaN = String(rndInt(1, 3));
+
+    const metas = [
+      { id: 'cab0', tipo: 'digito', campo: 'fecha', posicion: 0 },
+      { id: 'cab1', tipo: 'digito', campo: 'fecha', posicion: 1 },
+      { id: 'cab2', tipo: 'digito', campo: 'fecha', posicion: 2 },
+      { id: 'cab3', tipo: 'digito', campo: 'fecha', posicion: 3 }
+    ];
+    const valores = { cab0: dia[0], cab1: dia[1], cab2: mes[0], cab3: mes[1] };
+    let codigo = 'HTORO-v9';
+    let filasLector = [];
+
+    if (modo !== 'CARGA') {
+      metas.push({ id: 'cab4', tipo: 'digito', campo: 'fecha', posicion: 4 });
+      metas.push({ id: 'cab5', tipo: 'digito', campo: 'fecha', posicion: 5 });
+      valores.cab4 = '2'; valores.cab5 = '6';
+    }
+    if (modo === 'ENTRADA' || modo === 'ENTRADA_2COL') {
+      metas.push({ id: 'cab6', tipo: 'digito', campo: 'agricultor', posicion: 0 });
+      metas.push({ id: 'cab7', tipo: 'digito', campo: 'agricultor', posicion: 1 });
+      metas.push({ id: 'cab8', tipo: 'digito', campo: 'hoja', posicion: 0 });
+      metas.push({ id: 'sigue', tipo: 'rodeado' });
+      valores.cab6 = agCab[0]; valores.cab7 = agCab[1]; valores.cab8 = hojaN; valores.sigue = 'NO';
+      codigo = 'HTORO-v9';
+      const cj1 = String(rndInt(5, 80));
+      const kg1 = String(rndInt(60, 900));
+      metas.push({ id: 'f1c1', tipo: 'cajas', fila: 1, columna: 'CAJAS MADERA TDA' });
+      valores.f1c1 = cj1;
+      if (modo === 'ENTRADA_2COL') {
+        metas.push({ id: 'f1c2', tipo: 'cajas', fila: 1, columna: 'CAJAS MADERA BLANCA' });
+        valores.f1c2 = String(rndInt(5, 60));
+      }
+      metas.push({ id: 'f1c3', tipo: 'kilos', fila: 1, columna: 'KG BRUTOS' });
+      valores.f1c3 = kg1;
+      filasLector = [{ fila: 1, producto: 'Rojo GGG', pale: 'EURO', x: [] }];
+    } else if (modo === 'ENTRADA_OTROS') {
+      codigo = 'ENTRADA-OTROS-v8';
+      metas.push({ id: 'cab6', tipo: 'digito', campo: 'hoja', posicion: 0 });
+      valores.cab6 = hojaN;
+      metas.push({ id: 'f2c1', tipo: 'agricultor', fila: 2, columna: 'AGRICULTOR Nº' });
+      metas.push({ id: 'f2c2', tipo: 'cajas', fila: 2, columna: 'CAJAS' });
+      metas.push({ id: 'f2c3', tipo: 'kilos', fila: 2, columna: 'KG BRUTOS' });
+      valores.f2c1 = String(rndInt(11, 95));
+      valores.f2c2 = String(rndInt(5, 70));
+      valores.f2c3 = String(rndInt(50, 700));
+      filasLector = [{ fila: 2, producto: 'Rama granel', pale: 'GRANDE', x: [] }];
+    } else if (modo === 'CARGA') {
+      codigo = 'CARGA-H-v8';
+      metas.push({ id: 'cab4', tipo: 'digito', campo: 'hoja', posicion: 0 });
+      valores.cab4 = hojaN;
+      metas.push({ id: 'f1c3', tipo: 'cajas', fila: 1, columna: 'CAJAS' });
+      metas.push({ id: 'f1c4', tipo: 'agricultor', fila: 1, columna: 'AGRI- CULTOR Nº' });
+      metas.push({ id: 'f1c5', tipo: 'fecha', fila: 1, columna: 'FECHA ENTRADA DÍA/MES' });
+      valores.f1c3 = String(rndInt(5, 80));
+      valores.f1c4 = String(rndInt(11, 95));
+      valores.f1c5 = `${String(rndInt(10, 20)).padStart(2, '0')}/12`;
+      filasLector = [{ fila: 1, producto: '1', pale: '', x: ['EURO', 'ROSA'] }];
+    } else {
+      codigo = 'CAMBIOS-v5';
+      metas.push({ id: 'cab6', tipo: 'digito', campo: 'hoja', posicion: 0 });
+      valores.cab6 = hojaN;
+      metas.push({ id: 'f1c2', tipo: 'cajas', fila: 1, columna: 'CAJAS USADAS' });
+      metas.push({ id: 'f1c3', tipo: 'cajas', fila: 1, columna: 'CAJAS HECHAS' });
+      metas.push({ id: 'f1c4', tipo: 'cajas', fila: 1, columna: 'DESTRÍO CAJAS' });
+      metas.push({ id: 'f1c5', tipo: 'agricultor', fila: 1, columna: '¿DE QUIÉN ERA? Nº DE LA CHULETA' });
+      metas.push({ id: 'f1c6', tipo: 'fecha', fila: 1, columna: '¿QUÉ DÍA ENTRÓ? DÍA / MES' });
+      valores.f1c2 = String(rndInt(10, 80));
+      valores.f1c3 = String(rndInt(8, 75));
+      valores.f1c4 = String(rndInt(1, 5));
+      valores.f1c5 = String(rndInt(11, 95));
+      valores.f1c6 = `${String(rndInt(10, 20)).padStart(2, '0')}/12`;
+      filasLector = [{ fila: 1, producto: 'Moresco G', pale: '', x: [] }];
+    }
+
+    // Elegir una casilla al azar para marcar como duda o editar desde fila
+    const objetivo = metas[rndInt(0, metas.length - 1)];
+    const editarDesdeDuda = rnd() < 0.5 || !objetivo.fila;
+    const campos = {};
+    metas.forEach(m => {
+      campos[m.id] = { a: valores[m.id], b: valores[m.id], p: valores[m.id], d: editarDesdeDuda && m.id === objetivo.id };
+    });
+
+    const hoja = {
+      id_lectura: 'LEC-FUZZ-' + i,
+      codigo,
+      cabecera: { fecha: `2026-${mes}-${dia}`, agricultor: agCab, numero_hoja: hojaN, sigue: 'NO' },
+      campos,
+      camposMeta: metas,
+      valores: Object.assign({}, valores),
+      tocados: {},
+      filasLector,
+      filas_tachadas: [],
+      avisos: [],
+      agricultores: {}
+    };
+
+    dom.SLLeerHoja.renderHojaEnRevision(hoja);
+
+    // Calcular un valor nuevo válido y distinto para el campo objetivo
+    let nuevoVal;
+    if (objetivo.tipo === 'digito') {
+      if (objetivo.campo === 'fecha' && objetivo.posicion === 0) nuevoVal = valores[objetivo.id] === '1' ? '2' : '1';
+      else if (objetivo.campo === 'fecha' && objetivo.posicion === 2) nuevoVal = '1';
+      else if (objetivo.campo === 'fecha' && objetivo.posicion === 3) nuevoVal = valores[objetivo.id] === '1' ? '2' : '1';
+      else if (objetivo.campo === 'hoja') nuevoVal = valores[objetivo.id] === '1' ? '2' : '1';
+      else nuevoVal = String((Number(valores[objetivo.id]) + 1) % 9 + 1);
+    } else if (objetivo.tipo === 'rodeado') {
+      nuevoVal = valores[objetivo.id] === 'SI' ? 'NO' : 'SI';
+    } else if (objetivo.tipo === 'fecha') {
+      nuevoVal = valores[objetivo.id] === '15/12' ? '14/12' : '15/12';
+    } else {
+      nuevoVal = String(Number(valores[objetivo.id]) + 3);
+    }
+
+    const antes = Object.assign({}, valores);
+    const esperadoValores = Object.assign({}, antes, { [objetivo.id]: nuevoVal });
+
+    if (editarDesdeDuda) {
+      const inpD = dom.document.getElementById('lhRevDudas').findAll(n => n.getAttribute && n.getAttribute('data-duda-id') === objetivo.id)[0];
+      assert.ok(inpD, `Falta input de duda ${objetivo.id} en iteración ${i}`);
+      inpD.value = nuevoVal;
+      inpD.dispatchEvent('input');
+    } else {
+      const inpF = dom.document.getElementById('lhResFilas').findAll(n => n.getAttribute && n.getAttribute('data-campo-id') === objetivo.id)[0];
+      assert.ok(inpF, `Falta input de fila ${objetivo.id} en iteración ${i}`);
+      inpF.value = nuevoVal;
+      inpF.dispatchEvent('input');
+    }
+
+    enviado = null;
+    await dom.SLLeerHoja.confirmarHojaActual(true);
+    assert.ok(enviado, `Iteración ${i} (${modo}) debe enviar payload`);
+
+    // 1) Ningún otro campo cambió en campos enviados
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(enviado.campos)), esperadoValores, `Iteración ${i} (${modo}, obj=${objetivo.id}): campos alterados`);
+
+    // 2) Cabecera enviada coincide exactamente con derivarCabecera sobre esperadoValores
+    const cabEsperada = dom.SLLeerHoja.derivarCabecera(hoja);
+    assert.strictEqual(enviado.fecha, cabEsperada.fecha);
+    assert.strictEqual(enviado.agricultor, cabEsperada.agricultor);
+    assert.strictEqual(enviado.numero_hoja, cabEsperada.numero_hoja);
+    assert.strictEqual(enviado.sigue, cabEsperada.sigue);
+
+    // 3) Líneas enviadas coinciden exactamente con los valores de fila
+    if (modo === 'ENTRADA_2COL') {
+      assert.strictEqual(enviado.lineas.length, 2);
+      assert.strictEqual(enviado.lineas[0].cajas, esperadoValores.f1c1);
+      assert.strictEqual(enviado.lineas[1].cajas, esperadoValores.f1c2);
+      assert.strictEqual(enviado.lineas[0].kilos, esperadoValores.f1c3);
+      assert.strictEqual(enviado.lineas[1].kilos, '');
+    } else if (modo === 'ENTRADA') {
+      assert.strictEqual(enviado.lineas[0].cajas, esperadoValores.f1c1);
+      assert.strictEqual(enviado.lineas[0].kilos, esperadoValores.f1c3);
+    } else if (modo === 'ENTRADA_OTROS') {
+      assert.strictEqual(enviado.lineas[0].agricultor, esperadoValores.f2c1);
+      assert.strictEqual(enviado.lineas[0].cajas, esperadoValores.f2c2);
+      assert.strictEqual(enviado.lineas[0].kilos, esperadoValores.f2c3);
+    } else if (modo === 'CARGA') {
+      assert.strictEqual(enviado.lineas[0].cajas, esperadoValores.f1c3);
+      assert.strictEqual(enviado.lineas[0].agricultor, esperadoValores.f1c4);
+      assert.strictEqual(enviado.lineas[0].fecha_entrada, esperadoValores.f1c5);
+    } else {
+      assert.strictEqual(enviado.lineas[0].cajas, esperadoValores.f1c2);
+      assert.strictEqual(enviado.lineas[0].cajas_hechas, esperadoValores.f1c3);
+      assert.strictEqual(enviado.lineas[0].destrio, esperadoValores.f1c4);
+      assert.strictEqual(enviado.lineas[0].agricultor, esperadoValores.f1c5);
+      assert.strictEqual(enviado.lineas[0].fecha_entrada, esperadoValores.f1c6);
+    }
+
+    // 4) Suma visible coincide con suma real de cajas enviadas
+    const sumaReal = enviado.lineas.reduce((acc, l) => acc + (Number(l.cajas) || 0), 0);
+    assert.ok(dom.document.getElementById('lhRevSumas').textContent.includes('Total: ' + sumaReal + ' '));
+  }
 });
 
 // ============================================================================

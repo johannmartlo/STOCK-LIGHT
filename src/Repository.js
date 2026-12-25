@@ -2413,45 +2413,129 @@ class SheetsRepository {
   }
 
   /**
-   * Lee HOJAS_MUELLE (T-089). Si no existe, devuelve [].
+   * Normaliza una fecha leída de HOJAS_MUELLE / HOJAS_LINEAS a yyyy-MM-dd en Europe/Madrid (T-089 R1 P8).
+   */
+  _normFechaHojaIso_(val) {
+    if (val === undefined || val === null || val === '') return '';
+    if (val instanceof Date) {
+      if (isNaN(val.getTime())) return '';
+      const fn = typeof hoyMadrid === 'function' ? hoyMadrid : (typeof global !== 'undefined' && global.hoyMadrid);
+      if (fn) {
+        try { return fn(val); } catch (e) {}
+      }
+      if (typeof Utilities !== 'undefined' && Utilities && typeof Utilities.formatDate === 'function') {
+        return Utilities.formatDate(val, 'Europe/Madrid', 'yyyy-MM-dd');
+      }
+      return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit' }).format(val);
+    }
+    const s = String(val).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    const mEs = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (mEs) return `${mEs[3]}-${String(Number(mEs[2])).padStart(2, '0')}-${String(Number(mEs[1])).padStart(2, '0')}`;
+    return s;
+  }
+
+  /**
+   * Normaliza `fecha_entrada` leída de HOJAS_LINEAS a DD/MM en Europe/Madrid (T-089 R1 P8).
+   */
+  _normFechaHojaDdMm_(val) {
+    if (val === undefined || val === null || val === '') return '';
+    if (val instanceof Date) {
+      if (isNaN(val.getTime())) return '';
+      const iso = this._normFechaHojaIso_(val);
+      const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      return m ? `${m[3]}/${m[2]}` : '';
+    }
+    const s = String(val).trim();
+    const mDm = s.match(/^(\d{1,2})\/(\d{1,2})(?:\/\d{2,4})?$/);
+    if (mDm) return `${String(Number(mDm[1])).padStart(2, '0')}/${String(Number(mDm[2])).padStart(2, '0')}`;
+    const mIso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (mIso) return `${mIso[3]}/${mIso[2]}`;
+    return s;
+  }
+
+  /**
+   * Añade filas en bloque aplicando formato '@' ANTES de setValues solo en las columnas
+   * indicadas (para HOJAS_MUELLE y HOJAS_LINEAS, sin tocar el trato global de 'fecha' en otras hojas; T-089 R1 P8).
+   */
+  _appendHojasConTexto_(sheetName, records, columnasTexto) {
+    if (!records || records.length === 0) return 0;
+    const ss = this.getSpreadsheet();
+    const sheet = ss.getSheetByName(sheetName);
+    if (!sheet) throw new Error(`La hoja '${sheetName}' no existe.`);
+    const headers = this._asegurarCabeceraEsquema_(sheet, sheetName);
+    const setTexto = new Set(columnasTexto || []);
+
+    const matrix = records.map(rec => headers.map(h => {
+      const v = rec[h] !== undefined && rec[h] !== null ? rec[h] : '';
+      return setTexto.has(h) ? String(v) : v;
+    }));
+
+    const startRow = sheet.getLastRow() + 1;
+    // CRÍTICO: formato '@' ANTES de setValues para que Google Sheets no convierta '2026-12-25' ni '16/12' en Date
+    for (let j = 0; j < headers.length; j++) {
+      if (setTexto.has(headers[j])) {
+        const colRange = sheet.getRange(startRow, j + 1, matrix.length, 1);
+        if (typeof colRange.setNumberFormat === 'function') {
+          colRange.setNumberFormat('@');
+        }
+      }
+    }
+    sheet.getRange(startRow, 1, matrix.length, headers.length).setValues(matrix);
+    this._marcarEscritura_(sheetName);
+    return matrix.length;
+  }
+
+  /**
+   * Lee HOJAS_MUELLE (T-089, R1 P8: normaliza fecha Date -> yyyy-MM-dd y agricultor/numero_hoja a texto).
    * @returns {Array<Object>}
    */
   getHojasMuelle() {
     const ss = this.getSpreadsheet();
     if (!ss.getSheetByName('HOJAS_MUELLE')) return [];
-    return this.readTable('HOJAS_MUELLE');
+    const filas = this.readTable('HOJAS_MUELLE');
+    return filas.map(f => Object.assign({}, f, {
+      fecha: this._normFechaHojaIso_(f.fecha),
+      agricultor: f.agricultor === undefined || f.agricultor === null ? '' : String(f.agricultor).trim(),
+      numero_hoja: f.numero_hoja === undefined || f.numero_hoja === null ? '' : String(f.numero_hoja).trim()
+    }));
   }
 
   /**
-   * Añade filas a HOJAS_MUELLE (T-089, solo añadir).
+   * Añade filas a HOJAS_MUELLE (T-089, solo añadir; formato '@' en fecha ANTES de setValues).
    * @param {Array<Object>|Object} registros
    * @returns {number}
    */
   appendHojasMuelle(registros = []) {
     const lista = Array.isArray(registros) ? registros : [registros];
     if (lista.length === 0) return 0;
-    return this.appendRecords('HOJAS_MUELLE', lista);
+    return this._appendHojasConTexto_('HOJAS_MUELLE', lista, ['fecha']);
   }
 
   /**
-   * Lee HOJAS_LINEAS (T-089). Si no existe, devuelve [].
+   * Lee HOJAS_LINEAS (T-089, R1 P8: normaliza fecha -> yyyy-MM-dd, fecha_entrada -> DD/MM y agricultor a texto).
    * @returns {Array<Object>}
    */
   getHojasLineas() {
     const ss = this.getSpreadsheet();
     if (!ss.getSheetByName('HOJAS_LINEAS')) return [];
-    return this.readTable('HOJAS_LINEAS');
+    const filas = this.readTable('HOJAS_LINEAS');
+    return filas.map(f => Object.assign({}, f, {
+      fecha: this._normFechaHojaIso_(f.fecha),
+      fecha_entrada: this._normFechaHojaDdMm_(f.fecha_entrada),
+      agricultor: f.agricultor === undefined || f.agricultor === null ? '' : String(f.agricultor).trim()
+    }));
   }
 
   /**
-   * Añade filas a HOJAS_LINEAS (T-089, solo añadir).
+   * Añade filas a HOJAS_LINEAS (T-089, solo añadir; formato '@' en fecha y fecha_entrada ANTES de setValues).
    * @param {Array<Object>|Object} registros
    * @returns {number}
    */
   appendHojasLineas(registros = []) {
     const lista = Array.isArray(registros) ? registros : [registros];
     if (lista.length === 0) return 0;
-    return this.appendRecords('HOJAS_LINEAS', lista);
+    return this._appendHojasConTexto_('HOJAS_LINEAS', lista, ['fecha', 'fecha_entrada']);
   }
 
   /**

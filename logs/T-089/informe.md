@@ -284,3 +284,70 @@ Se listan todos los detalles y ajustes que van más allá de lo escrito literalm
    - Las 4 hojas nuevas (`AGRICULTORES`, `HOJAS_LECTURAS`, `HOJAS_MUELLE`, `HOJAS_LINEAS`) se colocaron antes de `DISPOSITIVOS` y `USUARIOS` para preservar el invariante de `t020_acceso.test.js` (test 1.1) que comprueba que `USUARIOS` es la última clave de `SCHEMA_DEFINITIONS`.
 6. **`HOJAS_MODELO` en `src/ConfiguracionService.js`:**
    - Siguiendo literalmente el punto B.1, solo se añadió `AGRICULTORES` a `HOJAS_CONFIGURACION_` y no se añadió `HOJAS_MODELO` a `PROPIEDADES_CONFIGURACION_` (añadirla hacía fallar `t073_copiar_configuracion.test.js` cuando `HOJAS_MODELO` no está definida en el origen). Si en el futuro se quiere exportar/importar también `HOJAS_MODELO`, bastará con añadirla a `PROPIEDADES_CONFIGURACION_` y contemplar propiedades vacías en `ConfiguracionService` / `t073`.
+
+
+---
+
+## Ronda 1 (corrección sobre `2a6361b`)
+
+### Qué se ha cambiado
+- **Fuente única de verdad en `src/ui/leer-hoja.html` (P1, P2, P3, P4, P5, P7, P10, P12):**
+  - `hoja.valores[id]` es la única verdad para todos los campos de `camposMeta`; de ahí se derivan en todo momento cabecera (`derivarCabecera`), filas de pantalla (`derivarFilasVista`), sumas (`actualizarSumas`) y las líneas enviadas a `apiConfirmarHoja` (`construirLineasParaEnviar`). Las filas añadidas a mano van aparte en `hoja.filasManuales`.
+  - **P1:** cada campo de fila se clasifica por `rolCampoEnFila(meta)` (`cajas`, `cajas_hechas`, `destrio`, `kilos`, `agricultor`, `fecha_entrada`). Corregir `CAJAS HECHAS` o `DESTRÍO CAJAS` en `CAMBIOS` nunca pisa `CAJAS USADAS`.
+  - **P2:** editar `cab0..cabN` o `sigue` en «Para revisar» recompone de inmediato fecha, agricultor, hoja nº y sigue en la cabecera y en lo que se envía; y al revés, editar la cabecera actualiza sus cifras en `hoja.valores[cab*]` y en «Para revisar».
+  - **P3:** una fila con cajas en dos columnas (ej. 60 en `CAJAS MADERA TDA` y 40 en `CAJAS MADERA BLANCA`) muestra ambos campos, suma 100, envía 2 líneas (con kilos y palé solo en la primera para no duplicarlos), dispara el aviso «Fila N (Producto): hay cajas en dos columnas.» sin falsos avisos de palé/kilos y guarda las dos en `HOJAS_LINEAS`.
+  - **P5:** tocar una casilla en «Para revisar» o en una fila marca en `hoja.tocados` únicamente ese `id` concreto.
+  - **P10:** en `ENTRADA-OTROS`, `CARGA` y `CAMBIOS` se ven y se editan agricultor y fecha de entrada por fila; en `CARGA` se ven las marcas `X`; en todas las entradas el palé se puede cambiar con selector (`Sin indicar`, `EURO`, `GRANDE`, `SIN`).
+  - **P12:** «Añadir fila» filtra con `esColumnaDeCajas` (solo columnas de cajas, nunca `KG BRUTOS` ni `PALÉ`); el título muestra el nombre legible (`Huevo de Toro`, `Hoja de carga`, `Hoja de cambios`…) y el código QR en pequeño (`lhResCodigoPeq`); los avisos del servidor incluyen el producto (`Fila N (Producto): …`).
+- **Reglas puras y servidor (`src/HojasNucleo.js`, `src/HojasService.js`, `src/Repository.js`):**
+  - **P6:** en `juntarLecturasHoja_`, vacío con `seguro=true` es siempre dudoso en `f<n>c<n>`, `fecha` y `agricultor`; solo se admite seguro en `hoja` y `sigue`.
+  - **P7:** `confirmarHoja` guarda `_filas_no_contadas` en `HOJAS_MUELLE.valores`; `resumenLecturasHojas_` detecta toda corrección hecha desde la fila sobre un campo seguro (60 → 66 cuenta 1 error sin aviso) y excluye las filas marcadas «No contar» salvo si se propuso contarlas con todos sus campos seguros (en cuyo caso cuenta 1 error sin aviso).
+  - **P8:** `Repository._appendHojasConTexto_` aplica `setNumberFormat('@')` **ANTES** de `setValues` en `fecha` de `HOJAS_MUELLE` y en `fecha`/`fecha_entrada` de `HOJAS_LINEAS` (sin cambiar el trato global de `fecha` en otras hojas). `getHojasMuelle` y `getHojasLineas` normalizan `Date` → `yyyy-MM-dd` y `DD/MM` en `Europe/Madrid`, y las comparaciones de `agricultor` y `numero_hoja` se hacen siempre como texto.
+  - **P9:** `formatearFechaHoraMadridHoja_` usa `Europe/Madrid` tanto en «Esta hoja ya está guardada el DD/MM a las HH:MM.» como en el nombre de archivo de la foto en Drive (`AAAA-MM-DD_HHMM_...`).
+  - **P11:** constante `HOJAS_SIN_KILOS_POR_PLANTILLA_` y `esProductoSinKilosHoja_` en `src/HojasNucleo.js` cubriendo `Primagusto`, `Cocktail 10x300`, `Rosa 500` y `Japi` 500/650/750 g sin depender de que el navegador envíe `sin_kilos_gris`.
+
+### Demostración antes (`2a6361b`) y después (Ronda 1)
+
+Ejecutando los casos de los puntos 1, 2, 3, 6, 7 y 8 sobre el código exacto de `2a6361b`:
+```text
+=== REPRODUCCIÓN EN 2a6361b ===
+  [FALLA EN 2a6361b] P1: Corregir duda CAJAS HECHAS no debe pisar cajas usadas -> enviado cajas=19 (esperado 20), cajas_hechas=18 (esperado 19)
+  [FALLA EN 2a6361b] P2: Corregir duda cab8 (agricultor 245->242) debe guardarse como 242 -> enviado agricultor=245 (esperado 242)
+  [FALLA EN 2a6361b] P3: Cajas en dos columnas (60 y 40) debe enviar ambas líneas -> enviado solo 1 línea(s) con cajas=40 (esperado 2 líneas: 60 y 40)
+  [FALLA EN 2a6361b] P6: f1c1 vacío con seguro=true en A y B debe ser dudoso -> f1c1.d=false (esperado true)
+  [FALLA EN 2a6361b] P7: Corregir fila segura 60->66 debe enviar campos.f1c1="66" y contar 1 error sin aviso -> enviado.campos.f1c1=60 (esperado "66") -> apiResumenLecturas contaría 0 errores sin aviso
+  [FALLA EN 2a6361b] P8: Con conversión Date estilo Google Sheets, apiListarHojas debe mostrar la hoja y hoja 2 encontrar hoja 1 -> apiListarHojas devolvió 0 hojas (esperado 1; fecha leída como Date)
+```
+
+Tras la corrección, los 6 pasan junto al resto de Ronda 1 y la prueba aleatoria de 200 hojas (`test/t089_claude_lee_hoja.test.js`, tests 14 a 25):
+```text
+  ✅ [PASS] 14. Ronda 1 (P1): en CAMBIOS corregir CAJAS HECHAS o DESTRÍO desde duda o fila no pisa CAJAS USADAS
+  ✅ [PASS] 15. Ronda 1 (P2): corregir cab0..cabN y sigue recompone cabecera y se guarda; editar cabecera actualiza cifras
+  ✅ [PASS] 16. Ronda 1 (P3 y P4): cajas en dos columnas (60 y 40) se ven, suman 100, envían 2 líneas (kilos/palé una vez) y salta aviso
+  ✅ [PASS] 17. Ronda 1 (P5): tocar CAJAS USADAS en CAMBIOS no da por vistas CAJAS HECHAS ni DESTRÍO
+  ✅ [PASS] 18. Ronda 1 (P6): vacío con seguro=true es dudoso en f<n>c<n>, fecha y agricultor; seguro solo en hoja nº y sigue
+  ✅ [PASS] 19. Ronda 1 (P7): corregir fila segura 60->66 cuenta 1 error sin aviso; «No contar» solo cuenta si se propuso toda segura
+  ✅ [PASS] 20. Ronda 1 (P8): formato @ ANTES de setValues y normalización al leer Date/Number en HOJAS_MUELLE y HOJAS_LINEAS
+  ✅ [PASS] 21. Ronda 1 (P9): aviso de hoja repetida y nombre de foto usan hora de Europe/Madrid (invierno +1 y verano +2)
+  ✅ [PASS] 22. Ronda 1 (P10): agricultor y fecha de entrada editables en ENTRADA-OTROS/CARGA/CAMBIOS, X visibles en CARGA y palé editable en entradas
+  ✅ [PASS] 23. Ronda 1 (P11): constante de servidor evita aviso «faltan los kilos» en Primagusto, Cocktail 10x300, Rosa 500 y Japi 500/650/750 g
+  ✅ [PASS] 24. Ronda 1 (P12): Añadir fila solo ofrece columnas de cajas, título legible «Huevo de Toro» y código en pequeño
+  ✅ [PASS] 25. Ronda 1 (Fuzz 200 hojas): corregir cualquier casilla desde duda o fila guarda lo exacto sin tocar nada más
+
+RESULTADOS SUITE T-089: 25 SUPERADAS | 0 FALLIDAS
+```
+
+### Pruebas completas tras Ronda 1
+- `node test/run_all.js`: **88/88 suites, 856 pruebas superadas, 0 fallos** (`logs/T-089/tests.txt`).
+- `node test/run_all_fechas.js`: **+1d, +7d, +30d: TODO EN VERDE (0 fallos)** (`logs/T-089/tests_fechas.txt`).
+
+### Capturas nuevas de Ronda 1 (360 px, sin desplazamiento horizontal)
+- `logs/T-089/r1-entrada-360.png` (`scrollWidth = 360`, «Huevo de Toro» + `HTORO-v9` en pequeño, 2 columnas de cajas sumando 100 y selector de palé)
+- `logs/T-089/r1-carga-360.png` (`scrollWidth = 360`, «Hoja de carga» + `CARGA-H-v8`, agricultor, fecha de entrada y marcas `X`)
+- `logs/T-089/r1-cambios-360.png` (`scrollWidth = 360`, «Hoja de cambios» + `CAMBIOS-v5`, usadas/hechas/destrío, agricultor, fecha de entrada y duda en ámbar)
+
+### Dudas (Ronda 1)
+1. **`ENTRADA-OTROS-v8` valida el agricultor por fila en lugar de cabecera:** dado que en esa plantilla el agricultor va por fila (y no en la cabecera), `comprobarHojaConfirmacion_` valida `l.agricultor` en cada fila y omite la comprobación de agricultor vacío en cabecera para `ENTRADA-OTROS`.
+2. **Palé y kilos en filas con dos columnas de cajas:** al partir una fila con dos columnas en dos líneas (con kilos y palé solo en la primera), `comprobarHojaConfirmacion_` comprueba palé y kilos a nivel de fila para que la segunda línea no dispare falsos avisos «falta el palé» / «faltan los kilos».
+3. **Respaldo de campos sin `meta.id` en `src/ui/leer-hoja.html`:** cuando una plantilla/fila muestra un campo editable cuya casilla no tenía recorte en `camposMeta` (por ejemplo `DESTRÍO CAJAS` en blanco en `CAMBIOS` o fecha en modo sin `cab*`), ese valor se guarda en `hoja.extrasFila` / `hoja.cabeceraFallback`; todos los campos presentes en `camposMeta` leen y escriben exclusivamente en `hoja.valores[id]`.
+4. **Tests existentes de `test/t089_claude_lee_hoja.test.js` (test 5):** se actualizaron las cadenas esperadas en el propio test 5 de T-089 para reflejar los cambios pedidos en P9 (`10:15` Madrid en vez de `09:15` UTC) y P12 (nombre del producto en los avisos de fila). Ninguna prueba de otros tickets se ha modificado.

@@ -37,6 +37,13 @@ function _hojasNucleo_() {
     normalizarValorCampoHoja_,
     esValorValidoTipoHoja_,
     juntarLecturasHoja_,
+    HOJAS_SIN_KILOS_POR_PLANTILLA_,
+    HOJAS_NOMBRES_PLANTILLA_,
+    nombreLegiblePlantillaHoja_,
+    esProductoSinKilosHoja_,
+    formatearFechaHoraMadridHoja_,
+    normalizarFechaIsoHoja_,
+    normalizarFechaDdMmHoja_,
     esFechaCalendarioIso_,
     reconstruirCabeceraHoja_,
     calcularHuellaHoja_,
@@ -100,13 +107,10 @@ function _hojasAhoraDate_(reloj) {
 }
 
 function _hojasNombreFoto_(fechaDate, codigo, idLectura) {
+  const nucleo = _hojasNucleo_();
   const d = fechaDate instanceof Date ? fechaDate : new Date();
-  const yyyy = d.getUTCFullYear();
-  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
-  const dd = String(d.getUTCDate()).padStart(2, '0');
-  const hh = String(d.getUTCHours()).padStart(2, '0');
-  const mi = String(d.getUTCMinutes()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}_${hh}${mi}_${codigo}_${idLectura}.jpg`;
+  const f = nucleo.formatearFechaHoraMadridHoja_(d);
+  return `${f.iso}_${f.hhmmArchivo}_${codigo}_${idLectura}.jpg`;
 }
 
 class HojasService {
@@ -474,6 +478,7 @@ class HojasService {
       ok: true,
       id_lectura: idLectura,
       codigo: datos.codigo,
+      nombre_plantilla: nucleo.nombreLegiblePlantillaHoja_(datos.codigo),
       tipo: nucleo.tipoHojaPorCodigo_(datos.codigo),
       modelo: filaLectura.modelo,
       sin_ia: Boolean(motivoSinIa || ((!resA || !resA.ok) && (!resB || !resB.ok))),
@@ -520,7 +525,7 @@ class HojasService {
 
       const codigo = nucleo.sanearCeldaHoja_(lec.codigo || valores.codigo || '', 60);
       const tipoHoja = nucleo.tipoHojaPorCodigo_(codigo);
-      const fecha = nucleo.sanearCeldaHoja_(valores.fecha, 20);
+      const fecha = nucleo.sanearCeldaHoja_(nucleo.normalizarFechaIsoHoja_(valores.fecha), 20);
       const agricultor = nucleo.sanearCeldaHoja_(valores.agricultor, 20);
       const numeroHoja = nucleo.sanearCeldaHoja_(valores.numero_hoja || '1', 10) || '1';
       const sigue = String(valores.sigue || 'NO').trim().toUpperCase() === 'SI' ? 'SI' : 'NO';
@@ -539,14 +544,14 @@ class HojasService {
           fila: Number(l && l.fila) || (idx + 1),
           producto: nucleo.sanearCeldaHoja_(l && l.producto, 120),
           columna: nucleo.sanearCeldaHoja_(l && l.columna, 80),
-          agricultor: nucleo.sanearCeldaHoja_(l && l.agricultor ? l.agricultor : agricultor, 20),
+          agricultor: nucleo.sanearCeldaHoja_(l && l.agricultor !== undefined && l.agricultor !== '' ? l.agricultor : agricultor, 20),
           fecha,
           cajas_raw: rawCj,
           cajas: Number.isInteger(numCj) && numCj >= 1 && numCj <= 999 ? numCj : 0,
           kilos: Number.isFinite(numKg) && numKg > 0 ? numKg : 0,
           pale: nucleo.sanearCeldaHoja_(l && l.pale, 40),
           marcas: nucleo.sanearCeldaHoja_(Array.isArray(l && l.marcas) ? l.marcas.join(', ') : (l && l.marcas), 200),
-          fecha_entrada: nucleo.sanearCeldaHoja_(l && l.fecha_entrada, 20),
+          fecha_entrada: nucleo.sanearCeldaHoja_(nucleo.normalizarFechaDdMmHoja_(l && l.fecha_entrada), 20),
           cajas_hechas: rawHechas && Number.isFinite(Number(rawHechas)) ? Number(rawHechas) : 0,
           destrio: rawDestrio && Number.isFinite(Number(rawDestrio)) ? Number(rawDestrio) : 0,
           sin_kilos_gris: Boolean(l && l.sin_kilos_gris)
@@ -611,6 +616,12 @@ class HojasService {
 
       const idHoja = _hojasNuevoId_('HOJA');
       const valoresSaneados = nucleo.sanearEstructuraHoja_(valores.campos || {});
+      const filasNoContadas = Array.isArray(valores.filas_no_contadas)
+        ? Array.from(new Set(valores.filas_no_contadas.map(n => Number(n)).filter(n => Number.isInteger(n) && n > 0)))
+        : [];
+      if (filasNoContadas.length > 0) {
+        valoresSaneados._filas_no_contadas = filasNoContadas;
+      }
       const filaMuelle = {
         id_hoja: idHoja,
         id_lectura: idLec,
@@ -688,27 +699,32 @@ class HojasService {
 
     return ultimas
       .filter(h => {
-        const fh = String(h.fecha || h.fecha_hora || '').slice(0, 10);
+        const fh = nucleo.normalizarFechaIsoHoja_(h.fecha || h.fecha_hora);
         if (!fh) return true;
         return fh >= desde && fh <= hasta;
       })
       .sort((a, b) => String(b.fecha_hora || '').localeCompare(String(a.fecha_hora || '')))
-      .map(h => ({
-        id_hoja: String(h.id_hoja || ''),
-        id_lectura: String(h.id_lectura || ''),
-        fecha_hora: String(h.fecha_hora || ''),
-        usuario: String(h.usuario || ''),
-        estado: String(h.estado || ''),
-        codigo: String(h.codigo || ''),
-        tipo: nucleo.tipoHojaPorCodigo_(h.codigo),
-        fecha: String(h.fecha || ''),
-        agricultor: String(h.agricultor || ''),
-        agricultor_nombre: h.agricultor ? (agInfo.mapa[String(h.agricultor)] || '') : '',
-        numero_hoja: String(h.numero_hoja || '1'),
-        sigue: String(h.sigue || 'NO'),
-        cajas: cajasPorHoja[String(h.id_hoja)] || 0,
-        motivo: String(h.motivo || '')
-      }));
+      .map(h => {
+        const agTxt = String(h.agricultor === undefined || h.agricultor === null ? '' : h.agricultor).trim();
+        const numHojaTxt = String(h.numero_hoja === undefined || h.numero_hoja === null || String(h.numero_hoja).trim() === '' ? '1' : h.numero_hoja).trim();
+        return {
+          id_hoja: String(h.id_hoja || ''),
+          id_lectura: String(h.id_lectura || ''),
+          fecha_hora: String(h.fecha_hora || ''),
+          usuario: String(h.usuario || ''),
+          estado: String(h.estado || ''),
+          codigo: String(h.codigo || ''),
+          nombre_plantilla: nucleo.nombreLegiblePlantillaHoja_(h.codigo),
+          tipo: nucleo.tipoHojaPorCodigo_(h.codigo),
+          fecha: nucleo.normalizarFechaIsoHoja_(h.fecha),
+          agricultor: agTxt,
+          agricultor_nombre: agTxt ? (agInfo.mapa[agTxt] || '') : '',
+          numero_hoja: numHojaTxt,
+          sigue: String(h.sigue || 'NO'),
+          cajas: cajasPorHoja[String(h.id_hoja)] || 0,
+          motivo: String(h.motivo || '')
+        };
+      });
   }
 
   /**
