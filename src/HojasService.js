@@ -39,6 +39,9 @@ function _hojasNucleo_() {
     juntarLecturasHoja_,
     HOJAS_SIN_KILOS_POR_PLANTILLA_,
     HOJAS_NOMBRES_PLANTILLA_,
+    HOJAS_CAMPOS_CABECERA_PLANTILLA_,
+    obtenerEsquemaCabeceraPlantilla_,
+    completarCabeceraFaltanteHoja_,
     nombreLegiblePlantillaHoja_,
     esProductoSinKilosHoja_,
     formatearFechaHoraMadridHoja_,
@@ -420,8 +423,9 @@ class HojasService {
       costeUsd = agenteMod.calcularCosteAgente_(modelo, tokEnt, tokSal, cfg.precios);
     }
 
-    // 5. Fusionar lecturas A y B (D)
-    const fusion = nucleo.juntarLecturasHoja_(datos.campos, resA, resB);
+    // 5. Fusionar lecturas A y B (D) + marcar dígitos de cabecera que el lector no vio (T-089 R2 P1)
+    const fusionBase = nucleo.juntarLecturasHoja_(datos.campos, resA, resB);
+    const fusion = nucleo.completarCabeceraFaltanteHoja_(datos.codigo, datos.campos, fusionBase);
     const camposSaneados = nucleo.sanearEstructuraHoja_(fusion.campos);
 
     const valoresPropuestos = {};
@@ -621,6 +625,10 @@ class HojasService {
         : [];
       if (filasNoContadas.length > 0) {
         valoresSaneados._filas_no_contadas = filasNoContadas;
+      }
+      const nManuales = Math.max(0, Math.floor(Number(valores.filas_manuales_count || 0)));
+      if (nManuales > 0) {
+        valoresSaneados._filas_manuales = nManuales;
       }
       const filaMuelle = {
         id_hoja: idHoja,

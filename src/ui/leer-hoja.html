@@ -95,13 +95,24 @@
       <div id="lhResSigue" class="sl3-lh-bloque sl-hidden"></div>
       <div id="lhResHojaCompleta" class="sl3-lh-hoja-wrap sl-hidden"></div>
 
-      <!-- Añadir fila manual (G.4) -->
+      <!-- Añadir fila manual (G.4 + R2 P5) -->
       <div id="lhAnadirFilaWrap" class="sl3-lh-anadir-wrap sl-hidden">
         <button type="button" id="btnLhAnadirFila" class="sl3-btn sl3-btn-ghost sl3-lh-touch">+ Añadir fila</button>
         <div id="lhFormAnadirFila" class="sl3-lh-anadir-form sl-hidden">
           <select id="lhAnadirProd" class="sl3-control sl3-lh-input"></select>
           <select id="lhAnadirCol" class="sl3-control sl3-lh-input"></select>
           <input id="lhAnadirCajas" type="text" inputmode="numeric" class="sl3-control sl3-lh-input" placeholder="Cajas">
+          <input id="lhAnadirKilos" type="text" inputmode="decimal" class="sl3-control sl3-lh-input sl-hidden" placeholder="Kilos">
+          <select id="lhAnadirPale" class="sl3-control sl3-lh-input sl-hidden">
+            <option value="">Palé: Sin indicar</option>
+            <option value="EURO">Palé: EURO</option>
+            <option value="GRANDE">Palé: GRANDE</option>
+            <option value="SIN">Palé: SIN</option>
+          </select>
+          <input id="lhAnadirAgricultor" type="text" inputmode="numeric" class="sl3-control sl3-lh-input sl-hidden" placeholder="Agricultor nº">
+          <input id="lhAnadirFechaEntrada" type="text" class="sl3-control sl3-lh-input sl-hidden" placeholder="Día entrada (DD/MM)">
+          <input id="lhAnadirHechas" type="text" inputmode="numeric" class="sl3-control sl3-lh-input sl-hidden" placeholder="Cajas hechas">
+          <input id="lhAnadirDestrio" type="text" inputmode="numeric" class="sl3-control sl3-lh-input sl-hidden" placeholder="Destrío cajas">
           <button type="button" id="btnLhConfirmarAnadir" class="sl3-btn sl3-btn-primary sl3-lh-touch">Añadir</button>
         </div>
       </div>
@@ -994,21 +1005,166 @@
       return 'texto';
     }
 
+    var CABECERA_DEFECTO_PLANTILLA = {
+      'HTORO': { fecha: [0, 1, 2, 3, 4, 5], agricultor: [6, 7, 8], hoja: [9] },
+      'ROSASABOR': { fecha: [0, 1, 2, 3, 4, 5], agricultor: [6, 7, 8], hoja: [9] },
+      'ROSA': { fecha: [0, 1, 2, 3, 4, 5], agricultor: [6, 7, 8], hoja: [9] },
+      'JAPONES': { fecha: [0, 1, 2, 3, 4, 5], agricultor: [6, 7, 8], hoja: [9] },
+      'JAPI': { fecha: [0, 1, 2, 3, 4, 5], agricultor: [6, 7, 8], hoja: [9] },
+      'VOLLEY': { fecha: [0, 1, 2, 3, 4, 5], agricultor: [6, 7, 8], hoja: [9] },
+      'AZUL': { fecha: [0, 1, 2, 3, 4, 5], agricultor: [6, 7, 8], hoja: [9] },
+      'MORESCO': { fecha: [0, 1, 2, 3, 4, 5], agricultor: [6, 7, 8], hoja: [9] },
+      'ENTRADA-OTROS': { fecha: [0, 1, 2, 3, 4, 5], hoja: [6] },
+      'CARGA-H-V8': { fecha: [0, 1, 2, 3], hoja: [4] },
+      'CARGA-H-V5': { albaran: [0, 1, 2, 3], fecha: [4, 5, 6, 7], hoja: [8] },
+      'CARGA-H': { fecha: [0, 1, 2, 3], hoja: [4] },
+      'CAMBIOS': { fecha: [0, 1, 2, 3, 4, 5], hoja: [6] }
+    };
+
+    var COLS_DEFECTO_PLANTILLA = {
+      'HTORO': ['PRODUCTO', 'CAJAS MADERA TDA', 'CAJAS MADERA BLANCA', 'KG BRUTOS', 'PALÉ (RODEAR)'],
+      'ROSASABOR': ['PRODUCTO', 'CAJAS MADERA TDA', 'CAJAS MADERA BLANCA', 'CAJAS CARTÓN ROYAL', 'CAJAS CARTÓN MADERA', 'KG BRUTOS', 'PALÉ (RODEAR)'],
+      'ROSA': ['PRODUCTO', 'CAJAS', 'KG BRUTOS', 'PALÉ (RODEAR)'],
+      'JAPONES': ['PRODUCTO', 'CAJAS CARTÓN TDA', 'CAJAS CARTÓN MADERA', 'CAJAS MADERA TDA', 'CAJAS MADERA BLANCA', 'KG BRUTOS', 'PALÉ (RODEAR)'],
+      'JAPI': ['PRODUCTO', 'CAJAS', 'KG BRUTOS', 'PALÉ (RODEAR)'],
+      'VOLLEY': ['PRODUCTO', 'CAJAS 60X40', 'CAJAS 40X30', 'KG BRUTOS', 'PALÉ (RODEAR)'],
+      'AZUL': ['PRODUCTO', 'CAJAS MADERA TDA', 'CAJAS MADERA BLANCA', 'CAJAS CARTÓN TDA', 'CAJAS CARTÓN MADERA', 'KG BRUTOS', 'PALÉ (RODEAR)'],
+      'MORESCO': ['PRODUCTO', 'CAJAS MORESCO', 'CAJAS CARTÓN MADERA', 'KG BRUTOS', 'PALÉ (RODEAR)'],
+      'ENTRADA-OTROS': ['PRODUCTO', 'AGRICULTOR Nº', 'CAJAS', 'KG BRUTOS', 'PALÉ (RODEAR)'],
+      'CARGA-H': ['Nº', 'E U R O', 'G R A N D E', 'CAJAS', 'AGRI- CULTOR Nº', 'FECHA ENTRADA DÍA/MES'],
+      'CAMBIOS': ['DE (LO QUE HABÍA)', 'A (LO QUE QUEDA)', 'CAJAS USADAS', 'CAJAS HECHAS', 'DESTRÍO CAJAS', '¿DE QUIÉN ERA? Nº DE LA CHULETA', '¿QUÉ DÍA ENTRÓ? DÍA / MES']
+    };
+
+    function plantillaActual(codigo) {
+      return (typeof window !== 'undefined' && window.PLANTILLAS_HOJAS && window.PLANTILLAS_HOJAS[codigo])
+        ? window.PLANTILLAS_HOJAS[codigo]
+        : null;
+    }
+
+    function esquemaCabeceraPlantilla(codigo) {
+      var P = plantillaActual(codigo);
+      if (P && P.campos && typeof P.campos === 'object') return P.campos;
+      var exact = String(codigo || '').trim().toUpperCase();
+      if (CABECERA_DEFECTO_PLANTILLA[exact]) return CABECERA_DEFECTO_PLANTILLA[exact];
+      var b = baseCodigo(codigo);
+      return CABECERA_DEFECTO_PLANTILLA[b] || {};
+    }
+
+    function columnasPlantilla(codigo) {
+      var P = plantillaActual(codigo);
+      if (P && Array.isArray(P.cols) && P.cols.length > 0) return P.cols;
+      var b = baseCodigo(codigo);
+      return COLS_DEFECTO_PLANTILLA[b] || [];
+    }
+
+    /**
+     * Devuelve el producto completo de una fila; en CAMBIOS incluye el destino
+     * («Moresco G → Moresco M») tomado de la columna «A (LO QUE QUEDA)» de la plantilla (R2 P4).
+     */
+    function productoCompletoFila(codigo, numFila, prodBase) {
+      var base = String(prodBase || '').trim();
+      if (tipoPorCodigo(codigo) !== 'CAMBIOS') return base;
+      if (base.indexOf('→') >= 0) return base;
+      var P = plantillaActual(codigo);
+      var filaDef = (P && Array.isArray(P.filas) && Number(numFila) >= 1) ? P.filas[Number(numFila) - 1] : null;
+      var orig = base || (filaDef && filaDef[0] ? String(filaDef[0].t || '').trim() : '');
+      var destRaw = (filaDef && filaDef[1]) ? String(filaDef[1].t || '').trim() : '';
+      var dest = destRaw.replace(/^→\s*/, '').trim();
+      if (orig && dest) return orig + ' → ' + dest;
+      return orig;
+    }
+
+    /**
+     * Devuelve todas las columnas de cajas de una fila según la plantilla (excluyendo casillas grises),
+     * con su índice de columna real e id f<fila>c<colIdx> (R2 P2).
+     */
+    function columnasCajasFilaPlantilla(codigo, numFila) {
+      var cols = columnasPlantilla(codigo);
+      var P = plantillaActual(codigo);
+      var filaDef = (P && Array.isArray(P.filas) && Number(numFila) >= 1) ? P.filas[Number(numFila) - 1] : null;
+      var out = [];
+      for (var c = 1; c < cols.length; c++) {
+        if (!esColumnaDeCajas(cols[c])) continue;
+        if (filaDef && filaDef[c] && filaDef[c].gris) continue;
+        out.push({
+          id: 'f' + numFila + 'c' + c,
+          tipo: 'cajas',
+          fila: Number(numFila),
+          columna: cols[c],
+          colIdx: c
+        });
+      }
+      return out;
+    }
+
+    /**
+     * Busca el índice de columna de la plantilla para un campo auxiliar no recortado (kilos, agricultor, fecha, hechas, destrío),
+     * para poder asignarle su id real f<fila>c<colIdx> en hoja.valores (R2 P2/P3).
+     */
+    function metaCampoFilaPlantilla(codigo, numFila, rolBuscado) {
+      var cols = columnasPlantilla(codigo);
+      for (var c = 1; c < cols.length; c++) {
+        var up = String(cols[c] || '').toUpperCase();
+        if (rolBuscado === 'kilos' && (up.indexOf('KG') >= 0 || up.indexOf('BÁSCULA') >= 0 || up.indexOf('BASCULA') >= 0)) {
+          return { id: 'f' + numFila + 'c' + c, tipo: 'kilos', fila: Number(numFila), columna: cols[c] };
+        }
+        if (rolBuscado === 'agricultor' && (up.indexOf('AGRICULTOR') >= 0 || up.indexOf('AGRI-') >= 0 || up.indexOf('CHULETA') >= 0 || up.indexOf('QUIÉN') >= 0)) {
+          return { id: 'f' + numFila + 'c' + c, tipo: 'agricultor', fila: Number(numFila), columna: cols[c] };
+        }
+        if (rolBuscado === 'fecha_entrada' && (up.indexOf('FECHA') >= 0 || up.indexOf('DÍA') >= 0 || up.indexOf('DIA') >= 0)) {
+          return { id: 'f' + numFila + 'c' + c, tipo: 'fecha', fila: Number(numFila), columna: cols[c] };
+        }
+        if (rolBuscado === 'cajas_hechas' && up.indexOf('HECHAS') >= 0) {
+          return { id: 'f' + numFila + 'c' + c, tipo: 'cajas', fila: Number(numFila), columna: cols[c] };
+        }
+        if (rolBuscado === 'destrio' && up.indexOf('DESTR') >= 0) {
+          return { id: 'f' + numFila + 'c' + c, tipo: 'cajas', fila: Number(numFila), columna: cols[c] };
+        }
+      }
+      return null;
+    }
+
     function metasCabecera(hoja) {
       var res = { fecha: [], agricultor: [], hoja: [], sigue: null };
+      var esquema = esquemaCabeceraPlantilla(hoja && hoja.codigo);
       var metas = Array.isArray(hoja && hoja.camposMeta) ? hoja.camposMeta : [];
+      var porId = {};
       for (var i = 0; i < metas.length; i++) {
-        var m = metas[i];
+        if (metas[i] && metas[i].id) porId[metas[i].id] = metas[i];
+      }
+
+      ['fecha', 'agricultor', 'hoja'].forEach(function (g) {
+        var def = Array.isArray(esquema[g]) ? esquema[g] : [];
+        for (var p = 0; p < def.length; p++) {
+          var id = 'cab' + def[p];
+          if (porId[id] && porId[id].campo && String(porId[id].campo).toLowerCase() !== g) continue;
+          res[g][p] = porId[id] || { id: id, tipo: 'digito', campo: g, posicion: p };
+        }
+      });
+
+      for (var j = 0; j < metas.length; j++) {
+        var m = metas[j];
         if (!m || !m.id) continue;
         if (m.id === 'sigue') { res.sigue = m; continue; }
         if (/^cab\d+$/.test(m.id)) {
-          var g = String(m.campo || '').toLowerCase();
-          if (res[g]) res[g].push(m);
+          var gr = String(m.campo || '').toLowerCase();
+          if (res[gr]) {
+            var pos = Number(m.posicion);
+            if (!isNaN(pos) && pos >= 0) {
+              res[gr][pos] = m;
+            } else if (!res[gr].some(function (x) { return x && x.id === m.id; })) {
+              res[gr].push(m);
+            }
+          }
         }
       }
-      ['fecha', 'agricultor', 'hoja'].forEach(function (k) {
-        res[k].sort(function (a, b) { return (Number(a.posicion) || 0) - (Number(b.posicion) || 0); });
-      });
+
+      if (!res.sigue) {
+        var P = plantillaActual(hoja && hoja.codigo);
+        if ((P && P.sn) || tipoPorCodigo(hoja && hoja.codigo) === 'ENTRADA') {
+          res.sigue = { id: 'sigue', tipo: 'rodeado' };
+        }
+      }
       return res;
     }
 
@@ -1023,6 +1179,8 @@
     function asegurarModeloHoja(hoja) {
       if (!hoja) return;
       if (!hoja.valores || typeof hoja.valores !== 'object') hoja.valores = {};
+      if (!hoja.campos || typeof hoja.campos !== 'object') hoja.campos = {};
+      if (!Array.isArray(hoja.camposMeta)) hoja.camposMeta = [];
       if (!hoja.tocados || typeof hoja.tocados !== 'object') hoja.tocados = {};
       if (!hoja.extrasFila || typeof hoja.extrasFila !== 'object') hoja.extrasFila = {};
       if (!Array.isArray(hoja.filasManuales)) hoja.filasManuales = [];
@@ -1055,10 +1213,99 @@
         hoja.anioFecha = /^\d{4}/.test(fInit) ? Number(fInit.slice(0, 4)) : new Date().getFullYear();
       }
       if (!hoja._domRefs) hoja._domRefs = { dudas: {}, campos: {}, cab: {}, agHints: {} };
+
+      // T-089 R2 P1: completar en camposMeta las posiciones de cabecera de la plantilla que el lector no recortó
+      if (!hoja._cabeceraCompletada) {
+        hoja._cabeceraCompletada = true;
+        var cabM = metasCabecera(hoja);
+        var metaPorId = {};
+        for (var m = 0; m < hoja.camposMeta.length; m++) {
+          if (hoja.camposMeta[m] && hoja.camposMeta[m].id) metaPorId[hoja.camposMeta[m].id] = hoja.camposMeta[m];
+        }
+        var habiaAlgunCab = hoja.camposMeta.some(function (x) { return x && /^cab\d+$/.test(x.id); });
+
+        // Solo inyectar dudas de cabecera faltante cuando el lector trabajó con la plantilla (había algún cab* o venía en hoja.campos)
+        var insertarSlot = function (slot, marcarDudoso) {
+          if (!slot || !slot.id) return;
+          var yaEstabaEnMeta = Boolean(metaPorId[slot.id]);
+          if (!yaEstabaEnMeta) {
+            hoja.camposMeta.push(slot);
+            metaPorId[slot.id] = slot;
+          }
+          if (!Object.prototype.hasOwnProperty.call(hoja.valores, slot.id)) {
+            hoja.valores[slot.id] = '';
+          }
+          if (marcarDudoso && !Object.prototype.hasOwnProperty.call(hoja.campos, slot.id)) {
+            hoja.campos[slot.id] = { a: '', b: '', p: '', d: true, sin_recorte: true };
+          }
+        };
+
+        if (cabM.fecha.length >= 4) {
+          var vF = cabM.fecha.map(function (s) {
+            return s && hoja.valores[s.id] !== undefined ? String(hoja.valores[s.id]).trim() : '';
+          });
+          var soloAnioVacio = cabM.fecha.length === 6
+            && /^\d$/.test(vF[0]) && /^\d$/.test(vF[1]) && /^\d$/.test(vF[2]) && /^\d$/.test(vF[3])
+            && vF[4] === '' && vF[5] === ''
+            && !metaPorId[cabM.fecha[4].id] && !metaPorId[cabM.fecha[5].id];
+
+          for (var pf = 0; pf < cabM.fecha.length; pf++) {
+            var sf = cabM.fecha[pf];
+            if (!sf) continue;
+            var faltabaF = !metaPorId[sf.id];
+            insertarSlot(sf, habiaAlgunCab && faltabaF && !soloAnioVacio);
+          }
+        }
+        if (cabM.agricultor.length > 0) {
+          for (var pa = 0; pa < cabM.agricultor.length; pa++) {
+            var sa = cabM.agricultor[pa];
+            if (!sa) continue;
+            var faltabaA = !metaPorId[sa.id];
+            insertarSlot(sa, habiaAlgunCab && faltabaA);
+          }
+        }
+        if (cabM.hoja.length > 0) {
+          for (var ph = 0; ph < cabM.hoja.length; ph++) {
+            if (cabM.hoja[ph]) insertarSlot(cabM.hoja[ph], false);
+          }
+        }
+        if (cabM.sigue && !metaPorId[cabM.sigue.id] && Object.prototype.hasOwnProperty.call(hoja.campos, 'sigue')) {
+          insertarSlot(cabM.sigue, false);
+        }
+
+        // Si en la hoja de prueba no había ningún cab* en camposMeta (solo filas) pero sí cabecera inicial,
+        // pre-rellenar los slots de hoja.valores para que editar cabecera funcione en el mismo sitio sin pisar nada.
+        if (!habiaAlgunCab) {
+          var fb = hoja.cabeceraFallback;
+          if (fb.fecha && cabM.fecha.length >= 4) {
+            var mf = fb.fecha.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+            if (mf) {
+              var sq = cabM.fecha.length >= 6 ? (mf[3] + mf[2] + mf[1].slice(2)) : (mf[3] + mf[2]);
+              for (var k = 0; k < cabM.fecha.length; k++) {
+                if (cabM.fecha[k]) hoja.valores[cabM.fecha[k].id] = sq[k] || '';
+              }
+            }
+          }
+          if (fb.agricultor && cabM.agricultor.length > 0) {
+            var da = fb.agricultor.replace(/\D/g, '');
+            var pd = Math.max(0, cabM.agricultor.length - da.length);
+            for (var ka = 0; ka < cabM.agricultor.length; ka++) {
+              if (cabM.agricultor[ka]) hoja.valores[cabM.agricultor[ka].id] = ka < pd ? '' : (da[ka - pd] || '');
+            }
+          }
+          if (fb.numero_hoja && fb.numero_hoja !== '1' && cabM.hoja.length > 0 && cabM.hoja[0]) {
+            hoja.valores[cabM.hoja[0].id] = fb.numero_hoja;
+          }
+          if (fb.sigue === 'SI' && cabM.sigue) {
+            hoja.valores[cabM.sigue.id] = 'SI';
+          }
+        }
+      }
     }
 
     /**
-     * Deriva la cabecera SIEMPRE desde hoja.valores[id] (única verdad, R1 P2/P4).
+     * Deriva la cabecera SIEMPRE desde hoja.valores[id] por «posicion» exacta (R1 P2/P4 + R2 P1).
+     * Nunca corre cifras de fecha ni de agricultor si falta una posición.
      */
     function derivarCabecera(hoja) {
       asegurarModeloHoja(hoja);
@@ -1068,13 +1315,30 @@
 
       var fechaIso = '';
       if (cabM.fecha.length >= 4) {
-        var digs = cabM.fecha.map(function (c) { return String(vals[c.id] === undefined ? '' : vals[c.id]).trim(); });
-        if (digs.every(function (d) { return /^\d$/.test(d); })) {
+        var nF = cabM.fecha.length;
+        var digs = [];
+        for (var p = 0; p < nF; p++) {
+          var sf = cabM.fecha[p];
+          digs.push(sf && vals[sf.id] !== undefined ? String(vals[sf.id]).trim() : '');
+        }
+        var dmOk = /^\d$/.test(digs[0]) && /^\d$/.test(digs[1]) && /^\d$/.test(digs[2]) && /^\d$/.test(digs[3]);
+        if (dmOk) {
           var dd = digs[0] + digs[1];
           var mm = digs[2] + digs[3];
-          var yy = digs.length >= 6 ? (2000 + Number(digs[4] + digs[5])) : Number(hoja.anioFecha || new Date().getFullYear());
-          var cand = yy + '-' + mm + '-' + dd;
-          if (esFechaCalIso(cand)) fechaIso = cand;
+          if (nF === 4) {
+            var cand4 = Number(hoja.anioFecha || new Date().getFullYear()) + '-' + mm + '-' + dd;
+            if (esFechaCalIso(cand4)) fechaIso = cand4;
+          } else if (nF >= 6) {
+            var aaOk = /^\d$/.test(digs[4]) && /^\d$/.test(digs[5]);
+            var aaVacio = digs[4] === '' && digs[5] === '';
+            if (aaOk) {
+              var cand6 = (2000 + Number(digs[4] + digs[5])) + '-' + mm + '-' + dd;
+              if (esFechaCalIso(cand6)) fechaIso = cand6;
+            } else if (aaVacio) {
+              var candDef = Number(hoja.anioFecha || new Date().getFullYear()) + '-' + mm + '-' + dd;
+              if (esFechaCalIso(candDef)) fechaIso = candDef;
+            }
+          }
         }
       } else {
         fechaIso = fb.fecha || '';
@@ -1082,23 +1346,41 @@
 
       var agricultor = '';
       if (cabM.agricultor.length > 0) {
-        var rawAg = cabM.agricultor.map(function (c) { return String(vals[c.id] === undefined ? '' : vals[c.id]).trim(); }).join('').replace(/\s+/g, '');
-        agricultor = /^\d+$/.test(rawAg) ? String(Number(rawAg)) : rawAg;
+        var nA = cabM.agricultor.length;
+        var digsA = [];
+        for (var pa = 0; pa < nA; pa++) {
+          var sa = cabM.agricultor[pa];
+          digsA.push(sa && vals[sa.id] !== undefined ? String(vals[sa.id]).trim() : '');
+        }
+        var primero = -1;
+        for (var p1 = 0; p1 < nA; p1++) {
+          if (digsA[p1] !== '') { primero = p1; break; }
+        }
+        if (primero >= 0) {
+          var contiguo = true;
+          for (var p2 = primero; p2 < nA; p2++) {
+            if (!/^\d+$/.test(digsA[p2])) { contiguo = false; break; }
+          }
+          if (contiguo) {
+            var rawAg = digsA.slice(primero).join('');
+            agricultor = /^\d+$/.test(rawAg) ? String(Number(rawAg)) : rawAg;
+          }
+        }
       } else {
         agricultor = fb.agricultor || '';
       }
 
       var numeroHoja = '1';
       if (cabM.hoja.length > 0) {
-        var rawH = cabM.hoja.map(function (c) { return String(vals[c.id] === undefined ? '' : vals[c.id]).trim(); }).join('').replace(/\s+/g, '');
+        var rawH = cabM.hoja.map(function (c) { return c && vals[c.id] !== undefined ? String(vals[c.id]).trim() : ''; }).join('').replace(/\s+/g, '');
         numeroHoja = (/^\d+$/.test(rawH) && Number(rawH) >= 1) ? String(Number(rawH)) : '1';
       } else {
         numeroHoja = String(fb.numero_hoja || '1').trim() || '1';
       }
 
       var sigue = 'NO';
-      if (cabM.sigue) {
-        var sRaw = String(vals[cabM.sigue.id] === undefined ? '' : vals[cabM.sigue.id]).trim().toUpperCase().replace('Í', 'I');
+      if (cabM.sigue && vals[cabM.sigue.id] !== undefined && String(vals[cabM.sigue.id]).trim() !== '') {
+        var sRaw = String(vals[cabM.sigue.id]).trim().toUpperCase().replace('Í', 'I');
         sigue = sRaw === 'SI' ? 'SI' : 'NO';
       } else {
         sigue = String(fb.sigue || 'NO').toUpperCase() === 'SI' ? 'SI' : 'NO';
@@ -1108,7 +1390,8 @@
     }
 
     /**
-     * Aplica una edición hecha en un control compuesto de la cabecera hacia hoja.valores[cabId] (R1 P2).
+     * Aplica una edición hecha en un control compuesto de la cabecera hacia todas las posiciones
+     * de la plantilla en hoja.valores[cabId] (R1 P2 + R2 P1). Lo escrito se guarda siempre tal cual se ve.
      */
     function aplicarEdicionCabecera(hoja, campo, valorNuevo) {
       asegurarModeloHoja(hoja);
@@ -1126,6 +1409,7 @@
               ? (mIso[3] + mIso[2] + mIso[1].slice(2))
               : (mIso[3] + mIso[2]);
             for (var i = 0; i < cabM.fecha.length; i++) {
+              if (!cabM.fecha[i]) continue;
               var idF = cabM.fecha[i].id;
               hoja.valores[idF] = seq[i] || '';
               hoja.tocados[idF] = true;
@@ -1133,6 +1417,7 @@
             }
           } else {
             for (var i2 = 0; i2 < cabM.fecha.length; i2++) {
+              if (!cabM.fecha[i2]) continue;
               var idF2 = cabM.fecha[i2].id;
               hoja.valores[idF2] = '';
               hoja.tocados[idF2] = true;
@@ -1144,28 +1429,63 @@
         var vAg = String(valorNuevo || '').trim();
         hoja.cabeceraFallback.agricultor = vAg;
         if (cabM.agricultor.length > 0) {
-          var digsAg = vAg.replace(/\D/g, '').slice(-cabM.agricultor.length);
-          var pad = cabM.agricultor.length - digsAg.length;
-          for (var a = 0; a < cabM.agricultor.length; a++) {
-            var idA = cabM.agricultor[a].id;
-            var ch = a < pad ? '' : digsAg[a - pad];
-            hoja.valores[idA] = ch;
-            hoja.tocados[idA] = true;
-            if (refsDudas[idA]) refsDudas[idA].value = ch;
+          var digsAg = vAg.replace(/\D/g, '');
+          var nA = cabM.agricultor.length;
+          if (digsAg.length <= nA) {
+            var pad = nA - digsAg.length;
+            for (var a = 0; a < nA; a++) {
+              if (!cabM.agricultor[a]) continue;
+              var idA = cabM.agricultor[a].id;
+              var ch = a < pad ? '' : digsAg[a - pad];
+              hoja.valores[idA] = ch;
+              hoja.tocados[idA] = true;
+              if (refsDudas[idA]) refsDudas[idA].value = ch;
+            }
+          } else {
+            // Si supera las casillas, nunca truncar lo que escribió la persona
+            for (var a2 = 0; a2 < nA - 1; a2++) {
+              if (!cabM.agricultor[a2]) continue;
+              var idA2 = cabM.agricultor[a2].id;
+              hoja.valores[idA2] = digsAg[a2];
+              hoja.tocados[idA2] = true;
+              if (refsDudas[idA2]) refsDudas[idA2].value = digsAg[a2];
+            }
+            var ultA = cabM.agricultor[nA - 1];
+            if (ultA) {
+              hoja.valores[ultA.id] = digsAg.slice(nA - 1);
+              hoja.tocados[ultA.id] = true;
+              if (refsDudas[ultA.id]) refsDudas[ultA.id].value = hoja.valores[ultA.id];
+            }
           }
         }
       } else if (campo === 'hoja') {
         var vH = String(valorNuevo || '').trim();
         hoja.cabeceraFallback.numero_hoja = vH || '1';
         if (cabM.hoja.length > 0) {
-          var digsH = vH.replace(/\D/g, '').slice(-cabM.hoja.length);
-          var padH = cabM.hoja.length - digsH.length;
-          for (var h = 0; h < cabM.hoja.length; h++) {
-            var idH = cabM.hoja[h].id;
-            var chH = h < padH ? '' : digsH[h - padH];
-            hoja.valores[idH] = chH;
-            hoja.tocados[idH] = true;
-            if (refsDudas[idH]) refsDudas[idH].value = chH;
+          var digsH = vH.replace(/\D/g, '');
+          var nH = cabM.hoja.length;
+          if (digsH.length <= nH) {
+            var padH = nH - digsH.length;
+            for (var h = 0; h < nH; h++) {
+              if (!cabM.hoja[h]) continue;
+              var idH = cabM.hoja[h].id;
+              var chH = h < padH ? '' : digsH[h - padH];
+              hoja.valores[idH] = chH;
+              hoja.tocados[idH] = true;
+              if (refsDudas[idH]) refsDudas[idH].value = chH;
+            }
+          } else {
+            for (var h2 = 0; h2 < nH - 1; h2++) {
+              if (!cabM.hoja[h2]) continue;
+              hoja.valores[cabM.hoja[h2].id] = digsH[h2];
+              hoja.tocados[cabM.hoja[h2].id] = true;
+            }
+            var ultH = cabM.hoja[nH - 1];
+            if (ultH) {
+              hoja.valores[ultH.id] = digsH.slice(nH - 1);
+              hoja.tocados[ultH.id] = true;
+              if (refsDudas[ultH.id]) refsDudas[ultH.id].value = hoja.valores[ultH.id];
+            }
           }
         }
       } else if (campo === 'sigue') {
@@ -1230,12 +1550,14 @@
     }
 
     /**
-     * Deriva la estructura de filas de pantalla directamente desde hoja.filasLector + hoja.camposMeta + hoja.valores (R1 P1, P3, P4, P10).
+     * Deriva la estructura de filas de pantalla directamente desde hoja.filasLector + hoja.camposMeta + hoja.valores,
+     * completando TODAS las columnas de cajas de la plantilla y el destino en CAMBIOS (R1 P1/P3/P4/P10 + R2 P2/P3/P4).
      */
     function derivarFilasVista(hoja) {
       asegurarModeloHoja(hoja);
       var filasBase = Array.isArray(hoja.filasLector) ? hoja.filasLector : [];
       var camposMeta = Array.isArray(hoja.camposMeta) ? hoja.camposMeta : [];
+      var tipo = tipoPorCodigo(hoja.codigo);
       var porNum = {};
       var ordenNums = [];
 
@@ -1245,7 +1567,7 @@
         if (!porNum[num]) {
           porNum[num] = {
             fila: num,
-            producto: String(f.producto || ''),
+            producto: productoCompletoFila(hoja.codigo, num, f.producto),
             marcas: Array.isArray(f.x) ? f.x.slice() : [],
             cajasCols: [],
             kilosMeta: null,
@@ -1266,7 +1588,7 @@
         if (!porNum[nf]) {
           porNum[nf] = {
             fila: nf,
-            producto: '',
+            producto: productoCompletoFila(hoja.codigo, nf, ''),
             marcas: [],
             cajasCols: [],
             kilosMeta: null,
@@ -1288,8 +1610,51 @@
         else porNum[nf].textoMetas.push(cm);
       }
 
+      // T-089 R2 P2 & P3: asegurar TODAS las columnas de cajas de la plantilla y los ids f<fila>c<col> reales para casillas sin recorte
       ordenNums.sort(function (a, b) { return a - b; });
-      return ordenNums.map(function (n) { return porNum[n]; });
+      return ordenNums.map(function (n) {
+        var fv = porNum[n];
+        var plantCajas = columnasCajasFilaPlantilla(hoja.codigo, n);
+        if (plantCajas.length > 0) {
+          var existentesPorCol = {};
+          var existentesPorId = {};
+          for (var e = 0; e < fv.cajasCols.length; e++) {
+            var ex = fv.cajasCols[e];
+            if (ex.columna) existentesPorCol[String(ex.columna).trim().toUpperCase()] = ex;
+            if (ex.id) existentesPorId[ex.id] = ex;
+          }
+          var merged = [];
+          var usados = {};
+          for (var pc = 0; pc < plantCajas.length; pc++) {
+            var itemP = plantCajas[pc];
+            var found = existentesPorId[itemP.id] || existentesPorCol[String(itemP.columna).trim().toUpperCase()] || null;
+            if (found) {
+              merged.push(found);
+              usados[found.id] = true;
+            } else {
+              merged.push(itemP);
+            }
+          }
+          // Conservar cualquier columna extra que viniera en camposMeta con otro nombre
+          for (var e2 = 0; e2 < fv.cajasCols.length; e2++) {
+            if (!usados[fv.cajasCols[e2].id]) merged.push(fv.cajasCols[e2]);
+          }
+          fv.cajasCols = merged;
+        }
+
+        if (!fv.kilosMeta && tipo === 'ENTRADA') fv.kilosMeta = metaCampoFilaPlantilla(hoja.codigo, n, 'kilos');
+        if (!fv.agricultorMeta && (tipo === 'CARGA' || tipo === 'CAMBIOS' || esEntradaOtrosCodigo(hoja.codigo))) {
+          fv.agricultorMeta = metaCampoFilaPlantilla(hoja.codigo, n, 'agricultor');
+        }
+        if (!fv.fechaMeta && (tipo === 'CARGA' || tipo === 'CAMBIOS')) {
+          fv.fechaMeta = metaCampoFilaPlantilla(hoja.codigo, n, 'fecha_entrada');
+        }
+        if (tipo === 'CAMBIOS') {
+          if (!fv.hechasMeta) fv.hechasMeta = metaCampoFilaPlantilla(hoja.codigo, n, 'cajas_hechas');
+          if (!fv.destrioMeta) fv.destrioMeta = metaCampoFilaPlantilla(hoja.codigo, n, 'destrio');
+        }
+        return fv;
+      });
     }
 
     function leerValorFila(hoja, numFila, meta, campoExtra) {
@@ -1893,7 +2258,7 @@
           })(filasV[fIdx]);
         }
 
-        // Renderizar también filas añadidas a mano (R1 P4)
+        // Renderizar también filas añadidas a mano (R1 P4 + R2 P5)
         for (var mIdx = 0; mIdx < hoja.filasManuales.length; mIdx++) {
           (function (fm, idxM) {
             var cardM = document.createElement('article');
@@ -1926,6 +2291,7 @@
               i.type = 'text';
               i.className = 'sl3-control sl3-lh-input';
               i.setAttribute('inputmode', mode);
+              i.setAttribute('data-manual-campo', idxM + ':' + prop);
               i.value = fm[prop] || '';
               i.addEventListener('input', function () { fm[prop] = i.value; actualizarSumas(hoja); });
               w.appendChild(s);
@@ -1933,7 +2299,34 @@
               rowM.appendChild(w);
             }
             addManualInp(fm.columna || 'CAJAS', 'cajas', 'numeric');
-            if (tipo === 'ENTRADA') addManualInp('KG BRUTOS', 'kilos', 'decimal');
+            if (tipo === 'ENTRADA') {
+              addManualInp('KG BRUTOS', 'kilos', 'decimal');
+              if (esOtros) addManualInp('Agricultor nº', 'agricultor', 'numeric');
+              var wPm = document.createElement('label');
+              wPm.className = 'sl3-lh-field';
+              var spPm = document.createElement('span');
+              spPm.textContent = 'Palé';
+              var selPm = document.createElement('select');
+              selPm.className = 'sl3-control sl3-lh-input';
+              selPm.setAttribute('data-manual-campo', idxM + ':pale');
+              [{ v: '', t: 'Sin indicar' }, { v: 'EURO', t: 'EURO' }, { v: 'GRANDE', t: 'GRANDE' }, { v: 'SIN', t: 'SIN' }].forEach(function (op) {
+                var o = document.createElement('option');
+                o.value = op.v; o.textContent = op.t;
+                selPm.appendChild(o);
+              });
+              selPm.value = fm.pale || '';
+              selPm.addEventListener('change', function () { fm.pale = selPm.value; });
+              wPm.appendChild(spPm); wPm.appendChild(selPm);
+              rowM.appendChild(wPm);
+            } else if (tipo === 'CARGA') {
+              addManualInp('Agricultor nº', 'agricultor', 'numeric');
+              addManualInp('Fecha entrada (DD/MM)', 'fecha_entrada', 'text');
+            } else if (tipo === 'CAMBIOS') {
+              addManualInp('CAJAS HECHAS', 'cajas_hechas', 'numeric');
+              addManualInp('DESTRÍO CAJAS', 'destrio', 'numeric');
+              addManualInp('Agricultor nº', 'agricultor', 'numeric');
+              addManualInp('Fecha entrada (DD/MM)', 'fecha_entrada', 'text');
+            }
             cardM.appendChild(rowM);
             contFilas.appendChild(cardM);
           })(hoja.filasManuales[mIdx], mIdx);
@@ -1962,11 +2355,15 @@
       if (!selProd || !selCol) return;
       selProd.textContent = '';
       selCol.textContent = '';
-      var P = (window.PLANTILLAS_HOJAS && window.PLANTILLAS_HOJAS[codigo]) ? window.PLANTILLAS_HOJAS[codigo] : null;
+      var P = plantillaActual(codigo);
+      var tipo = tipoPorCodigo(codigo);
+      var esOtros = esEntradaOtrosCodigo(codigo);
+
       var prods = [];
       if (P && Array.isArray(P.filas)) {
         for (var i = 0; i < P.filas.length; i++) {
-          var t = P.filas[i] && P.filas[i][0] ? String(P.filas[i][0].t || '').trim() : '';
+          var t0 = P.filas[i] && P.filas[i][0] ? String(P.filas[i][0].t || '').trim() : '';
+          var t = productoCompletoFila(codigo, i + 1, t0);
           if (t && prods.indexOf(t) < 0) prods.push(t);
         }
       }
@@ -1978,7 +2375,7 @@
         selProd.appendChild(opt);
       }
       // Solo columnas de cajas (nunca KG BRUTOS, PALÉ, AGRICULTOR, FECHA ni MARCAS; R1 P12)
-      var colsRaw = (P && Array.isArray(P.cols)) ? P.cols.slice(1) : [];
+      var colsRaw = columnasPlantilla(codigo).slice(1);
       var colsCajas = colsRaw.filter(esColumnaDeCajas);
       if (colsCajas.length === 0) colsCajas = ['CAJAS'];
       for (var c = 0; c < colsCajas.length; c++) {
@@ -1987,6 +2384,20 @@
         optC.textContent = colsCajas[c];
         selCol.appendChild(optC);
       }
+
+      // Mostrar los campos correspondientes en «+ Añadir fila» según el tipo de hoja (R2 P5)
+      var elKg = el('lhAnadirKilos');
+      var elPal = el('lhAnadirPale');
+      var elAg = el('lhAnadirAgricultor');
+      var elFec = el('lhAnadirFechaEntrada');
+      var elHec = el('lhAnadirHechas');
+      var elDes = el('lhAnadirDestrio');
+      if (elKg) elKg.classList.toggle('sl-hidden', tipo !== 'ENTRADA');
+      if (elPal) elPal.classList.toggle('sl-hidden', tipo !== 'ENTRADA');
+      if (elAg) elAg.classList.toggle('sl-hidden', !(esOtros || tipo === 'CARGA' || tipo === 'CAMBIOS'));
+      if (elFec) elFec.classList.toggle('sl-hidden', !(tipo === 'CARGA' || tipo === 'CAMBIOS'));
+      if (elHec) elHec.classList.toggle('sl-hidden', tipo !== 'CAMBIOS');
+      if (elDes) elDes.classList.toggle('sl-hidden', tipo !== 'CAMBIOS');
     }
 
     function confirmarHojaActual(aceptarAvisos) {
@@ -2001,6 +2412,7 @@
       var filasNoContadas = Object.keys(hoja.noContar)
         .filter(function (k) { return hoja.noContar[k]; })
         .map(function (k) { return Number(k); });
+      var filasManualesCount = hoja.filasManuales.filter(function (f) { return f && !f.no_contar; }).length;
 
       var payload = {
         codigo: hoja.codigo,
@@ -2010,6 +2422,7 @@
         sigue: cab.sigue || 'NO',
         campos: Object.assign({}, hoja.valores),
         filas_no_contadas: filasNoContadas,
+        filas_manuales_count: filasManualesCount,
         lineas: lineasEnviar,
         avisos_lector: hoja.avisosLector || []
       };
@@ -2138,13 +2551,17 @@
         return copia;
       });
 
+      var filasEnriquecidas = (res.filas || []).map(function (f) {
+        return Object.assign({}, f, { producto: productoCompletoFila(res.codigo, f.fila, f.producto) });
+      });
+
       var payloadIa = {
         codigo: res.codigo,
         version_lector: (window.LectorHojas && window.LectorHojas.VERSION) || 3,
         laminas: laminas,
         hoja: hojaJpeg,
         campos: camposSinR,
-        filas: res.filas || [],
+        filas: filasEnriquecidas,
         avisos: res.avisos || []
       };
 
@@ -2167,7 +2584,7 @@
             camposMeta: camposSinR,
             valores: valores,
             tocados: {},
-            filasLector: res.filas || [],
+            filasLector: filasEnriquecidas,
             filas_tachadas: respIa.filas_tachadas || [],
             avisosLector: res.avisos || [],
             avisos: respIa.avisos || [],
@@ -2521,26 +2938,42 @@
           if (!estado.hojaActual) return;
           asegurarModeloHoja(estado.hojaActual);
           var cab = derivarCabecera(estado.hojaActual);
+          var tipo = tipoPorCodigo(estado.hojaActual.codigo);
+          var esOtros = esEntradaOtrosCodigo(estado.hojaActual.codigo);
           var p = el('lhAnadirProd');
           var c = el('lhAnadirCol');
           var cj = el('lhAnadirCajas');
+          var kg = el('lhAnadirKilos');
+          var pal = el('lhAnadirPale');
+          var ag = el('lhAnadirAgricultor');
+          var fec = el('lhAnadirFechaEntrada');
+          var hec = el('lhAnadirHechas');
+          var des = el('lhAnadirDestrio');
           var numBase = derivarFilasVista(estado.hojaActual).length + estado.hojaActual.filasManuales.length + 1;
           var nuevaFila = {
             fila: numBase,
             producto: p ? p.value : 'Producto',
             columna: c ? c.value : 'CAJAS',
             cajas: cj ? cj.value.trim() : '',
-            kilos: '',
-            agricultor: esEntradaOtrosCodigo(estado.hojaActual.codigo) ? '' : (cab.agricultor || ''),
-            pale: '',
+            kilos: (tipo === 'ENTRADA' && kg) ? kg.value.trim() : '',
+            agricultor: (esOtros || tipo === 'CARGA' || tipo === 'CAMBIOS')
+              ? (ag ? ag.value.trim() : '')
+              : (cab.agricultor || ''),
+            pale: (tipo === 'ENTRADA' && pal) ? pal.value : '',
             marcas: [],
-            fecha_entrada: '',
-            cajas_hechas: '',
-            destrio: '',
+            fecha_entrada: ((tipo === 'CARGA' || tipo === 'CAMBIOS') && fec) ? fec.value.trim() : '',
+            cajas_hechas: (tipo === 'CAMBIOS' && hec) ? hec.value.trim() : '',
+            destrio: (tipo === 'CAMBIOS' && des) ? des.value.trim() : '',
             no_contar: false
           };
           estado.hojaActual.filasManuales.push(nuevaFila);
           if (cj) cj.value = '';
+          if (kg) kg.value = '';
+          if (pal) pal.value = '';
+          if (ag) ag.value = '';
+          if (fec) fec.value = '';
+          if (hec) hec.value = '';
+          if (des) des.value = '';
           formAnadir.classList.add('sl-hidden');
           renderHojaEnRevision(estado.hojaActual);
         });

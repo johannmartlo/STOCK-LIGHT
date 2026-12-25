@@ -74,6 +74,38 @@ const HOJAS_NOMBRES_PLANTILLA_ = Object.freeze({
   'CAMBIOS': 'Hoja de cambios'
 });
 
+/**
+ * Posiciones exactas de las casillas de cabecera (PLANTILLAS_HOJAS[codigo].campos) por plantilla (T-089 R2 P1).
+ */
+const HOJAS_CAMPOS_CABECERA_PLANTILLA_ = Object.freeze({
+  'HTORO': Object.freeze({ fecha: [0, 1, 2, 3, 4, 5], agricultor: [6, 7, 8], hoja: [9] }),
+  'ROSASABOR': Object.freeze({ fecha: [0, 1, 2, 3, 4, 5], agricultor: [6, 7, 8], hoja: [9] }),
+  'ROSA': Object.freeze({ fecha: [0, 1, 2, 3, 4, 5], agricultor: [6, 7, 8], hoja: [9] }),
+  'JAPONES': Object.freeze({ fecha: [0, 1, 2, 3, 4, 5], agricultor: [6, 7, 8], hoja: [9] }),
+  'JAPI': Object.freeze({ fecha: [0, 1, 2, 3, 4, 5], agricultor: [6, 7, 8], hoja: [9] }),
+  'VOLLEY': Object.freeze({ fecha: [0, 1, 2, 3, 4, 5], agricultor: [6, 7, 8], hoja: [9] }),
+  'AZUL': Object.freeze({ fecha: [0, 1, 2, 3, 4, 5], agricultor: [6, 7, 8], hoja: [9] }),
+  'MORESCO': Object.freeze({ fecha: [0, 1, 2, 3, 4, 5], agricultor: [6, 7, 8], hoja: [9] }),
+  'ENTRADA-OTROS': Object.freeze({ fecha: [0, 1, 2, 3, 4, 5], hoja: [6] }),
+  'CARGA-H-V8': Object.freeze({ fecha: [0, 1, 2, 3], hoja: [4] }),
+  'CARGA-H-V5': Object.freeze({ albaran: [0, 1, 2, 3], fecha: [4, 5, 6, 7], hoja: [8] }),
+  'CARGA-H': Object.freeze({ fecha: [0, 1, 2, 3], hoja: [4] }),
+  'CAMBIOS': Object.freeze({ fecha: [0, 1, 2, 3, 4, 5], hoja: [6] })
+});
+
+/**
+ * Devuelve el esquema de posiciones de cabecera para un código de plantilla (T-089 R2 P1).
+ *
+ * @param {string} codigo
+ * @returns {Object}
+ */
+function obtenerEsquemaCabeceraPlantilla_(codigo) {
+  const exact = String(codigo || '').trim().toUpperCase();
+  if (HOJAS_CAMPOS_CABECERA_PLANTILLA_[exact]) return HOJAS_CAMPOS_CABECERA_PLANTILLA_[exact];
+  const base = _basePlantillaHoja_(codigo);
+  return HOJAS_CAMPOS_CABECERA_PLANTILLA_[base] || {};
+}
+
 function _basePlantillaHoja_(codigo) {
   return String(codigo || '').trim().toUpperCase().replace(/-V\d+$/i, '');
 }
@@ -736,7 +768,68 @@ function esFechaCalendarioIso_(iso) {
 }
 
 /**
- * Reconstruye cabecera (fecha ISO, agricultor, numero_hoja, sigue) a partir de valores por id.
+ * Añade como dudosos los dígitos de cabecera (fecha y agricultor) que el lector no recortó
+ * por falta de tinta, siguiendo la plantilla por «posicion» (T-089 R2 P1).
+ * Única excepción: fecha de 6 cifras con día y mes completos (pos 0..3) y las dos del año vacías (pos 4..5).
+ *
+ * @param {string} codigo
+ * @param {Array<Object>} camposPedidos
+ * @param {{ campos: Object, filas_tachadas: Array<number>, dudas: number }} fusion
+ * @returns {{ campos: Object, filas_tachadas: Array<number>, dudas: number }}
+ */
+function completarCabeceraFaltanteHoja_(codigo, camposPedidos, fusion) {
+  const esquema = obtenerEsquemaCabeceraPlantilla_(codigo);
+  if (!fusion || !fusion.campos) return fusion;
+  const presentesPorId = new Set((Array.isArray(camposPedidos) ? camposPedidos : []).map(c => c && c.id).filter(Boolean));
+  const camposSalida = Object.assign({}, fusion.campos);
+  let dudas = Number(fusion.dudas || 0);
+
+  // Fecha: si falta alguna posición, marcarla dudosa (salvo las dos del año vacías con día y mes completos)
+  if (Array.isArray(esquema.fecha) && esquema.fecha.length >= 4) {
+    const idsFecha = esquema.fecha.map(idx => 'cab' + idx);
+    const valPos = idsFecha.map(id => {
+      const info = camposSalida[id];
+      return info ? String(info.p || '').trim() : '';
+    });
+    const soloAnioVacio = idsFecha.length === 6
+      && /^\d$/.test(valPos[0]) && /^\d$/.test(valPos[1])
+      && /^\d$/.test(valPos[2]) && /^\d$/.test(valPos[3])
+      && valPos[4] === '' && valPos[5] === ''
+      && !presentesPorId.has(idsFecha[4]) && !presentesPorId.has(idsFecha[5]);
+
+    if (!soloAnioVacio) {
+      for (let i = 0; i < idsFecha.length; i++) {
+        const id = idsFecha[i];
+        if (!presentesPorId.has(id) && !Object.prototype.hasOwnProperty.call(camposSalida, id)) {
+          camposSalida[id] = { a: '', b: '', p: '', d: true };
+          dudas += 1;
+        }
+      }
+    }
+  }
+
+  // Agricultor: cualquier posición faltante (primera, en medio o final) es dudosa (T-089 R2 P1)
+  if (Array.isArray(esquema.agricultor) && esquema.agricultor.length > 0) {
+    for (let i = 0; i < esquema.agricultor.length; i++) {
+      const id = 'cab' + esquema.agricultor[i];
+      if (!presentesPorId.has(id) && !Object.prototype.hasOwnProperty.call(camposSalida, id)) {
+        camposSalida[id] = { a: '', b: '', p: '', d: true };
+        dudas += 1;
+      }
+    }
+  }
+
+  return {
+    campos: camposSalida,
+    filas_tachadas: fusion.filas_tachadas || [],
+    dudas
+  };
+}
+
+/**
+ * Reconstruye cabecera (fecha ISO, agricultor, numero_hoja, sigue) a partir de valores por id,
+ * respetando siempre todas las posiciones de la plantilla por «posicion» (T-089 R2 P1).
+ * Nunca corre dígitos si falta alguna cifra de la fecha o del agricultor.
  *
  * @param {string} codigo
  * @param {Array<Object>} camposPedidos
@@ -747,20 +840,40 @@ function esFechaCalendarioIso_(iso) {
 function reconstruirCabeceraHoja_(codigo, camposPedidos, valoresPorId, hoyIso) {
   const vals = valoresPorId && typeof valoresPorId === 'object' ? valoresPorId : {};
   const anioActual = /^\d{4}/.test(String(hoyIso || '')) ? Number(String(hoyIso).slice(0, 4)) : new Date().getUTCFullYear();
+  const esquema = obtenerEsquemaCabeceraPlantilla_(codigo);
 
-  const cabPorCampo = { fecha: [], agricultor: [], hoja: [] };
+  // Construir arrays indexados por posicion exacta combinando plantilla + camposPedidos
+  const slotsPorCampo = { fecha: [], agricultor: [], hoja: [] };
+  const pedidosPorId = {};
+  (Array.isArray(camposPedidos) ? camposPedidos : []).forEach(c => {
+    if (c && c.id) pedidosPorId[c.id] = c;
+  });
+
+  ['fecha', 'agricultor', 'hoja'].forEach(grupo => {
+    const def = Array.isArray(esquema[grupo]) ? esquema[grupo] : [];
+    for (let p = 0; p < def.length; p++) {
+      const id = 'cab' + def[p];
+      // Si camposPedidos usa ese id explícitamente para otro campo (fixture sintético), no pisarlo
+      if (pedidosPorId[id] && pedidosPorId[id].campo && String(pedidosPorId[id].campo).toLowerCase() !== grupo) {
+        continue;
+      }
+      slotsPorCampo[grupo][p] = id;
+    }
+  });
+
   (Array.isArray(camposPedidos) ? camposPedidos : []).forEach(c => {
     if (!c || !/^cab\d+$/.test(c.id)) return;
     const grupo = String(c.campo || '').toLowerCase();
-    if (Object.prototype.hasOwnProperty.call(cabPorCampo, grupo)) {
-      cabPorCampo[grupo].push(c);
+    if (!Object.prototype.hasOwnProperty.call(slotsPorCampo, grupo)) return;
+    const pos = Number(c.posicion);
+    if (Number.isInteger(pos) && pos >= 0) {
+      slotsPorCampo[grupo][pos] = c.id;
+    } else if (!slotsPorCampo[grupo].includes(c.id)) {
+      slotsPorCampo[grupo].push(c.id);
     }
   });
-  Object.keys(cabPorCampo).forEach(k => {
-    cabPorCampo[k].sort((a, b) => (Number(a.posicion) || 0) - (Number(b.posicion) || 0));
-  });
 
-  // Fecha: 6 dígitos (DDMMAA) o 4 dígitos (DDMM) o campo directo vals.fecha
+  // Fecha: por posicion exacta, sin correr cifras; única excepción: DDMM completos y las 2 del año vacías
   let fechaIso = '';
   if (typeof vals.fecha === 'string' && vals.fecha.trim()) {
     const fTxt = vals.fecha.trim();
@@ -776,31 +889,71 @@ function reconstruirCabeceraHoja_(codigo, camposPedidos, valoresPorId, hoyIso) {
         if (esFechaCalendarioIso_(cand)) fechaIso = cand;
       }
     }
-  } else if (cabPorCampo.fecha.length >= 4) {
-    const digs = cabPorCampo.fecha.map(c => String(vals[c.id] || '').trim());
-    if (digs.every(d => /^\d$/.test(d))) {
+  } else if (slotsPorCampo.fecha.length >= 4) {
+    const nF = slotsPorCampo.fecha.length;
+    const digs = [];
+    for (let p = 0; p < nF; p++) {
+      const id = slotsPorCampo.fecha[p];
+      digs.push(id && vals[id] !== undefined ? String(vals[id]).trim() : '');
+    }
+    const dmOk = /^\d$/.test(digs[0]) && /^\d$/.test(digs[1]) && /^\d$/.test(digs[2]) && /^\d$/.test(digs[3]);
+    if (dmOk) {
       const dd = digs[0] + digs[1];
       const mm = digs[2] + digs[3];
-      const yy = digs.length >= 6 ? (2000 + Number(digs[4] + digs[5])) : anioActual;
-      const cand = `${yy}-${mm}-${dd}`;
-      if (esFechaCalendarioIso_(cand)) fechaIso = cand;
+      if (nF === 4) {
+        const cand4 = `${anioActual}-${mm}-${dd}`;
+        if (esFechaCalendarioIso_(cand4)) fechaIso = cand4;
+      } else if (nF >= 6) {
+        const aaOk = /^\d$/.test(digs[4]) && /^\d$/.test(digs[5]);
+        const aaVacio = digs[4] === '' && digs[5] === '';
+        if (aaOk) {
+          const cand6 = `${2000 + Number(digs[4] + digs[5])}-${mm}-${dd}`;
+          if (esFechaCalendarioIso_(cand6)) fechaIso = cand6;
+        } else if (aaVacio) {
+          const candDef = `${anioActual}-${mm}-${dd}`;
+          if (esFechaCalendarioIso_(candDef)) fechaIso = candDef;
+        }
+      }
     }
   }
 
+  // Agricultor: por posicion exacta; no colapsar huecos en medio ni al final
   let agricultor = '';
   if (typeof vals.agricultor === 'string' && vals.agricultor.trim()) {
     agricultor = sanearCeldaHoja_(vals.agricultor, 20);
-  } else if (cabPorCampo.agricultor.length > 0) {
-    const rawAg = cabPorCampo.agricultor.map(c => String(vals[c.id] || '').trim()).join('').replace(/\s+/g, '');
-    if (/^\d+$/.test(rawAg)) agricultor = String(Number(rawAg));
-    else agricultor = sanearCeldaHoja_(rawAg, 20);
+  } else if (slotsPorCampo.agricultor.length > 0) {
+    const nA = slotsPorCampo.agricultor.length;
+    const digsA = [];
+    for (let p = 0; p < nA; p++) {
+      const id = slotsPorCampo.agricultor[p];
+      digsA.push(id && vals[id] !== undefined ? String(vals[id]).trim() : '');
+    }
+    let primero = -1;
+    for (let p = 0; p < nA; p++) {
+      if (digsA[p] !== '') { primero = p; break; }
+    }
+    if (primero >= 0) {
+      // Solo es contiguo hacia el final si desde `primero` hasta `nA - 1` todos son dígitos (o si no hay huecos en medio/final)
+      let contiguoHastaFinal = true;
+      for (let p = primero; p < nA; p++) {
+        if (!/^\d+$/.test(digsA[p])) { contiguoHastaFinal = false; break; }
+      }
+      if (contiguoHastaFinal) {
+        const rawAg = digsA.slice(primero).join('');
+        agricultor = /^\d+$/.test(rawAg) ? String(Number(rawAg)) : sanearCeldaHoja_(rawAg, 20);
+      }
+    }
   }
 
+  // Hoja nº
   let numeroHoja = '1';
   if (typeof vals.numero_hoja === 'string' && vals.numero_hoja.trim()) {
     numeroHoja = sanearCeldaHoja_(vals.numero_hoja, 10);
-  } else if (cabPorCampo.hoja.length > 0) {
-    const rawH = cabPorCampo.hoja.map(c => String(vals[c.id] || '').trim()).join('').replace(/\s+/g, '');
+  } else if (slotsPorCampo.hoja.length > 0) {
+    const rawH = slotsPorCampo.hoja
+      .map(id => (id && vals[id] !== undefined ? String(vals[id]).trim() : ''))
+      .join('')
+      .replace(/\s+/g, '');
     if (/^\d+$/.test(rawH) && Number(rawH) >= 1) numeroHoja = String(Number(rawH));
   }
 
@@ -1246,6 +1399,39 @@ function resumenLecturasHojas_(lecturas, muelle, opts) {
         porModelo[modelo].errores_sin_aviso += 1;
       }
     }
+
+    // T-089 R2 P3: casillas añadidas por la persona que el lector NO vio y ninguna duda señalaba -> 1 error sin aviso por casilla
+    const esquemaCab = obtenerEsquemaCabeceraPlantilla_(h.codigo || (lec && lec.codigo) || '');
+    const idsHojaCab = new Set((Array.isArray(esquemaCab.hoja) ? esquemaCab.hoja : []).map(idx => 'cab' + idx));
+    const clavesConf = Object.keys(valoresConf);
+    for (let k = 0; k < clavesConf.length; k++) {
+      const id = clavesConf[k];
+      if (!id || id.charAt(0) === '_') continue;
+      if (Object.prototype.hasOwnProperty.call(camposLec, id)) continue;
+
+      const mF = id.match(/^f(\d+)c\d+$/);
+      if (mF && filasNoContadas.has(Number(mF[1]))) continue;
+
+      const val = String(valoresConf[id] === null || valoresConf[id] === undefined ? '' : valoresConf[id]).trim();
+      if (!val) continue;
+      // Valores por defecto cuando el lector no vio nada en 'sigue' (NO) o 'hoja' (1) no son datos añadidos
+      if (id === 'sigue' && val.toUpperCase() === 'NO') continue;
+      if (idsHojaCab.has(id) && val === '1') continue;
+
+      camposTotales += 1;
+      porModelo[modelo].campos += 1;
+      erroresSinAviso += 1;
+      porModelo[modelo].errores_sin_aviso += 1;
+    }
+
+    // T-089 R2 P3: cada fila añadida a mano cuenta como 1 error sin aviso
+    const nManuales = Math.max(0, Math.floor(Number(valoresConf._filas_manuales || 0)));
+    if (nManuales > 0) {
+      camposTotales += nManuales;
+      porModelo[modelo].campos += nManuales;
+      erroresSinAviso += nManuales;
+      porModelo[modelo].errores_sin_aviso += nManuales;
+    }
   }
 
   const hojasConf = ultimas.length;
@@ -1287,6 +1473,9 @@ if (typeof module !== 'undefined' && module.exports) {
     HOJAS_MAX_BYTES_IMAGEN_,
     HOJAS_SIN_KILOS_POR_PLANTILLA_,
     HOJAS_NOMBRES_PLANTILLA_,
+    HOJAS_CAMPOS_CABECERA_PLANTILLA_,
+    obtenerEsquemaCabeceraPlantilla_,
+    completarCabeceraFaltanteHoja_,
     nombreLegiblePlantillaHoja_,
     esProductoSinKilosHoja_,
     formatearFechaHoraMadridHoja_,

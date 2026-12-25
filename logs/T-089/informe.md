@@ -351,3 +351,56 @@ RESULTADOS SUITE T-089: 25 SUPERADAS | 0 FALLIDAS
 2. **Palé y kilos en filas con dos columnas de cajas:** al partir una fila con dos columnas en dos líneas (con kilos y palé solo en la primera), `comprobarHojaConfirmacion_` comprueba palé y kilos a nivel de fila para que la segunda línea no dispare falsos avisos «falta el palé» / «faltan los kilos».
 3. **Respaldo de campos sin `meta.id` en `src/ui/leer-hoja.html`:** cuando una plantilla/fila muestra un campo editable cuya casilla no tenía recorte en `camposMeta` (por ejemplo `DESTRÍO CAJAS` en blanco en `CAMBIOS` o fecha en modo sin `cab*`), ese valor se guarda en `hoja.extrasFila` / `hoja.cabeceraFallback`; todos los campos presentes en `camposMeta` leen y escriben exclusivamente en `hoja.valores[id]`.
 4. **Tests existentes de `test/t089_claude_lee_hoja.test.js` (test 5):** se actualizaron las cadenas esperadas en el propio test 5 de T-089 para reflejar los cambios pedidos en P9 (`10:15` Madrid en vez de `09:15` UTC) y P12 (nombre del producto en los avisos de fila). Ninguna prueba de otros tickets se ha modificado.
+
+
+---
+
+## Ronda 2 (corrección sobre `c53283e`)
+
+### Qué se ha cambiado
+1. **Cabecera por «posicion» exacta según la plantilla (`src/HojasNucleo.js`, `src/HojasService.js`, `src/ui/leer-hoja.html` — P1):**
+   - Constante `HOJAS_CAMPOS_CABECERA_PLANTILLA_` y `obtenerEsquemaCabeceraPlantilla_` en `src/HojasNucleo.js` (y lectura directa de `PLANTILLAS_HOJAS[codigo].campos` en `src/ui/leer-hoja.html`).
+   - `completarCabeceraFaltanteHoja_` (invocada en `HojasService.leerHoja`) y `asegurarModeloHoja` (en pantalla) trabajan siempre con todas las posiciones de cabecera de la plantilla (`cab<n>` por `posicion`), incluso si el lector no creó recorte por falta de tinta.
+   - Si falta alguna cifra de la fecha, queda vacía, sale en «Para revisar» y **nunca** corre las demás cifras (única excepción: día y mes completos con las dos cifras del año vacías, que usa el año actual). Si falta cualquier cifra del agricultor (primera, en medio o al final), sale en «Para revisar» como dudosa y no se colapsan huecos en medio ni al final.
+   - `aplicarEdicionCabecera` escribe sobre todas las posiciones de la plantilla (sin truncar `slice(-2)` ni perder dígitos); lo que escribe la persona en la cabecera se guarda siempre tal cual se ve.
+2. **Todas las columnas de cajas de la plantilla en cada fila (`src/ui/leer-hoja.html` — P2):**
+   - `columnasCajasFilaPlantilla(codigo, numFila)` expone siempre todas las columnas de cajas no grises de la plantilla con su nombre real y su id `f<fila>c<col>` (ej. `CAJAS MADERA TDA` y `CAJAS MADERA BLANCA` en `HTORO-v9`, aunque el lector no viera ninguna o solo una), eliminando la casilla genérica «CAJAS».
+3. **Métrica de lo que el lector no vio (`src/HojasNucleo.js`, `src/HojasService.js`, `src/ui/leer-hoja.html` — P3):**
+   - Las casillas sin recorte se vinculan a su id real `f<fila>c<col>` en `hoja.valores` y `confirmarHoja` persiste `_filas_manuales` en `HOJAS_MUELLE.valores`.
+   - `resumenLecturasHojas_` suma **1 error sin aviso** por cada casilla no vacía añadida por la persona que no estaba en `HOJAS_LECTURAS.campos` (ni salía en «Para revisar») y **1 error sin aviso** por cada fila añadida a mano. Lo escrito en una casilla que ya salía en «Para revisar» (`d: true`) no cuenta como error sin aviso.
+4. **CAMBIOS: «Origen → Destino» (`src/ui/leer-hoja.html` — P4):**
+   - `productoCompletoFila` combina columna 0 y columna 1 («A (LO QUE QUEDA)») de la plantilla para mostrar y guardar `Moresco G → Moresco M` en la fila, en «Para revisar», en los avisos del servidor, en «+ Añadir fila» y en `HOJAS_LINEAS.producto`.
+5. **Filas añadidas a mano completas (`src/ui/leer-hoja.html` — P5):**
+   - «+ Añadir fila» y la tarjeta de cada fila manual piden y guardan: kilos y selector de **Palé** en entradas; **Agricultor nº** en `ENTRADA-OTROS`, `CARGA` y `CAMBIOS`; **Día de entrada (DD/MM)** en `CARGA` y `CAMBIOS`; **Cajas hechas** y **Destrío cajas** en `CAMBIOS`.
+
+### Demostración antes (`c53283e`) y después (Ronda 2)
+
+Sobre el código exacto de `c53283e`:
+```text
+=== REPRODUCCIÓN EN c53283e ===
+  [FALLA EN c53283e] P1a (agricultor sin cab6, escribe 242) -> enviado agricultor=42 (esperado 242)
+  [FALLA EN c53283e] P1b (fecha 02/01/27 sin cab0 + escribir 2027-01-02) -> fecha inicial corrió cifras a "2026-12-20" en vez de vacía
+  [FALLA EN c53283e] P2 (HTORO-v9 fila sin cajas leídas debe mostrar CAJAS MADERA TDA y BLANCA) -> fila no enseña las columnas reales de HTORO-v9 (solo muestra: Fila 1 · Rojo GGG No contar esta fila CAJAS  KG BRUTOS  Palé Sin indicar EURO GRANDE SIN)
+  [FALLA EN c53283e] P3 (fila añadida a mano debe contar 1 error sin aviso en apiResumenLecturas) -> apiResumenLecturas devolvió errores_sin_aviso=0, pct_bien=100% (esperado 2: 1 por f1c2 + 1 por fila manual)
+```
+
+Tras Ronda 2 (`test/t089_claude_lee_hoja.test.js`, tests 26 a 31, con pantalla real, `HojasService` real y `PLANTILLAS_HOJAS` reales de `lector-hojas.html`):
+```text
+  ✅ [PASS] 26. Ronda 2 (P1): cifras de cabecera faltantes no corren dígitos, salen en Para revisar y guardan tal cual se escribe
+  ✅ [PASS] 27. Ronda 2 (P1 exhaustivo): en las 11 plantillas vigentes, quitar cada cifra de cabecera y escribir el valor guarda exacto
+  ✅ [PASS] 28. Ronda 2 (P2): fila sin cajas leídas en HTORO-v9 muestra CAJAS MADERA TDA y BLANCA y guarda la columna elegida
+  ✅ [PASS] 29. Ronda 2 (P3): casilla añadida no vista y fila manual cuentan como error sin aviso; duda en Para revisar no cuenta
+  ✅ [PASS] 30. Ronda 2 (P4): CAMBIOS muestra y guarda «Moresco G → Moresco M» en fila, dudas, avisos y HOJAS_LINEAS
+  ✅ [PASS] 31. Ronda 2 (P5): filas añadidas a mano piden y guardan todos los campos propios de cada tipo de hoja
+
+RESULTADOS SUITE T-089: 31 SUPERADAS | 0 FALLIDAS
+```
+
+### Pruebas completas tras Ronda 2
+- `node test/run_all.js`: **88/88 suites, 862 pruebas superadas, 0 fallos** (`logs/T-089/tests.txt`).
+- `node test/run_all_fechas.js`: **+1d, +7d, +30d: TODO EN VERDE (0 fallos)** (`logs/T-089/tests_fechas.txt`).
+
+### Dudas (Ronda 2)
+1. **En `VOLLEY-v1` (Corazón y Aventador), `columnasCajasFilaPlantilla` omite la columna de cajas gris:** en esas filas la columna `CAJAS 40X30` viene marcada `gris: true` en `PLANTILLAS_HOJAS['VOLLEY-v1']`, por lo que no se muestra vacía en esas filas (sí se muestran todas las columnas de cajas válidas de cada fila).
+2. **En `CAMBIOS`, las filas añadidas a mano incluyen también `Agricultor nº`:** además de día de entrada, hechas y destrío, se ofrece agricultor para mantener paridad con las filas leídas de `CAMBIOS-v5`.
+3. **Actualización del test 19 del propio `test/t089_claude_lee_hoja.test.js`:** al activar `completarCabeceraFaltanteHoja_` en `HojasService.leerHoja`, se añadieron `cab0..cab9` al escenario de entrada del propio test 19 de T-089 (antes omitía los `cab*`) para medir las 2 faltas de filas sin ruido de cabecera vacía; las aserciones de `errores_sin_aviso === 2` y `pct_bien < 100` se mantienen intactas y ninguna prueba de otros tickets se ha modificado.
