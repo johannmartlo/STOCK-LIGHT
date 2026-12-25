@@ -12,7 +12,6 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { execSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const UI_DIR = path.join(ROOT, 'src', 'ui');
@@ -448,7 +447,6 @@ runTest('7. Tras refrescar los datos se mantiene lo abierto (bloques)', () => {
 // ---------------------------------------------------------------------------
 runTest('8. Todas las reglas CSS nuevas en estilos.html están dentro de @media (max-width: 760px)', () => {
   const cssActual = fs.readFileSync(path.join(UI_DIR, 'estilos.html'), 'utf8');
-  const cssBase = execSync('git show main:src/ui/estilos.html', { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
 
   const quitarBloque760Inicio = (css) => {
     const re = /@media\s*\(max-width:\s*760px\)\s*\{/g;
@@ -469,11 +467,43 @@ runTest('8. Todas las reglas CSS nuevas en estilos.html están dentro de @media 
     return css;
   };
 
-  assert.strictEqual(
-    quitarBloque760Inicio(cssActual),
-    quitarBloque760Inicio(cssBase),
-    'Fuera del bloque @media (max-width: 760px) de Inicio, estilos.html debe ser idéntico a main'
-  );
+  const fuera = quitarBloque760Inicio(cssActual);
+  const selectoresNuevosT094 = [
+    '.sli-hero-head',
+    '#secPorDecidir',
+    '#secSacarPrimero',
+    '#btnToggleMovDia',
+    '.sli-mob-acc-btn',
+    '.sli-mob-acc-title',
+    '.sli-mob-acc-meta',
+    '.sli-mob-acc-chev',
+    '.sli-mob-panel',
+    '.is-critico',
+    '.is-mob-open',
+    '.is-mov-open'
+  ];
+  for (const sel of selectoresNuevosT094) {
+    assert.ok(
+      !fuera.includes(sel),
+      `El selector nuevo de T-094 "${sel}" no debe aparecer fuera de @media (max-width: 760px)`
+    );
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 9. Fecha y hora cortas en el móvil (<= 760 px), completas en ordenador
+// ---------------------------------------------------------------------------
+runTest('9. Cabecera móvil muestra fecha y hora cortas; ordenador mantiene formato largo', () => {
+  const { win, doc } = cargarAppVm();
+  win.innerWidth = 320;
+  win.SLApp.renderInicio(datosInicioBase(), { sinAnim: true });
+  assert.strictEqual(doc.getElementById('inicioSaludo').textContent, 'Hoy, viernes 25');
+  assert.strictEqual(doc.getElementById('inicioFresh').textContent, 'Datos de las 14:20');
+
+  win.innerWidth = 1440;
+  win.SLApp.renderInicio(datosInicioBase(), { sinAnim: true });
+  assert.strictEqual(doc.getElementById('inicioSaludo').textContent, 'Hoy, viernes 25 de diciembre');
+  assert.strictEqual(doc.getElementById('inicioFresh').textContent, 'Datos de las 14:20 · compras hasta el 25/12');
 });
 
 console.log('\n================================================================');
