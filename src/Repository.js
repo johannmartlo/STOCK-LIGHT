@@ -452,6 +452,58 @@ const SCHEMA_DEFINITIONS = {
     'duracion_ms',
     'json'
   ],
+  AGRICULTORES: [
+    'numero',
+    'nombre',
+    'activo'
+  ],
+  HOJAS_LECTURAS: [
+    'id_lectura',
+    'fecha_hora',
+    'usuario',
+    'codigo',
+    'version_lector',
+    'modelo',
+    'campos',
+    'avisos',
+    'id_foto',
+    'tokens_entrada',
+    'tokens_salida',
+    'coste_usd',
+    'duracion_ms',
+    'error'
+  ],
+  HOJAS_MUELLE: [
+    'id_hoja',
+    'id_lectura',
+    'fecha_hora',
+    'usuario',
+    'estado',
+    'codigo',
+    'fecha',
+    'agricultor',
+    'numero_hoja',
+    'sigue',
+    'valores',
+    'avisos_aceptados',
+    'motivo',
+    'huella'
+  ],
+  HOJAS_LINEAS: [
+    'id_hoja',
+    'fila',
+    'producto',
+    'columna',
+    'agricultor',
+    'fecha',
+    'cajas',
+    'kilos',
+    'pale',
+    'marcas',
+    'fecha_entrada',
+    'cajas_hechas',
+    'destrio'
+  ],
   DISPOSITIVOS: [
     'id_dispositivo',
     'id_usuario',
@@ -2327,6 +2379,79 @@ class SheetsRepository {
       this.provisionDatabase();
     }
     return this.replaceTable('DISPOSITIVOS', dispositivos);
+  }
+
+  /**
+   * Lee la tabla de agricultores del muelle (T-089). Si no existe, devuelve [].
+   * @returns {Array<Object>}
+   */
+  getAgricultores() {
+    const ss = this.getSpreadsheet();
+    if (!ss.getSheetByName('AGRICULTORES')) return [];
+    return this.readTable('AGRICULTORES');
+  }
+
+  /**
+   * Lee HOJAS_LECTURAS (T-089). Si no existe, devuelve [].
+   * @returns {Array<Object>}
+   */
+  getHojasLecturas() {
+    const ss = this.getSpreadsheet();
+    if (!ss.getSheetByName('HOJAS_LECTURAS')) return [];
+    return this.readTable('HOJAS_LECTURAS');
+  }
+
+  /**
+   * Añade filas a HOJAS_LECTURAS (T-089, solo añadir).
+   * @param {Array<Object>|Object} registros
+   * @returns {number}
+   */
+  appendHojasLecturas(registros = []) {
+    const lista = Array.isArray(registros) ? registros : [registros];
+    if (lista.length === 0) return 0;
+    return this.appendRecords('HOJAS_LECTURAS', lista);
+  }
+
+  /**
+   * Lee HOJAS_MUELLE (T-089). Si no existe, devuelve [].
+   * @returns {Array<Object>}
+   */
+  getHojasMuelle() {
+    const ss = this.getSpreadsheet();
+    if (!ss.getSheetByName('HOJAS_MUELLE')) return [];
+    return this.readTable('HOJAS_MUELLE');
+  }
+
+  /**
+   * Añade filas a HOJAS_MUELLE (T-089, solo añadir).
+   * @param {Array<Object>|Object} registros
+   * @returns {number}
+   */
+  appendHojasMuelle(registros = []) {
+    const lista = Array.isArray(registros) ? registros : [registros];
+    if (lista.length === 0) return 0;
+    return this.appendRecords('HOJAS_MUELLE', lista);
+  }
+
+  /**
+   * Lee HOJAS_LINEAS (T-089). Si no existe, devuelve [].
+   * @returns {Array<Object>}
+   */
+  getHojasLineas() {
+    const ss = this.getSpreadsheet();
+    if (!ss.getSheetByName('HOJAS_LINEAS')) return [];
+    return this.readTable('HOJAS_LINEAS');
+  }
+
+  /**
+   * Añade filas a HOJAS_LINEAS (T-089, solo añadir).
+   * @param {Array<Object>|Object} registros
+   * @returns {number}
+   */
+  appendHojasLineas(registros = []) {
+    const lista = Array.isArray(registros) ? registros : [registros];
+    if (lista.length === 0) return 0;
+    return this.appendRecords('HOJAS_LINEAS', lista);
   }
 
   /**

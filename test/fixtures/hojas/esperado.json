@@ -198,5 +198,57 @@
     "pale": ""
    }
   }
+ },
+ {
+  "archivo": "dificil_cambios_arco.gris.gz",
+  "codigo": "CAMBIOS-v5",
+  "cabecera": "0110001",
+  "filas": {
+   "8": {
+    "leer": [
+     "CAJAS USADAS",
+     "CAJAS HECHAS",
+     "¿DE QUIÉN ERA? Nº DE LA CHULETA"
+    ],
+    "x": [],
+    "pale": ""
+   },
+   "12": {
+    "leer": [
+     "CAJAS HECHAS",
+     "DESTRÍO CAJAS",
+     "¿DE QUIÉN ERA? Nº DE LA CHULETA"
+    ],
+    "x": [],
+    "pale": ""
+   },
+   "16": {
+    "leer": [
+     "CAJAS USADAS",
+     "¿DE QUIÉN ERA? Nº DE LA CHULETA"
+    ],
+    "x": [],
+    "pale": ""
+   },
+   "17": {
+    "leer": [
+     "CAJAS HECHAS",
+     "DESTRÍO CAJAS",
+     "¿DE QUIÉN ERA? Nº DE LA CHULETA"
+    ],
+    "x": [],
+    "pale": ""
+   },
+   "18": {
+    "leer": [
+     "CAJAS USADAS",
+     "CAJAS HECHAS",
+     "DESTRÍO CAJAS",
+     "¿DE QUIÉN ERA? Nº DE LA CHULETA"
+    ],
+    "x": [],
+    "pale": ""
+   }
+  }
  }
 ]

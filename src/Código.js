@@ -65,6 +65,8 @@ if (typeof require !== 'undefined') {
   try { descuadreMod = require('./DescuadreService'); } catch (e) {}
   let configSvcMod = null;
   try { configSvcMod = require('./ConfiguracionService'); } catch (e) {}
+  let hojasSvcMod = null;
+  try { hojasSvcMod = require('./HojasService'); } catch (e) {}
 
   global.SheetsRepository = repoMod.SheetsRepository;
   global.MovementService = movMod.MovementService;
@@ -126,6 +128,10 @@ if (typeof require !== 'undefined') {
   if (recetasMod) global.RecetasService = global.RecetasService || recetasMod.RecetasService;
   if (descuadreMod) global.DescuadreService = global.DescuadreService || descuadreMod.DescuadreService;
   if (configSvcMod) global.ConfiguracionService = global.ConfiguracionService || configSvcMod.ConfiguracionService;
+  if (hojasSvcMod) {
+    global.HojasService = global.HojasService || hojasSvcMod.HojasService;
+    global.crearHojasService_ = global.crearHojasService_ || hojasSvcMod.crearHojasService_;
+  }
   global.processMovement = engMod.processMovement;
   global.buildStockKey = engMod.buildStockKey;
   global.checkDocumentDuplicate = dedupMod.checkDocumentDuplicate;
@@ -2949,6 +2955,99 @@ function adminRecuperarAcceso(options = {}) {
 }
 
 /**
+ * Prepara las hojas del muelle (AGRICULTORES, HOJAS_LECTURAS, HOJAS_MUELLE, HOJAS_LINEAS)
+ * y la carpeta privada de Drive «STOCK LIGHT HOJAS» (T-089 B.5). Reservada al propietario.
+ *
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function adminPrepararHojasMuelle(options = {}) {
+  exigirPropietario_(options && options.session);
+  const svc = crearHojasService_(options);
+  return svc.prepararHojasMuelle();
+}
+
+/**
+ * Lee una hoja del muelle con doble lectura de IA en paralelo (T-089 C). Rol ENCARGADO.
+ * Ningún límite, modelo ni infraestructura se acepta del navegador (_opcionesEntrada_).
+ *
+ * @param {Object} datos
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function apiLeerHoja(datos, options = {}) {
+  exigirSesionApi_();
+  const svc = crearHojasService_(_opcionesEntrada_(options));
+  return svc.leerHoja(datos);
+}
+
+/**
+ * Confirma una hoja revisada por una persona y guarda HOJAS_MUELLE y HOJAS_LINEAS (T-089 F).
+ * Rol ENCARGADO.
+ *
+ * @param {string} idLectura
+ * @param {Object} valores
+ * @param {Object} [opciones={}]
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function apiConfirmarHoja(idLectura, valores, opciones = {}, options = {}) {
+  exigirSesionApi_();
+  let opcConfirmar = opciones && typeof opciones === 'object' ? { aceptar_avisos: Boolean(opciones.aceptar_avisos) } : {};
+  let rawInfra = options;
+  if ((!rawInfra || Object.keys(rawInfra).length === 0) && opciones && typeof opciones === 'object') {
+    rawInfra = opciones;
+  }
+  const svc = crearHojasService_(_opcionesEntrada_(rawInfra));
+  return svc.confirmarHoja(idLectura, valores, opcConfirmar);
+}
+
+/**
+ * Lista las hojas guardadas en HOJAS_MUELLE (T-089 F.3). Rol ENCARGADO.
+ *
+ * @param {Object} [filtros={}]
+ * @param {Object} [options={}]
+ * @returns {Array<Object>}
+ */
+function apiListarHojas(filtros = {}, options = {}) {
+  exigirSesionApi_();
+  const f = filtros && typeof filtros === 'object' ? { desde: filtros.desde, hasta: filtros.hasta } : {};
+  const rawInfra = (options && typeof options === 'object' && Object.keys(options).length > 0) ? options : filtros;
+  const svc = crearHojasService_(_opcionesEntrada_(rawInfra));
+  return svc.listarHojas(f);
+}
+
+/**
+ * Anula una hoja confirmada añadiendo una fila ANULADA (T-089 F.3). Rol ENCARGADO.
+ *
+ * @param {string} idHoja
+ * @param {string} motivo
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function apiAnularHoja(idHoja, motivo, options = {}) {
+  exigirSesionApi_();
+  const svc = crearHojasService_(_opcionesEntrada_(options));
+  return svc.anularHoja(idHoja, motivo);
+}
+
+/**
+ * Devuelve métricas de calidad, errores sin aviso y coste de lecturas confirmadas (T-089 F.4).
+ * Rol ENCARGADO.
+ *
+ * @param {Object} [opciones={}]
+ * @param {Object} [options={}]
+ * @returns {Object}
+ */
+function apiResumenLecturas(opciones = {}, options = {}) {
+  exigirSesionApi_();
+  const cfg = opciones && typeof opciones === 'object' ? { dias: opciones.dias } : {};
+  const rawInfra = (options && typeof options === 'object' && Object.keys(options).length > 0) ? options : opciones;
+  const svc = crearHojasService_(_opcionesEntrada_(rawInfra));
+  return svc.resumenLecturas(cfg);
+}
+
+/**
  * Punto de entrada HTTP oficial para Google Apps Script HtmlService (T-087).
  * Sirve la interfaz web responsive de STOCK-LIGHT sin consultar USUARIOS.
  *
@@ -5322,6 +5421,12 @@ if (typeof module !== 'undefined' && module.exports) {
     apiObtenerFiabilidad,
     apiExplicarDiferencia,
     apiObtenerLectorHojas,
+    adminPrepararHojasMuelle,
+    apiLeerHoja,
+    apiConfirmarHoja,
+    apiListarHojas,
+    apiAnularHoja,
+    apiResumenLecturas,
     apiObtenerPartida,
     apiObtenerFichaVariedad,
     apiListarExclusiones,

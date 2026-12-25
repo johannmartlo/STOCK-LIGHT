@@ -1340,6 +1340,7 @@
       const activo = Boolean(d.activo);
       const modelo = String(d.modelo || 'claude-haiku-5-5');
       const modeloRevision = String(d.modelo_revision || 'claude-sonnet-5-5');
+      const modeloHojas = String(d.modelo_hojas || 'claude-sonnet-5-5');
       const tope = Number(d.tope_usd_mes !== undefined ? d.tope_usd_mes : 20);
       const gasto = Number(d.gasto_mes_usd || 0);
       const preguntas = Number(d.preguntas_mes || 0);
@@ -1350,6 +1351,13 @@
           { id: 'claude-haiku-5-5', etiqueta: 'Haiku (rápido y económico)' },
           { id: 'claude-sonnet-5-5', etiqueta: 'Sonnet (más profundo)' }
         ];
+      const modelosHojas = Array.isArray(d.modelos_hojas_disponibles) && d.modelos_hojas_disponibles.length > 0
+        ? d.modelos_hojas_disponibles
+        : [
+          { id: 'claude-haiku-5-5', etiqueta: 'Haiku (rápido y económico)' },
+          { id: 'claude-sonnet-5-5', etiqueta: 'Sonnet (equilibrado)' },
+          { id: 'claude-opus-5-5', etiqueta: 'Opus (máxima precisión)' }
+        ];
 
       const opcionesModelo = modelos.map(function (m) {
         const sel = String(m.id) === modelo ? ' selected' : '';
@@ -1358,6 +1366,11 @@
 
       const opcionesModeloRevision = modelos.map(function (m) {
         const sel = String(m.id) === modeloRevision ? ' selected' : '';
+        return '<option value="' + esc(m.id) + '"' + sel + '>' + esc(m.etiqueta || m.id) + '</option>';
+      }).join('');
+
+      const opcionesModeloHojas = modelosHojas.map(function (m) {
+        const sel = String(m.id) === modeloHojas ? ' selected' : '';
         return '<option value="' + esc(m.id) + '"' + sel + '>' + esc(m.etiqueta || m.id) + '</option>';
       }).join('');
 
@@ -1383,6 +1396,10 @@
             '<select id="ajIaModeloRevision" class="sl3-control">' + opcionesModeloRevision + '</select>' +
           '</div>' +
           '<div class="sl3-aj-field">' +
+            '<label for="ajIaModeloHojas"><b>Modelo para leer hojas</b></label>' +
+            '<select id="ajIaModeloHojas" class="sl3-control">' + opcionesModeloHojas + '</select>' +
+          '</div>' +
+          '<div class="sl3-aj-field">' +
             '<label for="ajIaTope"><b>Tope mensual (USD)</b></label>' +
             '<input type="number" id="ajIaTope" class="sl3-control" min="0" step="1" value="' + esc(tope) + '">' +
           '</div>' +
@@ -1406,11 +1423,13 @@
       const activoEl = document.getElementById('ajIaActivo');
       const modeloEl = document.getElementById('ajIaModelo');
       const modeloRevEl = document.getElementById('ajIaModeloRevision');
+      const modeloHojasEl = document.getElementById('ajIaModeloHojas');
       const topeEl = document.getElementById('ajIaTope');
       const payload = {
         activo: Boolean(activoEl && activoEl.checked),
         modelo: modeloEl ? String(modeloEl.value || '').trim() : 'claude-haiku-5-5',
         modelo_revision: modeloRevEl ? String(modeloRevEl.value || '').trim() : 'claude-sonnet-5-5',
+        modelo_hojas: modeloHojasEl ? String(modeloHojasEl.value || '').trim() : 'claude-sonnet-5-5',
         tope: topeEl ? Number(topeEl.value) : 20
       };
       SLAsistenteAj.guardando = true;

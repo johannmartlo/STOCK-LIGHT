@@ -425,9 +425,10 @@ runTest('2. Index.html incluye ui/leer-hoja y NO incluye ui/lector-hojas; app.ht
 });
 
 // ============================================================================
-// 3. Aceptación 3: Solo llama a apiObtenerLectorHojas, sin foto/recortes y 1 sola vez en 3 hojas
+// 3. Aceptación 3 (actualizada en T-089): El lector se pide 1 sola vez en 3 hojas;
+//    la foto solo se envía a apiLeerHoja y nunca a otra API ni por fetch/XHR
 // ============================================================================
-runTest('3. La pantalla solo llama a apiObtenerLectorHojas, sin foto ni recortes, y solo 1 vez al leer 3 hojas', async () => {
+runTest('3. El lector se pide 1 sola vez en 3 hojas y la foto solo se envía a apiLeerHoja', async () => {
   const llamadasApi = [];
   const respServidor = conContextoDePrueba_('Encargado', 'ENCARGADO', () => codigoMod.apiObtenerLectorHojas());
 
@@ -438,6 +439,22 @@ runTest('3. La pantalla solo llama a apiObtenerLectorHojas, sin foto ni recortes
         if (fnName === 'apiObtenerLectorHojas') {
           return Promise.resolve(respServidor);
         }
+        if (fnName === 'apiLeerHoja') {
+          const d = args[0] || {};
+          return Promise.resolve({
+            ok: true,
+            id_lectura: 'LEC-MOCK-' + llamadasApi.length,
+            codigo: d.codigo,
+            campos: {},
+            filas_tachadas: [],
+            cabecera: { fecha: '', agricultor: '', numero_hoja: '1', sigue: 'NO' },
+            avisos: [],
+            agricultores: {},
+            sin_ia: true
+          });
+        }
+        if (fnName === 'apiListarHojas') return Promise.resolve([]);
+        if (fnName === 'apiResumenLecturas') return Promise.resolve({ dias: 7, hojas: 0, campos: 0, pct_bien: 0, errores_sin_aviso: 0, coste_medio_usd: 0 });
         return Promise.reject(new Error('API inesperada: ' + fnName));
       }
     }
@@ -459,15 +476,27 @@ runTest('3. La pantalla solo llama a apiObtenerLectorHojas, sin foto ni recortes
   assert.strictEqual(r3.ok, true);
   assert.strictEqual(r3.codigo, 'HTORO-v9');
 
-  // Solo 1 llamada total, y únicamente a apiObtenerLectorHojas sin argumentos
-  assert.strictEqual(llamadasApi.length, 1, 'El lector debe pedirse una sola vez aunque se lean 3 hojas');
-  assert.strictEqual(llamadasApi[0].fnName, 'apiObtenerLectorHojas');
-  assert.deepStrictEqual(llamadasApi[0].args, [], 'No se deben enviar fotos, recortes ni datos al servidor');
+  // El lector se pide una sola vez aunque se lean 3 hojas; las fotos solo van a apiLeerHoja
+  const llamadasLector = llamadasApi.filter(x => x.fnName === 'apiObtenerLectorHojas');
+  const llamadasLeer = llamadasApi.filter(x => x.fnName === 'apiLeerHoja');
+  assert.strictEqual(llamadasLector.length, 1, 'El lector debe pedirse una sola vez aunque se lean 3 hojas');
+  assert.deepStrictEqual(llamadasLector[0].args, [], 'apiObtenerLectorHojas no recibe foto ni recortes');
+  assert.strictEqual(llamadasLeer.length, 3, 'Cada hoja envía su lectura solo a apiLeerHoja');
 
-  // Verificar que el código fuente de leer-hoja.html no llama a ninguna otra API ni fetch/XHR
+  // Verificar que el código fuente de leer-hoja.html solo llama a las APIs de hojas y nunca usa fetch/XHR
   const leerHojaSrc = fs.readFileSync(path.join(SRC_DIR, 'ui', 'leer-hoja.html'), 'utf8');
-  const llamadasEnCodigo = leerHojaSrc.match(/SLBridge\.call\(\s*['"]([^'"]+)['"]/g) || [];
-  assert.deepStrictEqual(llamadasEnCodigo, ["SLBridge.call('apiObtenerLectorHojas'"]);
+  const llamadasEnCodigo = Array.from(new Set(
+    (leerHojaSrc.match(/SLBridge\.call\(\s*['"]([^'"]+)['"]/g) || [])
+      .map(s => s.match(/['"]([^'"]+)['"]/)[1])
+  )).sort();
+  assert.deepStrictEqual(llamadasEnCodigo, [
+    'apiAnularHoja',
+    'apiConfirmarHoja',
+    'apiLeerHoja',
+    'apiListarHojas',
+    'apiObtenerLectorHojas',
+    'apiResumenLecturas'
+  ]);
   assert.strictEqual(/\bfetch\s*\(|\bXMLHttpRequest\b|\bnavigator\.sendBeacon\b/.test(leerHojaSrc), false);
 });
 

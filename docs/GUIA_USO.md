@@ -178,7 +178,15 @@ Para explicar una diferencia, despliega cualquier noche y, en las líneas sin ca
 
 ### Leer hoja del muelle (en pruebas)
 
-Desde **Configuración → Leer hoja** (en el ordenador) o **Más → Leer hoja** (en el móvil), encargados y administradores pueden probar el lector de hojas de papel del muelle. Al hacer o elegir una foto, el navegador endereza la hoja en el propio dispositivo y muestra el código de la hoja, las filas escritas con cada recorte ampliado, el palé rodeado o las marcas, la cabecera y la hoja enderezada completa plegada al final. La foto no se envía ni se guarda en ningún sitio y esta pantalla no cambia las existencias.
+Desde **Configuración → Leer hoja** (en el ordenador) o **Más → Leer hoja** (en el móvil), encargados y administradores pueden fotografiar o elegir varias hojas de papel del muelle a la vez:
+
+1. **Lectura en dos pasos:** el navegador endereza cada hoja, prepara las láminas de recortes y la hoja completa y las envía a **Claude** (doble lectura en paralelo). Si eliges varias fotos mezcladas, se leen todas seguidas y un fallo en una no detiene a las demás; si una foto está repetida, se lee una sola vez.
+2. **Orden automático de revisión:** al terminar de leer, la app ordena las hojas por **fecha** (las que no tienen fecha legible al final), dentro del día en orden **Entrada → Cambios → Carga** (según el QR) y después por **número de hoja**.
+3. **Revisión guiada:** arriba aparecen los avisos, la cabecera (fecha, agricultor con su nombre y número de hoja) y **lo dudoso primero en ámbar**, con su recorte y botones de un toque para elegir entre las dos lecturas. Mientras quede un dato dudoso sin tocar, el botón **Guardar hoja** permanece desactivado. Puedes corregir cualquier casilla, quitar una fila tachada (**No contar esta fila**) o añadir una fila manual mientras ves la suma de cajas al día.
+4. **Confirmación y comprobaciones:** al pulsar **Guardar hoja**, el servidor repite todas las comprobaciones. Si hay avisos (por ejemplo agricultor fuera de la chuleta, kilos por caja fuera de lo normal o hoja repetida), los enseña con **Guardar de todos modos**. Si la IA está apagada, sin clave o al tope mensual, la pantalla muestra los recortes con las casillas vacías para escribir a mano y guardar igual.
+5. **Hojas guardadas (7 días):** debajo se ven las hojas confirmadas de los últimos 7 días con el botón **Anular** (con motivo obligatorio) y la métrica de acierto, errores sin aviso y coste medio por hoja. El modelo de lectura de hojas (`HOJAS_MODELO`) se elige en **Configuración → Asistente** (**Modelo para leer hojas**).
+
+Esta pantalla **no cambia las existencias**: las hojas confirmadas se guardan aparte para compararlas con Hispatec.
 
 El contador del menú se actualiza solo. Si un dato cambia (por ejemplo, entra un aviso nuevo por decidir), el paso vuelve a **Por hacer**. Los pasos automáticos no se marcan a mano; solo se marcan **Hoy no hubo entradas**, **Está todo apuntado** y el envío del parte.
 

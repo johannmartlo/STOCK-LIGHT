@@ -619,6 +619,77 @@ Recetas de confección bajo pedido y envases equivalentes. Se edita desde **Ajus
 | `actualizado_en` | `DATETIME` | SÍ | Marca temporal ISO de la última modificación. |
 | `reparto` | `ENUM` | SÍ | `PRIORIDAD` (por defecto y si está vacía: consume orígenes por orden de prioridad) o `DISPONIBILIDAD` (solo en `FIJO`/`PREGUNTAR` con 2+ orígenes y sin rendimiento por origen: reparte caja a caja según el stock directo disponible, desempatando por prioridad; si no llega, el resto va por prioridad y cascada; T-078). |
 
+### 3.16. Hojas del muelle y lectura asistida por IA (T-089)
+Las hojas de papel del muelle se custodian en cuatro hojas adicionales y una carpeta privada de Drive (**«STOCK LIGHT HOJAS»**, sin compartir), provisionadas de forma idempotente por `adminPrepararHojasMuelle()`. **Nunca modifican `MOVIMIENTOS`, `CAPAS_FIFO`, `STOCK_ACTUAL` ni `DOCUMENTOS`.**
+
+#### A) Tabla: `AGRICULTORES` (configuración)
+Chuleta configurable de agricultores (incluida en `HOJAS_CONFIGURACION_`; nace vacía y la rellena el responsable).
+
+| Campo | Tipo | Nulo | Descripción / Regla |
+| :--- | :--- | :---: | :--- |
+| `numero` | `VARCHAR(20)` | NO | Número de agricultor en la hoja del muelle. |
+| `nombre` | `VARCHAR(150)` | NO | Nombre legible del agricultor. |
+| `activo` | `BOOLEAN` | NO | `TRUE`/`SI` si está activo. |
+
+#### B) Tabla: `HOJAS_LECTURAS` (solo añadir)
+Registro de cada foto leída (una fila por intento de `apiLeerHoja`), con las dos lecturas de Claude, coste y trazabilidad.
+
+| Campo | Tipo | Nulo | Descripción / Regla |
+| :--- | :--- | :---: | :--- |
+| `id_lectura` | `VARCHAR(50)` | NO | Clave primaria generada con `nuevoId('LEC')`. |
+| `fecha_hora` | `DATETIME` | NO | Marca temporal ISO de la lectura. |
+| `usuario` | `VARCHAR(100)` | NO | Usuario autenticado del servidor. |
+| `codigo` | `VARCHAR(50)` | NO | Código QR de plantilla (ej. `HTORO-v9`). |
+| `version_lector` | `INTEGER` | NO | Versión de `LectorHojas` (3). |
+| `modelo` | `VARCHAR(60)` | NO | Modelo de Claude usado (`HOJAS_MODELO`) o `manual`. |
+| `campos` | `TEXT` | NO | JSON `{ id: { a, b, p, d } }` (lectura A, lectura B, propuesto, dudoso). |
+| `avisos` | `TEXT` | SÍ | Avisos del lector, Drive o IA. |
+| `id_foto` | `VARCHAR(100)` | SÍ | ID del JPEG enderezado guardado en Drive (`AAAA-MM-DD_HHMM_<codigo>_<id_lectura>.jpg`). |
+| `tokens_entrada` | `INTEGER` | NO | Suma de tokens de entrada de A y B. |
+| `tokens_salida` | `INTEGER` | NO | Suma de tokens de salida de A y B. |
+| `coste_usd` | `DECIMAL` | NO | Coste total en USD (también anotado en `LOG_IA`). |
+| `duracion_ms` | `INTEGER` | NO | Duración total en milisegundos. |
+| `error` | `TEXT` | SÍ | Error saneado (nunca incluye clave API). |
+
+#### C) Tabla: `HOJAS_MUELLE` (solo añadir)
+Registro de cambios de estado de cada hoja confirmada o anulada. Manda la última fila de cada `id_hoja`.
+
+| Campo | Tipo | Nulo | Descripción / Regla |
+| :--- | :--- | :---: | :--- |
+| `id_hoja` | `VARCHAR(50)` | NO | Identificador de la hoja (`nuevoId('HOJ')`). |
+| `id_lectura` | `VARCHAR(50)` | NO | Vínculo a `HOJAS_LECTURAS.id_lectura`. |
+| `fecha_hora` | `DATETIME` | NO | Marca temporal ISO del cambio de estado. |
+| `usuario` | `VARCHAR(100)` | NO | Usuario autenticado del servidor. |
+| `estado` | `ENUM` | NO | `CONFIRMADA` o `ANULADA`. |
+| `codigo` | `VARCHAR(50)` | NO | Código de plantilla. |
+| `fecha` | `DATE` | NO | Fecha de la hoja (`YYYY-MM-DD`). |
+| `agricultor` | `VARCHAR(20)` | SÍ | Número de agricultor confirmado. |
+| `numero_hoja` | `VARCHAR(10)` | NO | Número de hoja (por defecto `1`). |
+| `sigue` | `VARCHAR(5)` | NO | `SI` o `NO`. |
+| `valores` | `TEXT` | NO | JSON con los valores confirmados por campo (saneado contra fórmulas). |
+| `avisos_aceptados` | `TEXT` | SÍ | Avisos aceptados explícitamente por el responsable. |
+| `motivo` | `VARCHAR(250)` | SÍ | Motivo obligatorio en filas `ANULADA`. |
+| `huella` | `VARCHAR(64)` | NO | Huella de código, fecha, agricultor, hoja nº y líneas para detectar hojas repetidas. |
+
+#### D) Tabla: `HOJAS_LINEAS` (solo añadir)
+Líneas confirmadas de cada hoja del muelle.
+
+| Campo | Tipo | Nulo | Descripción / Regla |
+| :--- | :--- | :---: | :--- |
+| `id_hoja` | `VARCHAR(50)` | NO | Vínculo a `HOJAS_MUELLE.id_hoja`. |
+| `fila` | `INTEGER` | NO | Número de fila en la hoja. |
+| `producto` | `VARCHAR(150)` | NO | Producto de la fila. |
+| `columna` | `VARCHAR(100)` | SÍ | Columna de cajas/envase de la plantilla. |
+| `agricultor` | `VARCHAR(20)` | SÍ | Agricultor de la línea o cabecera. |
+| `fecha` | `DATE` | NO | Fecha de la hoja (`YYYY-MM-DD`). |
+| `cajas` | `INTEGER` | NO | Cajas confirmadas (1..999). |
+| `kilos` | `DECIMAL` | SÍ | Kilos confirmados. |
+| `pale` | `VARCHAR(50)` | SÍ | Tipo de palé leído por el lector. |
+| `marcas` | `VARCHAR(150)` | SÍ | Marcas X en hojas de carga. |
+| `fecha_entrada` | `VARCHAR(20)` | SÍ | Fecha de entrada (DD/MM) en carga o cambios. |
+| `cajas_hechas` | `INTEGER` | SÍ | Cajas hechas en hojas de cambios. |
+| `destrio` | `INTEGER` | SÍ | Destrío en hojas de cambios. |
+
 ---
 
 ## 4. Reconciliación y Reconstrucción de Stock

@@ -24,17 +24,25 @@ const AGENTE_API_URL_ = 'https://api.anthropic.com/v1/messages';
 const AGENTE_ANTHROPIC_VERSION_ = '2023-06-01';
 const AGENTE_MODELO_DEFECTO_ = 'claude-haiku-5-5';
 const AGENTE_MODELO_REVISION_DEFECTO_ = 'claude-sonnet-5-5';
+const HOJAS_MODELO_DEFECTO_ = 'claude-sonnet-5-5';
 const AGENTE_MODELOS_DISPONIBLES_ = [
   { id: 'claude-haiku-5-5', etiqueta: 'Haiku (rápido y económico)' },
   { id: 'claude-sonnet-5-5', etiqueta: 'Sonnet (más profundo)' }
+];
+const HOJAS_MODELOS_DISPONIBLES_ = [
+  { id: 'claude-haiku-5-5', etiqueta: 'Haiku (rápido y económico)' },
+  { id: 'claude-sonnet-5-5', etiqueta: 'Sonnet (equilibrado)' },
+  { id: 'claude-opus-5-5', etiqueta: 'Opus (máxima precisión)' }
 ];
 const AGENTE_TOPE_DEFECTO_USD_ = 20;
 const AGENTE_MAX_HORA_DEFECTO_ = 60;
 const AGENTE_PRECIOS_DEFECTO_ = {
   'claude-haiku-5-5': { entrada: 0.10, salida: 0.50 },
   'claude-sonnet-5-5': { entrada: 2, salida: 10 },
+  'claude-opus-5-5': { entrada: 4, salida: 20 },
   haiku: { entrada: 0.10, salida: 0.50 },
-  sonnet: { entrada: 2, salida: 10 }
+  sonnet: { entrada: 2, salida: 10 },
+  opus: { entrada: 4, salida: 20 }
 };
 
 function _agenteResolverProps_(propsInyectadas) {
@@ -273,7 +281,8 @@ function calcularCosteAgente_(modelo, tokensEntrada, tokensSalida, precios) {
   const modLower = mod.toLowerCase();
   let tarifa = tabla[mod] || tabla[modLower];
   if (!tarifa) {
-    if (modLower.includes('sonnet')) tarifa = tabla.sonnet || AGENTE_PRECIOS_DEFECTO_.sonnet;
+    if (modLower.includes('opus')) tarifa = tabla.opus || AGENTE_PRECIOS_DEFECTO_.opus;
+    else if (modLower.includes('sonnet')) tarifa = tabla.sonnet || AGENTE_PRECIOS_DEFECTO_.sonnet;
     else tarifa = tabla.haiku || AGENTE_PRECIOS_DEFECTO_.haiku;
   }
   const ent = Math.max(0, Number(tokensEntrada) || 0);
@@ -295,14 +304,14 @@ function mensajeErrorHttpAgente_(status) {
 }
 
 /**
- * Llama a la API de mensajes de Anthropic usando UrlFetchApp (inyectable para pruebas).
- * La clave siempre se lee de ScriptProperties (`ANTHROPIC_API_KEY`) y nunca se devuelve ni registra.
+ * Prepara la petición HTTP para la API de mensajes de Anthropic (T-089 C.4).
+ * Reutilizable tanto en llamarModelo_ (UrlFetchApp.fetch) como en HojasService (fetchAll).
  *
- * @param {Object} payload - `{ model?, system, messages, tools, max_tokens }`
+ * @param {Object} payload
  * @param {Object} [options={}]
- * @returns {Object} Respuesta JSON de la API
+ * @returns {{ url: string, request: Object, apiKey: string, modelo: string }}
  */
-function llamarModelo_(payload, options = {}) {
+function prepararPeticionModelo_(payload, options = {}) {
   const opts = options || {};
   const props = _agenteResolverProps_(opts.propertiesService);
   const apiKey = props && typeof props.getProperty === 'function'
@@ -317,23 +326,17 @@ function llamarModelo_(payload, options = {}) {
     throw errClave;
   }
 
-  const urlFetch = _agenteResolverUrlFetch_(opts.urlFetchApp);
-  if (!urlFetch) {
-    const errEnv = new Error('La IA no ha podido contestar.');
-    errEnv.httpStatus = 0;
-    errEnv.mensajePersona = 'La IA no ha podido contestar.';
-    errEnv.detalleTecnico = 'UrlFetchApp no disponible en este entorno';
-    throw errEnv;
-  }
-
   const modeloDef = (props && typeof props.getProperty === 'function' && String(props.getProperty('AGENTE_MODELO') || '').trim())
     || AGENTE_MODELO_DEFECTO_;
   const cuerpo = Object.assign({ model: modeloDef }, payload || {});
   if (!cuerpo.model) cuerpo.model = modeloDef;
 
-  let respuestaHttp;
-  try {
-    respuestaHttp = urlFetch.fetch(AGENTE_API_URL_, {
+  return {
+    url: AGENTE_API_URL_,
+    apiKey,
+    modelo: String(cuerpo.model),
+    request: {
+      url: AGENTE_API_URL_,
       method: 'post',
       contentType: 'application/json',
       headers: {
@@ -342,19 +345,24 @@ function llamarModelo_(payload, options = {}) {
       },
       payload: JSON.stringify(cuerpo),
       muteHttpExceptions: true
-    });
-  } catch (errRed) {
-    const detalle = _agenteSanitizarSinClave_(errRed && errRed.message ? errRed.message : String(errRed), apiKey);
-    _agenteLogTecnico_('Error de red en llamarModelo_: ' + detalle);
-    const err = new Error('La IA no ha podido contestar.');
-    err.httpStatus = 0;
-    err.mensajePersona = 'La IA no ha podido contestar.';
-    err.detalleTecnico = 'NETWORK_ERROR: ' + detalle;
-    throw err;
-  }
+    }
+  };
+}
 
-  const code = typeof respuestaHttp.getResponseCode === 'function' ? Number(respuestaHttp.getResponseCode()) : 0;
-  const textoResp = typeof respuestaHttp.getContentText === 'function' ? String(respuestaHttp.getContentText() || '') : '';
+/**
+ * Interpreta una respuesta HTTP de la API de mensajes de Anthropic (T-089 C.4).
+ *
+ * @param {Object} respuestaHttp
+ * @param {string} [apiKey]
+ * @returns {Object}
+ */
+function interpretarRespuestaModelo_(respuestaHttp, apiKey) {
+  const code = respuestaHttp && typeof respuestaHttp.getResponseCode === 'function'
+    ? Number(respuestaHttp.getResponseCode())
+    : 0;
+  const textoResp = respuestaHttp && typeof respuestaHttp.getContentText === 'function'
+    ? String(respuestaHttp.getContentText() || '')
+    : '';
 
   if (code < 200 || code >= 300) {
     const mensajePersona = mensajeErrorHttpAgente_(code);
@@ -378,6 +386,49 @@ function llamarModelo_(payload, options = {}) {
     err.detalleTecnico = 'JSON_PARSE_ERROR: ' + detalleJson;
     throw err;
   }
+}
+
+/**
+ * Llama a la API de mensajes de Anthropic usando UrlFetchApp (inyectable para pruebas).
+ * La clave siempre se lee de ScriptProperties (`ANTHROPIC_API_KEY`) y nunca se devuelve ni registra.
+ *
+ * @param {Object} payload - `{ model?, system, messages, tools, max_tokens }`
+ * @param {Object} [options={}]
+ * @returns {Object} Respuesta JSON de la API
+ */
+function llamarModelo_(payload, options = {}) {
+  const opts = options || {};
+  const prep = prepararPeticionModelo_(payload, opts);
+
+  const urlFetch = _agenteResolverUrlFetch_(opts.urlFetchApp);
+  if (!urlFetch) {
+    const errEnv = new Error('La IA no ha podido contestar.');
+    errEnv.httpStatus = 0;
+    errEnv.mensajePersona = 'La IA no ha podido contestar.';
+    errEnv.detalleTecnico = 'UrlFetchApp no disponible en este entorno';
+    throw errEnv;
+  }
+
+  let respuestaHttp;
+  try {
+    respuestaHttp = urlFetch.fetch(prep.url, {
+      method: prep.request.method,
+      contentType: prep.request.contentType,
+      headers: prep.request.headers,
+      payload: prep.request.payload,
+      muteHttpExceptions: true
+    });
+  } catch (errRed) {
+    const detalle = _agenteSanitizarSinClave_(errRed && errRed.message ? errRed.message : String(errRed), prep.apiKey);
+    _agenteLogTecnico_('Error de red en llamarModelo_: ' + detalle);
+    const err = new Error('La IA no ha podido contestar.');
+    err.httpStatus = 0;
+    err.mensajePersona = 'La IA no ha podido contestar.';
+    err.detalleTecnico = 'NETWORK_ERROR: ' + detalle;
+    throw err;
+  }
+
+  return interpretarRespuestaModelo_(respuestaHttp, prep.apiKey);
 }
 
 class AgenteService {
@@ -455,6 +506,7 @@ class AgenteService {
     const activo = _agenteEsSi_(this._prop_('AGENTE_ACTIVO', 'NO'));
     const modelo = this._prop_('AGENTE_MODELO', AGENTE_MODELO_DEFECTO_);
     const modeloRevision = this._prop_('AGENTE_MODELO_REVISION', AGENTE_MODELO_REVISION_DEFECTO_);
+    const modeloHojas = this._prop_('HOJAS_MODELO', HOJAS_MODELO_DEFECTO_);
     const topeRaw = Number(this._prop_('AGENTE_TOPE_USD_MES', String(AGENTE_TOPE_DEFECTO_USD_)));
     const tope = Number.isFinite(topeRaw) && topeRaw >= 0 ? topeRaw : AGENTE_TOPE_DEFECTO_USD_;
     const maxHoraRaw = Number(this._prop_('AGENTE_MAX_PREGUNTAS_HORA', String(AGENTE_MAX_HORA_DEFECTO_)));
@@ -467,6 +519,7 @@ class AgenteService {
       _apiKey: apiKey,
       modelo,
       modelo_revision: modeloRevision,
+      modelo_hojas: modeloHojas,
       tope_usd_mes: tope,
       max_preguntas_hora: maxHora,
       precios
@@ -755,7 +808,9 @@ class AgenteService {
       tiene_clave: cfg.tiene_clave,
       modelo: cfg.modelo,
       modelo_revision: cfg.modelo_revision,
+      modelo_hojas: cfg.modelo_hojas,
       modelos_disponibles: AGENTE_MODELOS_DISPONIBLES_.slice(),
+      modelos_hojas_disponibles: HOJAS_MODELOS_DISPONIBLES_.slice(),
       tope_usd_mes: cfg.tope_usd_mes,
       gasto_mes_usd: mes.gasto_mes_usd,
       preguntas_mes: mes.preguntas_mes,
@@ -797,6 +852,15 @@ class AgenteService {
         throw new Error('Modelo no permitido');
       }
       this.propertiesService.setProperty('AGENTE_MODELO_REVISION', modRev);
+    }
+
+    if (datos.modelo_hojas !== undefined) {
+      const modHojas = String(datos.modelo_hojas || '').trim();
+      const permitidosHojas = HOJAS_MODELOS_DISPONIBLES_.map(m => m.id);
+      if (!modHojas || !permitidosHojas.includes(modHojas)) {
+        throw new Error('Modelo no permitido');
+      }
+      this.propertiesService.setProperty('HOJAS_MODELO', modHojas);
     }
 
     const topeEntrada = datos.tope !== undefined ? datos.tope : datos.tope_usd_mes;
@@ -1468,13 +1532,18 @@ if (typeof module !== 'undefined' && module.exports) {
     AGENTE_API_URL_,
     AGENTE_MODELO_DEFECTO_,
     AGENTE_MODELO_REVISION_DEFECTO_,
+    HOJAS_MODELO_DEFECTO_,
     AGENTE_MODELOS_DISPONIBLES_,
+    HOJAS_MODELOS_DISPONIBLES_,
     AGENTE_TOPE_DEFECTO_USD_,
     AGENTE_MAX_HORA_DEFECTO_,
     AGENTE_PRECIOS_DEFECTO_,
     parsearPreciosAgente_,
     calcularCosteAgente_,
     mensajeErrorHttpAgente_,
+    prepararPeticionModelo_,
+    interpretarRespuestaModelo_,
+    _agenteSanitizarSinClave_,
     llamarModelo_
   };
 }

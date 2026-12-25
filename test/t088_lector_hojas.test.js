@@ -38,8 +38,18 @@ JSON.parse(fs.readFileSync(path.join(DIR, 'esperado.json'), 'utf8')).forEach(c =
     const r = leer(imagen(c.archivo)); assert.ok(r.ok, r.error); assert.strictEqual(r.codigo, c.codigo);
     const real = {}; r.filas.forEach(f => { real[f.fila] = { leer: plano(f.leer), x: plano(f.x), pale: f.pale || '' }; });
     assert.deepStrictEqual(real, c.filas);
+    if (c.cabecera) { assert.strictEqual(r.cabecera.map(Number).join(''), c.cabecera, 'cabecera corrida'); assert.ok(r.encaje_cabecera > 0.45); }
     r.recortes.forEach(q => assert.ok(q.r[2] > 5 && q.r[3] > 5 && q.r[0] >= 0 && q.r[1] >= 0, q.id));
   });
+});
+prueba('Las láminas llevan todos los recortes, una vez, dentro de la hoja y sin pisarse', () => {
+  const r = leer(imagen('entrada_htoro.gris.gz')), pags = nav.LectorHojas.componerLaminas(r), c = pags.flatMap(p => p.celdas);
+  assert.deepStrictEqual(plano(c.map(q => q.id)), plano(r.recortes.map(q => q.id)));
+  pags.forEach(p => { assert.ok(p.alto <= 1500 && p.ancho === 1500); p.celdas.forEach(q => {
+    assert.ok(q.origen.x + q.origen.w <= r.hoja.width && q.origen.y + q.origen.h <= r.hoja.height, q.id);
+    assert.ok(q.destino.x + q.destino.w <= p.ancho && q.destino.h <= 84, q.id); }); });
+  const ag = r.recortes.filter(q => q.campo === 'agricultor').map(q => q.posicion); assert.deepStrictEqual(plano(ag), [0, 1, 2]);
+  assert.ok(r.recortes.filter(q => /^f/.test(q.id)).every(q => q.tipo === 'cajas' || q.tipo === 'kilos'));
 });
 prueba('Foto sin hoja: error claro, sin excepción', () => {
   const d = new Uint8ClampedArray(600 * 800 * 4).fill(200), r = leer({ data: d, width: 600, height: 800 });
